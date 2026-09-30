@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "test:rules": "firebase emulators:exec --only firestore,storage --project demo-super \"node --test tests/rules/rules.test.mjs\"",
-    "test:integration": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions --project demo-super \"node --test --test-concurrency=1 tests/integration/callables.test.mjs\""
+    "test:integration": "node tests/integration/prepare.mjs && npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions --project demo-super \"node --test --test-concurrency=1 tests/integration/callables.test.mjs\""
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",

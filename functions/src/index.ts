@@ -1329,8 +1329,16 @@ async function requireOwnedSession(sessionId: string, uid: string) {
   return { ref, data: snap.data()! };
 }
 
+// Stored in Google Secret Manager (one set per Firebase project) and exposed as environment variables
+// only to the functions that send safety alerts. Set with `firebase functions:secrets:set <NAME>`.
+const TELEGRAM_SECRETS = ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_ADMIN_CHAT_ID'];
+
 // Telegram admin alert: a link to the alert only (no message text, no name).
 async function sendAdminTelegramAlert(alertId: string) {
+  if (process.env.FUNCTIONS_EMULATOR === 'true') {
+    console.log(`Telegram alert for ${alertId} skipped in the emulator`);
+    return;
+  }
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_ADMIN_CHAT_ID;
   if (!token || !chatId) {
@@ -1387,7 +1395,7 @@ async function resolveProjectCards(text: string) {
 }
 
 export const sendMindsparkMessage = functions
-  .runWith({ timeoutSeconds: 120, maxInstances: 20 })
+  .runWith({ timeoutSeconds: 120, maxInstances: 20, secrets: TELEGRAM_SECRETS })
   .https.onCall(async (data, context) => {
     const uid = await requireActiveCaller(context);
     checkRateLimit(`mindspark_${uid}`, 10, 60 * 1000);
@@ -1570,7 +1578,7 @@ async function refreshContextSummary(sessionRef: FirebaseFirestore.DocumentRefer
 }
 
 // [ Report ] on an AI message: a safety alert with that reply only.
-export const reportMindsparkReply = functions.https.onCall(async (data, context) => {
+export const reportMindsparkReply = functions.runWith({ secrets: TELEGRAM_SECRETS }).https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
   checkRateLimit(`reportAi_${uid}`, 10, 60 * 60 * 1000);
   const sessionId = requireString(data?.sessionId, 'sessionId', 128);
