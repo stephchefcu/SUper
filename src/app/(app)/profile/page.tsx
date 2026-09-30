@@ -503,7 +503,7 @@ export default function ProfilePage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className="text-sm font-bold">Intended Major</label>
-                <Select value={intendedMajor} onValueChange={val => setIntendedMajor(val)}>
+                <Select value={intendedMajor} onValueChange={val => setIntendedMajor(val ?? "")}>
                   <SelectTrigger className="rounded-2xl h-12 px-6">
                     <SelectValue placeholder="Select Major" />
                   </SelectTrigger>
@@ -517,7 +517,7 @@ export default function ProfilePage() {
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-bold">Dream University</label>
-                <Select value={dreamUni} onValueChange={val => setDreamUni(val)}>
+                <Select value={dreamUni} onValueChange={val => setDreamUni(val ?? "")}>
                   <SelectTrigger className="rounded-2xl h-12 px-6">
                     <SelectValue placeholder="Select University" />
                   </SelectTrigger>

@@ -74,14 +74,12 @@ export function NotificationsDropdown() {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="rounded-2xl text-foreground hover:bg-secondary btn-spring relative">
+      <PopoverTrigger render={<Button variant="ghost" size="icon" className="rounded-2xl text-foreground hover:bg-secondary btn-spring relative">
           <Bell className="h-5 w-5" />
           {unreadCount > 0 && (
             <span className="absolute top-2 right-2 w-2 h-2 bg-primary rounded-full animate-pulse" />
           )}
-        </Button>
-      </PopoverTrigger>
+        </Button>} />
       <PopoverContent className="w-80 p-0 rounded-3xl border-border mr-6" align="end">
         <div className="p-4 border-b border-border bg-secondary/50 rounded-t-3xl flex items-center justify-between">
           <h4 className="font-bold">Notifications</h4>

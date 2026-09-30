@@ -21,7 +21,6 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { v4 as uuidv4 } from "uuid";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -200,11 +199,9 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
                 </Button>
                 {project.isRecruiting && (
                   <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                    <DialogTrigger asChild>
-                      <Button variant="outline" className="rounded-2xl h-12 px-8 font-bold text-primary border-primary hover:bg-primary/5 btn-spring">
+                    <DialogTrigger render={<Button variant="outline" className="rounded-2xl h-12 px-8 font-bold text-primary border-primary hover:bg-primary/5 btn-spring">
                         Apply for a Role
-                      </Button>
-                    </DialogTrigger>
+                      </Button>} />
                     <DialogContent className="sm:max-w-[425px] rounded-3xl p-6 border-border">
                       <DialogHeader>
                         <DialogTitle className="text-2xl font-bold">Apply to join {project.name}</DialogTitle>
@@ -212,7 +209,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
                       <form onSubmit={submitApplication} className="grid gap-4 py-4">
                         <div className="space-y-2">
                           <label className="text-sm font-bold">Target Role *</label>
-                          <Select value={targetRole} onValueChange={setTargetRole} required>
+                          <Select value={targetRole} onValueChange={v => v && setTargetRole(v)} required>
                             <SelectTrigger className="rounded-2xl h-12 px-6">
                               <SelectValue placeholder="Select a role" />
                             </SelectTrigger>

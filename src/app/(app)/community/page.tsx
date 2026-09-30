@@ -15,7 +15,6 @@ import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { ImageUpload } from "@/components/image-upload";
 import { EmptyState } from "@/components/empty-state";
-import { v4 as uuidv4 } from "uuid";
 import Link from "next/link";
 import Image from "next/image";
 import { toast } from "sonner";
@@ -111,7 +110,7 @@ export default function CommunityPage() {
         myVote: userVotes[p.id] || 0
       }));
 
-      setLastDoc(snap.docs[snap.docs.length - 1] || null);
+      setLastDoc((snap.docs[snap.docs.length - 1] as QueryDocumentSnapshot) || null);
       if (activeTab === "foryou") {
         setHasMore(false);
       } else {
@@ -381,11 +380,9 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
             <Button variant="outline" onClick={handleClose} className="rounded-2xl px-6 font-bold btn-spring">Close Collab</Button>
           )}
           <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
-            <DialogTrigger asChild>
-              <Button onClick={loadApplicants} className="rounded-2xl px-6 font-bold bg-foreground text-background hover:bg-foreground/90 btn-spring">
+            <DialogTrigger render={<Button onClick={loadApplicants} className="rounded-2xl px-6 font-bold bg-foreground text-background hover:bg-foreground/90 btn-spring">
                 <Users className="w-4 h-4 mr-2" /> Review Applicants
-              </Button>
-            </DialogTrigger>
+              </Button>} />
             <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white max-h-[80vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle className="text-xl font-bold">Applicants for {post.title}</DialogTitle>
@@ -413,11 +410,9 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
           </div>
         ) : (
           <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-            <DialogTrigger asChild>
-              <Button disabled={status !== "Open"} className="rounded-2xl px-8 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring disabled:opacity-50">
+            <DialogTrigger render={<Button disabled={status !== "Open"} className="rounded-2xl px-8 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring disabled:opacity-50">
                 {status === "Open" ? "I'm Interested" : "Closed"}
-              </Button>
-            </DialogTrigger>
+              </Button>} />
             <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white">
               <DialogHeader>
                 <DialogTitle className="text-xl font-bold">Connect with {post.authorName}</DialogTitle>
@@ -695,7 +690,7 @@ function SinglePostModal({ post, children }: { post: PostData, children: React.R
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{children}</DialogTrigger>
+      <DialogTrigger render={children as React.ReactElement} />
       <DialogContent className="sm:max-w-xl rounded-[2rem] border-border bg-white p-0 overflow-hidden flex flex-col max-h-[85vh]">
         <DialogHeader className="p-4 border-b border-border flex flex-row items-center justify-between sticky top-0 bg-white/80 backdrop-blur-md z-10">
           <DialogTitle className="text-lg font-bold">Thread</DialogTitle>
@@ -821,11 +816,9 @@ function CreatePostModal() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button size="icon" className="fixed bottom-6 right-6 md:bottom-8 md:right-8 w-14 h-14 rounded-2xl bg-primary text-primary-foreground hover:bg-primary/90 btn-spring z-30 shadow-xl">
+      <DialogTrigger render={<Button size="icon" className="fixed bottom-24 right-6 md:bottom-8 md:right-8 w-14 h-14 rounded-2xl bg-primary text-primary-foreground hover:bg-primary/90 btn-spring z-30 shadow-xl">
           <PenSquare className="w-6 h-6" />
-        </Button>
-      </DialogTrigger>
+        </Button>} />
       <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white overflow-hidden">
         <DialogHeader className="p-6 pb-0">
           <DialogTitle className="text-2xl font-black">Create a New Post</DialogTitle>
@@ -834,7 +827,7 @@ function CreatePostModal() {
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Post As</label>
-              <Select value={authorType} onValueChange={setAuthorType}>
+              <Select value={authorType} onValueChange={v => v && setAuthorType(v)}>
                 <SelectTrigger className="rounded-2xl h-12 px-4 font-bold bg-secondary border-0">
                   <SelectValue />
                 </SelectTrigger>
@@ -849,7 +842,7 @@ function CreatePostModal() {
             
             <div className="space-y-2">
               <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Post Type</label>
-              <Select value={postType} onValueChange={setPostType}>
+              <Select value={postType} onValueChange={v => v && setPostType(v)}>
                 <SelectTrigger className="rounded-2xl h-12 px-4 font-bold bg-secondary border-0">
                   <SelectValue />
                 </SelectTrigger>
@@ -876,7 +869,7 @@ function CreatePostModal() {
                 <Input value={tagsStr} onChange={e=>setTagsStr(e.target.value)} placeholder="Required Skills (comma separated)" className="rounded-2xl h-12 px-6" />
                 <div className="flex items-center gap-4">
                   <label className="text-sm font-bold w-24">Expires in:</label>
-                  <Select value={expiry} onValueChange={setExpiry}>
+                  <Select value={expiry} onValueChange={v => v && setExpiry(v)}>
                     <SelectTrigger className="rounded-2xl h-10 px-4 font-bold border border-border">
                       <SelectValue />
                     </SelectTrigger>

@@ -3,9 +3,6 @@ const nextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
-  typescript: {
-    ignoreBuildErrors: true,
-  },
   // Shareable vanity URL (profileUrl = super.satashkent.uz/@username). A folder named @... would be a
   // parallel-route slot, so the route lives at /u/[username].
   async rewrites() {

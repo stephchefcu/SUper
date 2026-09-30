@@ -322,11 +322,9 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
             </Button>
             {!waitlistStatus && (
               <Dialog>
-              <DialogTrigger asChild>
-                <Button className="w-full max-w-sm rounded-2xl h-14 text-lg font-bold bg-foreground text-background hover:bg-foreground/90 btn-spring">
+              <DialogTrigger render={<Button className="w-full max-w-sm rounded-2xl h-14 text-lg font-bold bg-foreground text-background hover:bg-foreground/90 btn-spring">
                   <QrCode className="mr-2 h-5 w-5" /> View My QR Ticket
-                </Button>
-              </DialogTrigger>
+                </Button>} />
               <DialogContent className="sm:max-w-md rounded-3xl border-border text-center">
                 <DialogHeader>
                   <DialogTitle className="text-center text-xl font-bold">Your Ticket: {event.title}</DialogTitle>
@@ -362,11 +360,9 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
         {userContext === "organizer" && (
           <>
             <Dialog open={scannerOpen} onOpenChange={setScannerOpen}>
-              <DialogTrigger asChild>
-                <Button className="w-full max-w-sm rounded-2xl h-14 text-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
+              <DialogTrigger render={<Button className="w-full max-w-sm rounded-2xl h-14 text-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
                   <Scan className="mr-2 h-5 w-5" /> Open Check-In Scanner
-                </Button>
-              </DialogTrigger>
+                </Button>} />
               <DialogContent className="sm:max-w-md rounded-3xl border-border overflow-hidden">
                 <DialogHeader>
                   <DialogTitle className="text-center text-xl font-bold">Scanning...</DialogTitle>
