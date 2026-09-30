@@ -7,6 +7,7 @@ import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { FeedbackButton } from "@/components/feedback-button";
 import { GlobalSearchModal } from "@/components/global-search-modal";
 import { SystemAnnouncements } from "@/components/system-announcements";
+import { EmailVerificationBanner } from "@/components/email-verification-banner";
 import { useAuth } from "@/components/auth-provider";
 import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -49,14 +50,25 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   useEffect(() => {
-    const saved = localStorage.getItem("sidebarCollapsed");
-    if (saved === "true") setSidebarCollapsed(true);
+    try {
+      if (localStorage.getItem("sidebarCollapsed") === "true") setSidebarCollapsed(true);
+    } catch { /* storage unavailable */ }
+  }, []);
+
+  // Tablet (768-1023px): the sidebar is always icon-only (UI/UX: Responsive Breakpoints).
+  const [isTablet, setIsTablet] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px) and (max-width: 1023px)");
+    const update = () => setIsTablet(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
   }, []);
 
   const toggleSidebar = () => {
     setSidebarCollapsed(prev => {
       const next = !prev;
-      localStorage.setItem("sidebarCollapsed", next.toString());
+      try { localStorage.setItem("sidebarCollapsed", next.toString()); } catch { /* storage unavailable */ }
       return next;
     });
   };
@@ -181,7 +193,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <span className="text-primary">SU</span>{!isCollapsed && "per"}
         </Link>
         {!isCollapsed && (
-          <Button variant="ghost" size="icon" onClick={toggleSidebar} className="hidden md:flex text-muted-foreground hover:text-foreground">
+          <Button variant="ghost" size="icon" onClick={toggleSidebar} className="hidden lg:flex text-muted-foreground hover:text-foreground">
             <ChevronLeft className="h-5 w-5" />
           </Button>
         )}
@@ -217,7 +229,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
         )}
         {isCollapsed && (
-          <Button variant="ghost" size="icon" onClick={toggleSidebar} className="hidden md:flex mt-2 text-muted-foreground hover:text-foreground">
+          <Button variant="ghost" size="icon" onClick={toggleSidebar} className="hidden lg:flex mt-2 text-muted-foreground hover:text-foreground">
             <ChevronRight className="h-5 w-5" />
           </Button>
         )}
@@ -228,20 +240,35 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-screen bg-background overflow-hidden relative">
       {/* Desktop Sidebar */}
-      <aside className={`${sidebarCollapsed ? 'w-20' : 'w-64'} transition-all duration-300 border-r border-border bg-white flex-col hidden md:flex`}>
-        <SidebarContent isCollapsed={sidebarCollapsed} />
+      <aside className={`${sidebarCollapsed || isTablet ? 'w-20' : 'w-64'} transition-all duration-300 border-r border-border bg-white flex-col hidden md:flex`}>
+        <SidebarContent isCollapsed={sidebarCollapsed || isTablet} />
       </aside>
 
-      {/* Mobile Menu Overlay */}
+      {/* Mobile [ More ] sheet: the pages that don't fit in the bottom tab bar */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden">
+        <div className="fixed inset-0 z-50 flex items-end md:hidden">
           <div className="fixed inset-0 bg-black/50" onClick={() => setMobileMenuOpen(false)} />
-          <aside className="relative w-64 max-w-full bg-white h-full flex flex-col shadow-xl animate-in slide-in-from-left">
-            <SidebarContent />
-            <Button variant="ghost" size="icon" className="absolute top-3 right-3 rounded-2xl" onClick={() => setMobileMenuOpen(false)}>
-              <X className="h-6 w-6 text-muted-foreground" />
-            </Button>
-          </aside>
+          <div className="relative w-full bg-white rounded-t-3xl p-4 pb-8 space-y-1 animate-in slide-in-from-bottom">
+            <div className="flex items-center justify-between px-2 pb-2">
+              <p className="font-black text-lg">More</p>
+              <Button variant="ghost" size="icon" className="rounded-2xl" onClick={() => setMobileMenuOpen(false)} aria-label="Close">
+                <X className="h-5 w-5 text-muted-foreground" />
+              </Button>
+            </div>
+            <NavItem href="/minigames" icon={<Gamepad2 size={20} />} label="Mini Games" pathname={pathname} />
+            <NavItem href="/mindspark" icon={<Sparkles size={20} />} label="MindSpark" pathname={pathname} />
+            <NavItem href="/profile" icon={<User size={20} />} label="Profile" pathname={pathname} />
+            {(user.role || "Student") === "SuperAdmin" && (
+              <NavItem href="/admin" icon={<ShieldAlert size={20} />} label="Admin Portal" pathname={pathname} />
+            )}
+            <div className="flex gap-4 px-3 py-2.5 text-sm font-semibold text-muted-foreground">
+              <Link href="/terms" className="hover:text-foreground">Terms</Link>
+              <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
+            </div>
+            <button onClick={logOut} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-semibold text-destructive hover:bg-destructive/10">
+              <LogOut size={20} /> Log Out
+            </button>
+          </div>
         </div>
       )}
 
@@ -249,11 +276,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top Header */}
         <header className="h-16 border-b border-border bg-white flex items-center justify-between md:justify-end px-4 md:px-6 gap-4">
-          <div className="md:hidden">
-            <Button variant="ghost" size="icon" onClick={() => setMobileMenuOpen(true)} className="rounded-2xl text-foreground hover:bg-secondary">
-              <Menu className="h-6 w-6" />
-            </Button>
-          </div>
+          <Link href="/dashboard" className="md:hidden text-xl font-black tracking-tight">
+            <span className="text-primary">SU</span>per
+          </Link>
           <div className="flex items-center gap-4">
             <Button 
               variant="outline" 
@@ -282,6 +307,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </header>
 
         <div className="flex-1 overflow-y-auto bg-background flex flex-col min-h-0">
+          <EmailVerificationBanner />
           <SystemAnnouncements />
           <main className="flex-1 p-4 md:p-8 pb-24 md:pb-8">
             {children}
@@ -292,11 +318,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
       {/* Mobile Bottom Navigation */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-border flex items-center justify-around pb-safe pt-2 px-2 z-40 shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)]">
-        <MobileNavItem href="/dashboard" icon={<LayoutDashboard size={24} />} label="Home" pathname={pathname} />
+        <MobileNavItem href="/dashboard" icon={<LayoutDashboard size={24} />} label="Dashboard" pathname={pathname} />
         <MobileNavItem href="/events" icon={<Calendar size={24} />} label="Events" pathname={pathname} />
+        <MobileNavItem href="/community" icon={<Users size={24} />} label="Community" pathname={pathname} />
         <MobileNavItem href="/projects" icon={<Folder size={24} />} label="Projects" pathname={pathname} />
-        <MobileNavItem href="/community" icon={<Users size={24} />} label="Social" pathname={pathname} />
-        <MobileNavItem href="/profile" icon={<User size={24} />} label="Profile" pathname={pathname} />
+        <button
+          onClick={() => setMobileMenuOpen(true)}
+          className={`flex flex-col items-center justify-center w-16 h-14 rounded-2xl transition-all btn-spring ${["/minigames", "/mindspark", "/profile", "/admin"].some(p => pathname.startsWith(p)) ? "text-primary" : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"}`}
+        >
+          <div className="mb-1"><Menu size={24} /></div>
+          <span className="text-[10px] font-bold leading-none">More</span>
+        </button>
       </nav>
     </div>
   );

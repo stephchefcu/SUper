@@ -7,6 +7,7 @@ import {
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendEmailVerification,
   signOut,
   getIdTokenResult,
 } from "firebase/auth";
@@ -256,6 +257,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Create Firebase Auth account
     const credential = await createUserWithEmailAndPassword(auth, email, password);
     const firebaseUser = credential.user;
+    // Soft verification: the student goes straight into the app; the shell shows a reminder banner.
+    sendEmailVerification(firebaseUser).catch((e) => console.warn("Verification email not sent", e));
 
     // Public + private docs are created server-side (clients cannot set role, tokens or flags)
     await httpsCallable(functions, 'initAccount')();
