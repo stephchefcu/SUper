@@ -1893,56 +1893,62 @@ export const onUserUpdate = functions.firestore
   });
 
 
-// --- TRENDING SCORE CRON JOB ---
-export const recalculateTrendingScores = functions.pubsub.schedule('every 24 hours').onRun(async (context) => {
-  
-  // To avoid iterating through the entire database history indefinitely,
-  // we'll only recalculate trending scores for posts created in the last 30 days.
-  const thirtyDaysAgo = Timestamp.fromDate(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
-  
-  const activePostsSnap = await db.collection('posts')
-    .where('createdAt', '>=', thirtyDaysAgo)
-    .where('isDeleted', '==', false)
-    .get();
+// --- TRENDING SCORE (Architecture: Pagination & Feed Performance, 4-5) ---
+// Firestore can't sort by "velocity", so a job precomputes trendingScore every 10 minutes (Phase 1:
+// posts from the last 7 days plus still-open Collabs). Posts that must not trend (deleted, held for
+// review, closed or expired Collabs) lose the field, so the Trending query (orderBy trendingScore)
+// leaves them out. Latest ignores trendingScore entirely.
+const TRENDING_WINDOW_MS = 7 * DAY;
+const OFFICIAL_POST_BOOST = 1.5; // Project-authored posts, Trending only
+const COLLAB_URGENCY_HOURS = 48;
 
-  const now = Date.now();
-  
-  let batch = db.batch();
-  let operationCount = 0;
+function trendingScoreOf(post: FirebaseFirestore.DocumentData, now: number): number | null {
+  if (post.isDeleted || post.isQuarantined) return null;
+  if (post.postType === 'Collab' && post.collabStatus !== 'Open') return null;
+  const createdMs = post.createdAt?.toMillis?.() ?? now;
+  const decay = Math.pow(Math.max(0, (now - createdMs) / HOUR) + 2, 1.5);
+  const engagement = (post.upvotes || 0) - (post.downvotes || 0) + 2 * (post.commentCount || 0);
 
-  for (const postDoc of activePostsSnap.docs) {
-    const data = postDoc.data();
-    
-    const upvotes = data.upvotes || 0;
-    const downvotes = data.downvotes || 0;
-    const commentCount = data.commentCount || 0;
-    const applicantCount = data.applicantCount || 0;
-    
-    let daysSinceCreation = 0;
-    if (data.createdAt) {
-      const createdMs = data.createdAt.toMillis();
-      daysSinceCreation = (now - createdMs) / (1000 * 60 * 60 * 24);
-    }
-    
-    const trendingScore = ((upvotes - downvotes) * 1.5) + (commentCount * 2) + (applicantCount * 3) - (daysSinceCreation * 0.5);
-    
-    batch.update(postDoc.ref, { trendingScore });
-    operationCount++;
-    
-    // Firestore batches have a 500 operation limit
-    if (operationCount >= 400) {
-      await batch.commit();
-      batch = db.batch();
-      operationCount = 0;
-    }
+  let score: number;
+  if (post.postType === 'Collab') {
+    // Base engagement (applications count too) plus a boost that grows to 2x in the last 48 hours.
+    const hoursLeft = post.expiresAt ? (post.expiresAt.toMillis() - now) / HOUR : Infinity;
+    const urgency = hoursLeft < COLLAB_URGENCY_HOURS ? 1 + (COLLAB_URGENCY_HOURS - Math.max(hoursLeft, 0)) / COLLAB_URGENCY_HOURS : 1;
+    score = ((1 + Math.max(engagement, 0) + 3 * (post.applicantCount || 0)) / decay) * urgency;
+  } else {
+    score = engagement / decay;
   }
+  return post.authorType === 'Project' ? score * OFFICIAL_POST_BOOST : score;
+}
 
-  if (operationCount > 0) {
-    await batch.commit();
-  }
-  
-  console.log(`Successfully recalculated trending scores for ${activePostsSnap.size} posts.`);
-});
+export const recalculateTrendingScores = functions
+  .runWith({ timeoutSeconds: 540 })
+  .pubsub.schedule('every 10 minutes').onRun(async () => {
+    const started = Date.now();
+    const [recent, openCollabs] = await Promise.all([
+      db.collection('posts').where('createdAt', '>=', Timestamp.fromMillis(started - TRENDING_WINDOW_MS)).get(),
+      db.collection('posts').where('postType', '==', 'Collab').where('collabStatus', '==', 'Open').get(),
+    ]);
+    const posts = new Map([...recent.docs, ...openCollabs.docs].map((d) => [d.id, d]));
+
+    const ops: Array<(b: FirebaseFirestore.WriteBatch) => void> = [];
+    for (const doc of posts.values()) {
+      const data = doc.data();
+      const score = trendingScoreOf(data, started);
+      if (score === null) {
+        if (data.trendingScore !== undefined) ops.push((b) => b.update(doc.ref, { trendingScore: FieldValue.delete() }));
+      } else if (data.trendingScore !== score) {
+        ops.push((b) => b.update(doc.ref, { trendingScore: score }));
+      }
+    }
+    await commitInChunks(ops);
+
+    // Guardrail: runs are logged; past 300s this workload needs the Phase 2 (dirty flag) strategy.
+    const elapsedMs = Date.now() - started;
+    const log = elapsedMs > 300e3 ? console.warn : console.log;
+    log(`Trending: ${posts.size} posts checked, ${ops.length} updated in ${elapsedMs} ms.`);
+    return null;
+  });
 
 // ---- Shared guard for write callables: App Check + auth + suspension (claim AND public doc) ----
 async function requireActiveCaller(
@@ -2677,7 +2683,7 @@ export const closeCollab = functions.https.onCall(async (data, context) => {
     if (post.authorId !== uid) throw new functions.https.HttpsError('permission-denied', 'Only the author can close this Collab.');
     if (post.collabStatus !== 'Open') throw new functions.https.HttpsError('failed-precondition', 'This Collab is already closed.');
     // Pending applicants can still be reviewed after closing.
-    t.update(postRef, { collabStatus: 'Closed', closedAt: FieldValue.serverTimestamp() });
+    t.update(postRef, { collabStatus: 'Closed', closedAt: FieldValue.serverTimestamp(), trendingScore: FieldValue.delete() });
   });
   return { success: true };
 });
@@ -2689,7 +2695,8 @@ export const expireCollabs = functions.pubsub.schedule('every 15 minutes').onRun
     .where('collabStatus', '==', 'Open')
     .where('expiresAt', '<', Timestamp.now())
     .get();
-  await commitInChunks(due.docs.map((d) => (b: FirebaseFirestore.WriteBatch) => b.update(d.ref, { collabStatus: 'Expired' })));
+  await commitInChunks(due.docs.map((d) => (b: FirebaseFirestore.WriteBatch) =>
+    b.update(d.ref, { collabStatus: 'Expired', trendingScore: FieldValue.delete() })));
   return null;
 });
 

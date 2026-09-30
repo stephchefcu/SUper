@@ -50,10 +50,14 @@ export default function CommunityPage() {
         q = query(q, where("postType", "==", activeTab));
       }
       
-      if (activeSort === "trending") {
+      if (activeTab === "foryou") {
         q = query(q, orderBy("createdAt", "desc"), limit(100));
       } else {
-        q = query(q, orderBy("createdAt", "desc"), limit(20));
+        // Trending reads the precomputed trendingScore (posts that must not trend have none);
+        // Latest is strictly chronological. Both page 20 at a time with a cursor.
+        q = activeSort === "trending"
+          ? query(q, orderBy("trendingScore", "desc"), orderBy("createdAt", "desc"), limit(20))
+          : query(q, orderBy("createdAt", "desc"), limit(20));
         if (isNextPage && lastDoc) {
           q = query(q, startAfter(lastDoc));
         }
@@ -107,14 +111,15 @@ export default function CommunityPage() {
       }));
 
       setLastDoc(snap.docs[snap.docs.length - 1] || null);
-      if (activeSort === "trending" || activeTab === "foryou") {
+      if (activeTab === "foryou") {
         setHasMore(false);
       } else {
         setHasMore(snap.docs.length === 20);
       }
 
       if (isNextPage) {
-        setPosts(prev => [...prev, ...newPostsWithVotes]);
+        // Scores shift between page loads, so the same post can come back: de-duplicate by id.
+        setPosts(prev => [...prev, ...newPostsWithVotes.filter(p => !prev.some(x => x.id === p.id))]);
       } else {
         setPosts(newPostsWithVotes);
       }

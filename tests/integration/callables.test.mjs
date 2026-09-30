@@ -1106,6 +1106,36 @@ describe("Collab closing and expiry (Collab Applicants - Review & Expiry)", () =
   });
 });
 
+describe("trending score (Pagination & Feed Performance, 4)", () => {
+  test("canvas formula; project posts boosted; closed Collabs and deleted posts drop out", async () => {
+    const fns = await scheduled();
+    const hoursAgo = (h) => Timestamp.fromMillis(Date.now() - h * HOUR);
+    const base = { isDeleted: false, isQuarantined: false, downvotes: 0, commentCount: 0 };
+    const posts = {
+      sugram: { ...base, postType: "SUgram", authorType: "User", upvotes: 10, commentCount: 5, createdAt: hoursAgo(2) },
+      official: { ...base, postType: "SUgram", authorType: "Project", upvotes: 10, commentCount: 5, createdAt: hoursAgo(2) },
+      older: { ...base, postType: "SUgram", authorType: "User", upvotes: 10, commentCount: 5, createdAt: hoursAgo(50) },
+      closed: { ...base, postType: "Collab", authorType: "User", collabStatus: "Closed", upvotes: 50, trendingScore: 99, createdAt: hoursAgo(1) },
+      deleted: { ...base, postType: "SUgram", authorType: "User", isDeleted: true, upvotes: 50, trendingScore: 99, createdAt: hoursAgo(1) },
+    };
+    const ids = {};
+    for (const [k, v] of Object.entries(posts)) {
+      ids[k] = id(`trend_${k}_`);
+      await db.doc(`posts/${ids[k]}`).set(v);
+    }
+
+    await fns.recalculateTrendingScores.run({}, {});
+
+    const score = async (k) => (await db.doc(`posts/${ids[k]}`).get()).data().trendingScore;
+    // (10 - 0 + 2 x 5) / (2 + 2)^1.5 = 20 / 8 = 2.5
+    assert.ok(Math.abs((await score("sugram")) - 2.5) < 0.01, String(await score("sugram")));
+    assert.ok(Math.abs((await score("official")) - 3.75) < 0.01, "1.5x baseline for project posts");
+    assert.ok((await score("older")) < (await score("sugram")), "older posts decay");
+    assert.equal(await score("closed"), undefined, "closed Collabs leave Trending");
+    assert.equal(await score("deleted"), undefined);
+  });
+});
+
 describe("waitlist position (Flow: Unregister & Waitlist)", () => {
   test("each waitlisted student gets their place in line; others get nothing", async () => {
     const leader = id("leader");
