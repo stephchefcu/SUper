@@ -593,6 +593,11 @@ export const updateEventStatuses = functions.pubsub.schedule('every 15 minutes')
 });
 
 // --- Typesense Sync ---
+// Collections and a full reindex: scripts/typesense-setup.mjs (keep its document shapes in sync).
+function searchText(html: unknown, max: number) {
+  return String(html || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
 // You will need to set TYPESENSE_API_KEY, TYPESENSE_HOST, TYPESENSE_PORT, TYPESENSE_PROTOCOL in environment variables
 const TYPESENSE_CONFIG = {
   nodes: [{
@@ -625,10 +630,11 @@ export const syncProjectToTypesense = functions.firestore
         return;
       }
       
+      // Public fields only; descriptions are rich-text HTML, indexed as short plain text.
       const document = {
         id: projectId,
         name: data.name || '',
-        description: data.description || '',
+        description: searchText(data.description, 2000),
         category: data.category || '',
         isRecruiting: data.isRecruiting || false,
         memberCount: data.memberCount || 0
@@ -819,12 +825,14 @@ export const syncEventToTypesense = functions.firestore
         return;
       }
       
+      // Search Engine scope for events: title, location and tags (no long descriptions).
       const document = {
         id: eventId,
         title: data.title || '',
         category: data.category || '',
-        description: data.description || '',
-        location: data.location || ''
+        location: data.location || '',
+        tags: Array.isArray(data.tags) ? data.tags : [],
+        startDateTime: data.startDateTime?.toMillis?.() ?? 0,
       };
       
       await client.collections('events').documents().upsert(document);

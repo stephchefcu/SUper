@@ -5,16 +5,7 @@ import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Input } from "./ui/input";
 import { Search, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { typesense } from "@/lib/typesense";
-import { collection, query, where, getDocs, limit } from "firebase/firestore";
-import { db } from "@/lib/firebase";
-
-interface SearchResult {
-  id: string;
-  name?: string;
-  title?: string;
-  type: "project" | "event" | "user";
-}
+import { searchAll, type SearchResult } from "@/lib/search";
 
 export function GlobalSearchModal() {
   const [open, setOpen] = useState(false);
@@ -46,50 +37,9 @@ export function GlobalSearchModal() {
       return;
     }
     setLoading(true);
-    try {
-      // 1. Try Typesense (Fast)
-      const searchResults = await typesense.collections("projects").documents().search({
-        q,
-        query_by: "name,description",
-        per_page: 5
-      });
-      const hits = searchResults.hits?.map(h => ({
-        id: (h.document as any).id,
-        name: (h.document as any).name,
-        type: "project" as const
-      })) || [];
-      setResults(hits);
-    } catch (error) {
-      console.warn("Typesense search failed, falling back to Firestore", error);
-      // 2. Fallback to Firestore (Prefix Search)
-      try {
-        const titleCaseQ = q.charAt(0).toUpperCase() + q.slice(1).toLowerCase();
-        const lowerQ = q.toLowerCase();
-        const endQ = lowerQ + '\uf8ff';
-        const titleEndQ = titleCaseQ + '\uf8ff';
-
-        // Search Projects
-        const projQuery = query(collection(db, "projects"), where("name", ">=", titleCaseQ), where("name", "<=", titleEndQ), limit(3));
-        // Search Events
-        const eventQuery = query(collection(db, "events"), where("title", ">=", titleCaseQ), where("title", "<=", titleEndQ), limit(3));
-        // Search Users
-        const userQuery = query(collection(db, "users"), where("username", ">=", lowerQ), where("username", "<=", endQ), limit(3));
-
-        const [pSnap, eSnap, uSnap] = await Promise.all([getDocs(projQuery), getDocs(eventQuery), getDocs(userQuery)]);
-        
-        const fallbackResults: SearchResult[] = [
-          ...pSnap.docs.map(d => ({ id: d.id, name: d.data().name, type: "project" as const })),
-          ...eSnap.docs.map(d => ({ id: d.id, title: d.data().title, type: "event" as const })),
-          ...uSnap.docs.map(d => ({ id: d.id, name: d.data().fullName || d.data().username, type: "user" as const }))
-        ];
-        
-        setResults(fallbackResults);
-      } catch (err) {
-        console.error("Firestore fallback failed", err);
-      }
-    } finally {
-      setLoading(false);
-    }
+    // Typesense with a Firestore fallback; never throws, so the page can't crash on search failure.
+    setResults(await searchAll(q));
+    setLoading(false);
   };
 
   const handleQueryChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -132,14 +82,14 @@ export function GlobalSearchModal() {
         {results.length > 0 && (
           <div className="max-h-[300px] overflow-y-auto p-2">
             {results.map(r => (
-              <div 
-                key={r.id} 
+              <button
+                key={`${r.type}-${r.id}`}
                 onClick={() => handleSelect(r.id, r.type)}
-                className="p-3 hover:bg-secondary rounded-2xl cursor-pointer transition-colors"
+                className="w-full text-left p-3 hover:bg-secondary rounded-2xl cursor-pointer transition-colors"
               >
-                <p className="font-bold">{r.name || r.title}</p>
-                <p className="text-xs text-muted-foreground capitalize">{r.type}</p>
-              </div>
+                <p className="font-bold">{r.title}</p>
+                <p className="text-xs text-muted-foreground"><span className="capitalize">{r.type}</span>{r.subtitle ? ` · ${r.subtitle}` : ""}</p>
+              </button>
             ))}
           </div>
         )}
