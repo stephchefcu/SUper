@@ -1064,6 +1064,79 @@ describe("editEvent (Flow: Edit Event & Re-approval)", () => {
   });
 });
 
+describe("Collab closing and expiry (Collab Applicants - Review & Expiry)", () => {
+  async function collab(author, overrides = {}) {
+    const postId = id("collab");
+    await db.doc(`posts/${postId}`).set({
+      authorId: author, authorType: "User", postType: "Collab", title: "t", content: "c", collabStatus: "Open",
+      expiresAt: Timestamp.fromMillis(Date.now() + 24 * HOUR), isDeleted: false, isQuarantined: false, ...overrides,
+    });
+    return postId;
+  }
+
+  test("the author closes a Collab; nobody can apply afterwards, pending decisions still work", async () => {
+    const author = id("a");
+    const authorToken = await createTestUser(author);
+    const postId = await collab(author);
+    const applicant = id("s");
+    await createTestUser(applicant);
+    await db.doc(`posts/${postId}/applicants/${applicant}`).set({ userId: applicant, pitch: "p", status: "Pending" });
+    const late = await createTestUser(id("s"), { profile: { profileCompletion: 80 } });
+    const stranger = await createTestUser(id("s"));
+
+    assert.equal((await call("closeCollab", { postId }, { token: stranger })).error?.status, "PERMISSION_DENIED");
+    assert.ok((await call("closeCollab", { postId }, { token: authorToken })).data);
+    assert.equal((await db.doc(`posts/${postId}`).get()).data().collabStatus, "Closed");
+    const lateApply = await withCleanClassifier(() => call("applyToCollab", { postId, pitch: "me" }, { token: late }));
+    assert.equal(lateApply.error?.status, "FAILED_PRECONDITION");
+    assert.ok((await call("decideCollabApplicant", { postId, applicantId: applicant, decision: "Accepted" }, { token: authorToken })).data);
+  });
+
+  test("the expiry job marks Open Collabs past expiresAt as Expired", async () => {
+    const fns = await scheduled();
+    const author = id("a");
+    await createTestUser(author);
+    const past = await collab(author, { expiresAt: Timestamp.fromMillis(Date.now() - 60e3) });
+    const future = await collab(author);
+    const closed = await collab(author, { collabStatus: "Closed", expiresAt: Timestamp.fromMillis(Date.now() - 60e3) });
+    await fns.expireCollabs.run({}, {});
+    assert.equal((await db.doc(`posts/${past}`).get()).data().collabStatus, "Expired");
+    assert.equal((await db.doc(`posts/${future}`).get()).data().collabStatus, "Open");
+    assert.equal((await db.doc(`posts/${closed}`).get()).data().collabStatus, "Closed");
+  });
+});
+
+describe("editPost", () => {
+  test("only the author edits; new mentions are notified once; edits are rescreened", async () => {
+    const [author, old, fresh] = [id("m"), id("m"), id("m")];
+    const authorToken = await createTestUser(author);
+    await createTestUser(old);
+    await createTestUser(fresh);
+    for (const u of [old, fresh]) await db.doc(`usernames/${u}`).set({ uid: u });
+    const postId = id("post");
+    await db.doc(`posts/${postId}`).set({
+      authorId: author, authorType: "User", postType: "SUgram", content: `hi @${old}`, tags: [], isDeleted: false, isQuarantined: false,
+    });
+    const stranger = await createTestUser(id("s"));
+    const edit = { postId, content: `hi @${old} and @${fresh}`, tags: ["ielts"] };
+
+    assert.equal((await call("editPost", edit, { token: stranger })).error?.status, "PERMISSION_DENIED");
+    const res = await withCleanClassifier(() => call("editPost", edit, { token: authorToken }));
+    assert.equal(res.data?.quarantined, false, JSON.stringify(res));
+    const post = (await db.doc(`posts/${postId}`).get()).data();
+    assert.equal(post.content, edit.content);
+    assert.deepEqual(post.tags, ["ielts"]);
+    assert.ok(post.editedAt);
+    assert.equal((await notificationsOf(fresh, "Mention")).length, 1);
+    assert.equal((await notificationsOf(old, "Mention")).length, 0, "already mentioned before the edit");
+
+    // Without a classifier the edit is held for review (fail closed), and stays held.
+    const held = await call("editPost", { postId, content: "second edit" }, { token: authorToken });
+    assert.equal(held.data?.quarantined, true);
+    assert.equal((await db.doc(`posts/${postId}`).get()).data().isQuarantined, true);
+  });
+});
+
 describe("Terms & Privacy (System Settings > Legal)", () => {
   test("drafts stay private; publishing bumps the version that students then accept", async () => {
     const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, createContext, useContext } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -22,6 +22,9 @@ import { toast } from "sonner";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface PostData { id: string; [key: string]: any }
+
+// Lets a card (edit, close) update the post in the feed without refetching.
+const PostUpdateContext = createContext<(id: string, changes: Partial<PostData>) => void>(() => {});
 
 export default function CommunityPage() {
   const { user } = useAuth();
@@ -231,9 +234,11 @@ export default function CommunityPage() {
       </Tabs>
 
       <div className="space-y-6">
-        {posts.map((post) => (
-          <FeedPost key={post.id} post={post} onVote={(d) => handleVote(post.id, d)} onFlag={() => handleFlag(post.id)} />
-        ))}
+        <PostUpdateContext.Provider value={(id, changes) => setPosts(prev => prev.map(p => p.id === id ? { ...p, ...changes } : p))}>
+          {posts.map((post) => (
+            <FeedPost key={post.id} post={post} onVote={(d) => handleVote(post.id, d)} onFlag={() => handleFlag(post.id)} />
+          ))}
+        </PostUpdateContext.Provider>
         {loading && <div className="text-center py-4 font-bold text-muted-foreground">Loading posts...</div>}
         {!loading && posts.length === 0 && (
           <EmptyState title="No posts found" description="Be the first to share something!" />
@@ -282,8 +287,24 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
   const [applicants, setApplicants] = useState<any[]>([]);
   const [reviewOpen, setReviewOpen] = useState(false);
 
+  const updatePost = useContext(PostUpdateContext);
   const isAuthor = user?.uid === post.authorId;
   const isExpired = post.expiresAt && new Date(post.expiresAt.toDate()) < new Date();
+  // The expiry job runs every 15 minutes, so the timestamp also closes it right away.
+  const status: "Open" | "Closed" | "Expired" = post.collabStatus === "Closed" ? "Closed"
+    : post.collabStatus === "Expired" || isExpired ? "Expired" : "Open";
+  const hoursLeft = post.expiresAt ? Math.max(0, Math.round((post.expiresAt.toDate().getTime() - Date.now()) / 3600e3)) : null;
+
+  const handleClose = async () => {
+    if (!confirm("Close this Collab? No new applications will come in; you can still review the ones you have.")) return;
+    try {
+      await httpsCallable(functions, "closeCollab")({ postId: post.id });
+      updatePost(post.id, { collabStatus: "Closed" });
+      toast.success("Collab closed.");
+    } catch (e) {
+      toast.error((e as Error).message || "Could not close the Collab.");
+    }
+  };
 
   const handleApply = async () => {
     if (!user) return toast.error("Log in first");
@@ -341,12 +362,18 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
       )}
       
       <div className="pt-4 border-t border-border flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-2 text-sm font-bold text-destructive">
+        <div className={`flex items-center gap-2 text-sm font-bold ${status === "Open" ? "text-destructive" : "text-muted-foreground"}`}>
           <Clock className="w-4 h-4" />
-          {isExpired ? "Expired" : "Expiring soon"}
+          {status === "Open"
+            ? (hoursLeft !== null && hoursLeft < 48 ? `Closes in ${hoursLeft}h` : "Open")
+            : `${status}${isAuthor && post.applicantCount ? ` - ${post.applicantCount} applicants to review` : ""}`}
         </div>
         
         {isAuthor ? (
+          <div className="flex flex-wrap gap-2">
+          {status === "Open" && (
+            <Button variant="outline" onClick={handleClose} className="rounded-2xl px-6 font-bold btn-spring">Close Collab</Button>
+          )}
           <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
             <DialogTrigger asChild>
               <Button onClick={loadApplicants} className="rounded-2xl px-6 font-bold bg-foreground text-background hover:bg-foreground/90 btn-spring">
@@ -377,11 +404,12 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
               </div>
             </DialogContent>
           </Dialog>
+          </div>
         ) : (
           <Dialog open={modalOpen} onOpenChange={setModalOpen}>
             <DialogTrigger asChild>
-              <Button disabled={isExpired} className="rounded-2xl px-8 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring disabled:opacity-50">
-                I'm Interested
+              <Button disabled={status !== "Open"} className="rounded-2xl px-8 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring disabled:opacity-50">
+                {status === "Open" ? "I'm Interested" : "Closed"}
               </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white">
@@ -441,7 +469,9 @@ function SUgramCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
 
 function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const { user } = useAuth();
+  const isAuthor = user?.uid === post.authorId;
   
   const handleFollow = async () => {
     if (!user) return toast.error("Log in first");
@@ -484,22 +514,81 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
         </Button>
         {menuOpen && (
           <div className="absolute right-0 top-10 w-36 bg-white border border-border shadow-lg rounded-xl overflow-hidden z-20 animate-in fade-in zoom-in-95">
-            <button 
-              onClick={(e) => { e.stopPropagation(); handleFollow(); setMenuOpen(false); }}
-              className="w-full text-left px-4 py-3 text-sm font-bold hover:bg-secondary transition-colors flex items-center gap-2"
-            >
-              <UserPlus className="w-4 h-4" /> Follow {post.authorName}
-            </button>
-            <button 
-              onClick={(e) => { e.stopPropagation(); onFlag(); setMenuOpen(false); }}
-              className="w-full text-left px-4 py-3 text-sm font-bold text-destructive hover:bg-destructive/10 transition-colors flex items-center gap-2 border-t border-border"
-            >
-              <Flag className="w-4 h-4" /> Report Post
-            </button>
+            {isAuthor ? (
+              <button
+                onClick={(e) => { e.stopPropagation(); setEditOpen(true); setMenuOpen(false); }}
+                className="w-full text-left px-4 py-3 text-sm font-bold hover:bg-secondary transition-colors flex items-center gap-2"
+              >
+                <PenSquare className="w-4 h-4" /> Edit post
+              </button>
+            ) : (
+              <>
+                <button 
+                  onClick={(e) => { e.stopPropagation(); handleFollow(); setMenuOpen(false); }}
+                  className="w-full text-left px-4 py-3 text-sm font-bold hover:bg-secondary transition-colors flex items-center gap-2"
+                >
+                  <UserPlus className="w-4 h-4" /> Follow {post.authorName}
+                </button>
+                <button 
+                  onClick={(e) => { e.stopPropagation(); onFlag(); setMenuOpen(false); }}
+                  className="w-full text-left px-4 py-3 text-sm font-bold text-destructive hover:bg-destructive/10 transition-colors flex items-center gap-2 border-t border-border"
+                >
+                  <Flag className="w-4 h-4" /> Report Post
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
+      {isAuthor && <EditPostDialog post={post} open={editOpen} onOpenChange={setEditOpen} />}
     </div>
+  );
+}
+
+// Edits run through editPost (screened like new posts; media and type stay as published).
+function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: boolean, onOpenChange: (o: boolean) => void }) {
+  const updatePost = useContext(PostUpdateContext);
+  const [title, setTitle] = useState(post.title || "");
+  const [content, setContent] = useState(post.content || "");
+  const [tagsStr, setTagsStr] = useState((post.tags || []).join(", "));
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const tags = tagsStr.split(",").map((t: string) => t.trim()).filter(Boolean);
+      const res = await httpsCallable<object, { quarantined: boolean }>(functions, "editPost")({ postId: post.id, title, content, tags });
+      updatePost(post.id, { title, content, tags, isQuarantined: res.data.quarantined });
+      toast.success(res.data.quarantined ? "Saved. Your post is waiting for a safety review." : "Post updated.");
+      onOpenChange(false);
+    } catch (e) {
+      toast.error((e as Error).message || "Could not save your changes.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg rounded-3xl border-border bg-white">
+        <DialogHeader>
+          <DialogTitle className="text-xl font-bold">Edit post</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          {post.postType === "Collab" && (
+            <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={150} placeholder="Title" className="rounded-2xl h-12 px-4" />
+          )}
+          <Textarea value={content} onChange={e => setContent(e.target.value)} maxLength={10000} className="rounded-2xl p-4 min-h-[140px]" />
+          <Input value={tagsStr} onChange={e => setTagsStr(e.target.value)} placeholder="Tags, comma separated (max 5)" className="rounded-2xl h-12 px-4" />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => onOpenChange(false)} className="rounded-2xl font-bold">Cancel</Button>
+            <Button onClick={save} disabled={saving || !content.trim() || (post.postType === "Collab" && !title.trim())} className="rounded-2xl font-bold">
+              {saving ? "Saving..." : "Save"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

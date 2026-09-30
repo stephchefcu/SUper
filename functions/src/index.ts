@@ -44,6 +44,7 @@ const RATE_LIMITS = {
   initAccount: { max: 10, windowMs: MINUTE },
   accountDeletion: { max: 5, windowMs: DAY }, // request + restore
   acceptTerms: { max: 10, windowMs: HOUR },
+  postEdits: { max: 20, windowMs: HOUR }, // editPost, closeCollab
 };
 type RateLimitAction = keyof typeof RATE_LIMITS;
 
@@ -2610,6 +2611,69 @@ export const createPost = functions.https.onCall(async (data, context) => {
   await batch.commit();
   if (!screening.quarantine) await notifyMentions(mentions, uid, 'post', `/community?post=${postRef.id}`);
   return { postId: postRef.id, quarantined: screening.quarantine };
+});
+
+// Posts are edited only through editPost (screening, rate limit, mentions). Media and type stay as
+// published. Content already held for review stays held until an admin approves it.
+export const editPost = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'postEdits');
+
+  const postId = requireString(data?.postId, 'postId', 128);
+  const postRef = db.collection('posts').doc(postId);
+  const post = (await postRef.get()).data();
+  if (!post || post.isDeleted) throw new functions.https.HttpsError('not-found', 'Post not found.');
+  if (post.authorId !== uid) throw new functions.https.HttpsError('permission-denied', 'You can only edit your own posts.');
+
+  const content = requireString(data?.content, 'content', 10000);
+  const title = requireString(data?.title, 'title', 150, post.postType === 'Collab');
+  const tags = requireStringArray(data?.tags, 'tags', 5, 50);
+  const mentions = requireMentionLimit(`${title} ${content}`, 5);
+  const screening = await screenText([title, content, ...tags], { onBorderline: 'quarantine' });
+  const quarantined = screening.quarantine || post.isQuarantined === true;
+
+  await postRef.update({
+    title,
+    content,
+    tags,
+    isQuarantined: quarantined,
+    quarantineReason: screening.reason || (quarantined ? post.quarantineReason || null : null),
+    moderationScores: screening.scores || null,
+    editedAt: FieldValue.serverTimestamp(),
+  });
+  if (!quarantined) {
+    // Only people newly mentioned by this edit are notified.
+    const before = new Set(extractMentions(`${post.title || ''} ${post.content || ''}`));
+    await notifyMentions(mentions.filter((h) => !before.has(h)), uid, 'post', `/community?post=${postId}`);
+  }
+  return { quarantined };
+});
+
+// ---- Collab Applicants - Review & Expiry: closing ----
+export const closeCollab = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'postEdits');
+  const postRef = db.collection('posts').doc(requireString(data?.postId, 'postId', 128));
+  await db.runTransaction(async (t) => {
+    const post = (await t.get(postRef)).data();
+    if (!post || post.isDeleted || post.postType !== 'Collab') throw new functions.https.HttpsError('not-found', 'Collab not found.');
+    if (post.authorId !== uid) throw new functions.https.HttpsError('permission-denied', 'Only the author can close this Collab.');
+    if (post.collabStatus !== 'Open') throw new functions.https.HttpsError('failed-precondition', 'This Collab is already closed.');
+    // Pending applicants can still be reviewed after closing.
+    t.update(postRef, { collabStatus: 'Closed', closedAt: FieldValue.serverTimestamp() });
+  });
+  return { success: true };
+});
+
+// Every 15 minutes: Open Collabs past expiresAt become Expired (no new applications, out of Trending).
+export const expireCollabs = functions.pubsub.schedule('every 15 minutes').onRun(async () => {
+  const due = await db.collection('posts')
+    .where('postType', '==', 'Collab')
+    .where('collabStatus', '==', 'Open')
+    .where('expiresAt', '<', Timestamp.now())
+    .get();
+  await commitInChunks(due.docs.map((d) => (b: FirebaseFirestore.WriteBatch) => b.update(d.ref, { collabStatus: 'Expired' })));
+  return null;
 });
 
 // ---- Community: comments ----
