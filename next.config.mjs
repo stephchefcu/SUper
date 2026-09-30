@@ -1,5 +1,13 @@
+import { withSentryConfig } from '@sentry/nextjs/config';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Next 14 runs src/instrumentation.ts (server-side Sentry) only with this flag.
+  experimental: {
+    instrumentationHook: true,
+    // Server-only Admin SDK (health check, server-rendered Terms pages) stays a Node dependency.
+    serverComponentsExternalPackages: ['firebase-admin'],
+  },
   eslint: {
     ignoreDuringBuilds: true,
   },
@@ -22,4 +30,13 @@ const nextConfig = {
   }
 };
 
-export default nextConfig;
+// Source maps are uploaded to Sentry only when SENTRY_AUTH_TOKEN / SENTRY_ORG / SENTRY_PROJECT are set
+// (in Vercel); otherwise the build is unchanged.
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+  sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
+  telemetry: false,
+});
