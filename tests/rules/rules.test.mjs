@@ -177,6 +177,42 @@ describe("community", () => {
     isDeleted: false, isQuarantined: false, collabStatus: null, applicantCount: null,
     tags: [], media: [], expiresAt: null, createdAt: serverTimestamp(), ...over,
   });
+  describe("quarantine", () => {
+    beforeEach(async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        await setDoc(doc(db, "posts", "visible"), { authorId: ALICE, content: "ok", isDeleted: false, isQuarantined: false });
+        await setDoc(doc(db, "posts", "held"), { authorId: ALICE, content: "held", isDeleted: false, isQuarantined: true });
+        await setDoc(doc(db, "posts/visible/comments", "c-ok"), { authorId: ALICE, content: "ok", isDeleted: false, isQuarantined: false });
+        await setDoc(doc(db, "posts/visible/comments", "c-held"), { authorId: BOB, content: "held", isDeleted: false, isQuarantined: true });
+      });
+    });
+    test("a held post is readable only by its author and admins", async () => {
+      await assertFails(getDoc(doc(as(BOB), "posts", "held")));
+      await assertSucceeds(getDoc(doc(as(ALICE), "posts", "held")));
+      await assertSucceeds(getDoc(doc(admin(), "posts", "held")));
+      await assertSucceeds(getDoc(doc(as(BOB), "posts", "visible")));
+    });
+    test("feed queries must exclude held posts", async () => {
+      const posts = collection(as(BOB), "posts");
+      await assertSucceeds(getDocs(query(posts, where("isDeleted", "==", false), where("isQuarantined", "==", false))));
+      await assertFails(getDocs(posts)); // could return held posts
+      await assertFails(getDocs(query(posts, where("isQuarantined", "==", true))));
+    });
+    test("authors can list their own posts, held ones included", async () => {
+      await assertSucceeds(getDocs(query(collection(as(ALICE), "posts"), where("authorId", "==", ALICE))));
+      await assertFails(getDocs(query(collection(as(BOB), "posts"), where("authorId", "==", ALICE))));
+    });
+    test("held comments: hidden from others, visible to their author through an author-scoped query", async () => {
+      const comments = (who) => collection(who, "posts/visible/comments");
+      await assertFails(getDoc(doc(as(ALICE), "posts/visible/comments", "c-held")));
+      await assertSucceeds(getDocs(query(comments(as(ALICE)), where("isDeleted", "==", false), where("isQuarantined", "==", false))));
+      await assertSucceeds(getDocs(query(comments(as(BOB)), where("authorId", "==", BOB), where("isQuarantined", "==", true))));
+      await assertFails(getDocs(comments(as(ALICE))));
+      await assertSucceeds(getDoc(doc(admin(), "posts/visible/comments", "c-held")));
+    });
+  });
+
   test("posts are created only by createPost (screened), never directly", async () => {
     await assertFails(setDoc(doc(as(BOB), "posts", "p-b"), newPost(BOB)));
     await assertFails(setDoc(doc(as(BOB), "posts", "p-b"), newPost(ALICE)));

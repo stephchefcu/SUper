@@ -356,8 +356,14 @@ export default function ProfilePage() {
                  <div key={post.id} className="bg-white border border-border p-4 rounded-3xl flex items-start gap-4">
                     <div className="w-10 h-10 rounded-full bg-secondary shrink-0"></div>
                     <div>
-                      <p className="text-sm font-medium"><span className="font-bold">You</span> posted a <span className="font-bold text-primary">{post.type}</span>.</p>
+                      <p className="text-sm font-medium"><span className="font-bold">You</span> posted a <span className="font-bold text-primary">{post.postType || post.type}</span>.</p>
                       <p className="text-muted-foreground text-sm mt-1">"{post.content || post.title}"</p>
+                      {post.isQuarantined && !post.isDeleted && (
+                        <p className="text-xs font-bold text-primary mt-2">Pending safety review. Only you can see this post for now.</p>
+                      )}
+                      {post.isDeleted && (
+                        <p className="text-xs font-bold text-muted-foreground mt-2">Removed by moderators.</p>
+                      )}
                     </div>
                  </div>
               ))}
