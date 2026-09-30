@@ -256,14 +256,16 @@ function ChatInterface() {
     if (!report) return;
     setSharing(true);
     try {
-      await httpsCallable(functions, "createPost")({
+      const res = await httpsCallable<Record<string, unknown>, { quarantined: boolean }>(functions, "createPost")({
         postType: "Moment",
         content: `${report.generatedTitle}\n\n${report.theVerdict}`,
         linkedReportId: report.id,
         tags: [],
         media: [],
       });
-      toast.success("Shared to the Community feed!");
+      toast.success(res.data.quarantined
+        ? "Shared. It will appear in the feed after a quick safety review."
+        : "Shared to the Community feed!");
       setReport(null);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {

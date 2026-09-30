@@ -39,8 +39,10 @@ export default function CommunityPage() {
     setLoading(true);
 
     try {
-      let q = collection(db, "posts") as any;
-      
+      // Public feeds only ever ask for visible posts: the rules refuse any query that could return
+      // quarantined content (held posts are shown only to their author, on their profile).
+      let q = query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", false)) as any;
+
       if (activeTab !== "all" && activeTab !== "foryou") {
         q = query(q, where("postType", "==", activeTab));
       }
@@ -55,9 +57,7 @@ export default function CommunityPage() {
       }
 
       const snap = await getDocs(q);
-      // Quarantined posts (held for safety review) are visible only to their author
-      let newPosts = snap.docs.map(doc => ({ id: doc.id, ...(doc.data() as any) }))
-        .filter((p: any) => !p.isDeleted && (!p.isQuarantined || p.authorId === user?.uid));
+      let newPosts = snap.docs.map(doc => ({ id: doc.id, ...(doc.data() as any) }));
 
             if (activeTab === "foryou") {
         const now = Date.now();
@@ -531,14 +531,23 @@ function SinglePostModal({ post, children }: { post: PostData, children: React.R
 
   useEffect(() => {
     if (!open) return;
-    const q = query(collection(db, `posts/${post.id}/comments`), orderBy("createdAt", "asc"));
-    const unsub = onSnapshot(q, snap => {
-      // Quarantined comments are visible only to their author until a moderator reviews them
-      setComments(snap.docs.map(d => ({ id: d.id, ...d.data() }))
-        .filter((c: any) => !c.isDeleted && (!c.isQuarantined || c.authorId === user?.uid)));
-    });
-    return () => unsub();
-  }, [open, post.id]);
+    const commentsRef = collection(db, `posts/${post.id}/comments`);
+    // Everyone sees visible comments; authors also see their own held (quarantined) comments,
+    // which the rules only allow through a query scoped to the author.
+    let visible: any[] = [];
+    let ownHeld: any[] = [];
+    const publish = () => setComments(
+      [...visible, ...ownHeld].sort((a, b) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0)));
+
+    const unsubVisible = onSnapshot(
+      query(commentsRef, where("isDeleted", "==", false), where("isQuarantined", "==", false), orderBy("createdAt", "asc")),
+      snap => { visible = snap.docs.map(d => ({ id: d.id, ...d.data() })); publish(); });
+    const unsubOwn = user ? onSnapshot(
+      query(commentsRef, where("authorId", "==", user.uid), where("isQuarantined", "==", true)),
+      snap => { ownHeld = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter((c: any) => !c.isDeleted); publish(); })
+      : () => {};
+    return () => { unsubVisible(); unsubOwn(); };
+  }, [open, post.id, user]);
 
   const handleSend = async () => {
     if (!user || !commentText.trim()) return;
@@ -617,6 +626,9 @@ function SinglePostModal({ post, children }: { post: PostData, children: React.R
                       <span className="text-xs font-bold text-primary mr-1">@{c.parentName}</span>
                     )}
                     <span className="text-sm break-words">{c.content}</span>
+                    {c.isQuarantined && (
+                      <span className="block text-xs font-bold text-primary mt-1">Pending safety review. Only you can see this.</span>
+                    )}
                   </div>
                   <div className="flex items-center gap-4 mt-1 ml-2 text-xs font-bold text-muted-foreground">
                     <button className="hover:text-foreground transition-colors" onClick={() => handleReplyClick(c)}>Reply</button>
@@ -687,7 +699,7 @@ function CreatePostModal() {
     setLoading(true);
     try {
       // createPost screens the text, decides the author identity and sets every server field
-      await httpsCallable(functions, "createPost")({
+      const res = await httpsCallable<Record<string, unknown>, { postId: string; quarantined: boolean }>(functions, "createPost")({
         postType,
         asProjectId: authorType === "User" ? null : authorType,
         title: postType === "Collab" ? title : "",
@@ -696,6 +708,11 @@ function CreatePostModal() {
         tags: postType === "Collab" ? tagsStr.split(",").map(t => t.trim()).filter(Boolean) : [],
         expiry: postType === "Collab" ? expiry : null,
       });
+      if (res.data.quarantined) {
+        toast.info("Your post is being reviewed by our safety team. It will appear in the feed once approved. You can see it on your profile.");
+      } else {
+        toast.success("Posted!");
+      }
       setOpen(false);
       setContent("");
       setTitle("");

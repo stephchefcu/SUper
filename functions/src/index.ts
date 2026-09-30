@@ -2431,7 +2431,7 @@ export const createPost = functions.https.onCall(async (data, context) => {
     createdAt: FieldValue.serverTimestamp(),
   });
   await batch.commit();
-  return { postId: postRef.id };
+  return { postId: postRef.id, quarantined: screening.quarantine };
 });
 
 // ---- Community: comments ----
