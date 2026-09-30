@@ -235,11 +235,28 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
             )}
 
             {userRole === "Leader" && (
-              <Link href={`/projects/${params.id}/manage`}>
-                <Button className="rounded-2xl h-12 px-8 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
-                  Manage Project
-                </Button>
-              </Link>
+              <>
+                <Link href={`/projects/${params.id}/manage`}>
+                  <Button className="rounded-2xl h-12 px-8 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
+                    Manage Project
+                  </Button>
+                </Link>
+                {(project?.leaderCount || 0) > 1 ? (
+                  <Button onClick={handleLeave} variant="outline" className="rounded-2xl h-12 px-8 font-bold text-destructive border-destructive hover:bg-destructive/10 btn-spring">
+                    Leave Project
+                  </Button>
+                ) : (
+                  // The only Leader can't leave: hand over or archive instead.
+                  <>
+                    <Link href={`/projects/${params.id}/manage#roster`}>
+                      <Button variant="outline" className="rounded-2xl h-12 px-6 font-bold btn-spring">Transfer Leadership</Button>
+                    </Link>
+                    <Link href={`/projects/${params.id}/manage#danger`}>
+                      <Button variant="outline" className="rounded-2xl h-12 px-6 font-bold text-destructive border-destructive hover:bg-destructive/10 btn-spring">Archive Project</Button>
+                    </Link>
+                  </>
+                )}
+              </>
             )}
           </div>
         </div>

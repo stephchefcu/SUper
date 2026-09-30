@@ -1106,6 +1106,25 @@ describe("Collab closing and expiry (Collab Applicants - Review & Expiry)", () =
   });
 });
 
+describe("waitlist position (Flow: Unregister & Waitlist)", () => {
+  test("each waitlisted student gets their place in line; others get nothing", async () => {
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: 1 });
+    const [a, b, c] = [id("s"), id("s"), id("s")];
+    const [ta, tb, tc] = await Promise.all([a, b, c].map((u) => createTestUser(u)));
+    for (const token of [ta, tb, tc]) await call("joinEvent", { eventId }, { token });
+
+    const positions = async (token) => (await call("getWaitlistPositions", { eventIds: [eventId] }, { token })).data.positions;
+    assert.deepEqual(await positions(ta), {}, "registered, not waitlisted");
+    assert.deepEqual(await positions(tb), { [eventId]: 1 });
+    assert.deepEqual(await positions(tc), { [eventId]: 2 });
+
+    await call("leaveEvent", { eventId }, { token: tb });
+    assert.deepEqual(await positions(tc), { [eventId]: 1 }, "moves up when someone ahead leaves");
+  });
+});
+
 describe("editPost", () => {
   test("only the author edits; new mentions are notified once; edits are rescreened", async () => {
     const [author, old, fresh] = [id("m"), id("m"), id("m")];

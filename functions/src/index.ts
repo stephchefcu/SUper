@@ -45,6 +45,7 @@ const RATE_LIMITS = {
   accountDeletion: { max: 5, windowMs: DAY }, // request + restore
   acceptTerms: { max: 10, windowMs: HOUR },
   postEdits: { max: 20, windowMs: HOUR }, // editPost, closeCollab
+  waitlistLookup: { max: 60, windowMs: MINUTE },
 };
 type RateLimitAction = keyof typeof RATE_LIMITS;
 
@@ -149,6 +150,22 @@ export const leaveEvent = functions.https.onCall(async (data, context) => {
   
   await removeAttendee(eventId, context.auth.uid);
   return { success: true };
+});
+
+// "You're #N on the waitlist": students can't read other attendee docs, so the server counts.
+export const getWaitlistPositions = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'waitlistLookup');
+  const eventIds = requireStringArray(data?.eventIds, 'eventIds', 20, 128);
+  const positions: Record<string, number> = {};
+  await Promise.all(eventIds.map(async (eventId) => {
+    const attendees = db.collection(`events/${eventId}/attendees`);
+    const mine = (await attendees.doc(uid).get()).data();
+    if (mine?.status !== 'Waitlisted' || !mine.joinedAt) return;
+    const ahead = await attendees.where('status', '==', 'Waitlisted').where('joinedAt', '<', mine.joinedAt).count().get();
+    positions[eventId] = ahead.data().count + 1;
+  }));
+  return { positions };
 });
 
 // Cancel a registration or waitlist spot in one transaction; a freed seat promotes the earliest

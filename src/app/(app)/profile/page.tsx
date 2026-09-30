@@ -18,6 +18,7 @@ import { collection, query, where, getDocs, doc, updateDoc, orderBy, limit as db
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
+import { getWaitlistPositions } from "@/lib/events";
 
 import { ImageUpload } from "@/components/image-upload";
 import { Switch } from "@/components/ui/switch";
@@ -143,19 +144,24 @@ export default function ProfilePage() {
         const attendeesQ = query(collectionGroup(db, 'attendees'), where('userId', '==', user.uid));
         const attendeesSnap = await getDocs(attendeesQ);
         
+        // Upcoming tickets only (not ended, not cancelled), with the attendee status
         const myEventsList: GenericDoc[] = [];
         const eventPromises = attendeesSnap.docs.map(async (docSnap) => {
           const eventRef = docSnap.ref.parent.parent;
           if (eventRef) {
              const evDoc = await getDoc(eventRef);
-             if (evDoc.exists()) {
-                myEventsList.push({ id: evDoc.id, ...evDoc.data() });
+             const ev = evDoc.data();
+             const ended = (ev?.endDateTime?.toMillis?.() ?? 0) < Date.now();
+             if (ev && !ended && ev.status !== "Cancelled") {
+                myEventsList.push({ id: evDoc.id, ...ev, attendeeStatus: docSnap.data().status });
              }
           }
         });
         await Promise.all(eventPromises);
-        
-        setMyEvents(myEventsList);
+        myEventsList.sort((a, b) => (a.startDateTime?.toMillis?.() ?? 0) - (b.startDateTime?.toMillis?.() ?? 0));
+        const waitlisted = myEventsList.filter(e => e.attendeeStatus === "Waitlisted").map(e => e.id);
+        const positions = await getWaitlistPositions(waitlisted).catch(() => ({} as Record<string, number>));
+        setMyEvents(myEventsList.map(e => ({ ...e, waitlistPosition: positions[e.id] })));
 
         // Fetch Activity Feed (Moments)
         const actQ = query(collection(db, "posts"), where("authorId", "==", user.uid), orderBy("createdAt", "desc"), dbLimit(5));
@@ -395,13 +401,16 @@ export default function ProfilePage() {
             myEvents.map(e => (
               <div key={e.id} className="bg-white p-6 rounded-3xl border border-border flex flex-col md:flex-row gap-6 justify-between items-center hover:border-primary transition-colors">
                 <div>
-                  <Badge variant="outline" className="mb-2 font-bold text-primary border-primary/20 bg-primary/10">Confirmed</Badge>
+                  <Badge variant="outline" className="mb-2 font-bold text-primary border-primary/20 bg-primary/10">
+                    {e.attendeeStatus === "Waitlisted" ? (e.waitlistPosition ? `Waitlist #${e.waitlistPosition}` : "Waitlisted")
+                      : e.attendeeStatus === "CheckedIn" ? "Checked in" : "Confirmed"}
+                  </Badge>
                   <h3 className="font-bold text-xl">{e.title}</h3>
                   <p className="text-muted-foreground font-medium mt-1">{e.location}</p>
                 </div>
                 <Link href={`/events/${e.id}`}>
                   <Button className="w-full md:w-auto rounded-2xl h-12 px-8 font-bold bg-foreground text-background hover:bg-foreground/90 btn-spring shrink-0">
-                    <QrCode className="w-5 h-5 mr-2" /> View Ticket
+                    <QrCode className="w-5 h-5 mr-2" /> {e.attendeeStatus === "Waitlisted" ? "View Event" : "View Ticket"}
                   </Button>
                 </Link>
               </div>
