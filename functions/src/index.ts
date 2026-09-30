@@ -202,17 +202,13 @@ async function removeAttendee(eventId: string, uid: string) {
         });
 
         // Create a notification for the promoted user
-        const notifRef = db.collection('notifications').doc();
-        t.set(notifRef, {
+        t.set(db.collection('notifications').doc(), notificationDoc({
           receiverId: promotedWaitlistId,
-          senderId: 'system',
+          senderId: eventData.projectId || 'system',
           type: 'WaitlistPromoted',
-          message: `You have been promoted from the waitlist for "${eventData.title}"!`,
-          eventId,
-          isRead: false,
-          createdAt: FieldValue.serverTimestamp(),
-          expireAt: Timestamp.fromDate(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000)) // 90 days TTL
-        });
+          message: `A spot opened up: you're now registered for "${eventData.title}"!`,
+          linkUrl: `/events/${eventId}`,
+        }));
       } else {
         // No one on waitlist, just leave normally
         t.update(eventRef, {
@@ -399,25 +395,22 @@ export const submitGameScore = functions.https.onCall(async (data, context) => {
   return { success: true };
 });
 
-export const completePastEvents = functions.pubsub.schedule('every 1 hours').onRun(async (context) => {
+// Event Lifecycle: status is stored for queries, but callables and the UI always derive the phase
+// from the timestamps, because this job can lag. Cancelled is permanent and never touched here.
+export const updateEventStatuses = functions.pubsub.schedule('every 15 minutes').onRun(async () => {
   const now = Timestamp.now();
-  const eventsSnap = await db.collection('events')
-    .where('status', '==', 'Upcoming')
-    .where('endDateTime', '<', now)
-    .get();
-
-  if (eventsSnap.empty) return null;
-
-  const batch = db.batch();
-  eventsSnap.forEach(doc => {
-    batch.update(doc.ref, { 
-      status: 'Completed', 
-      updatedAt: FieldValue.serverTimestamp() 
-    });
-  });
-
-  await batch.commit();
-  console.log(`Auto-completed ${eventsSnap.size} events.`);
+  const [started, ended] = await Promise.all([
+    db.collection('events').where('status', '==', 'Upcoming').where('startDateTime', '<=', now).get(),
+    db.collection('events').where('status', 'in', ['Upcoming', 'Active']).where('endDateTime', '<', now).get(),
+  ]);
+  const endedIds = new Set(ended.docs.map((d) => d.id));
+  const ops: Array<(b: FirebaseFirestore.WriteBatch) => void> = [
+    ...ended.docs.map((d) => (b: FirebaseFirestore.WriteBatch) => b.update(d.ref, { status: 'Completed', updatedAt: FieldValue.serverTimestamp() })),
+    ...started.docs.filter((d) => !endedIds.has(d.id))
+      .map((d) => (b: FirebaseFirestore.WriteBatch) => b.update(d.ref, { status: 'Active', updatedAt: FieldValue.serverTimestamp() })),
+  ];
+  await commitInChunks(ops);
+  console.log(`Event statuses: ${ops.length - endedIds.size} active, ${endedIds.size} completed.`);
   return null;
 });
 
@@ -667,25 +660,17 @@ export const onEventUpdate = functions.firestore
 export const onApplicantCreate = functions.firestore
   .document('posts/{postId}/applicants/{userId}')
   .onCreate(async (snap, context) => {
-    const { postId } = context.params;
-    const applicantId = context.params.userId;
-    const postDoc = await db.collection('posts').doc(postId).get();
-    
-    if (!postDoc.exists) return null;
-    const postData = postDoc.data()!;
-    const applicantData = snap.data();
-
-    const notifRef = db.collection('notifications').doc();
-    return notifRef.set({
-      receiverId: postData.authorId,
-      senderId: applicantId,
+    const post = (await db.collection('posts').doc(context.params.postId).get()).data();
+    if (!post) return null;
+    // The pitch is not copied into the notification.
+    await db.collection('notifications').add(notificationDoc({
+      receiverId: post.authorId,
+      senderId: context.params.userId,
       type: 'CollabRequest',
-      message: `Someone applied to your Collab: "${postData.title}"`,
-      linkUrl: `/profile/${applicantId}`,
-      isRead: false,
-      createdAt: FieldValue.serverTimestamp(),
-      expireAt: Timestamp.fromDate(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000))
-    });
+      message: `Someone applied to your Collab: "${post.title || 'Collab'}"`,
+      linkUrl: `/community?post=${context.params.postId}`,
+    }));
+    return null;
   });
 
 // Comment Data Schema, Cascade Rule: posts are never hard-deleted, so the cascade runs when a post's
@@ -699,26 +684,18 @@ export const cascadeDeleteComments = functions.firestore
     return null;
   });
 
-export const cleanupOldNotifications = functions.pubsub.schedule('every 24 hours').onRun(async (context) => {
-  const thirtyDaysAgo = Timestamp.fromDate(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
-  try {
-    const snap = await db.collection('notifications')
-      .where('isRead', '==', true)
-      .where('createdAt', '<', thirtyDaysAgo)
-      .limit(500)
-      .get();
-    
-    if (snap.empty) return null;
-    
-    const batch = db.batch();
-    snap.forEach(doc => batch.delete(doc.ref));
-    await batch.commit();
-    console.log(`Deleted ${snap.size} old notifications.`);
-  } catch (error) {
-    console.error("Error cleaning up notifications:", error);
-  }
-  return null;
-});
+// Notification TTL: Firestore's TTL policy deletes on expireAt (set to createdAt + 90 days on create).
+// Once read, a notification lives at most 30 more days. TTL deletion can lag; the UI never relies on it.
+export const onNotificationRead = functions.firestore
+  .document('notifications/{notifId}')
+  .onUpdate(async (change) => {
+    if (change.before.data().isRead === true || change.after.data().isRead !== true) return null;
+    const readCap = Date.now() + 30 * DAY;
+    const current = change.after.data().expireAt?.toMillis?.() ?? Infinity;
+    if (current <= readCap) return null;
+    await change.after.ref.update({ expireAt: Timestamp.fromMillis(readCap) });
+    return null;
+  });
 
 // --- Phase 1.2 & 1.3: Counter Triggers ---
 
@@ -815,79 +792,55 @@ export const onApplicantCount = functions.firestore
 
 
 // --- EVENT REMINDERS ---
-export const sendEventReminders = functions.pubsub.schedule('every 1 hours').onRun(async (context) => {
-  const now = Date.now();
-  const oneHour = 60 * 60 * 1000;
-  const twentyFourHours = 24 * 60 * 60 * 1000;
-
-  const window24hStart = new Date(now + twentyFourHours - oneHour);
-  const window24hEnd = new Date(now + twentyFourHours);
-  const window1hStart = new Date(now);
-  const window1hEnd = new Date(now + oneHour);
-
-  // Look for events starting in next 24h that haven't sent 24h reminder
-  const events24h = await db.collection('events')
-    .where('approvalStatus', '==', 'Approved')
-    .where('startDateTime', '>=', Timestamp.fromDate(window24hStart))
-    .where('startDateTime', '<=', Timestamp.fromDate(window24hEnd))
-    .get();
-
-  for (const doc of events24h.docs) {
-    const data = doc.data();
-    if (data.status === 'Cancelled' || data.reminder24hSent) continue;
-    
-    // Get attendees
-    const attendeesSnap = await doc.ref.collection('attendees').where('status', '==', 'Registered').get();
-    const batch = db.batch();
-    attendeesSnap.forEach(attDoc => {
-      const notifRef = db.collection('notifications').doc();
-      batch.set(notifRef, {
-        receiverId: attDoc.id,
-        senderId: 'system',
-        type: 'EventReminder',
-        message: `Reminder: "${data.title}" starts in 24 hours!`,
-        eventId: doc.id,
-        isRead: false,
-        createdAt: FieldValue.serverTimestamp(),
-        expireAt: Timestamp.fromDate(new Date(now + 90 * 24 * 60 * 60 * 1000))
-      });
-    });
-    batch.update(doc.ref, { reminder24hSent: true });
-    await batch.commit();
+// Flow: Event Reminders. 24h and 1h reminders to Registered attendees only (waitlisted students have
+// no ticket yet), skipping anyone whose notificationPrefs.eventReminders is false. The sent timestamp
+// is checked, not the exact window, so a missed run still sends the reminder on the next one.
+async function sendReminder(eventRef: FirebaseFirestore.DocumentReference, event: FirebaseFirestore.DocumentData, message: string) {
+  let last: FirebaseFirestore.QueryDocumentSnapshot | null = null;
+  for (;;) {
+    let page = eventRef.collection('attendees').where('status', '==', 'Registered').orderBy('__name__').limit(400);
+    if (last) page = page.startAfter(last);
+    const attendees = await page.get();
+    if (attendees.empty) break;
+    last = attendees.docs[attendees.docs.length - 1];
+    const accounts = await db.getAll(...attendees.docs.map((a) => db.doc(`users/${a.id}/private/account`)));
+    const receivers = attendees.docs.map((a) => a.id)
+      .filter((_, i) => accounts[i].data()?.notificationPrefs?.eventReminders !== false);
+    await notifyMany(receivers, { senderId: event.projectId || 'system', type: 'EventReminder', message, linkUrl: `/events/${eventRef.id}` });
+    if (attendees.size < 400) break;
   }
+}
 
-  // Look for events starting in next 1h
-  const events1h = await db.collection('events')
-    .where('approvalStatus', '==', 'Approved')
-    .where('startDateTime', '>=', Timestamp.fromDate(window1hStart))
-    .where('startDateTime', '<=', Timestamp.fromDate(window1hEnd))
-    .get();
+export const sendEventReminders = functions
+  .runWith({ timeoutSeconds: 300 })
+  .pubsub.schedule('every 15 minutes').onRun(async () => {
+    const now = Date.now();
+    const soon = await db.collection('events')
+      .where('approvalStatus', '==', 'Approved')
+      .where('status', '==', 'Upcoming')
+      .where('startDateTime', '>', Timestamp.fromMillis(now))
+      .where('startDateTime', '<=', Timestamp.fromMillis(now + DAY))
+      .get();
 
-  for (const doc of events1h.docs) {
-    const data = doc.data();
-    if (data.status === 'Cancelled' || data.reminder1hSent) continue;
-    
-    // Get attendees
-    const attendeesSnap = await doc.ref.collection('attendees').where('status', '==', 'Registered').get();
-    const batch = db.batch();
-    attendeesSnap.forEach(attDoc => {
-      const notifRef = db.collection('notifications').doc();
-      batch.set(notifRef, {
-        receiverId: attDoc.id,
-        senderId: 'system',
-        type: 'EventReminder',
-        message: `Reminder: "${data.title}" starts in 1 hour!`,
-        eventId: doc.id,
-        isRead: false,
-        createdAt: FieldValue.serverTimestamp(),
-        expireAt: Timestamp.fromDate(new Date(now + 90 * 24 * 60 * 60 * 1000))
-      });
-    });
-    batch.update(doc.ref, { reminder1hSent: true });
-    await batch.commit();
-  }
-});
-
+    for (const eventDoc of soon.docs) {
+      const event = eventDoc.data();
+      const msLeft = event.startDateTime.toMillis() - now;
+      try {
+        if (msLeft <= HOUR && !event.reminder1hSentAt) {
+          await sendReminder(eventDoc.ref, event, `Reminder: "${event.title}" starts within the hour.`);
+          // An event that is already this close never also gets the 24h reminder.
+          await eventDoc.ref.update({ reminder1hSentAt: Timestamp.now(), reminder24hSentAt: event.reminder24hSentAt || Timestamp.now() });
+        } else if (msLeft > HOUR && !event.reminder24hSentAt) {
+          const hours = Math.round(msLeft / HOUR);
+          await sendReminder(eventDoc.ref, event, `Reminder: "${event.title}" starts ${hours >= 20 ? 'tomorrow' : `in about ${hours} hours`}.`);
+          await eventDoc.ref.update({ reminder24hSentAt: Timestamp.now() });
+        }
+      } catch (e) {
+        console.error(`Reminder for event ${eventDoc.id} failed; it will be retried`, e);
+      }
+    }
+    return null;
+  });
 
 // --- CONTENT SCREENING PIPELINE ---
 // Screening runs synchronously inside every write callable (see screenText). This built-in list is
@@ -1041,17 +994,13 @@ export const toggleFollow = functions.https.onCall(async (data, context) => {
       t.update(currentUserRef, { followingCount: FieldValue.increment(1) });
       t.update(targetUserRef, { followersCount: FieldValue.increment(1) });
       
-      // Notification
-      const notifRef = db.collection('notifications').doc();
-      t.set(notifRef, {
+      t.set(db.collection('notifications').doc(), notificationDoc({
         receiverId: targetUserId,
         senderId: currentUserId,
         type: 'NewFollower',
         message: 'started following you',
-        isRead: false,
-        createdAt: FieldValue.serverTimestamp(),
-        expireAt: Timestamp.fromDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))
-      });
+        linkUrl: `/profile/${currentUserId}`,
+      }));
     }
   });
   
@@ -1060,56 +1009,52 @@ export const toggleFollow = functions.https.onCall(async (data, context) => {
 
 
 // --- MENTIONS RESOLUTION ---
-async function resolveMentionsAndNotify(text: string, senderId: string, type: 'post' | 'comment', sourceId: string) {
-  if (!text) return;
-  const mentions = text.match(/@([a-zA-Z0-9_]+)/g);
-  if (!mentions) return;
-  
-  const uniqueMentions = [...new Set(mentions.map(m => m.slice(1).toLowerCase()))];
-  
-  // Need to process sequentially or chunked due to limit on where/in queries, but doing individual queries is fine for low volume
-  const batch = db.batch();
-  
-  for (const username of uniqueMentions) {
-    const userQuery = await db.collection('users').where('username', '==', username).limit(1).get();
-    if (!userQuery.empty) {
-      const targetUserId = userQuery.docs[0].id;
-      if (targetUserId === senderId) continue;
-      
-      const notifRef = db.collection('notifications').doc();
-      batch.set(notifRef, {
-        receiverId: targetUserId,
-        senderId: senderId,
-        type: 'Mention',
-        message: type === 'post' ? 'mentioned you in a post' : 'mentioned you in a comment',
-        sourceId: sourceId,
-        isRead: false,
-        createdAt: FieldValue.serverTimestamp(),
-        expireAt: Timestamp.fromDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))
-      });
-    }
+// Flow: @Mentions. Same charset as usernames; handles are lowercased, trailing dots trimmed and
+// de-duplicated. Resolved through /usernames, sent only for content that passed screening, and only
+// to active users who have not turned mention notifications off.
+const MENTION_RE = /@([a-z0-9_.]{3,20})/gi;
+
+function extractMentions(text: string): string[] {
+  const handles = new Set<string>();
+  for (const m of String(text || '').matchAll(MENTION_RE)) {
+    const handle = m[1].toLowerCase().replace(/\.+$/, '');
+    if (handle.length >= 3) handles.add(handle);
   }
-  
-  await batch.commit();
+  return [...handles];
 }
 
-export const onPostMention = functions.firestore
-  .document('posts/{postId}')
-  .onCreate(async (snap, context) => {
-    const data = snap.data();
-    if (data.isQuarantined) return; // no fan-out for content held for safety review
-    const text = `${data.title || ''} ${data.content || ''}`;
-    await resolveMentionsAndNotify(text, data.authorId, 'post', context.params.postId);
-  });
+function requireMentionLimit(text: string, max: number): string[] {
+  const handles = extractMentions(text);
+  if (handles.length > max) {
+    throw new functions.https.HttpsError('invalid-argument', `You can mention up to ${max} people here.`);
+  }
+  return handles;
+}
 
-export const onCommentMention = functions.firestore
-  .document('posts/{postId}/comments/{commentId}')
-  .onCreate(async (snap, context) => {
-    const data = snap.data();
-    if (data.isQuarantined) return; // no fan-out for content held for safety review
-    await resolveMentionsAndNotify(data.content || '', data.authorId, 'comment', context.params.postId);
+async function notifyMentions(handles: string[], senderId: string, where: 'post' | 'comment', linkUrl: string) {
+  if (handles.length === 0) return;
+  const claims = await db.getAll(...handles.map((h) => db.collection('usernames').doc(h)));
+  const uids = [...new Set(claims.map((c) => c.data()?.uid as string | undefined))]
+    .filter((u): u is string => !!u && u !== senderId);
+  if (uids.length === 0) return;
+  const [profiles, accounts, sender] = await Promise.all([
+    db.getAll(...uids.map((u) => db.collection('users').doc(u))),
+    db.getAll(...uids.map((u) => db.doc(`users/${u}/private/account`))),
+    db.collection('users').doc(senderId).get(),
+  ]);
+  const receivers = uids.filter((_, i) => {
+    const p = profiles[i].data();
+    if (!p || p.isSuspended || p.isPendingDeletion || p.isDeleted) return false;
+    return accounts[i].data()?.notificationPrefs?.mentions !== false; // dropped silently
   });
-
+  // No post text is copied; name and avatar come from the sender's public profile.
+  await notifyMany(receivers, {
+    senderId,
+    type: 'Mention',
+    message: `@${sender.data()?.username || 'someone'} mentioned you in a ${where}`,
+    linkUrl,
+  });
+}
 
 // --- ACCOUNT DELETION FLOW ---
 // Flow: Account Deletion & Data Retention. requestDeletion starts a 14-day grace period (profile hidden,
@@ -2424,19 +2369,48 @@ export const initAccount = functions.https.onCall(async (data, context) => {
   return { success: true };
 });
 
-// ---- flagCount: counted from one flag doc per reporter (doc ID = reporter UID), never client-written ----
-export const onPostFlagCreate = functions.firestore
-  .document('posts/{postId}/flags/{userId}')
-  .onCreate(async (snap, context) => {
-    await db.collection('posts').doc(context.params.postId).update({ flagCount: FieldValue.increment(1) });
-    return null;
-  });
+// ---- Report & Flag Schema: /reports/{targetType}_{targetId}_{reporterId}, created only by reportContent ----
+// The deterministic ID means each student can report a target once, so flagCount counts distinct reporters.
+export const reportContent = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'report');
 
-export const onCommentFlagCreate = functions.firestore
-  .document('posts/{postId}/comments/{commentId}/flags/{userId}')
-  .onCreate(async (snap, context) => {
-    await db.doc(`posts/${context.params.postId}/comments/${context.params.commentId}`)
-      .update({ flagCount: FieldValue.increment(1) });
+  const targetType = requireString(data?.targetType, 'targetType', 10);
+  if (!['Post', 'Comment'].includes(targetType)) throw new functions.https.HttpsError('invalid-argument', 'Invalid targetType.');
+  const postId = requireString(data?.postId, 'postId', 128);
+  const commentId = targetType === 'Comment' ? requireString(data?.commentId, 'commentId', 128) : '';
+  const reason = requireString(data?.reason, 'reason', 500);
+
+  const target = (await (commentId ? db.doc(`posts/${postId}/comments/${commentId}`) : db.collection('posts').doc(postId)).get()).data();
+  if (!target || target.isDeleted) throw new functions.https.HttpsError('not-found', 'Content not found.');
+  if (target.authorId === uid) throw new functions.https.HttpsError('failed-precondition', "You can't report your own content.");
+
+  const targetId = commentId || postId;
+  try {
+    await db.collection('reports').doc(`${targetType}_${targetId}_${uid}`).create({
+      targetId,
+      targetType,
+      postId, // lets the trigger and admins find a comment
+      reporterId: uid,
+      reason,
+      status: 'Open',
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  } catch (e) {
+    if ((e as { code?: number }).code === 6) throw new functions.https.HttpsError('already-exists', 'You already reported this.');
+    throw e;
+  }
+  return { success: true };
+});
+
+export const onReportCreate = functions.firestore
+  .document('reports/{reportId}')
+  .onCreate(async (snap) => {
+    const report = snap.data();
+    const ref = report.targetType === 'Comment'
+      ? db.doc(`posts/${report.postId}/comments/${report.targetId}`)
+      : db.collection('posts').doc(report.targetId);
+    await ref.update({ flagCount: FieldValue.increment(1) });
     return null;
   });
 
@@ -2542,6 +2516,7 @@ export const createPost = functions.https.onCall(async (data, context) => {
     expiresAt = Timestamp.fromMillis(Date.now() + COLLAB_EXPIRY_MS[expiry]);
   }
 
+  const mentions = requireMentionLimit(`${title} ${content}`, 5);
   const screening = await screenText([title, content, ...tags], { onBorderline: 'quarantine' });
 
   // Identity is decided server-side: personal account, or an Approved project the caller leads.
@@ -2601,6 +2576,7 @@ export const createPost = functions.https.onCall(async (data, context) => {
     createdAt: FieldValue.serverTimestamp(),
   });
   await batch.commit();
+  if (!screening.quarantine) await notifyMentions(mentions, uid, 'post', `/community?post=${postRef.id}`);
   return { postId: postRef.id, quarantined: screening.quarantine };
 });
 
@@ -2611,6 +2587,7 @@ export const createComment = functions.https.onCall(async (data, context) => {
 
   const postId = requireString(data?.postId, 'postId', 128);
   const content = requireString(data?.content, 'content', 2000);
+  const mentions = requireMentionLimit(content, 3);
   const parentId = requireString(data?.parentId, 'parentId', 128, false);
   const parentName = requireString(data?.parentName, 'parentName', 100, false);
 
@@ -2643,6 +2620,9 @@ export const createComment = functions.https.onCall(async (data, context) => {
     isDeleted: false,
     createdAt: FieldValue.serverTimestamp(),
   });
+  if (!screening.quarantine) {
+    await notifyMentions(mentions, uid, 'comment', `/community?post=${postId}#comment-${commentRef.id}`);
+  }
   return { commentId: commentRef.id, quarantined: screening.quarantine };
 });
 
@@ -3314,18 +3294,27 @@ export const adminModerateContent = functions.https.onCall(async (data, context)
   const ref = commentId ? db.doc(`posts/${postId}/comments/${commentId}`) : db.collection('posts').doc(postId);
   if (!(await ref.get()).exists) throw new functions.https.HttpsError('not-found', 'Content not found.');
 
+  const openReports = await db.collection('reports')
+    .where('targetType', '==', commentId ? 'Comment' : 'Post')
+    .where('targetId', '==', commentId || postId)
+    .where('status', '==', 'Open').get();
+  const closeReports = (status: string) => commitInChunks(openReports.docs.map((r) => (b: FirebaseFirestore.WriteBatch) =>
+    b.update(r.ref, { status, decidedBy: adminId, decidedAt: FieldValue.serverTimestamp() })));
+
   if (action === 'delete') {
-    // Soft delete; a post's comments are cascade-soft-deleted by the existing trigger.
+    // Soft delete; a post's comments are cascade-soft-deleted by cascadeDeleteComments.
     await ref.update({ isDeleted: true, deletedBy: adminId, deletedAt: FieldValue.serverTimestamp() });
+    await closeReports('ActionTaken');
   } else if (action === 'approveQuarantine') {
+    const content = (await ref.get()).data() || {};
     await ref.update({ isQuarantined: false, quarantineReason: null, reviewedBy: adminId, reviewedAt: FieldValue.serverTimestamp() });
+    // The content has now passed review, so its mentions go out.
+    await notifyMentions(extractMentions(`${content.title || ''} ${content.content || ''}`), content.authorId,
+      commentId ? 'comment' : 'post', commentId ? `/community?post=${postId}#comment-${commentId}` : `/community?post=${postId}`);
   } else {
-    // Dismiss: clear the reports so the same students can report again later if needed.
-    const flags = await ref.collection('flags').get();
-    await commitInChunks([
-      ...flags.docs.map((f) => (b: FirebaseFirestore.WriteBatch) => b.delete(f.ref)),
-      (b: FirebaseFirestore.WriteBatch) => b.update(ref, { flagCount: 0, reportsDismissedAt: FieldValue.serverTimestamp() }),
-    ]);
+    // Dismiss: the reports are closed and the item leaves the reported queue.
+    await closeReports('Dismissed');
+    await ref.update({ flagCount: 0, reportsDismissedAt: FieldValue.serverTimestamp() });
   }
   await writeAudit(adminId, action, commentId ? 'comment' : 'post', commentId || postId, commentId ? { postId } : {});
   return { success: true };

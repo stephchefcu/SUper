@@ -248,9 +248,9 @@ describe("community", () => {
     await assertFails(setDoc(doc(as(BOB), "posts/post1/votes", BOB), { userId: BOB, value: 50 }));
     await assertFails(setDoc(doc(as(BOB), "posts/post1/votes", ALICE), { userId: ALICE, value: 1 }));
   });
-  test("flags: one per reporter, not readable by clients", async () => {
-    await assertSucceeds(setDoc(doc(as(BOB), "posts/post1/flags", BOB), { reason: "spam", createdAt: serverTimestamp() }));
-    await assertFails(setDoc(doc(as(BOB), "posts/post1/flags", ALICE), { reason: "spam" }));
+  test("reporting goes through reportContent: clients cannot write flags or reports", async () => {
+    await assertFails(setDoc(doc(as(BOB), "posts/post1/flags", BOB), { reason: "spam", createdAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(as(BOB), "reports", `Post_post1_${BOB}`), { targetId: "post1", reporterId: BOB, status: "Open" }));
     await assertFails(getDoc(doc(as(ALICE), "posts/post1/flags", BOB)));
   });
   test("collab applications are created only by applyToCollab", async () => {

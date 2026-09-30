@@ -8,7 +8,7 @@ rules_version = '2';
 //   notifications, usernames, reports, ...) are written only by Cloud Functions (Admin SDK bypasses rules).
 // - Every remaining client update is field-whitelisted with affectedKeys().hasOnly([...]).
 //
-// The only direct client writes are the ones the canvas allows (votes, flags, isRead flips, own
+// The only direct client writes are the ones the canvas allows (votes, isRead flips, own
 // private-account prefs, renaming your own MindSpark session).
 // SuperAdmins get READ access where the Admin Portal needs it; every admin write goes through an
 // audit-logged SuperAdmin callable. Admins can never read MindSpark chats, and safety alerts are
@@ -175,14 +175,10 @@ service cloud.firestore {
         allow delete: if isSelf(userId);
       }
 
-      // Flags: one per reporter (doc ID = UID); onPostFlagCreate maintains flagCount.
+      // Legacy per-post flags (replaced by /reports via the rate-limited reportContent callable).
       match /flags/{userId} {
         allow read: if isSuperAdmin();
-        allow create: if isSelf(userId) && isActive()
-          && request.resource.data.keys().hasOnly(['reason', 'createdAt'])
-          && request.resource.data.get('reason', '') is string
-          && request.resource.data.get('reason', '').size() <= 500;
-        allow update, delete: if false;
+        allow write: if false;
       }
 
       // Collab applicants (doc ID = applicant UID): see Collab Review & Expiry.
@@ -209,9 +205,7 @@ service cloud.firestore {
 
         match /flags/{userId} {
           allow read: if isSuperAdmin();
-          allow create: if isSelf(userId) && isActive()
-            && request.resource.data.keys().hasOnly(['reason', 'createdAt']);
-          allow update, delete: if false;
+          allow write: if false;
         }
       }
     }

@@ -181,14 +181,11 @@ export default function CommunityPage() {
   const handleFlag = async (postId: string) => {
     if (!user) return toast.error("Log in first");
     try {
-      // One flag doc per user; onPostFlagCreate maintains flagCount server-side
-      await setDoc(doc(db, `posts/${postId}/flags`, user.uid), {
-        reason: "Inappropriate content",
-        createdAt: serverTimestamp()
-      });
-      toast.success("Post flagged for moderation review.");
-    } catch(e) {
-      toast.error("Failed to flag post.");
+      // One report per student per post (rate limited); flagCount is maintained server-side
+      await httpsCallable(functions, "reportContent")({ targetType: "Post", postId, reason: "Inappropriate content" });
+      toast.success("Post reported for moderation review.");
+    } catch (e) {
+      toast.error((e as Error).message || "Failed to report post.");
     }
   };
 
@@ -587,13 +584,10 @@ function SinglePostModal({ post, children }: { post: PostData, children: React.R
   const handleCommentFlag = async (commentId: string) => {
     if (!user) return toast.error("Must be logged in.");
     try {
-      // One flag doc per user; onCommentFlagCreate maintains flagCount server-side
-      await setDoc(doc(db, `posts/${post.id}/comments/${commentId}/flags`, user.uid), {
-        createdAt: serverTimestamp()
-      });
-      toast.success("Comment flagged for moderation.");
-    } catch(e) {
-      toast.error("Failed to flag comment.");
+      await httpsCallable(functions, "reportContent")({ targetType: "Comment", postId: post.id, commentId, reason: "Inappropriate content" });
+      toast.success("Comment reported for moderation.");
+    } catch (e) {
+      toast.error((e as Error).message || "Failed to report comment.");
     }
   };
 

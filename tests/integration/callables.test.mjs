@@ -798,3 +798,162 @@ describe("account deletion (Flow: Account Deletion & Data Retention)", () => {
     assert.equal((await db.doc(`posts/q_${u}/comments/c1`).get()).data().isDeleted, true);
   });
 });
+
+// ---------------------------------------------------------------------------------------
+// Scheduled functions are invoked directly (the emulator run has no Pub/Sub); their Firestore
+// writes still fire the emulated triggers.
+async function scheduled() {
+  process.env.GCLOUD_PROJECT ||= "demo-super";
+  process.env.GOOGLE_CLOUD_PROJECT ||= "demo-super";
+  return (await import("../../functions/lib/index.js")).default;
+}
+const notificationsOf = async (uid, type) =>
+  (await db.collection("notifications").where("receiverId", "==", uid).where("type", "==", type).get()).docs.map((d) => d.data());
+
+describe("event lifecycle (Technical Note: Event Lifecycle)", () => {
+  test("Upcoming -> Active once started, -> Completed once ended; Cancelled is never touched", async () => {
+    const fns = await scheduled();
+    const leader = id("leader");
+    await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const at = (h) => Timestamp.fromMillis(Date.now() + h * HOUR);
+    const started = await makeEvent(projectId, { startDateTime: at(-1), endDateTime: at(1) });
+    const ended = await makeEvent(projectId, { startDateTime: at(-3), endDateTime: at(-1) });
+    const activeEnded = await makeEvent(projectId, { status: "Active", startDateTime: at(-3), endDateTime: at(-1) });
+    const cancelled = await makeEvent(projectId, { status: "Cancelled", startDateTime: at(-3), endDateTime: at(-1) });
+    const future = await makeEvent(projectId, { startDateTime: at(2), endDateTime: at(3) });
+
+    await fns.updateEventStatuses.run({}, {});
+
+    assert.equal((await eventDoc(started)).status, "Active");
+    assert.equal((await eventDoc(ended)).status, "Completed");
+    assert.equal((await eventDoc(activeEnded)).status, "Completed");
+    assert.equal((await eventDoc(cancelled)).status, "Cancelled");
+    assert.equal((await eventDoc(future)).status, "Upcoming");
+  });
+});
+
+describe("event reminders (Flow: Event Reminders)", () => {
+  test("24h reminder: registered attendees only, respects prefs, never sent twice", async () => {
+    const fns = await scheduled();
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), {
+      capacity: 2, startDateTime: Timestamp.fromMillis(Date.now() + 20 * HOUR), endDateTime: Timestamp.fromMillis(Date.now() + 22 * HOUR),
+    });
+    const [r, off, w] = [id("s"), id("s"), id("s")];
+    const tokens = await Promise.all([
+      createTestUser(r),
+      createTestUser(off, { account: { notificationPrefs: { eventReminders: false } } }),
+      createTestUser(w),
+    ]);
+    for (const token of tokens) await call("joinEvent", { eventId }, { token }); // r, off registered; w waitlisted
+
+    await fns.sendEventReminders.run({}, {});
+    await fns.sendEventReminders.run({}, {});
+
+    const [reminder, ...extra] = await notificationsOf(r, "EventReminder");
+    assert.equal(extra.length, 0, "a second run does not send it again");
+    assert.equal(reminder.linkUrl, `/events/${eventId}`);
+    assert.ok(reminder.expireAt.toMillis() > Date.now() + 89 * 24 * HOUR, "standard 90-day TTL");
+    assert.equal((await notificationsOf(off, "EventReminder")).length, 0, "reminders turned off");
+    assert.equal((await notificationsOf(w, "EventReminder")).length, 0, "waitlisted students have no ticket yet");
+    const event = await eventDoc(eventId);
+    assert.ok(event.reminder24hSentAt);
+    assert.equal(event.reminder1hSentAt ?? null, null);
+  });
+
+  test("an event inside the last hour gets only the 1h reminder", async () => {
+    const fns = await scheduled();
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { startDateTime: Timestamp.fromMillis(Date.now() + 30 * 60e3) });
+    const r = id("s");
+    await call("joinEvent", { eventId }, { token: await createTestUser(r) });
+
+    await fns.sendEventReminders.run({}, {});
+
+    const reminders = await notificationsOf(r, "EventReminder");
+    assert.equal(reminders.length, 1);
+    assert.match(reminders[0].message, /within the hour/);
+    const event = await eventDoc(eventId);
+    assert.ok(event.reminder1hSentAt && event.reminder24hSentAt);
+  });
+});
+
+describe("reportContent (Report & Flag Schema)", () => {
+  test("one report per student per target; flagCount counts reporters; admins dismiss", async () => {
+    const author = id("a");
+    await createTestUser(author);
+    const postId = id("post");
+    await db.doc(`posts/${postId}`).set({ authorId: author, postType: "SUgram", content: "c", flagCount: 0, isDeleted: false, isQuarantined: false });
+    const [r1, r2] = [id("s"), id("s")];
+    const [t1, t2] = await Promise.all([createTestUser(r1), createTestUser(r2)]);
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+
+    assert.ok((await call("reportContent", { targetType: "Post", postId, reason: "spam" }, { token: t1 })).data);
+    assert.equal((await call("reportContent", { targetType: "Post", postId, reason: "again" }, { token: t1 })).error?.status, "ALREADY_EXISTS");
+    assert.ok((await call("reportContent", { targetType: "Post", postId, reason: "spam" }, { token: t2 })).data);
+    const report = (await db.doc(`reports/Post_${postId}_${r1}`).get()).data();
+    assert.equal(report.status, "Open");
+    assert.equal(report.reporterId, r1);
+    await eventually(async () => (await db.doc(`posts/${postId}`).get()).data().flagCount === 2, { timeoutMs: 30000 });
+
+    assert.ok((await call("adminModerateContent", { postId, action: "dismissReports" }, { token: adminToken })).data);
+    assert.equal((await db.doc(`posts/${postId}`).get()).data().flagCount, 0);
+    assert.equal((await db.doc(`reports/Post_${postId}_${r2}`).get()).data().status, "Dismissed");
+  });
+
+  test("comments can be reported; your own content cannot", async () => {
+    const author = id("a");
+    const authorToken = await createTestUser(author);
+    const postId = id("post");
+    await db.doc(`posts/${postId}`).set({ authorId: author, postType: "SUgram", content: "c", isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/${postId}/comments/c1`).set({ authorId: "other", content: "x", flagCount: 0, isDeleted: false, isQuarantined: false });
+    assert.equal((await call("reportContent", { targetType: "Post", postId, reason: "x" }, { token: authorToken })).error?.status, "FAILED_PRECONDITION");
+    assert.ok((await call("reportContent", { targetType: "Comment", postId, commentId: "c1", reason: "x" }, { token: authorToken })).data);
+    await eventually(async () => (await db.doc(`posts/${postId}/comments/c1`).get()).data().flagCount === 1, { timeoutMs: 30000 });
+  });
+});
+
+describe("@mentions (Flow: @Mentions Resolution & Notifications)", () => {
+  test("more than 5 mentions in a post is refused", async () => {
+    const token = await createTestUser(id("s"));
+    const content = "@aaa @bbb @ccc @ddd @eee @fff hello";
+    assert.equal((await call("createPost", { postType: "SUgram", content }, { token })).error?.status, "INVALID_ARGUMENT");
+  });
+
+  test("held content mentions nobody until approved; then only active users with mentions on", async () => {
+    const [author, fan, quiet, gone] = [id("m"), id("m"), id("m"), id("m")];
+    const authorToken = await createTestUser(author);
+    await createTestUser(fan);
+    await createTestUser(quiet, { account: { notificationPrefs: { mentions: false } } });
+    await createTestUser(gone, { profile: { isSuspended: true } });
+    for (const u of [author, fan, quiet, gone]) await db.doc(`usernames/${u}`).set({ uid: u });
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+
+    // The emulator has no classifier, so the post is held for review (fail closed).
+    const content = `Thanks @${fan}, @${quiet}. and @${gone} and @nobody_here and me @${author}`;
+    const res = await call("createPost", { postType: "SUgram", content }, { token: authorToken });
+    assert.equal(res.data?.quarantined, true, JSON.stringify(res));
+    assert.equal((await notificationsOf(fan, "Mention")).length, 0, "nothing is sent for held content");
+
+    const approved = await call("adminModerateContent", { postId: res.data.postId, action: "approveQuarantine" }, { token: adminToken });
+    assert.ok(approved.data, JSON.stringify(approved.error));
+    const [mention] = await notificationsOf(fan, "Mention");
+    assert.equal(mention.message, `@${author} mentioned you in a post`);
+    assert.equal(mention.linkUrl, `/community?post=${res.data.postId}`);
+    assert.equal((await notificationsOf(quiet, "Mention")).length, 0, "mentions turned off (trailing dot trimmed)");
+    assert.equal((await notificationsOf(gone, "Mention")).length, 0, "suspended users are skipped");
+    assert.equal((await notificationsOf(author, "Mention")).length, 0, "no self-mention");
+  });
+});
+
+describe("notification TTL (Notification Data Schema)", () => {
+  test("reading a notification caps its lifetime at 30 more days", async () => {
+    const ref = db.collection("notifications").doc();
+    await ref.set({ receiverId: "x", message: "m", isRead: false, expireAt: Timestamp.fromMillis(Date.now() + 90 * 24 * HOUR) });
+    await ref.update({ isRead: true });
+    await eventually(async () => (await ref.get()).data().expireAt.toMillis() <= Date.now() + 30 * 24 * HOUR, { timeoutMs: 30000 });
+  });
+});
