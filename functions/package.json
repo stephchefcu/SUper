@@ -19,7 +19,7 @@
     "typesense": "^3.1.0"
   },
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "devDependencies": {
     "typescript": "^5.9.3"
