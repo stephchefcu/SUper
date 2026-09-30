@@ -219,6 +219,15 @@ describe("community", () => {
       await assertFails(getDocs(posts)); // could return held posts
       await assertFails(getDocs(query(posts, where("isQuarantined", "==", true))));
     });
+    test("For You candidate queries (authors, projects, skill tags) are allowed", async () => {
+      const posts = collection(as(BOB), "posts");
+      const visible = [where("isDeleted", "==", false), where("isQuarantined", "==", false)];
+      await assertSucceeds(getDocs(query(posts, ...visible, where("authorId", "in", [ALICE, "someone"]))));
+      await assertSucceeds(getDocs(query(posts, ...visible, where("linkedProjectId", "in", ["p1"]))));
+      await assertSucceeds(getDocs(query(posts, ...visible, where("tags", "array-contains-any", ["Python", "python"]))));
+      // Without the visibility filters the same query could return held posts.
+      await assertFails(getDocs(query(posts, where("authorId", "in", [ALICE, "someone"]))));
+    });
     test("authors can list their own posts, held ones included", async () => {
       await assertSucceeds(getDocs(query(collection(as(ALICE), "posts"), where("authorId", "==", ALICE))));
       await assertFails(getDocs(query(collection(as(BOB), "posts"), where("authorId", "==", ALICE))));

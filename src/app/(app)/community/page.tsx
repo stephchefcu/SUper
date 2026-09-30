@@ -14,6 +14,7 @@ import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { ImageUpload } from "@/components/image-upload";
+import { loadForYouPool } from "@/lib/for-you";
 import { EmptyState } from "@/components/empty-state";
 import Link from "next/link";
 import Image from "next/image";
@@ -35,63 +36,42 @@ export default function CommunityPage() {
   const [hasMore, setHasMore] = useState(true);
   
   const observerTarget = useRef<HTMLDivElement>(null);
+  const forYouPool = useRef<PostData[] | null>(null);
+  const forYouOffset = useRef(0);
 
   const fetchPosts = useCallback(async (isNextPage = false) => {
     if (loading || (!hasMore && isNextPage)) return;
     setLoading(true);
 
     try {
-      // Public feeds only ever ask for visible posts: the rules refuse any query that could return
-      // quarantined content (held posts are shown only to their author, on their profile).
-      let q = query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", false)) as any;
-
-      if (activeTab !== "all" && activeTab !== "foryou") {
-        q = query(q, where("postType", "==", activeTab));
-      }
-      
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let newPosts: any[];
+      let pageFull = false;
       if (activeTab === "foryou") {
-        q = query(q, orderBy("createdAt", "desc"), limit(100));
+        // Personalized Feed: build and rank the candidate pool once, then page through it.
+        if (!isNextPage || !forYouPool.current) {
+          forYouPool.current = user ? await loadForYouPool(user.uid, user.userData || {}) : [];
+        }
+        const offset = isNextPage ? forYouOffset.current : 0;
+        newPosts = forYouPool.current.slice(offset, offset + 20);
+        forYouOffset.current = offset + newPosts.length;
+        pageFull = forYouOffset.current < forYouPool.current.length;
       } else {
+        // Public feeds only ever ask for visible posts: the rules refuse any query that could return
+        // quarantined content (held posts are shown only to their author, on their profile).
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        let q = query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", false)) as any;
+        if (activeTab !== "all") q = query(q, where("postType", "==", activeTab));
         // Trending reads the precomputed trendingScore (posts that must not trend have none);
         // Latest is strictly chronological. Both page 20 at a time with a cursor.
         q = activeSort === "trending"
           ? query(q, orderBy("trendingScore", "desc"), orderBy("createdAt", "desc"), limit(20))
           : query(q, orderBy("createdAt", "desc"), limit(20));
-        if (isNextPage && lastDoc) {
-          q = query(q, startAfter(lastDoc));
-        }
-      }
-
-      const snap = await getDocs(q);
-      let newPosts = snap.docs.map(doc => ({ id: doc.id, ...(doc.data() as any) }));
-
-            if (activeTab === "foryou") {
-        const now = Date.now();
-        // Fetch following list if For You
-        let followingIds = new Set<string>();
-        if (user) {
-           const followingSnap = await getDocs(collection(db, `users/${user.uid}/following`));
-           // targetId on prefixed follow docs (user_{id} / project_{id}); legacy docs are keyed by user ID
-           followingSnap.docs.forEach(d => followingIds.add(d.data().targetId || d.id));
-        }
-
-        newPosts.forEach((p: any) => {
-           const created = p.createdAt?.toMillis() || now;
-           const hoursAge = Math.max((now - created) / (1000 * 60 * 60), 0.1);
-           let score = (p.upvotes || 0) / Math.pow(hoursAge + 2, 1.5);
-           
-           if (followingIds.has(p.authorId)) {
-             score += 50; 
-           }
-           p._forYouScore = score;
-        });
-        
-        newPosts.sort((a: any, b: any) => b._forYouScore - a._forYouScore);
-        
-        if (isNextPage) {
-           return;
-        }
-        newPosts = newPosts.slice(0, 20);
+        if (isNextPage && lastDoc) q = query(q, startAfter(lastDoc));
+        const snap = await getDocs(q);
+        newPosts = snap.docs.map(d => ({ id: d.id, ...(d.data() as object) }));
+        setLastDoc((snap.docs[snap.docs.length - 1] as QueryDocumentSnapshot) || null);
+        pageFull = snap.docs.length === 20;
       }
 
       // Resolve user votes (No N+1 array reads; scalable concurrent fetch)
@@ -110,12 +90,7 @@ export default function CommunityPage() {
         myVote: userVotes[p.id] || 0
       }));
 
-      setLastDoc((snap.docs[snap.docs.length - 1] as QueryDocumentSnapshot) || null);
-      if (activeTab === "foryou") {
-        setHasMore(false);
-      } else {
-        setHasMore(snap.docs.length === 20);
-      }
+      setHasMore(pageFull);
 
       if (isNextPage) {
         // Scores shift between page loads, so the same post can come back: de-duplicate by id.
@@ -202,8 +177,9 @@ export default function CommunityPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-[2rem] border border-border sticky top-4 z-20">
         <h1 className="text-3xl font-black tracking-tight">Community</h1>
         
-        <div className="flex bg-secondary p-1 rounded-full">
-          <button 
+        {/* For You is ranked by forYouScore, so the sort toggle is hidden there */}
+        <div className={`flex bg-secondary p-1 rounded-full ${activeTab === "foryou" ? "invisible" : ""}`}>
+          <button
             onClick={() => setActiveSort("trending")}
             className={`px-4 py-1.5 rounded-full font-bold text-sm transition-colors ${activeSort === "trending" ? "bg-white text-foreground" : "text-muted-foreground hover:text-foreground"}`}
           >
