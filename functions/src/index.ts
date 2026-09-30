@@ -1861,6 +1861,81 @@ const PII_PATTERNS: RegExp[] = [
 ];
 let blocklistCache: { words: string[]; loadedAt: number } | null = null;
 
+// ---- Blocklist matching ----
+// Entries match WHOLE WORDS ("ass" does not block "class"); an entry ending in "*" matches word
+// starts ("пизд*" covers every inflection); entries with spaces match that phrase. Text is normalized
+// first: leetspeak/symbol swaps, stretched letters ("fuuuck"), spelled-out words ("f.u.c.k"), Latin
+// look-alikes inside Cyrillic words (and vice versa) and Uzbek apostrophe variants (o‘ oʻ o').
+const APOSTROPHES = /['‘’ʻʼ`´]/g;
+const CHAR_SUBSTITUTIONS: Record<string, string> = {
+  '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's', '!': 'i', '|': 'i',
+};
+const LATIN_TO_CYRILLIC: Record<string, string> = {
+  a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у',
+};
+const CYRILLIC_TO_LATIN: Record<string, string> = Object.fromEntries(
+  Object.entries(LATIN_TO_CYRILLIC).map(([latin, cyrillic]) => [cyrillic, latin]));
+
+function normalizeBlocklistEntry(word: string): string {
+  return String(word).normalize('NFKC').toLowerCase().trim().replace(APOSTROPHES, '').replace(/\s+/g, ' ');
+}
+
+function blocklistCandidates(text: string): { words: Set<string>; phrase: string } {
+  const words = new Set<string>();
+  const phraseParts: string[] = [];
+  const addVariants = (raw: string) => {
+    let token = raw.replace(APOSTROPHES, '').replace(/^[!|]+|[!|]+$/g, '');
+    token = [...token].map((ch) => CHAR_SUBSTITUTIONS[ch] ?? ch).join('');
+    if (!token) return;
+    phraseParts.push(token);
+    const variants = [token];
+    if (/\p{Script=Cyrillic}/u.test(token) && /\p{Script=Latin}/u.test(token)) {
+      variants.push([...token].map((ch) => LATIN_TO_CYRILLIC[ch] ?? ch).join(''));
+      variants.push([...token].map((ch) => CYRILLIC_TO_LATIN[ch] ?? ch).join(''));
+    }
+    for (const v of variants) {
+      words.add(v);
+      if (/(.)\1\1/u.test(v)) {
+        words.add(v.replace(/(.)\1{2,}/gu, '$1'));
+        words.add(v.replace(/(.)\1{2,}/gu, '$1$1'));
+      }
+    }
+  };
+  const tokens = String(text).normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}'‘’ʻʼ`´@$!|]+/gu) || [];
+  let singles: string[] = [];
+  const flushSingles = () => {
+    if (singles.length >= 3) addVariants(singles.join('')); // "f.u.c.k" / "f u c k"
+    else singles.forEach(addVariants); // ordinary one-letter words ("a", "I") stay part of the phrase
+    singles = [];
+  };
+  for (const raw of tokens) {
+    if ([...raw.replace(APOSTROPHES, '')].length === 1) {
+      singles.push(raw);
+      continue;
+    }
+    flushSingles();
+    addVariants(raw);
+  }
+  flushSingles();
+  return { words, phrase: ` ${phraseParts.join(' ')} ` };
+}
+
+function matchesBlocklist(text: string, entries: string[]): boolean {
+  const { words, phrase } = blocklistCandidates(text);
+  for (const entry of entries) {
+    if (entry.includes(' ')) {
+      if (phrase.includes(` ${entry} `)) return true;
+    } else if (entry.endsWith('*')) {
+      const stem = entry.slice(0, -1);
+      if (stem.length < 2) continue; // a 1-letter stem would block almost everything
+      for (const w of words) if (w.startsWith(stem)) return true;
+    } else if (words.has(entry)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 async function getBlocklist(): Promise<string[]> {
   if (blocklistCache && Date.now() - blocklistCache.loadedAt < 5 * 60 * 1000) return blocklistCache.words;
   let words: string[] = BAD_WORDS_BLOCKLIST;
@@ -1871,7 +1946,7 @@ async function getBlocklist(): Promise<string[]> {
   } catch (e) {
     console.error('Failed to load moderation blocklist, using built-in list', e);
   }
-  blocklistCache = { words: words.map((w) => String(w).toLowerCase()).filter(Boolean), loadedAt: Date.now() };
+  blocklistCache = { words: words.map(normalizeBlocklistEntry).filter(Boolean), loadedAt: Date.now() };
   return blocklistCache.words;
 }
 
@@ -1890,9 +1965,8 @@ async function screenText(
 ): Promise<ScreeningResult> {
   const joined = texts.filter(Boolean).join('\n');
   if (!joined) return { quarantine: false };
-  const lower = joined.toLowerCase();
   const blocklist = await getBlocklist();
-  if (blocklist.some((w) => lower.includes(w))) {
+  if (matchesBlocklist(joined, blocklist)) {
     throw new functions.https.HttpsError('invalid-argument', 'Content flagged by safety guidelines.');
   }
   if (!options.allowContacts && PII_PATTERNS.some((re) => re.test(joined))) {

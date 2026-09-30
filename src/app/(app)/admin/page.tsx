@@ -1059,7 +1059,10 @@ function BlocklistEditor() {
   return (
     <div className="space-y-4">
       <p className="text-sm font-medium text-muted-foreground">
-        One term per line. Include Uzbek (Latin and Cyrillic), Russian and English, plus common transliterations. Matching is case-insensitive.
+        One term per line, in Uzbek (Latin and Cyrillic), Russian and English. Terms match whole words
+        (&quot;ass&quot; does not block &quot;class&quot;). End a term with * to match every word that starts with it
+        (&quot;пизд*&quot;). Terms with spaces match that phrase. Case, stretched letters (&quot;fuuuck&quot;), symbol
+        swaps (&quot;sh1t&quot;, &quot;a$$&quot;) and spelled-out words (&quot;f.u.c.k&quot;) are handled automatically.
       </p>
       <Textarea value={text} onChange={e => setText(e.target.value)} className="rounded-2xl min-h-[300px] font-mono text-sm" />
       <Button onClick={save} className="rounded-2xl font-bold">Save Blocklist</Button>

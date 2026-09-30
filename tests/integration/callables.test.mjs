@@ -14,7 +14,7 @@ const HOUR = 3600e3;
 before(async () => {
   await clearAll();
   // Seeded before any screening runs: the functions cache the blocklist for 5 minutes.
-  await db.doc("config/moderation").set({ blocklist: ["forbiddenword"] });
+  await db.doc("config/moderation").set({ blocklist: ["forbiddenword", "ass", "fuck", "хуй*", "son of a bitch"] });
 });
 
 async function makeProject(leaderUid, overrides = {}) {
@@ -280,6 +280,33 @@ describe("createPost", () => {
     const token = await createTestUser(id("p"));
     const res = await call("createPost", { postType: "SUgram", content: "this has ForbiddenWord inside" }, { token });
     assert.equal(res.error?.status, "INVALID_ARGUMENT");
+  });
+
+  test("blocklist catches disguised spellings", async () => {
+    for (const content of [
+      "what the f.u.c.k",          // spelled out
+      "fuuuuck this",              // stretched letters
+      "you are an a$$",            // symbol swap
+      "xуй",                       // Latin x inside a Cyrillic word
+      "ну хуйня какая-то",         // stem entry (хуй*) matches inflections
+      "Son of a B1tch!",           // phrase entry + digit swap
+    ]) {
+      const token = await createTestUser(id("p")); // fresh student: createPost allows 5 per hour
+      const res = await call("createPost", { postType: "SUgram", content }, { token });
+      assert.equal(res.error?.status, "INVALID_ARGUMENT", `should block: ${content}`);
+    }
+  });
+
+  test("blocklist matches whole words, so ordinary words are not blocked", async () => {
+    for (const content of [
+      "Great class assignment on bass guitar",  // contains "ass" inside words
+      "As I said, see you at 5",                 // "as" is not "ass"
+      "Застрахуй машину перед поездкой",         // contains "хуй" mid-word, not at a word start
+    ]) {
+      const token = await createTestUser(id("p"));
+      const res = await call("createPost", { postType: "SUgram", content }, { token });
+      assert.ok(res.data, `should allow: ${content} (${JSON.stringify(res.error)})`);
+    }
   });
 
   test("cannot post as a project you do not lead", async () => {
