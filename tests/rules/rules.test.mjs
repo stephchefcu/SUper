@@ -100,6 +100,26 @@ describe("private account", () => {
   });
 });
 
+describe("rate limits", () => {
+  const path = `users/${ALICE}/private/rateLimits`;
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), path), { createPost: { count: 5, windowStart: Timestamp.now() } });
+    });
+  });
+  test("the owner cannot reset, edit or delete their own counters", async () => {
+    await assertFails(updateDoc(doc(as(ALICE), path), { createPost: { count: 0, windowStart: Timestamp.now() } }));
+    await assertFails(setDoc(doc(as(ALICE), path), {}));
+    await assertFails(deleteDoc(doc(as(ALICE), path)));
+  });
+  test("nobody can create counters for a new user", async () => {
+    await assertFails(setDoc(doc(as(BOB), `users/${BOB}/private/rateLimits`), { createPost: { count: 0 } }));
+  });
+  test("other students cannot read them", async () => {
+    await assertFails(getDoc(doc(as(BOB), path)));
+  });
+});
+
 describe("projects", () => {
   test("clients cannot create projects directly", async () => {
     await assertFails(setDoc(doc(as(ALICE), "projects", "p2"), { name: "X", approvalStatus: "Pending" }));

@@ -43,6 +43,7 @@ service cloud.firestore {
       allow create, update, delete: if false;
 
       // /private/account: email, role mirror, AI tokens, prefs. Owner + SuperAdmin only.
+      // /private/rateLimits: per-action counters, written only by the callables (owner may read).
       match /private/{docId} {
         allow read: if isSelf(userId) || isSuperAdmin();
         allow create, delete: if false;
@@ -63,7 +64,7 @@ service cloud.firestore {
         allow write: if false;
       }
 
-      // Rate-limit counters and anything else under the user: server-only.
+      // Unused path (counters live in /private/rateLimits); kept closed.
       match /rateLimits/{docId} {
         allow read, write: if false;
       }

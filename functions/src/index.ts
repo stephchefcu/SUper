@@ -8,26 +8,71 @@ import * as crypto from 'crypto';
 initializeApp();
 const db = getFirestore();
 
-// Phase 2.4: In-Memory Rate Limiting
-const rateLimits = new Map<string, number[]>();
+// ---- Security: Platform-Wide Rate Limiting ----
+// Per-user fixed windows in /users/{uid}/private/rateLimits { [action]: { count, windowStart } },
+// counted in a Firestore transaction so the limit holds across instances and cold starts.
+// Windows reset lazily on the next request (no CRON). The first block mirrors the canvas table;
+// the rest are abuse guards for callables the table does not list.
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const RATE_LIMITS = {
+  createPost: { max: 5, windowMs: HOUR },
+  createComment: { max: 3, windowMs: MINUTE },
+  applyToCollab: { max: 10, windowMs: HOUR },
+  eventRegistration: { max: 3, windowMs: MINUTE },
+  feedback: { max: 3, windowMs: DAY },
+  report: { max: 10, windowMs: HOUR },
+  applyForRole: { max: 5, windowMs: HOUR },
+  follow: { max: 30, windowMs: HOUR },
+  projectMembership: { max: 10, windowMs: HOUR },
+  submitProject: { max: 3, windowMs: DAY },
+  submitEvent: { max: 5, windowMs: DAY },
+  projectEdits: { max: 20, windowMs: HOUR }, // project / event edits, incl. roster changes
+  updateProfile: { max: 20, windowMs: HOUR },
+  gameSubmission: { max: 10, windowMs: MINUTE },
 
-function checkRateLimit(uid: string, limit: number, windowMs: number = 60000) {
-  const now = Date.now();
-  const userTimestamps = rateLimits.get(uid) || [];
-  
-  const recentTimestamps = userTimestamps.filter(ts => now - ts < windowMs);
-  
-  if (recentTimestamps.length >= limit) {
-    throw new functions.https.HttpsError('resource-exhausted', 'Rate limit exceeded. Try again later.');
-  }
-  
-  recentTimestamps.push(now);
-  rateLimits.set(uid, recentTimestamps);
+  eventCancellation: { max: 3, windowMs: MINUTE },
+  startGame: { max: 10, windowMs: MINUTE },
+  claimUsername: { max: 3, windowMs: MINUTE },
+  collabDecision: { max: 10, windowMs: MINUTE },
+  checkIn: { max: 60, windowMs: MINUTE },
+  mindsparkMessage: { max: 10, windowMs: MINUTE }, // burst guard; the daily budget is the Spark count
+  mindsparkReport: { max: 5, windowMs: HOUR },
+  mindsparkSessions: { max: 30, windowMs: HOUR },
+  initAccount: { max: 10, windowMs: MINUTE },
+};
+type RateLimitAction = keyof typeof RATE_LIMITS;
+
+function formatWait(seconds: number) {
+  if (seconds < 90) return `${seconds} seconds`;
+  if (seconds < 90 * 60) return `${Math.ceil(seconds / 60)} minutes`;
+  return `${Math.ceil(seconds / 3600)} hours`;
+}
+
+async function enforceRateLimit(uid: string, action: RateLimitAction) {
+  const { max, windowMs } = RATE_LIMITS[action];
+  const ref = db.doc(`users/${uid}/private/rateLimits`);
+  await db.runTransaction(async (t) => {
+    const entry = (await t.get(ref)).data()?.[action];
+    const now = Date.now();
+    const windowStartMs: number = entry?.windowStart?.toMillis?.() ?? 0;
+    const inWindow = now - windowStartMs < windowMs;
+    const count: number = inWindow ? (entry?.count ?? 0) : 0;
+    if (count >= max) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((windowStartMs + windowMs - now) / 1000));
+      throw new functions.https.HttpsError('resource-exhausted',
+        `You're doing that too fast. Try again in ${formatWait(retryAfterSeconds)}.`, { retryAfterSeconds });
+    }
+    t.set(ref, {
+      [action]: { count: count + 1, windowStart: inWindow ? entry.windowStart : Timestamp.fromMillis(now) },
+    }, { merge: true });
+  });
 }
 
 export const joinEvent = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(uid, 5, 60000);
+  await enforceRateLimit(uid, 'eventRegistration');
   const { eventId } = data;
   if (!eventId) {
     throw new functions.https.HttpsError('invalid-argument', 'Missing eventId.');
@@ -92,7 +137,7 @@ export const joinEvent = functions.https.onCall(async (data, context) => {
 export const leaveEvent = functions.https.onCall(async (data, context) => {
   // App Check + auth + suspension (claim AND public doc), like every write callable
   await requireActiveCaller(context);
-  checkRateLimit(context.auth.uid, 5, 60000);
+  await enforceRateLimit(context.auth.uid, 'eventCancellation');
   const { eventId } = data;
   if (!eventId) {
     throw new functions.https.HttpsError('invalid-argument', 'Missing eventId.');
@@ -221,7 +266,7 @@ export const cleanupZombieProjects = functions.firestore
 export const startGame = functions.https.onCall(async (data, context) => {
   // App Check + auth + suspension (claim AND public doc), like every write callable
   await requireActiveCaller(context);
-  checkRateLimit(context.auth.uid, 5, 60000);
+  await enforceRateLimit(context.auth.uid, 'startGame');
   const { gameId } = data;
   if (!gameId) throw new functions.https.HttpsError('invalid-argument', 'Missing gameId.');
   
@@ -241,7 +286,7 @@ export const startGame = functions.https.onCall(async (data, context) => {
 export const submitGameScore = functions.https.onCall(async (data, context) => {
   // App Check + auth + suspension (claim AND public doc), like every write callable
   await requireActiveCaller(context);
-  checkRateLimit(context.auth.uid, 5, 60000);
+  await enforceRateLimit(context.auth.uid, 'gameSubmission');
 
   const { gameId, score, jwt: sessionToken } = data;
   if (!gameId || typeof score !== 'number') {
@@ -442,7 +487,7 @@ const RESERVED_USERNAMES = new Set([
 export const claimUsername = functions.https.onCall(async (data, context) => {
   // App Check + auth + suspension (claim AND public doc), like every write callable
   await requireActiveCaller(context);
-  checkRateLimit(context.auth.uid, 3, 60000);
+  await enforceRateLimit(context.auth.uid, 'claimUsername');
 
   // Username Claims: lowercase, 3-20 chars of [a-z0-9_.], reserved words blocked. Invalid input is
   // rejected, never silently rewritten (the student must see the exact handle they get).
@@ -487,7 +532,7 @@ export const claimUsername = functions.https.onCall(async (data, context) => {
 export const decideCollabApplicant = functions.https.onCall(async (data, context) => {
   // App Check + auth + suspension (claim AND public doc), like every write callable
   await requireActiveCaller(context);
-  checkRateLimit(context.auth.uid, 10, 60000);
+  await enforceRateLimit(context.auth.uid, 'collabDecision');
 
   const { postId, applicantId, decision } = data; // decision: 'Accepted' | 'Declined'
   if (!postId || !applicantId || !['Accepted', 'Declined'].includes(decision)) {
@@ -951,7 +996,8 @@ export const generateThumbnails = functions.storage.object().onFinalize(async (o
 export const toggleFollow = functions.https.onCall(async (data, context) => {
   // App Check + auth + suspension (claim AND public doc), like every write callable
   await requireActiveCaller(context);
-  
+  await enforceRateLimit(context.auth.uid, 'follow');
+
   const { targetUserId } = data;
   const currentUserId = context.auth.uid;
   
@@ -1158,7 +1204,7 @@ export const purgeDeletedAccounts = functions.pubsub.schedule('every 24 hours').
 // --- PROJECT ARCHIVAL ---
 export const archiveProject = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectEdits_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectEdits');
 
   const { projectId } = data;
   if (!projectId) throw new functions.https.HttpsError('invalid-argument', 'Missing projectId');
@@ -1236,7 +1282,7 @@ async function runArchiveCascade(projectId: string) {
 // Restore (Leadership & Archive Cascade, 4.): only Leader-archived projects; cancelled events stay cancelled.
 export const restoreProject = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectEdits_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectEdits');
   const projectId = requireString(data?.projectId, 'projectId', 128);
   await requireLeader(projectId, uid);
 
@@ -1398,7 +1444,7 @@ export const sendMindsparkMessage = functions
   .runWith({ timeoutSeconds: 120, maxInstances: 20, secrets: TELEGRAM_SECRETS })
   .https.onCall(async (data, context) => {
     const uid = await requireActiveCaller(context);
-    checkRateLimit(`mindspark_${uid}`, 10, 60 * 1000);
+    await enforceRateLimit(uid, 'mindsparkMessage');
 
     const text = requireString(data?.text, 'text', 2000);
     const persona = requireString(data?.persona, 'persona', 20);
@@ -1580,7 +1626,7 @@ async function refreshContextSummary(sessionRef: FirebaseFirestore.DocumentRefer
 // [ Report ] on an AI message: a safety alert with that reply only.
 export const reportMindsparkReply = functions.runWith({ secrets: TELEGRAM_SECRETS }).https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`reportAi_${uid}`, 10, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'report');
   const sessionId = requireString(data?.sessionId, 'sessionId', 128);
   const messageId = requireString(data?.messageId, 'messageId', 128);
   const { ref } = await requireOwnedSession(sessionId, uid);
@@ -1599,7 +1645,7 @@ export const reportMindsparkReply = functions.runWith({ secrets: TELEGRAM_SECRET
 // Deleting a session removes its messages too (a client delete would orphan the subcollection).
 export const deleteMindsparkSession = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`mindsparkSessions_${uid}`, 30, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'mindsparkSessions');
   const sessionId = requireString(data?.sessionId, 'sessionId', 128);
   const { ref } = await requireOwnedSession(sessionId, uid);
   await db.recursiveDelete(ref);
@@ -1611,7 +1657,7 @@ export const generateMindsparkReport = functions
   .runWith({ timeoutSeconds: 120, maxInstances: 20 })
   .https.onCall(async (data, context) => {
     const uid = await requireActiveCaller(context);
-    checkRateLimit(`mindsparkReport_${uid}`, 5, 60 * 60 * 1000);
+    await enforceRateLimit(uid, 'mindsparkReport');
     const sessionId = requireString(data?.sessionId, 'sessionId', 128);
     const { ref: sessionRef, data: session } = await requireOwnedSession(sessionId, uid);
 
@@ -2007,7 +2053,7 @@ async function screenText(
 // ---- Ticket Security & Check-in Function ----
 export const checkInTicket = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(uid, 60, 60000);
+  await enforceRateLimit(uid, 'checkIn');
 
   const eventId = requireString(data?.eventId, 'eventId', 128);
   const ticketId = requireString(data?.ticketId, 'ticketId', 128);
@@ -2079,7 +2125,7 @@ const FEEDBACK_CATEGORIES = ['Bug Report', 'Feature Request', 'General Feedback'
 
 export const submitFeedback = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`feedback_${uid}`, 3, 24 * 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'feedback');
 
   const category = requireString(data?.category, 'category', 50);
   if (!FEEDBACK_CATEGORIES.includes(category)) {
@@ -2102,7 +2148,7 @@ export const submitFeedback = functions.https.onCall(async (data, context) => {
 // ---- Projects: submission, join, leave ----
 export const submitProject = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`submitProject_${uid}`, 3, 24 * 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'submitProject');
 
   const name = requireString(data?.name, 'name', 100);
   const category = requireString(data?.category, 'category', 100);
@@ -2149,7 +2195,7 @@ export const submitProject = functions.https.onCall(async (data, context) => {
 
 export const joinProject = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectMembership_${uid}`, 10, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectMembership');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const projectRef = db.collection('projects').doc(projectId);
@@ -2176,7 +2222,7 @@ export const joinProject = functions.https.onCall(async (data, context) => {
 
 export const leaveProject = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectMembership_${uid}`, 10, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectMembership');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const projectRef = db.collection('projects').doc(projectId);
@@ -2202,7 +2248,7 @@ export const leaveProject = functions.https.onCall(async (data, context) => {
 // ---- Account bootstrap: public + private user docs are created server-side only ----
 export const initAccount = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`initAccount_${uid}`, 10, 60000);
+  await enforceRateLimit(uid, 'initAccount');
 
   const userRef = db.collection('users').doc(uid);
   const accountRef = userRef.collection('private').doc('account');
@@ -2354,7 +2400,7 @@ async function ledProjectName(uid: string): Promise<string | null> {
 
 export const createPost = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`createPost_${uid}`, 5, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'createPost');
 
   const postType = requireString(data?.postType, 'postType', 20);
   if (!POST_TYPES.includes(postType)) throw new functions.https.HttpsError('invalid-argument', 'Invalid postType.');
@@ -2437,7 +2483,7 @@ export const createPost = functions.https.onCall(async (data, context) => {
 // ---- Community: comments ----
 export const createComment = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`createComment_${uid}`, 3, 60 * 1000);
+  await enforceRateLimit(uid, 'createComment');
 
   const postId = requireString(data?.postId, 'postId', 128);
   const content = requireString(data?.content, 'content', 2000);
@@ -2479,7 +2525,7 @@ export const createComment = functions.https.onCall(async (data, context) => {
 // ---- Community: Collab applications ----
 export const applyToCollab = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`applyToCollab_${uid}`, 10, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'applyToCollab');
 
   const postId = requireString(data?.postId, 'postId', 128);
   const pitch = requireString(data?.pitch, 'pitch', 280);
@@ -2521,7 +2567,7 @@ export const applyToCollab = functions.https.onCall(async (data, context) => {
 // ---- Projects: role applications ----
 export const applyForRole = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`applyForRole_${uid}`, 5, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'applyForRole');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const targetRole = requireString(data?.targetRole, 'targetRole', 100);
@@ -2563,7 +2609,7 @@ export const applyForRole = functions.https.onCall(async (data, context) => {
 
 export const decideRoleApplication = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectEdits_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectEdits');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const applicantId = requireString(data?.applicantId, 'applicantId', 128);
@@ -2620,7 +2666,7 @@ const MEMBER_ACTIONS = ['promote', 'remove', 'stepDown', 'transferLeadership', '
 
 export const updateMember = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectEdits_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectEdits');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const action = requireString(data?.action, 'action', 30);
@@ -2680,7 +2726,7 @@ export const updateMember = functions.https.onCall(async (data, context) => {
 // ---- Projects: settings (instant) and edits (reviewed) ----
 export const updateProjectSettings = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectEdits_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectEdits');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const isRecruiting = requireBoolean(data?.isRecruiting, 'isRecruiting');
@@ -2698,7 +2744,7 @@ export const updateProjectSettings = functions.https.onCall(async (data, context
 
 export const editProject = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectEdits_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectEdits');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const fields = {
@@ -2743,7 +2789,7 @@ export const editProject = functions.https.onCall(async (data, context) => {
 // ---- Events: submission and cancellation ----
 export const submitEvent = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`submitEvent_${uid}`, 5, 24 * 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'submitEvent');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const title = requireString(data?.title, 'title', 150);
@@ -2808,7 +2854,7 @@ export const submitEvent = functions.https.onCall(async (data, context) => {
 
 export const cancelEvent = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectEdits_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectEdits');
 
   const eventId = requireString(data?.eventId, 'eventId', 128);
   const eventRef = db.collection('events').doc(eventId);
@@ -2842,7 +2888,7 @@ const EXTERNAL_LINK_KEYS = ['linkedin', 'github', 'instagram', 'telegram'];
 
 export const updateProfile = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`updateProfile_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'updateProfile');
 
   const fullName = requireString(data?.fullName, 'fullName', 100, false);
   const bio = requireString(data?.bio, 'bio', 1000, false);

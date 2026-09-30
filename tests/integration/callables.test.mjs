@@ -454,5 +454,67 @@ describe("admin callables", () => {
   });
 });
 
+// ---------------------------------------------------------------------------------------
+describe("rate limiting (Security: Platform-Wide Rate Limiting)", () => {
+  test("event registrations: 3 per minute, counted in Firestore, with a retry hint", async () => {
+    const leader = id("leader");
+    await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const events = await Promise.all([1, 2, 3, 4].map(() => makeEvent(projectId, { capacity: null })));
+    const s = id("s");
+    const token = await createTestUser(s);
+
+    for (const eventId of events.slice(0, 3)) {
+      const res = await call("joinEvent", { eventId }, { token });
+      assert.ok(res.data, JSON.stringify(res.error));
+    }
+    const blocked = await call("joinEvent", { eventId: events[3] }, { token });
+    assert.equal(blocked.error?.status, "RESOURCE_EXHAUSTED");
+    assert.match(blocked.error.message, /too fast\. Try again in \d+ seconds/);
+    assert.equal((await eventDoc(events[3])).registeredCount, 0, "the blocked call wrote nothing");
+
+    const limits = (await db.doc(`users/${s}/private/rateLimits`).get()).data();
+    assert.equal(limits.eventRegistration.count, 3);
+  });
+
+  test("actions have separate buckets: games do not use up event registrations", async () => {
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader));
+    const token = await createTestUser(id("s"));
+    for (let i = 0; i < 5; i++) await call("startGame", { gameId: "snake" }, { token });
+    const res = await call("joinEvent", { eventId }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+  });
+
+  test("a window that has passed resets on the next request", async () => {
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader));
+    const s = id("s");
+    const token = await createTestUser(s);
+    await db.doc(`users/${s}/private/rateLimits`).set({
+      eventRegistration: { count: 3, windowStart: Timestamp.fromMillis(Date.now() - 2 * 60e3) },
+    });
+    const res = await call("joinEvent", { eventId }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    assert.equal((await db.doc(`users/${s}/private/rateLimits`).get()).data().eventRegistration.count, 1);
+  });
+
+  test("follow / unfollow: 30 per hour", async () => {
+    const s = id("s");
+    const token = await createTestUser(s);
+    const target = id("t");
+    await createTestUser(target);
+    await db.doc(`users/${s}/private/rateLimits`).set({
+      follow: { count: 30, windowStart: Timestamp.fromMillis(Date.now() - 60e3) },
+    });
+    const res = await call("toggleFollow", { targetUserId: target }, { token });
+    assert.equal(res.error?.status, "RESOURCE_EXHAUSTED");
+    assert.match(res.error.message, /Try again in \d+ minutes/);
+    assert.equal((await db.doc(`users/${s}/following/${target}`).get()).exists, false);
+  });
+});
+
 // Keep the eventually() helper referenced for trigger-based assertions added later.
 void eventually;
