@@ -556,53 +556,51 @@ export const claimUsername = functions.https.onCall(async (data, context) => {
 });
 
 export const decideCollabApplicant = functions.https.onCall(async (data, context) => {
-  // App Check + auth + suspension (claim AND public doc), like every write callable
-  await requireActiveCaller(context);
-  await enforceRateLimit(context.auth.uid, 'collabDecision');
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'collabDecision');
 
-  const { postId, applicantId, decision } = data; // decision: 'Accepted' | 'Declined'
-  if (!postId || !applicantId || !['Accepted', 'Declined'].includes(decision)) {
-    throw new functions.https.HttpsError('invalid-argument', 'Invalid parameters.');
+  const postId = requireString(data?.postId, 'postId', 128);
+  const applicantId = requireString(data?.applicantId, 'applicantId', 128);
+  const decision = requireString(data?.decision, 'decision', 10);
+  if (!['Accepted', 'Declined'].includes(decision)) {
+    throw new functions.https.HttpsError('invalid-argument', 'Invalid decision.');
   }
 
-  const uid = context.auth.uid;
   const postRef = db.collection('posts').doc(postId);
-  const applicantRef = db.collection(`posts/${postId}/applicants`).doc(applicantId);
+  const applicantRef = postRef.collection('applicants').doc(applicantId);
+  const author = (await db.collection('users').doc(uid).get()).data() || {};
 
-  return await db.runTransaction(async (t) => {
-    const postDoc = await t.get(postRef);
-    if (!postDoc.exists) throw new functions.https.HttpsError('not-found', 'Post not found.');
-    
-    if (postDoc.data()?.authorId !== uid) {
+  // Status change and notification commit together. Deciding one applicant never closes the
+  // Collab: the author closes it (or it expires), and Pending applicants can be decided afterwards.
+  await db.runTransaction(async (t) => {
+    const [postSnap, appSnap] = await Promise.all([t.get(postRef), t.get(applicantRef)]);
+    const post = postSnap.data();
+    if (!post || post.postType !== 'Collab') throw new functions.https.HttpsError('not-found', 'Collab not found.');
+    if (post.authorId !== uid) {
       throw new functions.https.HttpsError('permission-denied', 'Only the author can decide applicants.');
     }
-
-    const appDoc = await t.get(applicantRef);
-    if (!appDoc.exists) throw new functions.https.HttpsError('not-found', 'Applicant not found.');
-
-    t.update(applicantRef, {
-      status: decision,
-      decidedAt: FieldValue.serverTimestamp()
-    });
-
-    if (decision === 'Accepted') {
-      t.update(postRef, { collabStatus: 'Closed' });
+    if (appSnap.data()?.status !== 'Pending') {
+      throw new functions.https.HttpsError('failed-precondition', 'This application was already decided.');
     }
+    t.update(applicantRef, { status: decision, decidedAt: FieldValue.serverTimestamp() });
 
-    const notifRef = db.collection('notifications').doc();
-    t.set(notifRef, {
-      receiverId: applicantId,
-      senderId: uid,
-      type: decision === 'Accepted' ? 'CollabAccepted' : 'CollabDeclined',
-      message: `Your application for "${postDoc.data()?.title || 'Collab'}" was ${decision.toLowerCase()}.`,
-      postId,
-      isRead: false,
-      createdAt: FieldValue.serverTimestamp(),
-      expireAt: Timestamp.fromDate(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000))
-    });
-
-    return { success: true };
+    // SUper has no DMs: an accepted applicant reaches the author through the profile's social links.
+    t.set(db.collection('notifications').doc(), notificationDoc(decision === 'Accepted'
+      ? {
+        receiverId: applicantId,
+        senderId: uid,
+        type: 'CollabAccepted',
+        message: `${author.fullName || 'The author'} accepted your Collab application! Say hi through their profile links.`,
+        linkUrl: `/profile/${uid}`,
+      }
+      : {
+        receiverId: applicantId,
+        senderId: uid,
+        type: 'CollabDeclined',
+        message: 'The author has moved forward with other applicants.',
+      }));
   });
+  return { success: true };
 });
 
 export const syncEventToTypesense = functions.firestore
@@ -639,27 +637,30 @@ export const syncEventToTypesense = functions.firestore
     }
   });
 
+// Edit Event & Re-approval: start/end time and the physical address are instant edits, and every
+// Registered or Waitlisted attendee gets an EventUpdate. (Reviewed fields go through pendingEdit, so
+// they only reach the live doc once approved; the event never drops back to Pending.)
 export const onEventUpdate = functions.firestore
   .document('events/{eventId}')
   .onUpdate(async (change, context) => {
-    const oldData = change.before.data();
-    const newData = change.after.data();
+    const before = change.before.data();
+    const after = change.after.data();
+    if (after.approvalStatus !== 'Approved' || after.status === 'Cancelled') return null;
 
-    // If already pending, no need to do anything
-    if (newData.approvalStatus === 'Pending') return null;
+    const ms = (t: FirebaseFirestore.Timestamp | undefined) => t?.toMillis?.() ?? null;
+    const timeChanged = ms(before.startDateTime) !== ms(after.startDateTime) || ms(before.endDateTime) !== ms(after.endDateTime);
+    const placeChanged = before.location !== after.location || before.locationType !== after.locationType;
+    if (!timeChanged && !placeChanged) return null;
 
-    // Check if critical fields changed
-    const locationChanged = oldData.location !== newData.location || oldData.locationType !== newData.locationType;
-    const dateChanged = oldData.startDateTime?.toMillis() !== newData.startDateTime?.toMillis() || 
-                        oldData.endDateTime?.toMillis() !== newData.endDateTime?.toMillis();
-
-    if (locationChanged || dateChanged) {
-      // Revert to pending
-      return change.after.ref.update({
-        approvalStatus: 'Pending'
-      });
-    }
-
+    const what = timeChanged && placeChanged ? 'time and location' : timeChanged ? 'time' : 'location';
+    const attendees = await change.after.ref.collection('attendees')
+      .where('status', 'in', ['Registered', 'Waitlisted']).get();
+    await notifyMany(attendees.docs.map((a) => a.id), {
+      senderId: after.projectId,
+      type: 'EventUpdate',
+      message: `The ${what} of "${after.title}" changed. Check the new details.`,
+      linkUrl: `/events/${context.params.eventId}`,
+    });
     return null;
   });
 
@@ -687,28 +688,15 @@ export const onApplicantCreate = functions.firestore
     });
   });
 
+// Comment Data Schema, Cascade Rule: posts are never hard-deleted, so the cascade runs when a post's
+// isDeleted turns true and soft-deletes its comments in batches of 400.
 export const cascadeDeleteComments = functions.firestore
   .document('posts/{postId}')
-  .onDelete(async (snap, context) => {
-    const postId = context.params.postId;
-    try {
-      // Comments are in a subcollection 'comments' under the post
-      const commentsRef = db.collection('posts').doc(postId).collection('comments');
-      const snapshot = await commentsRef.get();
-      
-      const docs = snapshot.docs;
-      const chunkSize = 400;
-      for (let i = 0; i < docs.length; i += chunkSize) {
-        const chunk = docs.slice(i, i + chunkSize);
-        const batch = db.batch();
-        chunk.forEach(doc => {
-          batch.update(doc.ref, { isDeleted: true }); // Cascade soft-delete
-        });
-        await batch.commit();
-      }
-    } catch (error) {
-      console.error(`Error cascading delete for post ${postId}:`, error);
-    }
+  .onUpdate(async (change) => {
+    if (change.before.data().isDeleted === true || change.after.data().isDeleted !== true) return null;
+    const comments = await change.after.ref.collection('comments').where('isDeleted', '==', false).get();
+    await commitInChunks(comments.docs.map((c) => (b: FirebaseFirestore.WriteBatch) => b.update(c.ref, { isDeleted: true })));
+    return null;
   });
 
 export const cleanupOldNotifications = functions.pubsub.schedule('every 24 hours').onRun(async (context) => {

@@ -572,6 +572,83 @@ describe("rate limiting (Security: Platform-Wide Rate Limiting)", () => {
 });
 
 // ---------------------------------------------------------------------------------------
+describe("Collab review (Flow: Collab Applicants - Review & Expiry)", () => {
+  async function collabWithApplicants(n) {
+    const author = id("a");
+    const authorToken = await createTestUser(author, { profile: { fullName: "Ada Author" } });
+    const postId = id("collab");
+    await db.doc(`posts/${postId}`).set({
+      authorId: author, authorType: "User", postType: "Collab", title: "Need a designer", content: "c",
+      collabStatus: "Open", expiresAt: Timestamp.fromMillis(Date.now() + 24 * HOUR), applicantCount: 0,
+      isDeleted: false, isQuarantined: false,
+    });
+    const applicants = [];
+    for (let i = 0; i < n; i++) {
+      const a = id("ap");
+      await createTestUser(a);
+      await db.doc(`posts/${postId}/applicants/${a}`).set({ userId: a, pitch: "me", status: "Pending", createdAt: Timestamp.now() });
+      applicants.push(a);
+    }
+    return { authorToken, author, postId, applicants };
+  }
+  const notificationsFor = async (uid, type) =>
+    (await db.collection("notifications").where("receiverId", "==", uid).where("type", "==", type).get()).docs.map((d) => d.data());
+
+  test("accepting one applicant keeps the Collab open and the others decidable", async () => {
+    const { authorToken, author, postId, applicants: [a, b] } = await collabWithApplicants(2);
+    assert.ok((await call("decideCollabApplicant", { postId, applicantId: a, decision: "Accepted" }, { token: authorToken })).data);
+    assert.equal((await db.doc(`posts/${postId}`).get()).data().collabStatus, "Open");
+    assert.ok((await call("decideCollabApplicant", { postId, applicantId: b, decision: "Declined" }, { token: authorToken })).data);
+
+    const [accepted] = await notificationsFor(a, "CollabAccepted");
+    assert.equal(accepted.linkUrl, `/profile/${author}`, "links to the author's profile for contact");
+    const [declined] = await notificationsFor(b, "CollabDeclined");
+    assert.equal(declined.message, "The author has moved forward with other applicants.");
+  });
+
+  test("a decision cannot be changed, and only the author decides", async () => {
+    const { authorToken, postId, applicants: [a] } = await collabWithApplicants(1);
+    const stranger = await createTestUser(id("s"));
+    assert.equal((await call("decideCollabApplicant", { postId, applicantId: a, decision: "Accepted" }, { token: stranger })).error?.status, "PERMISSION_DENIED");
+    assert.ok((await call("decideCollabApplicant", { postId, applicantId: a, decision: "Declined" }, { token: authorToken })).data);
+    assert.equal((await call("decideCollabApplicant", { postId, applicantId: a, decision: "Accepted" }, { token: authorToken })).error?.status, "FAILED_PRECONDITION");
+    assert.equal((await db.doc(`posts/${postId}/applicants/${a}`).get()).data().status, "Declined");
+  });
+});
+
+describe("event changes (Flow: Edit Event & Re-approval)", () => {
+  test("a new time on an approved event stays live and notifies attendees", async () => {
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: 1 });
+    const [r, w] = [id("s"), id("s")];
+    const [rt, wt] = await Promise.all([createTestUser(r), createTestUser(w)]);
+    await call("joinEvent", { eventId }, { token: rt });
+    await call("joinEvent", { eventId }, { token: wt });
+
+    await db.doc(`events/${eventId}`).update({ startDateTime: Timestamp.fromMillis(Date.now() + 5 * HOUR), endDateTime: Timestamp.fromMillis(Date.now() + 6 * HOUR) });
+
+    const updates = async (uid) => (await db.collection("notifications").where("receiverId", "==", uid).where("type", "==", "EventUpdate").get()).size;
+    await eventually(async () => (await updates(r)) === 1 && (await updates(w)) === 1, { timeoutMs: 30000 });
+    assert.equal((await eventDoc(eventId)).approvalStatus, "Approved", "the event never drops back to Pending");
+  });
+});
+
+describe("comment cascade (Comment Data Schema)", () => {
+  test("soft-deleting a post soft-deletes its comments", async () => {
+    const postId = id("post");
+    await db.doc(`posts/${postId}`).set({ authorId: "x", postType: "SUgram", content: "c", isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/${postId}/comments/c1`).set({ authorId: "y", content: "1", isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/${postId}/comments/c2`).set({ authorId: "z", content: "2", isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/${postId}`).update({ isDeleted: true });
+    await eventually(async () => {
+      const comments = await db.collection(`posts/${postId}/comments`).get();
+      return comments.docs.every((c) => c.data().isDeleted === true);
+    }, { timeoutMs: 30000 });
+  });
+});
+
+// ---------------------------------------------------------------------------------------
 describe("account deletion (Flow: Account Deletion & Data Retention)", () => {
   test("requires the exact username, and the only Leader of a live project is blocked", async () => {
     const u = id("del");

@@ -80,7 +80,7 @@ export function GlobalSearchModal() {
         const fallbackResults: SearchResult[] = [
           ...pSnap.docs.map(d => ({ id: d.id, name: d.data().name, type: "project" as const })),
           ...eSnap.docs.map(d => ({ id: d.id, title: d.data().title, type: "event" as const })),
-          ...uSnap.docs.map(d => ({ id: d.id, name: d.data().displayName || d.data().username, type: "user" as const }))
+          ...uSnap.docs.map(d => ({ id: d.id, name: d.data().fullName || d.data().username, type: "user" as const }))
         ];
         
         setResults(fallbackResults);
@@ -107,7 +107,7 @@ export function GlobalSearchModal() {
     setOpen(false);
     if (type === "project") router.push(`/projects/${id}`);
     else if (type === "event") router.push(`/events/${id}`);
-    else if (type === "user") router.push(`/@${id}`); // or however users are routed
+    else if (type === "user") router.push(`/profile/${id}`);
   };
 
   return (

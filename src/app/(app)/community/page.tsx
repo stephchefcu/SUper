@@ -464,7 +464,11 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
       </div>
       <div>
         <div className="flex items-center gap-2">
-          <p className="font-bold text-sm leading-tight">{post.authorName}</p>
+          {post.authorType === "User" && post.authorName !== "Deleted user" ? (
+            <Link href={`/profile/${post.authorId}`} className="font-bold text-sm leading-tight hover:underline">{post.authorName}</Link>
+          ) : (
+            <p className="font-bold text-sm leading-tight">{post.authorName}</p>
+          )}
           {post.authorType === "Project" && (
             <Badge className="h-5 px-1.5 text-[10px] bg-primary/10 text-primary border-0 rounded">Verified Project</Badge>
           )}
