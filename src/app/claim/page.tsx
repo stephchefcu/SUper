@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth-provider";
 import { useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
+import { normalizeUsername, usernameError } from "@/lib/username";
 
 export default function ClaimUsernamePage() {
   const { user, reloadUser } = useAuth();
@@ -16,12 +17,17 @@ export default function ClaimUsernamePage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    const nameError = usernameError(username);
+    if (nameError) {
+      setError(nameError);
+      return;
+    }
     setLoading(true);
     setError("");
 
     try {
       const claimUsernameCallable = httpsCallable(functions, 'claimUsername');
-      await claimUsernameCallable({ username });
+      await claimUsernameCallable({ username: normalizeUsername(username) });
 
       // Reload user to get the newly claimed username and transition out of the needs_username gate state
       await reloadUser();

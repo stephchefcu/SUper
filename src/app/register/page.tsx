@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useAuth } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
+import { normalizeUsername, usernameError } from "@/lib/username";
 
 export default function RegisterPage() {
   const { signInWithGoogle, signUpWithEmail, user, loading } = useAuth();
@@ -44,9 +45,10 @@ export default function RegisterPage() {
     e.preventDefault();
 
     // Client-side validation
-    const cleanUsername = username.toLowerCase().replace(/[^a-z0-9_]/g, "");
-    if (cleanUsername.length < 3) {
-      setError("Username must be at least 3 characters (letters, numbers, underscores).");
+    const cleanUsername = normalizeUsername(username);
+    const nameError = usernameError(username);
+    if (nameError) {
+      setError(nameError);
       return;
     }
     if (password.length < 8) {

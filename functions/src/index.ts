@@ -26,28 +26,30 @@ function checkRateLimit(uid: string, limit: number, windowMs: number = 60000) {
 }
 
 export const joinEvent = functions.https.onCall(async (data, context) => {
-  if (!context.app) {
-    throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
-  }
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'Must be logged in.');
-  }
-  checkRateLimit(context.auth.uid, 5, 60000);
+  const uid = await requireActiveCaller(context);
+  checkRateLimit(uid, 5, 60000);
   const { eventId } = data;
   if (!eventId) {
     throw new functions.https.HttpsError('invalid-argument', 'Missing eventId.');
   }
-  
-  const uid = context.auth.uid;
+
   const eventRef = db.collection('events').doc(eventId);
   const attendeeRef = db.collection(`events/${eventId}/attendees`).doc(uid);
-  
+
   return await db.runTransaction(async (t) => {
     const eventDoc = await t.get(eventRef);
     if (!eventDoc.exists) {
       throw new functions.https.HttpsError('not-found', 'Event does not exist.');
     }
-    
+    // The stored status can lag the 15-minute scheduler, so the phase comes from the timestamps.
+    const event = eventDoc.data() || {};
+    if (event.approvalStatus !== 'Approved' || event.status === 'Cancelled' || event.status === 'Completed') {
+      throw new functions.https.HttpsError('failed-precondition', 'This event is not open for registration.');
+    }
+    if ((event.startDateTime?.toMillis?.() ?? 0) <= Date.now()) {
+      throw new functions.https.HttpsError('failed-precondition', 'This event has already started.');
+    }
+
     const attendeeDoc = await t.get(attendeeRef);
     if (attendeeDoc.exists) {
       const status = attendeeDoc.data()?.status;
@@ -80,6 +82,7 @@ export const joinEvent = functions.https.onCall(async (data, context) => {
       userId: uid,
       status: 'Registered',
       ticketId,
+      joinedAt: FieldValue.serverTimestamp(),
       ticketIssuedAt: FieldValue.serverTimestamp()
     });
     return { status: 'registered', ticketId };
@@ -87,12 +90,8 @@ export const joinEvent = functions.https.onCall(async (data, context) => {
 });
 
 export const leaveEvent = functions.https.onCall(async (data, context) => {
-  if (!context.app) {
-    throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
-  }
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'Must be logged in.');
-  }
+  // App Check + auth + suspension (claim AND public doc), like every write callable
+  await requireActiveCaller(context);
   checkRateLimit(context.auth.uid, 5, 60000);
   const { eventId } = data;
   if (!eventId) {
@@ -220,12 +219,8 @@ export const cleanupZombieProjects = functions.firestore
   });
 
 export const startGame = functions.https.onCall(async (data, context) => {
-  if (!context.app) {
-    throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
-  }
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'Must be logged in.');
-  }
+  // App Check + auth + suspension (claim AND public doc), like every write callable
+  await requireActiveCaller(context);
   checkRateLimit(context.auth.uid, 5, 60000);
   const { gameId } = data;
   if (!gameId) throw new functions.https.HttpsError('invalid-argument', 'Missing gameId.');
@@ -244,12 +239,8 @@ export const startGame = functions.https.onCall(async (data, context) => {
 });
 
 export const submitGameScore = functions.https.onCall(async (data, context) => {
-  if (!context.app) {
-    throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
-  }
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'Must be logged in.');
-  }
+  // App Check + auth + suspension (claim AND public doc), like every write callable
+  await requireActiveCaller(context);
   checkRateLimit(context.auth.uid, 5, 60000);
 
   const { gameId, score, jwt: sessionToken } = data;
@@ -261,29 +252,33 @@ export const submitGameScore = functions.https.onCall(async (data, context) => {
     throw new functions.https.HttpsError('permission-denied', 'Missing session token.');
   }
 
-  const sessionRef = db.collection('game_sessions').doc(sessionToken);
-  const sessionDoc = await sessionRef.get();
-  
-  if (!sessionDoc.exists) {
+  if (typeof sessionToken !== 'string' || sessionToken.length > 128) {
     throw new functions.https.HttpsError('permission-denied', 'Invalid session.');
   }
-  
-  const sessionData = sessionDoc.data()!;
-  if (sessionData.status !== 'active' || sessionData.userId !== context.auth.uid || sessionData.gameId !== gameId) {
-    throw new functions.https.HttpsError('permission-denied', 'Invalid or tampered session.');
-  }
+  const sessionRef = db.collection('game_sessions').doc(sessionToken);
 
-  // Calculate time elapsed
-  const startTime = sessionData.startTime?.toDate().getTime() || Date.now();
-  const timeTaken = (Date.now() - startTime) / 1000;
-  if (timeTaken < 0.1 && score > 5000) {
-    // Flag session as cheated
-    await sessionRef.update({ status: 'flagged_cheat', score, completedAt: FieldValue.serverTimestamp() });
+  // Single-use token: validating and consuming it happen in ONE transaction, so parallel replays
+  // of the same token cannot both pass the 'active' check.
+  const flaggedCheat = await db.runTransaction(async (t) => {
+    const sessionDoc = await t.get(sessionRef);
+    if (!sessionDoc.exists) {
+      throw new functions.https.HttpsError('permission-denied', 'Invalid session.');
+    }
+    const sessionData = sessionDoc.data()!;
+    if (sessionData.status !== 'active' || sessionData.userId !== context.auth.uid || sessionData.gameId !== gameId) {
+      throw new functions.https.HttpsError('permission-denied', 'Invalid or tampered session.');
+    }
+    const startTime = sessionData.startTime?.toDate().getTime() || Date.now();
+    const timeTaken = (Date.now() - startTime) / 1000;
+    const suspicious = timeTaken < 0.1 && score > 5000;
+    t.update(sessionRef, {
+      status: suspicious ? 'flagged_cheat' : 'completed', score, completedAt: FieldValue.serverTimestamp(),
+    });
+    return suspicious;
+  });
+  if (flaggedCheat) {
     throw new functions.https.HttpsError('permission-denied', 'Anti-cheat: Suspicious score/time ratio.');
   }
-
-  // Mark session as complete
-  await sessionRef.update({ status: 'completed', score, completedAt: FieldValue.serverTimestamp() });
 
   const uid = context.auth.uid;
   const userRecord = await getAuth().getUser(uid);
@@ -438,27 +433,39 @@ export const syncUserToTypesense = functions.firestore
 // Roles are set only by the setUserRole callable (SuperAdmin-only); the first SuperAdmin is created
 // with scripts/bootstrap-superadmin.mjs. The /private/account `role` field is a display mirror only.
 
+const RESERVED_USERNAMES = new Set([
+  'admin', 'administrator', 'superadmin', 'super', 'support', 'moderator', 'mod', 'root', 'system',
+  'staff', 'official', 'help', 'security', 'mindspark', 'majorspark', 'activityspark', 'unispark',
+  'api', 'www', 'me', 'null', 'undefined', 'settings', 'login', 'register', 'terms', 'privacy',
+]);
+
 export const claimUsername = functions.https.onCall(async (data, context) => {
-  if (!context.app) {
-    throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
-  }
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'Must be logged in.');
-  }
+  // App Check + auth + suspension (claim AND public doc), like every write callable
+  await requireActiveCaller(context);
   checkRateLimit(context.auth.uid, 3, 60000);
 
+  // Username Claims: lowercase, 3-20 chars of [a-z0-9_.], reserved words blocked. Invalid input is
+  // rejected, never silently rewritten (the student must see the exact handle they get).
   const { username } = data;
-  if (!username || typeof username !== 'string' || username.length < 3 || username.length > 20) {
-    throw new functions.https.HttpsError('invalid-argument', 'Invalid username format.');
+  const cleanUsername = typeof username === 'string' ? username.trim().toLowerCase() : '';
+  if (!/^[a-z0-9_.]{3,20}$/.test(cleanUsername) || cleanUsername.startsWith('.') || cleanUsername.endsWith('.')
+      || cleanUsername.includes('..')) {
+    throw new functions.https.HttpsError('invalid-argument',
+      'Usernames are 3-20 characters: letters, numbers, underscores and dots (not at the start or end).');
   }
-
-  const cleanUsername = username.toLowerCase().replace(/[^a-z0-9_]/g, '');
+  if (RESERVED_USERNAMES.has(cleanUsername)) {
+    throw new functions.https.HttpsError('invalid-argument', 'This username is reserved.');
+  }
   const uid = context.auth.uid;
   const usernameRef = db.collection('usernames').doc(cleanUsername);
   const userRef = db.collection('users').doc(uid);
 
   return await db.runTransaction(async (t) => {
-    const usernameDoc = await t.get(usernameRef);
+    const [usernameDoc, userDoc] = await Promise.all([t.get(usernameRef), t.get(userRef)]);
+    // Usernames are read-only after the claim (@username is a shareable URL).
+    if (userDoc.data()?.username) {
+      throw new functions.https.HttpsError('failed-precondition', 'You already have a username.');
+    }
     if (usernameDoc.exists) {
       throw new functions.https.HttpsError('already-exists', 'Username is already taken.');
     }
@@ -478,12 +485,8 @@ export const claimUsername = functions.https.onCall(async (data, context) => {
 });
 
 export const decideCollabApplicant = functions.https.onCall(async (data, context) => {
-  if (!context.app) {
-    throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
-  }
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'Must be logged in.');
-  }
+  // App Check + auth + suspension (claim AND public doc), like every write callable
+  await requireActiveCaller(context);
   checkRateLimit(context.auth.uid, 10, 60000);
 
   const { postId, applicantId, decision } = data; // decision: 'Accepted' | 'Declined'
@@ -851,6 +854,11 @@ async function getAiConfig() {
 }
 
 function genAI(): GoogleGenAI {
+  // Tests and local runs must never reach the real API (cost, and the machine's own Google
+  // credentials would be used). Callers treat this like a provider outage (fail closed).
+  if (process.env.FUNCTIONS_EMULATOR === 'true' && process.env.ALLOW_VERTEX_IN_EMULATOR !== 'true') {
+    throw new Error('Vertex AI is disabled in the emulator. Set ALLOW_VERTEX_IN_EMULATOR=true to allow it.');
+  }
   if (!genAIClient) {
     genAIClient = new GoogleGenAI({
       vertexai: true,
@@ -941,12 +949,8 @@ export const generateThumbnails = functions.storage.object().onFinalize(async (o
 
 // --- FOLLOW GRAPH ---
 export const toggleFollow = functions.https.onCall(async (data, context) => {
-  if (!context.app) {
-    throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
-  }
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'Must be logged in.');
-  }
+  // App Check + auth + suspension (claim AND public doc), like every write callable
+  await requireActiveCaller(context);
   
   const { targetUserId } = data;
   const currentUserId = context.auth.uid;
@@ -1049,12 +1053,8 @@ export const onCommentMention = functions.firestore
 
 // --- ACCOUNT DELETION FLOW ---
 export const requestDeletion = functions.https.onCall(async (data, context) => {
-  if (!context.app) {
-    throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
-  }
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'Must be logged in.');
-  }
+  // App Check + auth + suspension (claim AND public doc), like every write callable
+  await requireActiveCaller(context);
 
   const uid = context.auth.uid;
   const { deletePosts } = data || {};
@@ -1157,13 +1157,12 @@ export const purgeDeletedAccounts = functions.pubsub.schedule('every 24 hours').
 
 // --- PROJECT ARCHIVAL ---
 export const archiveProject = functions.https.onCall(async (data, context) => {
-  if (!context.app) throw new functions.https.HttpsError('failed-precondition', 'App check failed');
-  if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Must be logged in');
+  const uid = await requireActiveCaller(context);
+  checkRateLimit(`projectEdits_${uid}`, 20, 60 * 60 * 1000);
 
   const { projectId } = data;
   if (!projectId) throw new functions.https.HttpsError('invalid-argument', 'Missing projectId');
 
-  const uid = context.auth.uid;
   await requireLeader(projectId, uid);
 
   const projectRef = db.doc(`projects/${projectId}`);
