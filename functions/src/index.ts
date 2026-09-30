@@ -263,113 +263,138 @@ export const cleanupZombieProjects = functions.firestore
     }
   });
 
+// ---- Security: Mini-Games Anti-Cheat Engine ----
+// Client-side games can't be made cheat-proof; the goal is to make cheating expensive and obvious.
+// startGame issues a random single-use token (jti) stored server-side in /gameSessions/{uid}_{gameId},
+// so starting a new game voids the previous one (one open session per user per game). submitGameScore
+// accepts it once, within 30 minutes, and only if the score passes the per-game plausibility table.
+// The table can be tuned without a release through /config/games { [gameId]: { minDuration, ... } }.
+interface GameLimits { minDuration: number; maxScorePerSecond: number; maxScore: number }
+const GAME_LIMITS: Record<string, GameLimits> = {
+  snake: { minDuration: 1, maxScorePerSecond: 200, maxScore: 39900 },        // 100 per food, 150ms ticks, 20x20 grid
+  pixelsprint: { minDuration: 1.5, maxScorePerSecond: 80, maxScore: 1000000 }, // 100 per obstacle, ~1.8s apart
+  grid2048: { minDuration: 2, maxScorePerSecond: 300, maxScore: 4000000 },
+  brainmatch: { minDuration: 5, maxScorePerSecond: 600, maxScore: 3000 },     // 8 pairs, 3000 minus time and misses
+  reflextester: { minDuration: 2, maxScorePerSecond: 450, maxScore: 900 },    // 1000 - ms; under 100 ms is a false start
+  wordsprint: { minDuration: 4, maxScorePerSecond: 500, maxScore: 2000 },     // 10 x WPM; 200 WPM ceiling
+};
+const GAME_SESSION_MAX_AGE_MS = 30 * MINUTE;
+let gameLimitsCache: { value: Record<string, GameLimits>; loadedAt: number } | null = null;
+
+async function getGameLimits(gameId: string): Promise<GameLimits> {
+  if (!gameLimitsCache || Date.now() - gameLimitsCache.loadedAt > 5 * MINUTE) {
+    const configured = (await db.doc('config/games').get()).data() || {};
+    const value: Record<string, GameLimits> = {};
+    for (const [id, defaults] of Object.entries(GAME_LIMITS)) {
+      const c = configured[id] || {};
+      const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback);
+      value[id] = {
+        minDuration: num(c.minDuration, defaults.minDuration),
+        maxScorePerSecond: num(c.maxScorePerSecond, defaults.maxScorePerSecond),
+        maxScore: num(c.maxScore, defaults.maxScore),
+      };
+    }
+    gameLimitsCache = { value, loadedAt: Date.now() };
+  }
+  return gameLimitsCache.value[gameId];
+}
+
+function requireGameId(value: unknown): string {
+  const gameId = requireString(value, 'gameId', 40);
+  if (!GAME_LIMITS[gameId]) throw new functions.https.HttpsError('invalid-argument', 'Unknown game.');
+  return gameId;
+}
+
+// Why a score is implausible, or null if it passes. elapsedSec is measured on the server.
+function implausibleScore(score: number, elapsedSec: number, limits: GameLimits): string | null {
+  if (score > limits.maxScore) return 'above the maximum score';
+  if (score > 0 && elapsedSec < limits.minDuration) return 'finished faster than possible';
+  if (score > limits.maxScorePerSecond * Math.max(elapsedSec, 1)) return 'scored faster than possible';
+  return null;
+}
+
 export const startGame = functions.https.onCall(async (data, context) => {
-  // App Check + auth + suspension (claim AND public doc), like every write callable
-  await requireActiveCaller(context);
-  await enforceRateLimit(context.auth.uid, 'startGame');
-  const { gameId } = data;
-  if (!gameId) throw new functions.https.HttpsError('invalid-argument', 'Missing gameId.');
-  
-  const uid = context.auth.uid;
-  const sessionId = crypto.randomUUID();
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'startGame');
+  const gameId = requireGameId(data?.gameId);
 
-  await db.collection('game_sessions').doc(sessionId).set({
+  const jti = crypto.randomUUID();
+  await db.collection('gameSessions').doc(`${uid}_${gameId}`).set({
     userId: uid,
-    gameId: gameId,
-    startTime: FieldValue.serverTimestamp(),
-    status: 'active'
+    gameId,
+    jti,
+    status: 'active',
+    startTime: Timestamp.now(),
+    expireAt: Timestamp.fromMillis(Date.now() + DAY), // TTL: sessions are deleted after a day
   });
-
-  return { sessionToken: sessionId };
+  return { sessionToken: jti };
 });
 
 export const submitGameScore = functions.https.onCall(async (data, context) => {
-  // App Check + auth + suspension (claim AND public doc), like every write callable
-  await requireActiveCaller(context);
-  await enforceRateLimit(context.auth.uid, 'gameSubmission');
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'gameSubmission');
 
-  const { gameId, score, jwt: sessionToken } = data;
-  if (!gameId || typeof score !== 'number') {
-    throw new functions.https.HttpsError('invalid-argument', 'Missing gameId or score.');
+  const gameId = requireGameId(data?.gameId);
+  const score = data?.score;
+  if (!Number.isInteger(score) || score < 0) {
+    throw new functions.https.HttpsError('invalid-argument', 'Invalid score.');
   }
-
-  if (!sessionToken) {
-    throw new functions.https.HttpsError('permission-denied', 'Missing session token.');
-  }
-
-  if (typeof sessionToken !== 'string' || sessionToken.length > 128) {
+  const jti = data?.jwt;
+  if (typeof jti !== 'string' || !jti || jti.length > 128) {
     throw new functions.https.HttpsError('permission-denied', 'Invalid session.');
   }
-  const sessionRef = db.collection('game_sessions').doc(sessionToken);
+  const limits = await getGameLimits(gameId);
+  const sessionRef = db.collection('gameSessions').doc(`${uid}_${gameId}`);
 
-  // Single-use token: validating and consuming it happen in ONE transaction, so parallel replays
-  // of the same token cannot both pass the 'active' check.
-  const flaggedCheat = await db.runTransaction(async (t) => {
-    const sessionDoc = await t.get(sessionRef);
-    if (!sessionDoc.exists) {
-      throw new functions.https.HttpsError('permission-denied', 'Invalid session.');
+  // Validating and consuming the token happen in ONE transaction, so parallel replays of the same
+  // token cannot both pass. A rejected score still consumes the token.
+  const rejection = await db.runTransaction(async (t) => {
+    const session = (await t.get(sessionRef)).data();
+    // The session doc is keyed by the caller's uid, so another student's token never matches.
+    if (!session || session.jti !== jti || session.status !== 'active') {
+      throw new functions.https.HttpsError('permission-denied', 'Invalid or already used session.');
     }
-    const sessionData = sessionDoc.data()!;
-    if (sessionData.status !== 'active' || sessionData.userId !== context.auth.uid || sessionData.gameId !== gameId) {
-      throw new functions.https.HttpsError('permission-denied', 'Invalid or tampered session.');
-    }
-    const startTime = sessionData.startTime?.toDate().getTime() || Date.now();
-    const timeTaken = (Date.now() - startTime) / 1000;
-    const suspicious = timeTaken < 0.1 && score > 5000;
+    const elapsedSec = (Date.now() - session.startTime.toMillis()) / 1000;
+    const reason = elapsedSec * 1000 > GAME_SESSION_MAX_AGE_MS
+      ? 'session expired'
+      : implausibleScore(score, elapsedSec, limits);
     t.update(sessionRef, {
-      status: suspicious ? 'flagged_cheat' : 'completed', score, completedAt: FieldValue.serverTimestamp(),
+      status: reason ? 'rejected' : 'completed',
+      rejectionReason: reason,
+      score,
+      elapsedSec,
+      completedAt: FieldValue.serverTimestamp(),
     });
-    return suspicious;
+    return reason;
   });
-  if (flaggedCheat) {
-    throw new functions.https.HttpsError('permission-denied', 'Anti-cheat: Suspicious score/time ratio.');
+  if (rejection) {
+    console.warn(`Anti-cheat rejected ${gameId} score ${score} from ${uid}: ${rejection}`);
+    throw new functions.https.HttpsError('permission-denied', 'Score rejected by the anti-cheat check.');
   }
 
-  const uid = context.auth.uid;
-  const userRecord = await getAuth().getUser(uid);
-  const displayName = userRecord.displayName || 'Anonymous';
-  const photoURL = userRecord.photoURL || '';
-
   const lbRef = db.collection('leaderboardCache').doc(gameId);
-  const accountRef = db.doc(`users/${uid}/private/account`);
   const userRef = db.collection('users').doc(uid);
 
-  // Calculate tokens to reward (1 token per 100 points, max 10 per game session)
-  const tokensEarned = Math.min(10, Math.floor(score / 100));
-
   await db.runTransaction(async (t) => {
-    const doc = await t.get(lbRef);
-    const userSnap = await t.get(userRef);
+    const [lbSnap, userSnap] = await Promise.all([t.get(lbRef), t.get(userRef)]);
+    const profile = userSnap.data() || {};
 
-    // Personal best lives in the server-only gameScores map
-    const previousBest = userSnap.data()?.gameScores?.[gameId] || 0;
-    if (score > previousBest) {
-      t.update(userRef, { [`gameScores.${gameId}`]: score });
-    }
-    const newPlayer = { userId: uid, username: displayName, avatarUrl: photoURL, score };
-    
-    if (!doc.exists) {
-      t.set(lbRef, { gameId, topPlayers: [newPlayer], lastUpdated: FieldValue.serverTimestamp() });
-    } else {
-      let players = doc.data()?.topPlayers || [];
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      players = players.filter((p: any) => p.userId !== uid);
-      players.push(newPlayer);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      players.sort((a: any, b: any) => b.score - a.score);
-      players = players.slice(0, 50);
-      t.update(lbRef, { topPlayers: players, lastUpdated: FieldValue.serverTimestamp() });
+    // Personal best lives in the server-only gameScores map; a worse game never lowers it.
+    const best = Math.max(score, profile.gameScores?.[gameId] || 0);
+    if (best > (profile.gameScores?.[gameId] || 0)) {
+      t.update(userRef, { [`gameScores.${gameId}`]: best });
     }
 
-    // Grant tokens to the user's account securely
-    if (tokensEarned > 0) {
-      t.set(accountRef, {
-        dailyAiTokens: FieldValue.increment(tokensEarned)
-      }, { merge: true });
-    }
+    // Top 50 only; username and avatar are denormalized from the public profile.
+    const entry = { userId: uid, username: profile.username || 'student', avatarUrl: profile.avatarUrl || '', score: best };
+    const players = ((lbSnap.data()?.topPlayers || []) as Array<{ userId: string; score: number }>)
+      .filter((p) => p.userId !== uid);
+    players.push(entry);
+    players.sort((a, b) => b.score - a.score);
+    t.set(lbRef, { gameId, topPlayers: players.slice(0, 50), lastUpdated: FieldValue.serverTimestamp() });
   });
 
-  return { success: true, tokensEarned };
+  return { success: true };
 });
 
 export const completePastEvents = functions.pubsub.schedule('every 1 hours').onRun(async (context) => {

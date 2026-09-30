@@ -263,7 +263,8 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
-    match /game_sessions/{sessionId} {
+    // Anti-cheat sessions: server-only (TTL on expireAt).
+    match /gameSessions/{sessionId} {
       allow read, write: if false;
     }
 

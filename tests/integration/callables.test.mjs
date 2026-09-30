@@ -254,31 +254,86 @@ describe("claimUsername", () => {
 
 // ---------------------------------------------------------------------------------------
 describe("submitScore (submitGameScore)", () => {
+  // Starts a session and pretends the game has been running for `seconds` (server-side clock).
+  async function play(uid, token, gameId, seconds) {
+    const { data, error } = await call("startGame", { gameId }, { token });
+    assert.ok(data, JSON.stringify(error));
+    await db.doc(`gameSessions/${uid}_${gameId}`).update({ startTime: Timestamp.fromMillis(Date.now() - seconds * 1000) });
+    return data.sessionToken;
+  }
+  const submit = (token, gameId, score, jwt) => call("submitGameScore", { gameId, score, jwt }, { token });
+
   test("a session token can be used once; the personal best is stored server-side", async () => {
     const u = id("g");
     const token = await createTestUser(u);
-    const { data } = await call("startGame", { gameId: "snake" }, { token });
-    const first = await call("submitGameScore", { gameId: "snake", score: 420, jwt: data.sessionToken }, { token });
+    const jwt = await play(u, token, "snake", 60);
+    const first = await submit(token, "snake", 420, jwt);
     assert.ok(first.data, JSON.stringify(first.error));
-    const replay = await call("submitGameScore", { gameId: "snake", score: 9000, jwt: data.sessionToken }, { token });
+    assert.equal(first.data.tokensEarned, undefined, "games never grant AI Sparks");
+    const replay = await submit(token, "snake", 9000, jwt);
     assert.equal(replay.error?.status, "PERMISSION_DENIED");
     assert.equal((await db.doc(`users/${u}`).get()).data().gameScores.snake, 420);
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().dailyAiTokens, 20);
   });
 
   test("replaying one token in parallel still counts only once", async () => {
     const u = id("g");
     const token = await createTestUser(u);
-    const { data } = await call("startGame", { gameId: "snake" }, { token });
-    const results = await Promise.all([100, 200, 300].map((score) =>
-      call("submitGameScore", { gameId: "snake", score, jwt: data.sessionToken }, { token })));
+    const jwt = await play(u, token, "snake", 60);
+    const results = await Promise.all([100, 200, 300].map((score) => submit(token, "snake", score, jwt)));
     assert.equal(results.filter((r) => r.data).length, 1, JSON.stringify(results));
   });
 
   test("another student's session token is rejected", async () => {
-    const [ta, tb] = await Promise.all([id("g"), id("g")].map((u) => createTestUser(u)));
-    const { data } = await call("startGame", { gameId: "snake" }, { token: ta });
-    const res = await call("submitGameScore", { gameId: "snake", score: 50, jwt: data.sessionToken }, { token: tb });
-    assert.equal(res.error?.status, "PERMISSION_DENIED");
+    const [a, b] = [id("g"), id("g")];
+    const [ta, tb] = await Promise.all([a, b].map((u) => createTestUser(u)));
+    const jwt = await play(a, ta, "snake", 60);
+    assert.equal((await submit(tb, "snake", 50, jwt)).error?.status, "PERMISSION_DENIED");
+  });
+
+  test("starting a new game voids the previous token (one open session per game)", async () => {
+    const u = id("g");
+    const token = await createTestUser(u);
+    const old = await play(u, token, "snake", 60);
+    await play(u, token, "snake", 60);
+    assert.equal((await submit(token, "snake", 100, old)).error?.status, "PERMISSION_DENIED");
+  });
+
+  test("implausible scores are rejected by the per-game table", async () => {
+    const u = id("g");
+    const token = await createTestUser(u);
+    // Canvas example: 50,000 in Grid 2048 after 4 seconds fails maxScorePerSecond.
+    assert.equal((await submit(token, "grid2048", 50000, await play(u, token, "grid2048", 4))).error?.status, "PERMISSION_DENIED");
+    // A reaction under 100 ms (score above 900) is a false start or a spoof.
+    assert.equal((await submit(token, "reflextester", 950, await play(u, token, "reflextester", 5))).error?.status, "PERMISSION_DENIED");
+    // Brain Match cannot be finished in under 5 seconds.
+    assert.equal((await submit(token, "brainmatch", 2900, await play(u, token, "brainmatch", 2))).error?.status, "PERMISSION_DENIED");
+    // A realistic score passes.
+    assert.ok((await submit(token, "reflextester", 750, await play(u, token, "reflextester", 5))).data);
+    const best = (await db.doc(`users/${u}`).get()).data().gameScores;
+    assert.deepEqual(best, { reflextester: 750 });
+  });
+
+  test("tokens older than 30 minutes are rejected", async () => {
+    const u = id("g");
+    const token = await createTestUser(u);
+    const jwt = await play(u, token, "grid2048", 31 * 60);
+    assert.equal((await submit(token, "grid2048", 2000, jwt)).error?.status, "PERMISSION_DENIED");
+  });
+
+  test("unknown games are refused, so no stray leaderboards appear", async () => {
+    const token = await createTestUser(id("g"));
+    assert.equal((await call("startGame", { gameId: "madeup" }, { token })).error?.status, "INVALID_ARGUMENT");
+    assert.equal((await db.doc("leaderboardCache/madeup").get()).exists, false);
+  });
+
+  test("a worse game never lowers the leaderboard entry, which shows the username", async () => {
+    const u = id("g");
+    const token = await createTestUser(u, { profile: { username: `${u}_handle`, avatarUrl: "https://x/a.png" } });
+    assert.ok((await submit(token, "pixelsprint", 800, await play(u, token, "pixelsprint", 60))).data);
+    assert.ok((await submit(token, "pixelsprint", 300, await play(u, token, "pixelsprint", 60))).data);
+    const entry = (await db.doc("leaderboardCache/pixelsprint").get()).data().topPlayers.find((p) => p.userId === u);
+    assert.deepEqual(entry, { userId: u, username: `${u}_handle`, avatarUrl: "https://x/a.png", score: 800 });
   });
 });
 
