@@ -1,0 +1,264 @@
+"use client";
+
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
+import {
+  onAuthStateChanged,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+  getIdTokenResult,
+} from "firebase/auth";
+import { doc, getDoc, onSnapshot } from "firebase/firestore";
+import { auth, db, functions } from "@/lib/firebase";
+import { httpsCallable } from "firebase/functions";
+export interface AppUser {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+  username?: string; // Canonical handle
+  role?: string; // From ID token custom claims: 'Student' | 'SuperAdmin'
+  isSuspended?: boolean; // From public doc + custom claim
+  deletionScheduledFor?: Date | null; // From private doc
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  userData?: Record<string, any>; // Full firestore public + private data
+}
+
+/**
+ * Auth Routing Gate states, checked in order per V2 canvas:
+ * 1. suspended -> show Suspended Account screen
+ * 2. pending_deletion -> show Pending Deletion screen
+ * 3. needs_username -> show Claim Username screen
+ * 4. ready -> render the app shell
+ */
+export type AuthGateState = "loading" | "unauthenticated" | "suspended" | "pending_deletion" | "needs_username" | "ready";
+
+interface AuthContextType {
+  user: AppUser | null;
+  loading: boolean;
+  gateState: AuthGateState;
+  signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (email: string, password: string, username: string) => Promise<void>;
+  logOut: () => Promise<void>;
+  reloadUser: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextType>({
+  user: null,
+  loading: true,
+  gateState: "loading",
+  signInWithGoogle: async () => {},
+  signInWithEmail: async () => {},
+  signUpWithEmail: async () => {},
+  logOut: async () => {},
+  reloadUser: async () => {},
+});
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<AppUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [gateState, setGateState] = useState<AuthGateState>("loading");
+  const unsubUserDocRef = useRef<(() => void) | null>(null);
+
+  /**
+   * Determine the gate state from user data.
+   * Order per V2 canvas: suspended -> pending deletion -> username null -> ready.
+   */
+  const computeGateState = useCallback((appUser: AppUser | null): AuthGateState => {
+    if (!appUser) return "unauthenticated";
+    if (appUser.isSuspended) return "suspended";
+    if (appUser.deletionScheduledFor) return "pending_deletion";
+    if (!appUser.username) return "needs_username";
+    return "ready";
+  }, []);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const fetchUserData = useCallback(async (firebaseUser: any): Promise<AppUser | null> => {
+    const userDocRef = doc(db, "users", firebaseUser.uid);
+    const privateDocRef = doc(db, "users", firebaseUser.uid, "private", "account");
+
+    // Read role from ID token custom claims (V2: roles via custom claims, not documents)
+    let role = "Student";
+    let isSuspendedClaim = false;
+    try {
+      const tokenResult = await getIdTokenResult(firebaseUser);
+      role = (tokenResult.claims.role as string) || "Student";
+      isSuspendedClaim = !!tokenResult.claims.suspended;
+    } catch {
+      // Fallback: role stays Student if token can't be read
+    }
+
+    const [userDoc, privateDoc] = await Promise.all([
+      getDoc(userDocRef),
+      getDoc(privateDocRef)
+    ]);
+
+    if (userDoc.exists()) {
+      const data = userDoc.data();
+      const privateData = privateDoc.exists() ? privateDoc.data() : {};
+
+      // V2: isSuspended from BOTH claim and doc (closes the up-to-1h claim-refresh gap)
+      const isSuspended = isSuspendedClaim || !!data.isSuspended;
+
+      // V2: deletionScheduledFor from private doc
+      const deletionScheduledFor = privateData.deletionScheduledFor
+        ? privateData.deletionScheduledFor.toDate?.() || null
+        : null;
+
+      const appUser: AppUser = {
+        uid: firebaseUser.uid,
+        email: privateData.email || firebaseUser.email,
+        displayName: firebaseUser.displayName || data.fullName || data.displayName,
+        photoURL: firebaseUser.photoURL || data.avatarUrl || data.photoURL,
+        username: data.username,
+        role,
+        isSuspended,
+        deletionScheduledFor,
+        userData: { ...data, ...privateData },
+      };
+
+      setUser(appUser);
+      setGateState(computeGateState(appUser));
+      return appUser;
+    } else {
+      // New OAuth user without a pre-created doc -- push basic info
+      const newUser: AppUser = {
+        uid: firebaseUser.uid,
+        email: firebaseUser.email,
+        displayName: firebaseUser.displayName,
+        photoURL: firebaseUser.photoURL,
+        role: "Student",
+        userData: {},
+      };
+      // Public + private docs are created server-side (clients cannot set role, tokens or flags)
+      await httpsCallable(functions, 'initAccount')();
+      setUser(newUser);
+      setGateState(computeGateState(newUser));
+      return newUser;
+    }
+  }, [computeGateState]);
+
+  const reloadUser = useCallback(async () => {
+    if (auth.currentUser) {
+      // Force token refresh to pick up any new custom claims
+      await auth.currentUser.getIdToken(true);
+      await fetchUserData(auth.currentUser);
+    }
+  }, [fetchUserData]);
+
+  /**
+   * V2: Real-time listener on own user doc.
+   * Detects instant suspension or deletion scheduling (no 1h claim-refresh delay).
+   * When isSuspended flips, forces a token refresh and updates gate state.
+   */
+  const setupUserDocListener = useCallback((uid: string) => {
+    // Clean up previous listener
+    if (unsubUserDocRef.current) {
+      unsubUserDocRef.current();
+    }
+
+    const userDocRef = doc(db, "users", uid);
+    unsubUserDocRef.current = onSnapshot(userDocRef, async (snapshot) => {
+      if (!snapshot.exists() || !auth.currentUser) return;
+
+      const data = snapshot.data();
+      const wasSuspended = user?.isSuspended;
+      const nowSuspended = !!data.isSuspended;
+
+      // If suspension status changed, force token refresh
+      if (wasSuspended !== nowSuspended && nowSuspended) {
+        try {
+          await auth.currentUser.getIdToken(true);
+        } catch {
+          // Token refresh may fail if revoked
+        }
+      }
+
+      setUser(prev => {
+        if (!prev) return prev;
+        const updated = {
+          ...prev,
+          isSuspended: nowSuspended,
+          username: data.username || prev.username,
+          displayName: data.fullName || data.displayName || prev.displayName,
+          photoURL: data.avatarUrl || data.photoURL || prev.photoURL,
+          userData: { ...prev.userData, ...data },
+        };
+        setGateState(computeGateState(updated));
+        return updated;
+      });
+    });
+  }, [user?.isSuspended, computeGateState]);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        await fetchUserData(firebaseUser);
+        setupUserDocListener(firebaseUser.uid);
+      } else {
+        setUser(null);
+        setGateState("unauthenticated");
+        // Cleanup listener
+        if (unsubUserDocRef.current) {
+          unsubUserDocRef.current();
+          unsubUserDocRef.current = null;
+        }
+      }
+      setLoading(false);
+    });
+
+    return () => {
+      unsubscribe();
+      if (unsubUserDocRef.current) {
+        unsubUserDocRef.current();
+        unsubUserDocRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const signInWithGoogle = async () => {
+    const provider = new GoogleAuthProvider();
+    await signInWithPopup(auth, provider);
+  };
+
+  const signInWithEmail = async (email: string, password: string) => {
+    await signInWithEmailAndPassword(auth, email, password);
+  };
+
+  const signUpWithEmail = async (email: string, password: string, username: string) => {
+    // We do not manually check or write to /usernames here to avoid race conditions.
+    // The claimUsername callable will handle this securely.
+
+    // Create Firebase Auth account
+    const credential = await createUserWithEmailAndPassword(auth, email, password);
+    const firebaseUser = credential.user;
+
+    // Public + private docs are created server-side (clients cannot set role, tokens or flags)
+    await httpsCallable(functions, 'initAccount')();
+
+    // Call claimUsername
+    const claimUsernameCallable = httpsCallable(functions, 'claimUsername');
+    await claimUsernameCallable({ username });
+
+    // Fetch the newly created user data into context
+    await fetchUserData(firebaseUser);
+  };
+
+  const logOut = async () => {
+    await signOut(auth);
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{ user, loading, gateState, signInWithGoogle, signInWithEmail, signUpWithEmail, logOut, reloadUser }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export const useAuth = () => useContext(AuthContext);

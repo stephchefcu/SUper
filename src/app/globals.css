@@ -1,0 +1,95 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: #FFFFFF;
+    --foreground: #000000;
+    
+    --card: #FFFFFF;
+    --card-foreground: #000000;
+    
+    --popover: #FFFFFF;
+    --popover-foreground: #000000;
+    
+    --primary: #8A0029;
+    --primary-foreground: #FFFFFF;
+    
+    --secondary: #F3F4F6;
+    --secondary-foreground: #000000;
+    
+    --muted: #F3F4F6;
+    --muted-foreground: #6B7280;
+    
+    --accent: #8A0029;
+    --accent-foreground: #FFFFFF;
+    
+    --destructive: #EF4444;
+    --destructive-foreground: #FFFFFF;
+
+    --border: #E5E7EB;
+    --input: #E5E7EB;
+    --ring: #8A0029;
+
+    --radius: 9999px; /* Continuous curve squircles / pills */
+  }
+
+  .dark {
+    /* Forcing light mode as per 'Pure white backgrounds' instruction, but adding safe fallbacks just in case */
+    --background: #FFFFFF;
+    --foreground: #000000;
+    
+    --card: #FFFFFF;
+    --card-foreground: #000000;
+    
+    --popover: #FFFFFF;
+    --popover-foreground: #000000;
+    
+    --primary: #8A0029;
+    --primary-foreground: #FFFFFF;
+    
+    --secondary: #F3F4F6;
+    --secondary-foreground: #000000;
+    
+    --muted: #F3F4F6;
+    --muted-foreground: #6B7280;
+    
+    --accent: #8A0029;
+    --accent-foreground: #FFFFFF;
+    
+    --destructive: #EF4444;
+    --destructive-foreground: #FFFFFF;
+
+    --border: #E5E7EB;
+    --input: #E5E7EB;
+    --ring: #8A0029;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Micro-Interactions (Springs) for buttons - Physical spring response on tap */
+@layer utilities {
+  .btn-spring {
+    @apply transition-transform;
+    transition-duration: 150ms;
+    transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1); /* spring overshoot */
+    will-change: transform;
+  }
+  .btn-spring:hover {
+    transform: scale(1.02);
+  }
+  .btn-spring:active {
+    transform: scale(0.95);
+    transition-duration: 80ms;
+    transition-timing-function: ease-out;
+  }
+}

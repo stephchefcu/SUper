@@ -1,0 +1,312 @@
+rules_version = '2';
+
+// SUper - Firestore Security Rules (see canvas: Security: Data Exposure & Privilege Rules)
+//
+// Principles:
+// - Roles come ONLY from Auth custom claims (request.auth.token.role / .suspended), never from documents.
+// - Server-authoritative fields and documents (counters, approvalStatus, members, attendees,
+//   notifications, usernames, reports, ...) are written only by Cloud Functions (Admin SDK bypasses rules).
+// - Every remaining client update is field-whitelisted with affectedKeys().hasOnly([...]).
+//
+// The only direct client writes are the ones the canvas allows (votes, flags, isRead flips, own
+// private-account prefs, renaming your own MindSpark session).
+// SuperAdmins get READ access where the Admin Portal needs it; every admin write goes through an
+// audit-logged SuperAdmin callable. Admins can never read MindSpark chats, and safety alerts are
+// read only through adminOpenSafetyAlert so every opening is audit-logged.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Helpers ----------
+    function signedIn() { return request.auth != null; }
+    function isSuperAdmin() { return signedIn() && request.auth.token.get('role', '') == 'SuperAdmin'; }
+    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
+    // Direct writes require: not suspended by claim AND not suspended on the public doc
+    // (closes the up-to-1h claim-refresh gap).
+    function isActive() {
+      return signedIn()
+        && request.auth.token.get('suspended', false) != true
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isSuspended', false) != true;
+    }
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+    function isLeaderOf(projectId) {
+      return signedIn()
+        && get(/databases/$(database)/documents/projects/$(projectId)/members/$(request.auth.uid)).data.get('role', '') == 'Leader';
+    }
+    function isShortString(v, max) { return v is string && v.size() <= max; }
+
+    // ---------- Users ----------
+    match /users/{userId} {
+      allow read: if signedIn();
+      // Created by initAccount; every public profile field is written by updateProfile (screened).
+      allow create, update, delete: if false;
+
+      // /private/account: email, role mirror, AI tokens, prefs. Owner + SuperAdmin only.
+      match /private/{docId} {
+        allow read: if isSelf(userId) || isSuperAdmin();
+        allow create, delete: if false;
+        allow update: if isSelf(userId) && isActive() && docId == 'account'
+          && changedOnly(['notificationPrefs', 'dismissedAnnouncements', 'lastLogin'])
+          && request.resource.data.get('notificationPrefs', {}) is map
+          && request.resource.data.get('dismissedAnnouncements', []) is list
+          && request.resource.data.get('dismissedAnnouncements', []).size() <= 50;
+      }
+
+      // Follow graph: written only by toggleFollow.
+      match /followers/{followerId} {
+        allow read: if signedIn();
+        allow write: if false;
+      }
+      match /following/{followingId} {
+        allow read: if signedIn();
+        allow write: if false;
+      }
+
+      // Rate-limit counters and anything else under the user: server-only.
+      match /rateLimits/{docId} {
+        allow read, write: if false;
+      }
+    }
+
+    // Username claims: readable for the availability hint, written only by claimUsername.
+    match /usernames/{username} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // ---------- Projects ----------
+    match /projects/{projectId} {
+      allow read: if signedIn();
+      // Created by submitProject; changed only by updateProjectSettings / editProject /
+      // archiveProject / restoreProject and admin callables.
+      allow create, update, delete: if false;
+
+      // Admin Pitch / pending edits: Leaders + SuperAdmin read, server writes.
+      match /private/{docId} {
+        allow read: if isLeaderOf(projectId) || isSuperAdmin();
+        allow write: if false;
+      }
+
+      // Roster: public to signed-in users, written only by callables.
+      match /members/{memberId} {
+        allow read: if signedIn();
+        allow write: if false;
+      }
+
+      // Role applications (doc ID = applicant UID, so one per user per project).
+      match /applicants/{applicantId} {
+        allow read: if isSelf(applicantId) || isLeaderOf(projectId);
+        // Created by applyForRole, decided by decideRoleApplication.
+        allow create, update: if false;
+        // An applicant may withdraw a Pending application.
+        allow delete: if isSelf(applicantId) && resource.data.status == 'Pending';
+      }
+
+      match /followers/{followerId} {
+        allow read: if signedIn();
+        allow write: if false;
+      }
+    }
+
+    // Collection-group reads: rosters are public; attendee docs only to their owner.
+    match /{path=**}/members/{memberId} {
+      allow read: if signedIn();
+    }
+    match /{path=**}/attendees/{attendeeId} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+    // Admin Portal: pending project edits and the email search (admin-only /private collection group)
+    match /{path=**}/private/{docId} {
+      allow read: if isSuperAdmin();
+    }
+    // Admin Portal: quarantined / reported comments across posts
+    match /{path=**}/comments/{commentId} {
+      allow read: if isSuperAdmin();
+    }
+
+    // ---------- Events ----------
+    match /events/{eventId} {
+      allow read: if signedIn();
+      // Created by submitEvent; cancellation (cancelEvent), edits and all counters are server-side.
+      allow create, update, delete: if false;
+
+      // Attendee docs hold the ticketId: attendee + host Leaders only; written only by callables.
+      match /attendees/{attendeeId} {
+        allow read: if isSelf(attendeeId) || isSuperAdmin()
+          || isLeaderOf(get(/databases/$(database)/documents/events/$(eventId)).data.projectId);
+        allow write: if false;
+      }
+
+      match /private/{docId} {
+        allow read: if isLeaderOf(get(/databases/$(database)/documents/events/$(eventId)).data.projectId);
+        allow write: if false;
+      }
+    }
+
+    // ---------- Community ----------
+    match /posts/{postId} {
+      allow read: if signedIn();
+      // Created by createPost (screened); edits, soft deletes and counters are server-side.
+      // Never hard-deleted.
+      allow create, update, delete: if false;
+
+      // Votes: the client writes only its own vote doc; onPostVote applies the delta.
+      match /votes/{userId} {
+        allow read: if isSelf(userId);
+        allow create, update: if isSelf(userId) && isActive()
+          && request.resource.data.keys().hasOnly(['userId', 'value', 'createdAt'])
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.value in [1, -1];
+        allow delete: if isSelf(userId);
+      }
+
+      // Flags: one per reporter (doc ID = UID); onPostFlagCreate maintains flagCount.
+      match /flags/{userId} {
+        allow read: if isSuperAdmin();
+        allow create: if isSelf(userId) && isActive()
+          && request.resource.data.keys().hasOnly(['reason', 'createdAt'])
+          && request.resource.data.get('reason', '') is string
+          && request.resource.data.get('reason', '').size() <= 500;
+        allow update, delete: if false;
+      }
+
+      // Collab applicants (doc ID = applicant UID): see Collab Review & Expiry.
+      match /applicants/{applicantId} {
+        allow read: if isSelf(applicantId)
+          || (signedIn() && get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid);
+        // Created by applyToCollab, decided by decideCollabApplicant.
+        allow create, update, delete: if false;
+      }
+
+      match /comments/{commentId} {
+        allow read: if signedIn();
+        // Created by createComment (screened, rate limited, mentions).
+        allow create, update, delete: if false;
+
+        match /votes/{userId} {
+          allow read: if isSelf(userId);
+          allow create, update: if isSelf(userId) && isActive()
+            && request.resource.data.keys().hasOnly(['userId', 'value', 'createdAt'])
+            && request.resource.data.userId == request.auth.uid
+            && request.resource.data.value in [1, -1];
+          allow delete: if isSelf(userId);
+        }
+
+        match /flags/{userId} {
+          allow read: if isSuperAdmin();
+          allow create: if isSelf(userId) && isActive()
+            && request.resource.data.keys().hasOnly(['reason', 'createdAt']);
+          allow update, delete: if false;
+        }
+      }
+    }
+
+    // Moderation reports: written only by reportContent.
+    match /reports/{reportId} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    // ---------- Notifications ----------
+    match /notifications/{notifId} {
+      allow read: if signedIn() && resource.data.receiverId == request.auth.uid;
+      // The receiver may only mark a notification as read. All creates are server-side.
+      allow update: if signedIn() && resource.data.receiverId == request.auth.uid && isActive()
+        && changedOnly(['isRead'])
+        && request.resource.data.isRead == true;
+      allow create, delete: if false;
+    }
+
+    // ---------- MindSpark ----------
+    // Sessions are created by sendMindsparkMessage and deleted by deleteMindsparkSession
+    // (which also removes the messages). The owner may only rename a session.
+    match /mindspark_sessions/{sessionId} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow update: if signedIn() && resource.data.userId == request.auth.uid && isActive()
+        && changedOnly(['sessionTitle'])
+        && isShortString(request.resource.data.sessionTitle, 200);
+      allow create, delete: if false;
+
+      // Messages (and their safetyFlag) are written only by the MindSpark server endpoint,
+      // after the input and output safety checks.
+      match /messages/{messageId} {
+        allow read: if signedIn()
+          && get(/databases/$(database)/documents/mindspark_sessions/$(sessionId)).data.userId == request.auth.uid;
+        allow write: if false;
+      }
+    }
+
+    // Saved reports: owner always; others only while shared publicly. Written by the server.
+    match /mindspark_reports/{reportId} {
+      allow read: if signedIn()
+        && (resource.data.userId == request.auth.uid || resource.data.get('isPublic', false) == true);
+      allow write: if false;
+    }
+
+    // ---------- Games ----------
+    match /leaderboardCache/{gameId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /game_sessions/{sessionId} {
+      allow read, write: if false;
+    }
+
+    // ---------- Platform config & content ----------
+    match /settings/{docId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /taxonomy/{listName} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /taxonomy_activities/{docId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /taxonomy_universities/{docId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /system_announcements/{docId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /config/{docId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    // Terms & Privacy are public, including to signed-out visitors.
+    match /legal/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // ---------- Admin-only / server-only ----------
+    match /feedback/{feedbackId} {
+      allow read: if isSuperAdmin();
+      allow write: if false; // created by submitFeedback, handled by adminHandleFeedback
+    }
+    // Never readable directly, not even by admins: adminListSafetyAlerts (no message text) and
+    // adminOpenSafetyAlert (audit-logged) are the only way in.
+    match /safetyAlerts/{alertId} {
+      allow read, write: if false;
+    }
+    // Append-only audit trail, written by the admin callables.
+    match /auditLog/{entryId} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+    match /mediaScans/{scanId} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+    // Weekly MindSpark tag counters only (no chat content).
+    match /analytics/{docId} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+  }
+}

@@ -1,0 +1,1211 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { ShieldCheck, Users, MessageSquare, Settings as SettingsIcon, Megaphone, Check, Ban, Search, MessageCircle, AlertCircle, X, Plus, RotateCcw, Archive } from "lucide-react";
+import { db, functions } from "@/lib/firebase";
+import {
+  collection, collectionGroup, query, where, getDocs, doc, orderBy, getDoc, startAfter, limit as dbLimit,
+  getCountFromServer, Timestamp, QueryDocumentSnapshot, DocumentData,
+} from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
+import { useAuth } from "@/components/auth-provider";
+import { useRouter } from "next/navigation";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyDoc = { id: string; [key: string]: any };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Fields = Record<string, any>;
+
+// Every admin write goes through a SuperAdmin callable (audit-logged server-side).
+async function callAdmin<T = unknown>(name: string, payload: Record<string, unknown>): Promise<T | null> {
+  try {
+    const res = await httpsCallable<Record<string, unknown>, T>(functions, name)(payload);
+    return res.data;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } catch (e: any) {
+    toast.error(e?.message || "Action failed.");
+    return null;
+  }
+}
+
+const fmtDate = (v: unknown) => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ms = typeof v === "number" ? v : (v as any)?.toMillis?.();
+  return ms ? new Date(ms).toLocaleString() : "-";
+};
+
+const TAB_CLASS = (active: boolean) =>
+  `w-full flex items-center justify-start px-6 py-4 rounded-2xl font-bold border transition-all ${active ? "bg-foreground text-background border-border" : "border-transparent hover:bg-secondary"}`;
+
+export default function AdminDashboardPage() {
+  const { user, loading: authLoading } = useAuth();
+  const router = useRouter();
+  const [activeTab, setActiveTab] = useState("approvals");
+  const [pendingCount, setPendingCount] = useState(0);
+  const [openAlerts, setOpenAlerts] = useState(0);
+
+  // Hiding the portal is cosmetic: every admin read rule and callable re-checks the claim server-side.
+  const isAdmin = user?.role === "SuperAdmin";
+  useEffect(() => {
+    if (!authLoading && !isAdmin) router.replace("/");
+  }, [isAdmin, authLoading, router]);
+
+  const refreshBadges = useCallback(async () => {
+    try {
+      const [p, e, edits] = await Promise.all([
+        getCountFromServer(query(collection(db, "projects"), where("approvalStatus", "==", "Pending"))),
+        getCountFromServer(query(collection(db, "events"), where("approvalStatus", "==", "Pending"))),
+        getCountFromServer(query(collectionGroup(db, "private"), where("type", "==", "projectEdit"))),
+      ]);
+      setPendingCount(p.data().count + e.data().count + edits.data().count);
+    } catch (err) {
+      console.error(err);
+    }
+    const alerts = await callAdmin<{ openCount: number }>("adminListSafetyAlerts", { status: "Open" });
+    if (alerts) setOpenAlerts(alerts.openCount);
+  }, []);
+
+  useEffect(() => {
+    if (isAdmin) refreshBadges();
+  }, [isAdmin, refreshBadges]);
+
+  if (authLoading || !isAdmin) return <div className="p-24 text-center font-bold text-muted-foreground">Verifying admin access...</div>;
+
+  const tabs = [
+    { id: "approvals", label: "Approvals Inbox", icon: ShieldCheck, badge: pendingCount },
+    { id: "users", label: "User Directory & Moderation", icon: Users, badge: openAlerts },
+    { id: "feedback", label: "Feedback Inbox", icon: MessageSquare, badge: 0 },
+    { id: "settings", label: "System Settings", icon: SettingsIcon, badge: 0 },
+    { id: "broadcast", label: "Broadcast Center", icon: Megaphone, badge: 0 },
+  ];
+
+  return (
+    <div className="max-w-[1400px] mx-auto pb-24">
+      <div className="flex items-center gap-3 mb-8 px-4">
+        <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+          <ShieldCheck className="w-6 h-6" />
+        </div>
+        <div>
+          <h1 className="text-3xl font-black tracking-tight leading-none">Admin Portal</h1>
+          <p className="text-sm font-bold text-muted-foreground mt-1">Every action here is recorded in the audit log.</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 px-4">
+        {/* Sidebar */}
+        <div className="lg:col-span-1 space-y-2">
+          {tabs.map(t => (
+            <button key={t.id} onClick={() => setActiveTab(t.id)} className={TAB_CLASS(activeTab === t.id)}>
+              <t.icon className="w-5 h-5 mr-3 shrink-0" />
+              <span className="text-left">{t.label}</span>
+              {t.badge > 0 && <span className="ml-auto bg-primary text-primary-foreground text-xs px-2 py-0.5 rounded-xl">{t.badge}</span>}
+            </button>
+          ))}
+          <div className="pt-8">
+            <Button onClick={() => router.push("/dashboard")} variant="ghost" className="w-full justify-start rounded-2xl font-bold text-muted-foreground hover:bg-secondary">
+              {"<-"} Return to Student App
+            </Button>
+          </div>
+        </div>
+
+        {/* Content */}
+        <div className="lg:col-span-3 bg-white rounded-[2rem] border border-border min-h-[70vh] overflow-hidden">
+          {activeTab === "approvals" && <ApprovalsView onChange={refreshBadges} />}
+          {activeTab === "users" && <UsersAndModerationView onChange={refreshBadges} />}
+          {activeTab === "feedback" && <FeedbackInboxView />}
+          {activeTab === "settings" && <SystemSettingsView />}
+          {activeTab === "broadcast" && <BroadcastCenterView />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------
+// Approvals Inbox: two-pane reader, oldest first, 25 per page
+// ---------------------------------------------------------
+type QueueItem = AnyDoc & { kind: "project" | "event" | "projectEdit" };
+
+function ApprovalsView({ onChange }: { onChange: () => void }) {
+  const [tab, setTab] = useState<"projects" | "events">("projects");
+  const [items, setItems] = useState<QueueItem[]>([]);
+  const [cursor, setCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<QueueItem | null>(null);
+  const [detail, setDetail] = useState<AnyDoc | null>(null);
+  const [note, setNote] = useState("");
+  const [mode, setMode] = useState<"reject" | "requestChanges" | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async (more = false) => {
+    setLoading(true);
+    const col = tab === "projects" ? "projects" : "events";
+    let q = query(collection(db, col), where("approvalStatus", "==", "Pending"), orderBy("createdAt", "asc"), dbLimit(25));
+    if (more && cursor) q = query(q, startAfter(cursor));
+    const snap = await getDocs(q);
+    const pending: QueueItem[] = snap.docs.map(d => ({ id: d.id, kind: tab === "projects" ? "project" : "event", ...d.data() }) as QueueItem);
+
+    // Edits to already-approved projects appear in the same queue with an "Edit" badge
+    let edits: QueueItem[] = [];
+    if (!more && tab === "projects") {
+      const editSnap = await getDocs(query(collectionGroup(db, "private"), where("type", "==", "projectEdit"), dbLimit(25)));
+      edits = editSnap.docs.map(d => ({ ...d.data(), id: d.data().projectId, kind: "projectEdit" }) as QueueItem);
+    }
+    setItems(prev => [...(more ? prev : []), ...edits, ...pending]);
+    setCursor(snap.docs[snap.docs.length - 1] || null);
+    setHasMore(snap.docs.length === 25);
+    setLoading(false);
+  }, [tab, cursor]);
+
+  useEffect(() => {
+    setSelected(null);
+    setCursor(null);
+    load(false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
+
+  // Right pane: full details, the private Admin Pitch, or the diff for an edit
+  useEffect(() => {
+    setDetail(null);
+    setMode(null);
+    setNote("");
+    if (!selected) return;
+    (async () => {
+      if (selected.kind === "project") {
+        const pitch = await getDoc(doc(db, "projects", selected.id, "private", "pitch"));
+        setDetail({ id: selected.id, pitch: pitch.data()?.pitch || "No pitch provided." });
+      } else if (selected.kind === "projectEdit") {
+        const live = await getDoc(doc(db, "projects", selected.id));
+        setDetail({ id: selected.id, live: live.data() || {} });
+      } else {
+        const project = await getDoc(doc(db, "projects", selected.projectId));
+        setDetail({ id: selected.id, projectName: project.data()?.name || selected.organizerName });
+      }
+    })().catch(console.error);
+  }, [selected]);
+
+  const decide = async (decision: "approve" | "reject" | "requestChanges") => {
+    if (!selected) return;
+    if (decision !== "approve" && !note.trim()) return toast.error("Please write a reason.");
+    setBusy(true);
+    const ok = await callAdmin("adminDecideSubmission", { kind: selected.kind, id: selected.id, decision, note: note.trim() });
+    setBusy(false);
+    if (!ok) return;
+    toast.success(decision === "approve" ? "Approved and published." : decision === "reject" ? "Rejected." : "Changes requested.");
+    if (decision === "requestChanges") {
+      setItems(prev => prev.map(i => i.id === selected.id && i.kind === selected.kind ? { ...i, changesRequested: { note } } : i));
+      setMode(null);
+      setNote("");
+    } else {
+      setItems(prev => prev.filter(i => !(i.id === selected.id && i.kind === selected.kind)));
+      setSelected(null);
+    }
+    onChange();
+  };
+
+  const title = (i: AnyDoc) => i.kind === "projectEdit" ? (i.fields?.name || "Project edit") : (i.name || i.title);
+
+  return (
+    <div className="flex flex-col md:flex-row h-full min-h-[70vh] md:divide-x divide-border">
+      <div className="md:w-1/3 flex flex-col bg-secondary/10">
+        <div className="p-4 border-b border-border bg-white flex gap-2">
+          {(["projects", "events"] as const).map(t => (
+            <Button key={t} onClick={() => setTab(t)} variant={tab === t ? "default" : "secondary"} className="flex-1 rounded-2xl font-bold capitalize btn-spring">{t}</Button>
+          ))}
+        </div>
+        <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[70vh]">
+          {loading && items.length === 0 && <p className="text-center font-bold text-muted-foreground p-4">Loading...</p>}
+          {!loading && items.length === 0 && <p className="text-center font-bold text-muted-foreground p-4">Queue is empty!</p>}
+          {items.map(item => (
+            <button
+              key={`${item.kind}-${item.id}`}
+              onClick={() => setSelected(item)}
+              className={`w-full text-left p-4 rounded-2xl border transition-all ${selected?.id === item.id && selected?.kind === item.kind ? "bg-primary/10 border-primary" : "bg-white border-border hover:border-primary/50"}`}
+            >
+              <div className="flex items-center gap-2 mb-1">
+                <Badge variant="outline" className="text-[10px] font-bold">{item.kind === "projectEdit" ? "Edit" : "New"}</Badge>
+                {(item.changesRequested || item.updatedAt) && item.kind !== "projectEdit" && (
+                  <Badge variant="outline" className="text-[10px] font-bold text-primary border-primary/30">Updated</Badge>
+                )}
+              </div>
+              <p className="font-bold truncate">{title(item)}</p>
+              <p className="text-xs text-muted-foreground font-medium mt-1">{fmtDate(item.createdAt || item.submittedAt)}</p>
+            </button>
+          ))}
+          {hasMore && <Button variant="ghost" onClick={() => load(true)} className="w-full rounded-2xl font-bold">Load More</Button>}
+        </div>
+      </div>
+
+      <div className="flex-1 flex flex-col">
+        {!selected ? (
+          <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+            <ShieldCheck className="w-16 h-16 text-muted-foreground/20 mb-4" />
+            <h3 className="text-xl font-bold">Select an item from the queue</h3>
+            <p className="text-muted-foreground font-medium">Read the Admin Pitch carefully before approving.</p>
+          </div>
+        ) : (
+          <>
+            <div className="flex-1 overflow-y-auto p-8 space-y-6 max-h-[60vh]">
+              <div>
+                <Badge className="mb-2">{selected.kind === "projectEdit" ? "PROJECT EDIT" : selected.kind.toUpperCase()}</Badge>
+                <h2 className="text-3xl font-black">{title(selected)}</h2>
+                {selected.changesRequested?.note && (
+                  <p className="mt-2 text-sm font-bold text-primary">Changes requested: {selected.changesRequested.note}</p>
+                )}
+              </div>
+
+              {selected.kind === "project" && (
+                <>
+                  <div className="bg-secondary/30 p-6 rounded-[2rem] border border-border">
+                    <h3 className="font-bold text-xs uppercase tracking-wider text-muted-foreground mb-2">Admin Pitch (private)</h3>
+                    <p className="font-medium whitespace-pre-wrap">{detail?.pitch || "Loading..."}</p>
+                  </div>
+                  <DetailRow label="Category" value={selected.category} />
+                  <DetailRow label="Description" value={selected.description} html />
+                  <DetailRow label="Social links" value={(selected.socialLinks || []).join("\n")} />
+                </>
+              )}
+
+              {selected.kind === "event" && (
+                <>
+                  <DetailRow label="Host project" value={detail?.projectName} />
+                  <DetailRow label="When" value={`${fmtDate(selected.startDateTime)} to ${fmtDate(selected.endDateTime)}`} />
+                  <DetailRow label="Where" value={`${selected.locationType}: ${selected.location}`} />
+                  <DetailRow label="Capacity" value={selected.capacity ? String(selected.capacity) : "Unlimited"} />
+                  <DetailRow label="Category / tags" value={[selected.category, ...(selected.tags || [])].filter(Boolean).join(", ")} />
+                  <DetailRow label="Description" value={selected.description} html />
+                </>
+              )}
+
+              {selected.kind === "projectEdit" && detail?.live && (
+                <div className="border border-border rounded-2xl overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead className="bg-secondary/50 font-bold text-muted-foreground">
+                      <tr><th className="px-4 py-3 text-left">Field</th><th className="px-4 py-3 text-left">Live</th><th className="px-4 py-3 text-left">Proposed</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {Object.entries(selected.fields || {}).map(([k, v]) => {
+                        const live = detail.live[k];
+                        const fmt = (x: unknown) => Array.isArray(x) ? x.join("\n") : String(x ?? "");
+                        const changed = fmt(live) !== fmt(v);
+                        return (
+                          <tr key={k} className={changed ? "bg-primary/5" : ""}>
+                            <td className="px-4 py-3 font-bold align-top">{k}</td>
+                            <td className="px-4 py-3 whitespace-pre-wrap align-top text-muted-foreground">{fmt(live)}</td>
+                            <td className={`px-4 py-3 whitespace-pre-wrap align-top ${changed ? "font-bold" : "text-muted-foreground"}`}>{fmt(v)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-border space-y-3">
+              {mode && (
+                <Textarea
+                  autoFocus
+                  value={note}
+                  onChange={e => setNote(e.target.value)}
+                  maxLength={2000}
+                  placeholder={mode === "reject" ? "Reason for rejection (sent to the student)..." : "Required fixes (sent to the student)..."}
+                  className="rounded-2xl p-4 min-h-[90px]"
+                />
+              )}
+              <div className="flex flex-wrap gap-3">
+                {mode ? (
+                  <>
+                    <Button onClick={() => { setMode(null); setNote(""); }} variant="ghost" className="rounded-2xl font-bold">Cancel</Button>
+                    <Button onClick={() => decide(mode)} disabled={busy || !note.trim()} className="flex-1 h-12 rounded-2xl font-bold btn-spring">
+                      {mode === "reject" ? "Confirm Rejection" : "Send Request"}
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button onClick={() => setMode("reject")} disabled={busy} variant="outline" className="flex-1 h-12 rounded-2xl font-bold border-destructive text-destructive hover:bg-destructive/10 btn-spring">
+                      <Ban className="w-4 h-4 mr-2" /> Reject
+                    </Button>
+                    {selected.kind !== "projectEdit" && (
+                      <Button onClick={() => setMode("requestChanges")} disabled={busy} variant="outline" className="flex-1 h-12 rounded-2xl font-bold btn-spring">
+                        <AlertCircle className="w-4 h-4 mr-2" /> Request Changes
+                      </Button>
+                    )}
+                    <Button onClick={() => decide("approve")} disabled={busy} className="flex-1 h-12 rounded-2xl font-bold btn-spring">
+                      <Check className="w-4 h-4 mr-2" /> Approve
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DetailRow({ label, value, html }: { label: string; value?: string; html?: boolean }) {
+  if (!value) return null;
+  return (
+    <div>
+      <h3 className="font-bold mb-1">{label}</h3>
+      {html
+        // Descriptions come from the rich-text editor; render as text so no markup from students is executed
+        ? <p className="text-muted-foreground whitespace-pre-wrap">{value.replace(/<[^>]+>/g, " ").replace(/\s{2,}/g, " ").trim()}</p>
+        : <p className="text-muted-foreground whitespace-pre-wrap">{value}</p>}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------
+// User Directory & Moderation
+// ---------------------------------------------------------
+function UsersAndModerationView({ onChange }: { onChange: () => void }) {
+  const [sub, setSub] = useState<"users" | "reported" | "quarantine" | "safety">("users");
+  const subs = [
+    { id: "users", label: "User Directory" },
+    { id: "reported", label: "Reported Content" },
+    { id: "quarantine", label: "Quarantine Queue" },
+    { id: "safety", label: "Safety Alerts" },
+  ] as const;
+  return (
+    <div className="flex flex-col h-full">
+      <div className="p-4 border-b border-border flex flex-wrap gap-2">
+        {subs.map(s => (
+          <Button key={s.id} onClick={() => setSub(s.id)} variant={sub === s.id ? "default" : "secondary"} className="rounded-2xl font-bold btn-spring">{s.label}</Button>
+        ))}
+      </div>
+      {sub === "users" && <UserDirectory />}
+      {sub === "reported" && <ContentQueue mode="reported" />}
+      {sub === "quarantine" && <ContentQueue mode="quarantine" />}
+      {sub === "safety" && <SafetyAlertsView onChange={onChange} />}
+    </div>
+  );
+}
+
+function UserDirectory() {
+  const [users, setUsers] = useState<AnyDoc[]>([]);
+  const [privateData, setPrivateData] = useState<Record<string, Fields>>({});
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [searchMode, setSearchMode] = useState<"name" | "email">("name");
+  const [pageStack, setPageStack] = useState<(QueryDocumentSnapshot<DocumentData> | null)[]>([null]);
+  const [lastVisible, setLastVisible] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasNext, setHasNext] = useState(false);
+  const [selected, setSelected] = useState<AnyDoc | null>(null);
+
+  const loadPrivate = async (list: AnyDoc[]) => {
+    // Email and role live on the admin-only /private/account doc, never on the public profile
+    const entries = await Promise.all(list.map(async u => {
+      const snap = await getDoc(doc(db, `users/${u.id}/private/account`));
+      return [u.id, snap.data() || {}] as const;
+    }));
+    setPrivateData(Object.fromEntries(entries));
+  };
+
+  const loadPage = async (startDoc: QueryDocumentSnapshot<DocumentData> | null) => {
+    setLoading(true);
+    let q = query(collection(db, "users"), orderBy("createdAt", "desc"), dbLimit(51));
+    if (startDoc) q = query(collection(db, "users"), orderBy("createdAt", "desc"), startAfter(startDoc), dbLimit(51));
+    const snap = await getDocs(q);
+    const docs = snap.docs.slice(0, 50);
+    const list = docs.map(d => ({ id: d.id, ...d.data() }));
+    setUsers(list);
+    setLastVisible(docs[docs.length - 1] || null);
+    setHasNext(snap.docs.length > 50);
+    await loadPrivate(list);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    loadPage(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const runSearch = async () => {
+    const term = search.trim();
+    if (!term) {
+      setPageStack([null]);
+      return loadPage(null);
+    }
+    setLoading(true);
+    let list: AnyDoc[] = [];
+    if (searchMode === "email") {
+      const snap = await getDocs(query(collectionGroup(db, "private"), where("email", "==", term.toLowerCase()), dbLimit(10)));
+      const snap2 = term.toLowerCase() === term ? { docs: [] } : await getDocs(query(collectionGroup(db, "private"), where("email", "==", term), dbLimit(10)));
+      const ids = Array.from(new Set([...snap.docs, ...snap2.docs].map(d => d.ref.parent.parent?.id).filter(Boolean))) as string[];
+      const profiles = await Promise.all(ids.map(id => getDoc(doc(db, "users", id))));
+      list = profiles.filter(p => p.exists()).map(p => ({ id: p.id, ...p.data() }));
+    } else {
+      const snap = await getDocs(query(collection(db, "users"), where("fullName", ">=", term), where("fullName", "<=", term + ""), dbLimit(50)));
+      list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    }
+    setUsers(list);
+    setHasNext(false);
+    await loadPrivate(list);
+    setLoading(false);
+  };
+
+  const next = () => {
+    if (!hasNext || !lastVisible) return;
+    setPageStack(prev => [...prev, lastVisible]);
+    loadPage(lastVisible);
+  };
+  const prev = () => {
+    if (pageStack.length <= 1) return;
+    const stack = pageStack.slice(0, -1);
+    setPageStack(stack);
+    loadPage(stack[stack.length - 1]);
+  };
+
+  const afterChange = (uid: string, patch: Fields, privatePatch: Fields = {}) => {
+    setUsers(list => list.map(u => u.id === uid ? { ...u, ...patch } : u));
+    setPrivateData(p => ({ ...p, [uid]: { ...(p[uid] || {}), ...privatePatch } }));
+    setSelected(null);
+  };
+
+  return (
+    <div className="flex flex-col p-6 space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[16rem]">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && runSearch()}
+            placeholder={searchMode === "name" ? "Search by full name (starts with)..." : "Search by exact email..."}
+            className="pl-12 rounded-2xl h-12"
+          />
+        </div>
+        <select value={searchMode} onChange={e => setSearchMode(e.target.value as "name" | "email")} className="h-12 rounded-2xl border border-border px-4 bg-white font-bold text-sm">
+          <option value="name">Name</option>
+          <option value="email">Email</option>
+        </select>
+        <Button onClick={runSearch} className="h-12 rounded-2xl font-bold">Search</Button>
+      </div>
+
+      <div className="border border-border rounded-3xl overflow-x-auto">
+        <table className="w-full text-left whitespace-nowrap text-sm">
+          <thead className="bg-secondary/50">
+            <tr>
+              {["User", "Email", "Role", "Created", "Status"].map(h => (
+                <th key={h} className="px-4 py-3 font-bold text-xs uppercase tracking-wider text-muted-foreground">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {loading && <tr><td colSpan={5} className="p-8 text-center font-bold text-muted-foreground">Loading directory...</td></tr>}
+            {!loading && users.length === 0 && <tr><td colSpan={5} className="p-8 text-center font-bold text-muted-foreground">No users found.</td></tr>}
+            {!loading && users.map(u => (
+              <tr key={u.id} onClick={() => setSelected(u)} className="hover:bg-secondary/20 cursor-pointer">
+                <td className="px-4 py-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-secondary overflow-hidden shrink-0">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {(u.avatarUrl || u.photoURL) && <img src={u.avatarUrl || u.photoURL} alt="" className="w-full h-full object-cover" />}
+                    </div>
+                    <div>
+                      <p className="font-bold">{u.fullName || u.displayName || "Unnamed"}</p>
+                      <p className="text-xs text-muted-foreground">@{u.username || u.id.slice(0, 8)}</p>
+                    </div>
+                  </div>
+                </td>
+                <td className="px-4 py-3 text-muted-foreground">{privateData[u.id]?.email || "-"}</td>
+                <td className="px-4 py-3"><Badge variant="outline" className="font-bold text-[10px]">{privateData[u.id]?.role || "Student"}</Badge></td>
+                <td className="px-4 py-3 text-muted-foreground">{fmtDate(u.createdAt)}</td>
+                <td className="px-4 py-3">
+                  {u.isSuspended
+                    ? <Badge variant="outline" className="bg-destructive/10 text-destructive border-0 font-bold">Suspended</Badge>
+                    : u.isDeleted ? <Badge variant="outline" className="font-bold">Deleted</Badge>
+                    : <Badge variant="outline" className="bg-green-500/10 text-green-700 border-0 font-bold">Active</Badge>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!search.trim() && (
+        <div className="flex items-center justify-between">
+          <span className="text-sm text-muted-foreground font-medium">Page {pageStack.length}</span>
+          <div className="flex gap-2">
+            <Button variant="outline" disabled={pageStack.length <= 1} onClick={prev} className="rounded-2xl font-bold">Prev</Button>
+            <Button variant="outline" disabled={!hasNext} onClick={next} className="rounded-2xl font-bold">Next</Button>
+          </div>
+        </div>
+      )}
+
+      {selected && (
+        <UserActionsModal
+          user={selected}
+          role={privateData[selected.id]?.role || "Student"}
+          onClose={() => setSelected(null)}
+          onChanged={afterChange}
+        />
+      )}
+    </div>
+  );
+}
+
+function UserActionsModal({ user, role, onClose, onChanged }: {
+  user: AnyDoc; role: string; onClose: () => void; onChanged: (uid: string, patch: Fields, privatePatch?: Fields) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const suspend = async () => {
+    if (!reason.trim()) return toast.error("A reason is required.");
+    if (!confirm(`Suspend ${user.fullName || "this user"}? Their registrations are cancelled and projects they lead alone are archived.`)) return;
+    setBusy(true);
+    const res = await callAdmin<{ cancelledRegistrations: number; archivedProjects: string[] }>("suspendUser", { uid: user.id, reason: reason.trim() });
+    setBusy(false);
+    if (!res) return;
+    toast.success(`Suspended. ${res.cancelledRegistrations} registrations cancelled, ${res.archivedProjects.length} projects archived.`);
+    onChanged(user.id, { isSuspended: true });
+  };
+  const unsuspend = async () => {
+    setBusy(true);
+    const res = await callAdmin("unsuspendUser", { uid: user.id });
+    setBusy(false);
+    if (res) { toast.success("Account restored."); onChanged(user.id, { isSuspended: false }); }
+  };
+  const setRole = async (newRole: "Student" | "SuperAdmin") => {
+    if (!confirm(newRole === "SuperAdmin" ? "Give this user full admin access?" : "Remove SuperAdmin access?")) return;
+    setBusy(true);
+    const res = await callAdmin("setUserRole", { uid: user.id, role: newRole });
+    setBusy(false);
+    if (res) { toast.success("Role updated."); onChanged(user.id, {}, { role: newRole }); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="w-full max-w-md bg-white rounded-3xl border border-border p-6 space-y-4" onClick={e => e.stopPropagation()}>
+        <div className="flex items-start justify-between">
+          <div>
+            <h3 className="text-xl font-black">{user.fullName || user.displayName || "Unnamed"}</h3>
+            <p className="text-sm text-muted-foreground">@{user.username || user.id}</p>
+          </div>
+          <button onClick={onClose} className="p-1 text-muted-foreground"><X className="w-4 h-4" /></button>
+        </div>
+
+        {user.isSuspended ? (
+          <Button onClick={unsuspend} disabled={busy} className="w-full h-12 rounded-2xl font-bold">
+            <RotateCcw className="w-4 h-4 mr-2" /> Unsuspend Account
+          </Button>
+        ) : role !== "SuperAdmin" && (
+          <div className="space-y-2">
+            <Textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder="Reason category (shown to the user on the suspended screen)..." className="rounded-2xl" />
+            <Button onClick={suspend} disabled={busy || !reason.trim()} className="w-full h-12 rounded-2xl font-bold bg-destructive text-white hover:bg-destructive/90">
+              <Ban className="w-4 h-4 mr-2" /> Suspend Account
+            </Button>
+          </div>
+        )}
+
+        <div className="pt-2 border-t border-border">
+          {role === "SuperAdmin" ? (
+            <Button onClick={() => setRole("Student")} disabled={busy} variant="outline" className="w-full rounded-2xl font-bold">Remove SuperAdmin</Button>
+          ) : (
+            <Button onClick={() => setRole("SuperAdmin")} disabled={busy || user.isSuspended} variant="outline" className="w-full rounded-2xl font-bold">Make SuperAdmin</Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Reported content (flagCount > 0) and the automated Quarantine Queue, for posts AND comments
+function ContentQueue({ mode }: { mode: "reported" | "quarantine" }) {
+  const [items, setItems] = useState<AnyDoc[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setLoading(true);
+    (async () => {
+      const postQ = mode === "reported"
+        ? query(collection(db, "posts"), where("flagCount", ">", 0), orderBy("flagCount", "desc"), dbLimit(50))
+        : query(collection(db, "posts"), where("isQuarantined", "==", true), dbLimit(50));
+      const commentQ = mode === "reported"
+        ? query(collectionGroup(db, "comments"), where("flagCount", ">", 0), orderBy("flagCount", "desc"), dbLimit(50))
+        : query(collectionGroup(db, "comments"), where("isQuarantined", "==", true), dbLimit(50));
+      const [posts, comments] = await Promise.all([getDocs(postQ), getDocs(commentQ)]);
+      setItems([
+        ...posts.docs.map(d => ({ id: d.id, _kind: "post", postId: d.id, ...d.data() }) as AnyDoc),
+        ...comments.docs.map(d => ({ id: d.id, _kind: "comment", postId: d.ref.parent.parent?.id, ...d.data() }) as AnyDoc),
+      ].filter(i => !i.isDeleted));
+      setLoading(false);
+    })().catch(e => { console.error(e); setLoading(false); });
+  }, [mode]);
+
+  const act = async (item: AnyDoc, action: "delete" | "dismissReports" | "approveQuarantine") => {
+    if (action === "delete" && !confirm("Delete this content? It is soft-deleted and hidden everywhere.")) return;
+    const ok = await callAdmin("adminModerateContent", {
+      postId: item.postId, commentId: item._kind === "comment" ? item.id : null, action,
+    });
+    if (ok) {
+      setItems(prev => prev.filter(i => !(i.id === item.id && i._kind === item._kind)));
+      toast.success("Done.");
+    }
+  };
+
+  return (
+    <div className="p-6 space-y-4">
+      <p className="text-sm font-medium text-muted-foreground">
+        {mode === "reported"
+          ? "Posts and comments students have reported. Repeat offenders can be suspended from the User Directory."
+          : "Posts and comments held by the automated safety pipeline. They are visible only to their author until you decide."}
+      </p>
+      {loading ? <p className="text-center font-bold text-muted-foreground">Loading...</p>
+        : items.length === 0 ? <p className="text-center font-bold text-muted-foreground py-8">Nothing to review.</p>
+        : items.map(item => (
+          <div key={`${item._kind}-${item.id}`} className="border border-border p-4 rounded-2xl space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="outline" className="font-bold capitalize">{item._kind}</Badge>
+              <span className="font-bold text-sm">{item.authorName || item.authorId}</span>
+              {mode === "reported" && <Badge className="bg-destructive/10 text-destructive border-0">{item.flagCount} reports</Badge>}
+              {mode === "quarantine" && item.quarantineReason && <Badge variant="outline">{item.quarantineReason}</Badge>}
+              <span className="ml-auto text-xs text-muted-foreground">{fmtDate(item.createdAt)}</span>
+            </div>
+            {item.title && <p className="font-bold">{item.title}</p>}
+            <p className="bg-secondary/30 p-3 rounded-xl text-sm font-medium whitespace-pre-wrap">{item.content}</p>
+            {mode === "quarantine" && item.moderationScores && (
+              <p className="text-xs font-mono text-muted-foreground">
+                {Object.entries(item.moderationScores as Record<string, number>).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(" · ")}
+              </p>
+            )}
+            <div className="flex gap-2">
+              {mode === "reported"
+                ? <Button size="sm" variant="outline" onClick={() => act(item, "dismissReports")} className="rounded-xl font-bold">Dismiss Reports</Button>
+                : <Button size="sm" variant="outline" onClick={() => act(item, "approveQuarantine")} className="rounded-xl font-bold"><Check className="w-4 h-4 mr-1" /> Approve</Button>}
+              <Button size="sm" onClick={() => act(item, "delete")} className="rounded-xl font-bold bg-destructive text-white hover:bg-destructive/90">Delete</Button>
+            </div>
+          </div>
+        ))}
+    </div>
+  );
+}
+
+// MindSpark Safety Alerts: the list never contains message text; opening an alert is audit-logged.
+function SafetyAlertsView({ onChange }: { onChange: () => void }) {
+  const [status, setStatus] = useState<"Open" | "Reviewed">("Open");
+  const [alerts, setAlerts] = useState<AnyDoc[]>([]);
+  const [opened, setOpened] = useState<AnyDoc | null>(null);
+  const [note, setNote] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const res = await callAdmin<{ alerts: AnyDoc[] }>("adminListSafetyAlerts", { status });
+    setAlerts(res?.alerts || []);
+    setLoading(false);
+  }, [status]);
+
+  useEffect(() => { load(); setOpened(null); }, [load]);
+
+  const open = async (id: string) => {
+    const res = await callAdmin<AnyDoc>("adminOpenSafetyAlert", { alertId: id });
+    if (res) { setOpened(res); setNote(res.adminNote || ""); }
+  };
+
+  const markReviewed = async () => {
+    if (!opened) return;
+    const ok = await callAdmin("adminReviewSafetyAlert", { alertId: opened.id, note: note.trim() });
+    if (ok) {
+      toast.success("Marked as reviewed.");
+      setOpened(null);
+      load();
+      onChange();
+    }
+  };
+
+  const categoryLabel: Record<string, string> = { SelfHarm: "Self-harm", Threat: "Threat", UserReportedAiReply: "Reported AI reply" };
+
+  return (
+    <div className="p-6 space-y-4">
+      <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm font-medium">
+        Follow the school&apos;s safeguarding procedure. Only the flagged message is shown, never the rest of the chat.
+      </div>
+      <div className="flex gap-2">
+        {(["Open", "Reviewed"] as const).map(s => (
+          <Button key={s} onClick={() => setStatus(s)} variant={status === s ? "default" : "secondary"} className="rounded-2xl font-bold">{s}</Button>
+        ))}
+      </div>
+      {loading ? <p className="text-center font-bold text-muted-foreground">Loading...</p>
+        : alerts.length === 0 ? <p className="text-center font-bold text-muted-foreground py-8">No {status.toLowerCase()} alerts.</p>
+        : (
+          <div className="space-y-2">
+            {alerts.map(a => (
+              <button key={a.id} onClick={() => open(a.id)} className="w-full text-left border border-border rounded-2xl p-4 hover:border-primary flex flex-wrap items-center gap-3">
+                <Badge className={a.category === "UserReportedAiReply" ? "" : "bg-destructive text-white"}>{categoryLabel[a.category] || a.category}</Badge>
+                <span className="font-bold">{a.studentName}</span>
+                {typeof a.score === "number" && <span className="text-xs text-muted-foreground">score {a.score.toFixed(2)}</span>}
+                <span className="ml-auto text-xs text-muted-foreground">{fmtDate(a.createdAt)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+      {opened && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setOpened(null)}>
+          <div className="w-full max-w-lg bg-white rounded-3xl border border-border p-6 space-y-4" onClick={e => e.stopPropagation()}>
+            <div className="flex items-start justify-between">
+              <div>
+                <Badge>{categoryLabel[opened.category] || opened.category}</Badge>
+                <h3 className="text-xl font-black mt-2">{opened.studentName}</h3>
+                <p className="text-xs text-muted-foreground">{fmtDate(opened.createdAt)}</p>
+              </div>
+              <button onClick={() => setOpened(null)} className="p-1 text-muted-foreground"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="bg-secondary/40 rounded-2xl p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1">Flagged message</p>
+              <p className="font-medium whitespace-pre-wrap">{opened.messageText}</p>
+            </div>
+            {opened.status === "Open" ? (
+              <>
+                <Textarea value={note} onChange={e => setNote(e.target.value)} maxLength={2000} placeholder="Optional note (e.g. who was contacted)..." className="rounded-2xl" />
+                <Button onClick={markReviewed} className="w-full h-12 rounded-2xl font-bold">Mark Reviewed</Button>
+              </>
+            ) : opened.adminNote && (
+              <p className="text-sm"><span className="font-bold">Note:</span> {opened.adminNote}</p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------
+// Feedback Inbox (ticket system)
+// ---------------------------------------------------------
+function FeedbackInboxView() {
+  const [tickets, setTickets] = useState<AnyDoc[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState<"Open" | "Resolved">("Open");
+  const [selected, setSelected] = useState<AnyDoc | null>(null);
+  const [reply, setReply] = useState("");
+
+  const load = useCallback(async () => {
+    const snap = await getDocs(query(collection(db, "feedback"), where("status", "==", filter), orderBy("createdAt", "desc"), dbLimit(50)));
+    const list = snap.docs.map(d => ({ id: d.id, ...d.data() }) as AnyDoc);
+    setTickets(list);
+    const ids = Array.from(new Set(list.map(t => t.userId).filter(Boolean))) as string[];
+    const profiles = await Promise.all(ids.map(id => getDoc(doc(db, "users", id))));
+    setNames(Object.fromEntries(profiles.map(p => [p.id, p.data()?.fullName || p.data()?.username || p.id])));
+  }, [filter]);
+
+  useEffect(() => { load().catch(console.error); setSelected(null); }, [load]);
+
+  const handle = async (action: "reply" | "resolve" | "reopen") => {
+    if (!selected) return;
+    if (action === "reply" && !reply.trim()) return;
+    const ok = await callAdmin("adminHandleFeedback", { feedbackId: selected.id, action, message: reply.trim() });
+    if (!ok) return;
+    if (action === "reply") {
+      toast.success("Reply sent to the student's notifications.");
+      setSelected(s => s ? { ...s, replies: [...(s.replies || []), { message: reply.trim(), at: Timestamp.now() }] } : s);
+      setReply("");
+    } else {
+      toast.success(action === "resolve" ? "Marked as resolved." : "Reopened.");
+      setTickets(prev => prev.filter(t => t.id !== selected.id));
+      setSelected(null);
+    }
+  };
+
+  return (
+    <div className="flex flex-col md:flex-row min-h-[70vh] md:divide-x divide-border">
+      <div className="md:w-1/3 flex flex-col bg-secondary/10">
+        <div className="p-4 border-b border-border bg-white flex gap-2">
+          {(["Open", "Resolved"] as const).map(f => (
+            <Button key={f} onClick={() => setFilter(f)} variant={filter === f ? "default" : "secondary"} className="flex-1 rounded-2xl font-bold">{f}</Button>
+          ))}
+        </div>
+        <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[70vh]">
+          {tickets.length === 0 && <p className="text-center font-bold text-muted-foreground p-4">Queue is empty!</p>}
+          {tickets.map(t => (
+            <button key={t.id} onClick={() => setSelected(t)} className={`w-full text-left p-4 rounded-2xl border ${selected?.id === t.id ? "bg-primary/10 border-primary" : "bg-white border-border hover:border-primary/50"}`}>
+              <div className="flex justify-between items-start mb-1">
+                <Badge variant="outline" className="text-[10px] font-bold">{t.category || "General"}</Badge>
+                <span className="text-xs text-muted-foreground">{fmtDate(t.createdAt)}</span>
+              </div>
+              <p className="font-bold text-sm truncate">{t.details}</p>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex-1 flex flex-col">
+        {!selected ? (
+          <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+            <MessageSquare className="w-16 h-16 text-muted-foreground/20 mb-4" />
+            <h3 className="text-xl font-bold">Select a ticket to review</h3>
+          </div>
+        ) : (
+          <>
+            <div className="p-8 space-y-4 flex-1 overflow-y-auto">
+              <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-muted-foreground">
+                <Badge variant="secondary">{selected.category}</Badge>
+                <span>From: {names[selected.userId] || selected.userId}</span>
+                <span>· {fmtDate(selected.createdAt)}</span>
+              </div>
+              <div className="bg-secondary/30 p-6 rounded-[2rem] border border-border">
+                <p className="font-medium leading-relaxed whitespace-pre-wrap">{selected.details}</p>
+              </div>
+              {selected.userAgent && (
+                <p className="text-xs font-mono text-muted-foreground">Browser: {selected.userAgent}</p>
+              )}
+              {(selected.replies || []).map((r: AnyDoc, i: number) => (
+                <div key={i} className="ml-8 bg-primary/5 border border-primary/20 p-4 rounded-2xl text-sm">
+                  <p className="text-xs font-bold text-primary mb-1">Admin reply · {fmtDate(r.at)}</p>
+                  <p className="whitespace-pre-wrap">{r.message}</p>
+                </div>
+              ))}
+            </div>
+            <div className="p-6 border-t border-border space-y-3">
+              {selected.status !== "Resolved" && (
+                <Textarea value={reply} onChange={e => setReply(e.target.value)} maxLength={1000} placeholder="Reply (sent to the student's notifications)..." className="rounded-2xl" />
+              )}
+              <div className="flex justify-end gap-3">
+                {selected.status === "Resolved" ? (
+                  <Button onClick={() => handle("reopen")} variant="outline" className="rounded-2xl font-bold">Reopen</Button>
+                ) : (
+                  <>
+                    <Button onClick={() => handle("resolve")} variant="outline" className="rounded-2xl font-bold">Mark as Resolved</Button>
+                    <Button onClick={() => handle("reply")} disabled={!reply.trim()} className="rounded-2xl font-bold">
+                      <MessageCircle className="w-4 h-4 mr-2" /> Reply
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------
+// System Settings: taxonomy (Active / Retired), Safety Resources, AI Models, Blocklist
+// ---------------------------------------------------------
+const TAXONOMY_TABS = [
+  { id: "projectCategories", label: "Project Categories" },
+  { id: "eventTags", label: "Event Tags" },
+  { id: "majors", label: "Intended Majors" },
+  { id: "skills", label: "Skills" },
+  { id: "universities", label: "Dream Universities" },
+];
+
+function SystemSettingsView() {
+  const [tab, setTab] = useState("projectCategories");
+  const tabs = [...TAXONOMY_TABS, { id: "helplines", label: "Safety Resources" }, { id: "ai", label: "AI Models" }, { id: "moderation", label: "Blocklist" }];
+  return (
+    <div className="p-6 space-y-6">
+      <div>
+        <h2 className="text-2xl font-black">System Settings</h2>
+        <p className="text-muted-foreground font-medium">Change the app&apos;s lists and safety settings without a release.</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {tabs.map(t => (
+          <Button key={t.id} onClick={() => setTab(t.id)} variant={tab === t.id ? "default" : "secondary"} className="rounded-2xl font-bold">{t.label}</Button>
+        ))}
+      </div>
+      {TAXONOMY_TABS.some(t => t.id === tab) && <TaxonomyEditor list={tab} />}
+      {tab === "helplines" && <HelplinesEditor />}
+      {tab === "ai" && <AiModelsEditor />}
+      {tab === "moderation" && <BlocklistEditor />}
+    </div>
+  );
+}
+
+function TaxonomyEditor({ list }: { list: string }) {
+  const [active, setActive] = useState<string[]>([]);
+  const [retired, setRetired] = useState<string[]>([]);
+  const [newItem, setNewItem] = useState("");
+
+  const load = useCallback(async () => {
+    const data = (await getDoc(doc(db, "settings", "global"))).data() || {};
+    setActive(data[list] || []);
+    setRetired(data.retired?.[list] || []);
+  }, [list]);
+  useEffect(() => { load().catch(console.error); }, [load]);
+
+  const change = async (action: "add" | "retire" | "reactivate", value: string) => {
+    const ok = await callAdmin("adminUpdateTaxonomy", { list, action, value });
+    if (ok) {
+      if (action === "add") setNewItem("");
+      await load();
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-3">
+        <Input value={newItem} onChange={e => setNewItem(e.target.value)} maxLength={100} placeholder="New item..." className="rounded-2xl h-12" />
+        <Button onClick={() => change("add", newItem.trim())} disabled={!newItem.trim()} className="rounded-2xl h-12 px-6 font-bold shrink-0">
+          <Plus className="w-4 h-4 mr-1" /> Add New Item
+        </Button>
+      </div>
+      <p className="text-xs font-medium text-muted-foreground">
+        Retiring hides an item from every dropdown and filter. Existing projects, events and profiles keep showing it. Items are never deleted.
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        {active.map(item => (
+          <div key={item} className="flex items-center justify-between p-3 bg-white border border-border rounded-2xl">
+            <span className="font-bold text-sm truncate pr-2">{item}</span>
+            <Button onClick={() => change("retire", item)} variant="ghost" size="sm" className="rounded-xl text-muted-foreground shrink-0">
+              <Archive className="w-4 h-4 mr-1" /> Retire
+            </Button>
+          </div>
+        ))}
+        {retired.map(item => (
+          <div key={item} className="flex items-center justify-between p-3 bg-secondary/40 border border-border rounded-2xl">
+            <span className="text-sm truncate pr-2 text-muted-foreground line-through">{item}</span>
+            <Button onClick={() => change("reactivate", item)} variant="ghost" size="sm" className="rounded-xl shrink-0">
+              <RotateCcw className="w-4 h-4 mr-1" /> Reactivate
+            </Button>
+          </div>
+        ))}
+        {active.length + retired.length === 0 && <p className="text-muted-foreground font-medium">No items yet.</p>}
+      </div>
+    </div>
+  );
+}
+
+interface HelplineRow { name: string; phone: string; hours: string; languages: string }
+
+function HelplinesEditor() {
+  const [rows, setRows] = useState<HelplineRow[]>([]);
+  useEffect(() => {
+    getDoc(doc(db, "config", "helplines")).then(snap => {
+      const items = snap.data()?.items || [];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      setRows(items.map((h: any) => ({ name: h.name, phone: h.phone, hours: h.hours || "", languages: (h.languages || []).join(", ") })));
+    }).catch(console.error);
+  }, []);
+  const update = (i: number, key: keyof HelplineRow, value: string) => setRows(r => r.map((row, idx) => idx === i ? { ...row, [key]: value } : row));
+  const save = async () => {
+    const items = rows.filter(r => r.name.trim() && r.phone.trim()).map(r => ({
+      name: r.name.trim(), phone: r.phone.trim(), hours: r.hours.trim(),
+      languages: r.languages.split(",").map(l => l.trim()).filter(Boolean),
+    }));
+    if (await callAdmin("adminSetConfig", { key: "helplines", value: { items } })) toast.success("Helplines saved.");
+  };
+  return (
+    <div className="space-y-4">
+      <p className="text-sm font-medium text-muted-foreground">
+        Shown to students in MindSpark Crisis Mode. Call every number to confirm it works before saving.
+      </p>
+      {rows.map((r, i) => (
+        <div key={i} className="grid grid-cols-1 md:grid-cols-[2fr_1.5fr_1.5fr_1.5fr_auto] gap-2">
+          <Input value={r.name} onChange={e => update(i, "name", e.target.value)} placeholder="Name" className="rounded-xl" />
+          <Input value={r.phone} onChange={e => update(i, "phone", e.target.value)} placeholder="Phone" className="rounded-xl" />
+          <Input value={r.hours} onChange={e => update(i, "hours", e.target.value)} placeholder="Hours (e.g. 24/7)" className="rounded-xl" />
+          <Input value={r.languages} onChange={e => update(i, "languages", e.target.value)} placeholder="Languages (comma separated)" className="rounded-xl" />
+          <Button variant="ghost" onClick={() => setRows(rs => rs.filter((_, idx) => idx !== i))} className="rounded-xl"><X className="w-4 h-4" /></Button>
+        </div>
+      ))}
+      <div className="flex gap-2">
+        <Button variant="outline" onClick={() => setRows(r => [...r, { name: "", phone: "", hours: "", languages: "" }])} className="rounded-2xl font-bold">
+          <Plus className="w-4 h-4 mr-1" /> Add Helpline
+        </Button>
+        <Button onClick={save} className="rounded-2xl font-bold">Save</Button>
+      </div>
+    </div>
+  );
+}
+
+function AiModelsEditor() {
+  const [chatModel, setChatModel] = useState("");
+  const [classifierModel, setClassifierModel] = useState("");
+  useEffect(() => {
+    getDoc(doc(db, "config", "ai")).then(snap => {
+      setChatModel(snap.data()?.chatModel || "gemini-3.8-flash");
+      setClassifierModel(snap.data()?.classifierModel || "gemini-3.5-flash-lite");
+    }).catch(console.error);
+  }, []);
+  const save = async () => {
+    if (await callAdmin("adminSetConfig", { key: "ai", value: { chatModel: chatModel.trim(), classifierModel: classifierModel.trim() } })) {
+      toast.success("AI models saved. Servers pick up the change within 5 minutes.");
+    }
+  };
+  return (
+    <div className="space-y-4 max-w-lg">
+      <label className="block text-sm font-bold">Chat model (MindSpark replies and reports)
+        <Input value={chatModel} onChange={e => setChatModel(e.target.value)} className="rounded-xl mt-1" />
+      </label>
+      <label className="block text-sm font-bold">Classifier model (content screening, MindSpark safety, summaries)
+        <Input value={classifierModel} onChange={e => setClassifierModel(e.target.value)} className="rounded-xl mt-1" />
+      </label>
+      <Button onClick={save} disabled={!chatModel.trim() || !classifierModel.trim()} className="rounded-2xl font-bold">Save</Button>
+    </div>
+  );
+}
+
+function BlocklistEditor() {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    getDoc(doc(db, "config", "moderation")).then(snap => setText((snap.data()?.blocklist || []).join("\n"))).catch(console.error);
+  }, []);
+  const save = async () => {
+    const blocklist = Array.from(new Set(text.split("\n").map(w => w.trim()).filter(Boolean)));
+    if (await callAdmin("adminSetConfig", { key: "moderation", value: { blocklist } })) toast.success(`Saved ${blocklist.length} terms.`);
+  };
+  return (
+    <div className="space-y-4">
+      <p className="text-sm font-medium text-muted-foreground">
+        One term per line. Include Uzbek (Latin and Cyrillic), Russian and English, plus common transliterations. Matching is case-insensitive.
+      </p>
+      <Textarea value={text} onChange={e => setText(e.target.value)} className="rounded-2xl min-h-[300px] font-mono text-sm" />
+      <Button onClick={save} className="rounded-2xl font-bold">Save Blocklist</Button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------
+// Broadcast Center & MindSpark Trend Analytics
+// ---------------------------------------------------------
+function isoWeek(date: Date) {
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+const PRIVACY_THRESHOLD = 10; // a tag is shown only with >= 10 reports that week
+
+function BroadcastCenterView() {
+  const [type, setType] = useState("FeatureUpdate");
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
+  const [isDismissible, setIsDismissible] = useState(true);
+  const [activeDays, setActiveDays] = useState(7);
+  const [active, setActive] = useState<AnyDoc[]>([]);
+  const [topMajors, setTopMajors] = useState<[string, number][]>([]);
+  const [topSkills, setTopSkills] = useState<[string, number][]>([]);
+  const [week] = useState(() => isoWeek(new Date()));
+
+  const loadActive = useCallback(async () => {
+    const snap = await getDocs(query(collection(db, "system_announcements"), where("activeUntil", ">", Timestamp.now()), orderBy("activeUntil"), dbLimit(20)));
+    setActive(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  }, []);
+
+  useEffect(() => {
+    loadActive().catch(console.error);
+    (async () => {
+      const [analytics, settings] = await Promise.all([
+        getDoc(doc(db, "analytics", `mindspark_${week}`)),
+        getDoc(doc(db, "settings", "global")),
+      ]);
+      const counts = (analytics.data()?.counts || {}) as Record<string, number>;
+      const s = settings.data() || {};
+      const majors = new Set<string>([...(s.majors || []), ...(s.retired?.majors || [])]);
+      const skills = new Set<string>([...(s.skills || []), ...(s.retired?.skills || [])]);
+      const top = (set: Set<string>) => Object.entries(counts)
+        .filter(([tag, n]) => set.has(tag) && n >= PRIVACY_THRESHOLD)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5);
+      setTopMajors(top(majors));
+      setTopSkills(top(skills));
+    })().catch(console.error);
+  }, [loadActive, week]);
+
+  const push = async () => {
+    const ok = await callAdmin("adminCreateAnnouncement", {
+      title: title.trim(), message: message.trim(), type, isDismissible, activeDays, linkUrl: linkUrl.trim() || null,
+    });
+    if (ok) {
+      toast.success("Broadcast is live for all users.");
+      setTitle(""); setMessage(""); setLinkUrl("");
+      loadActive();
+    }
+  };
+
+  const end = async (id: string) => {
+    if (await callAdmin("adminEndAnnouncement", { id })) {
+      setActive(prev => prev.filter(a => a.id !== id));
+      toast.success("Broadcast ended.");
+    }
+  };
+
+  const TopList = ({ label, rows }: { label: string; rows: [string, number][] }) => (
+    <div className="bg-white p-6 rounded-3xl border border-border">
+      <h3 className="font-bold text-sm uppercase tracking-wider text-muted-foreground mb-4">{label}</h3>
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Not enough reports this week yet (each tag needs at least {PRIVACY_THRESHOLD}).</p>
+      ) : (
+        <ol className="space-y-3">
+          {rows.map(([name, n], i) => (
+            <li key={name} className="flex items-center justify-between">
+              <span className="font-bold"><span className="text-muted-foreground/50 mr-3">{i + 1}</span>{name}</span>
+              <span className="font-bold text-primary">{n} reports</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col xl:flex-row xl:divide-x divide-border">
+      <div className="xl:w-1/2 p-8 space-y-5">
+        <div>
+          <h2 className="text-2xl font-black mb-1">Global Broadcasts</h2>
+          <p className="text-muted-foreground font-medium text-sm">One announcement document that every app reads on startup.</p>
+        </div>
+        <div className="flex gap-2">
+          {["FeatureUpdate", "Maintenance", "Alert"].map(t => (
+            <Button key={t} onClick={() => setType(t)} variant={type === t ? "default" : "outline"} className="rounded-2xl font-bold">{t}</Button>
+          ))}
+        </div>
+        <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={120} placeholder="Headline" className="rounded-2xl h-12" />
+        <Textarea value={message} onChange={e => setMessage(e.target.value)} maxLength={2000} placeholder="Write your announcement..." className="rounded-2xl min-h-[120px]" />
+        <Input value={linkUrl} onChange={e => setLinkUrl(e.target.value)} maxLength={500} placeholder="Optional link (e.g. /events)" className="rounded-2xl h-12" />
+        <div className="flex flex-wrap items-center gap-6 text-sm font-bold">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={isDismissible} onChange={e => setIsDismissible(e.target.checked)} className="w-4 h-4" /> Dismissible
+          </label>
+          <label className="flex items-center gap-2">
+            Active for
+            <input type="number" min={1} max={30} value={activeDays} onChange={e => setActiveDays(Math.min(30, Math.max(1, Number(e.target.value) || 7)))} className="w-16 h-9 rounded-xl border border-border px-2" />
+            days
+          </label>
+        </div>
+        <Button onClick={push} disabled={!title.trim() || !message.trim()} className="w-full h-12 rounded-2xl font-bold">Push to All Users</Button>
+
+        {active.length > 0 && (
+          <div className="pt-4 space-y-2">
+            <h3 className="font-bold">Live now</h3>
+            {active.map(a => (
+              <div key={a.id} className="flex items-center gap-3 border border-border rounded-2xl p-3">
+                <Badge variant="outline">{a.type}</Badge>
+                <span className="font-bold text-sm truncate flex-1">{a.title}</span>
+                <span className="text-xs text-muted-foreground">until {fmtDate(a.activeUntil)}</span>
+                <Button size="sm" variant="ghost" onClick={() => end(a.id)} className="rounded-xl">End</Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="xl:w-1/2 p-8 space-y-6 bg-secondary/10">
+        <div>
+          <h2 className="text-2xl font-black mb-1">MindSpark Trends</h2>
+          <p className="text-muted-foreground font-medium text-sm">
+            Week {week}. Built only from topic tags on saved reports. No chat content, and no student can be identified.
+          </p>
+        </div>
+        <TopList label="Top 5 Most Discussed Majors this Week" rows={topMajors} />
+        <TopList label="Top 5 Most Requested Skills" rows={topSkills} />
+      </div>
+    </div>
+  );
+}

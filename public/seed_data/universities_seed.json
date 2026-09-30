@@ -1,0 +1,782 @@
+[
+    {
+        "rank": "1",
+        "name": "Harvard",
+        "country": "United States",
+        "deadlines": "November 1 (ED) | January 1 (RD)",
+        "tuition": "$59,076",
+        "costOfAttendance": "$86,926",
+        "financialAid": "$81,046",
+        "scholarships": "Full-Ride",
+        "satMedian": "1550",
+        "requirements": {
+            "basic": "GPA of 3.9/4, Personal statement, supplemental essays, Recommendation letters, extracurriculars",
+            "niceToHave": "AP, Research Paper"
+        }
+    },
+    {
+        "rank": "2",
+        "name": "MIT",
+        "country": "United States",
+        "deadlines": "November 1 (ED) | January 5 (RD)",
+        "tuition": "$64,310",
+        "costOfAttendance": "$85,994",
+        "financialAid": "$77,266",
+        "scholarships": "Full-Ride",
+        "satMedian": "1555",
+        "requirements": {
+            "basic": "GPA of 3.5/4, Supplemental essays, Recommendation letters, extracurriculars",
+            "niceToHave": "Cross-border exposure, UWC"
+        }
+    },
+    {
+        "rank": "3",
+        "name": "Stanford",
+        "country": "United States",
+        "deadlines": "November 1 (ED) | January 5 (RD)",
+        "tuition": "$67,731",
+        "costOfAttendance": "$90,711",
+        "financialAid": "$79,692",
+        "scholarships": "Full-Ride",
+        "satMedian": "1540",
+        "requirements": {
+            "basic": "GPA of 3.9/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Innitiative in startup sphere"
+        }
+    },
+    {
+        "rank": "4",
+        "name": "Princeton",
+        "country": "United States",
+        "deadlines": "November 1 (ED) | January 1 (RD)",
+        "tuition": "$65,210",
+        "costOfAttendance": "$86,680",
+        "financialAid": "$80,000",
+        "scholarships": "Full-Ride",
+        "satMedian": "1535 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.95/4, Supplemental essays, Recommendation letters, Personal Statement extracurriculars",
+            "niceToHave": "More Research"
+        }
+    },
+    {
+        "rank": "5",
+        "name": "Yale",
+        "country": "United States",
+        "deadlines": "November 1 (ED) | January 2 (RD)",
+        "tuition": "$69,900",
+        "costOfAttendance": "$95,550",
+        "financialAid": "$83,878",
+        "scholarships": "Full-Ride",
+        "satMedian": "1535",
+        "requirements": {
+            "basic": "GPA of 3.8/4, personal statement, supplemental 8 Yale-specific essays extracurriculars",
+            "niceToHave": "Project with significant traction in Public Activism"
+        }
+    },
+    {
+        "rank": "6",
+        "name": "Columbia",
+        "country": "United States",
+        "deadlines": "November 1 (ED) | January 1 (RD)",
+        "tuition": "$71,700",
+        "costOfAttendance": "$93,164",
+        "financialAid": "$82,269",
+        "scholarships": "Full-Ride",
+        "satMedian": "1540 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.9/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": ""
+        }
+    },
+    {
+        "rank": "7",
+        "name": "University of Pennsylvania",
+        "country": "United States",
+        "deadlines": "November 1 (ED) | January 5 (RD)",
+        "tuition": "$63,204",
+        "costOfAttendance": "$91,112",
+        "financialAid": "$75,356",
+        "scholarships": "Full-Ride",
+        "satMedian": "1545",
+        "requirements": {
+            "basic": "GPA of 3.9/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": ""
+        }
+    },
+    {
+        "rank": "8",
+        "name": "Duke",
+        "country": "United States",
+        "deadlines": "November 3 (ED) | January 5 (RD)",
+        "tuition": "$70,265",
+        "costOfAttendance": "$92,419",
+        "financialAid": "$90,599",
+        "scholarships": "Full-Ride",
+        "satMedian": "1545",
+        "requirements": {
+            "basic": "GPA of 3.9/4, Supplemental essays, Recommendation letters ( one from your school counselor and two from teachers), Personal Statement, extracurriculars",
+            "niceToHave": ""
+        }
+    },
+    {
+        "rank": "9",
+        "name": "Brown",
+        "country": "United States",
+        "deadlines": "November 1 (ED) | January 5 (RD)",
+        "tuition": "$71,700",
+        "costOfAttendance": "$93,164",
+        "financialAid": "$82,269",
+        "scholarships": "Full-Ride",
+        "satMedian": "1540",
+        "requirements": {
+            "basic": "GPA of 3.9/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Some kind of Art background"
+        }
+    },
+    {
+        "rank": "10",
+        "name": "Cornell",
+        "country": "United States",
+        "deadlines": "November 1 (ED) | January 2 (RD)",
+        "tuition": "$71,266",
+        "costOfAttendance": "$92,844",
+        "financialAid": "$84,351",
+        "scholarships": "Full-Ride",
+        "satMedian": "1540",
+        "requirements": {
+            "basic": "GPA of 3.75/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": ""
+        }
+    },
+    {
+        "rank": "11",
+        "name": "Dartmouth",
+        "country": "United States",
+        "deadlines": "November 1 (ED) | January 1 (RD)",
+        "tuition": "$69,207",
+        "costOfAttendance": "$92,445",
+        "financialAid": "$84,167",
+        "scholarships": "Full-Ride",
+        "satMedian": "1540",
+        "requirements": {
+            "basic": "GPA of 3.8/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": ""
+        }
+    },
+    {
+        "rank": "12",
+        "name": "CALTECH",
+        "country": "United States",
+        "deadlines": "November (REA) | January 3 (RD)",
+        "tuition": "$65,622",
+        "costOfAttendance": "$89,699",
+        "financialAid": "$82,706",
+        "scholarships": "",
+        "satMedian": "",
+        "requirements": {
+            "basic": "",
+            "niceToHave": ""
+        }
+    },
+    {
+        "rank": "13",
+        "name": "University of Chicago",
+        "country": "United States",
+        "deadlines": "November 3 (ED/EA) | January 5 (ED2/RD)",
+        "tuition": "$71,325",
+        "costOfAttendance": "$94,797",
+        "financialAid": "$65,118",
+        "scholarships": "Full-Tuition",
+        "satMedian": "1540 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.75/4, Supplemental essays, Personal Statement, extracurriculars",
+            "niceToHave": "Everything"
+        }
+    },
+    {
+        "rank": "14",
+        "name": "Rice University",
+        "country": "United States",
+        "deadlines": "November 1 (ED) | January 4 (RD/ED2)",
+        "tuition": "$66,540",
+        "costOfAttendance": "$87,047",
+        "financialAid": "$76,332",
+        "scholarships": "Full-Ride",
+        "satMedian": "1550",
+        "requirements": {
+            "basic": "GPA of 3.9/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Top background in one field"
+        }
+    },
+    {
+        "rank": "15",
+        "name": "Vanderbilt University",
+        "country": "United States",
+        "deadlines": "November 1 (ED) | January 1 (RD/ED2)",
+        "tuition": "$67,934",
+        "costOfAttendance": "$94,274",
+        "financialAid": "$79,488",
+        "scholarships": "Full-Ride",
+        "satMedian": "1540",
+        "requirements": {
+            "basic": "GPA of 3.75/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Show high passion and Inntellectual curiosity to your choice of field"
+        }
+    },
+    {
+        "rank": "16",
+        "name": "Williams College",
+        "country": "United States",
+        "deadlines": "November 15 (ED) | January 5 (RD)",
+        "tuition": "$76,300",
+        "costOfAttendance": "$97,960",
+        "financialAid": "$90,000+",
+        "scholarships": "Full-Ride",
+        "satMedian": "1530 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.9/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Either arts portfolio (visual/performing) or Optional academic paper (research abstract if applicable)"
+        }
+    },
+    {
+        "rank": "17",
+        "name": "Amherst College",
+        "country": "United States",
+        "deadlines": "November 7 (ED) | January 5 (RD)",
+        "tuition": "$75,330",
+        "costOfAttendance": "$96,360",
+        "financialAid": "$84,590",
+        "scholarships": "Full-Ride",
+        "satMedian": "1530 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.8/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Deep intellectual curiosity demonstrated through writing\nFirst-gen"
+        }
+    },
+    {
+        "rank": "18",
+        "name": "Swarthmore College",
+        "country": "United States",
+        "deadlines": "November 15 (ED) | January 4 (RD/ED2)",
+        "tuition": "$68,766",
+        "costOfAttendance": "$90,466",
+        "financialAid": "$81,228",
+        "scholarships": "Full-Ride",
+        "satMedian": "1530 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.7/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Commitment to social justice/civic engagement"
+        }
+    },
+    {
+        "rank": "19",
+        "name": "Pomona College",
+        "country": "United States",
+        "deadlines": "November 15 (ED) | January 15 (RD/ED2)",
+        "tuition": "$71,660",
+        "costOfAttendance": "$95,670",
+        "financialAid": "$74,000",
+        "scholarships": "Full-Ride",
+        "satMedian": "1520 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.7/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Academic passion"
+        }
+    },
+    {
+        "rank": "20",
+        "name": "Wellesley College",
+        "country": "United States",
+        "deadlines": "November 1 (ED) | January 5 (ED2) | January 8 (RD)",
+        "tuition": "$69,800",
+        "costOfAttendance": "$92,440",
+        "financialAid": "$94,053",
+        "scholarships": "Full-Ride",
+        "satMedian": "1470 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 4/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Leadership in women's/community issues\nMultilingual background"
+        }
+    },
+    {
+        "rank": "21",
+        "name": "Bowdoin College",
+        "country": "United States",
+        "deadlines": "November 15 (ED) | January 5 (RD/ED2)",
+        "tuition": "$72,570",
+        "costOfAttendance": "$96,136",
+        "financialAid": "$94,053",
+        "scholarships": "Full-Ride",
+        "satMedian": "1500 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 4/4, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Optional alumni interview"
+        }
+    },
+    {
+        "rank": "22",
+        "name": "Carleton College",
+        "country": "United States",
+        "deadlines": "November 15 (ED) | January 15 (RD/ED2)",
+        "tuition": "$68,457",
+        "costOfAttendance": "$86,478",
+        "financialAid": "$70,104",
+        "scholarships": "Full-Ride",
+        "satMedian": "1490 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 2.8/4, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Unusual or self-directed intellectual project\nSpike"
+        }
+    },
+    {
+        "rank": "23",
+        "name": "Haverford College",
+        "country": "United States",
+        "deadlines": "November 15 (ED) | January 5 (ED2) | January 10 (RD)",
+        "tuition": "$73,030",
+        "costOfAttendance": "$93,903",
+        "financialAid": "$87,516",
+        "scholarships": "Full-Ride",
+        "satMedian": "1510 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.2/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Haverford College Honor code alignment (self-governance, trust)"
+        }
+    },
+    {
+        "rank": "24",
+        "name": "Vassar College",
+        "country": "United States",
+        "deadlines": "November 15 (ED) | January 1 (RD/ED2)",
+        "tuition": "$73,275",
+        "costOfAttendance": "$93,320",
+        "financialAid": "$80,859",
+        "scholarships": "Full-Ride",
+        "satMedian": "1470 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.8/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Creative or artistic work"
+        }
+    },
+    {
+        "rank": "25",
+        "name": "Barnard College",
+        "country": "United States",
+        "deadlines": "November 1 (ED) | January 1 (RD)",
+        "tuition": "$67,602",
+        "costOfAttendance": "$91,602",
+        "financialAid": "$43,317",
+        "scholarships": "Partial-Tuition",
+        "satMedian": "1480",
+        "requirements": {
+            "basic": "GPA of 3.9/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Leadership in women's empowerment or gender issues"
+        }
+    },
+    {
+        "rank": "26",
+        "name": "Wesleyan University",
+        "country": "United States",
+        "deadlines": "November 15 (ED) | January 1 (RD/ED2)",
+        "tuition": "$75,916",
+        "costOfAttendance": "$101,080",
+        "financialAid": "$90,106",
+        "scholarships": "Full-Ride",
+        "satMedian": "1500 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.9/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Artistic/creative work"
+        }
+    },
+    {
+        "rank": "27",
+        "name": "Grinnell College",
+        "country": "United States",
+        "deadlines": "Nov 15 (ED) |  Jan 5 (ED2) | Jan 15 (RD)",
+        "tuition": "$71,788",
+        "costOfAttendance": "$89,694",
+        "financialAid": "$56,853",
+        "scholarships": "Partial-Tuition",
+        "satMedian": "1470 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.9/4, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Research background"
+        }
+    },
+    {
+        "rank": "29",
+        "name": "Hamilton College",
+        "country": "United States",
+        "deadlines": "Nov 15 (ED) | Jan 5 (RD/ED2)",
+        "tuition": "$71,970",
+        "costOfAttendance": "$91,100",
+        "financialAid": "$73,694",
+        "scholarships": "Full-Ride",
+        "satMedian": "1460 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.3/4, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Strong writing ability (Hamilton is writing-focused); thesis interest or independent research"
+        }
+    },
+    {
+        "rank": "30",
+        "name": "Colgate University",
+        "country": "United States",
+        "deadlines": "Nov 1 (ED) | Jan 15 (RD/ED2)",
+        "tuition": "$73,206",
+        "costOfAttendance": "$92,092",
+        "financialAid": "$80,288",
+        "scholarships": "Full-Ride",
+        "satMedian": "1450 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.75/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Community leadership role"
+        }
+    },
+    {
+        "rank": "31",
+        "name": "Colby College",
+        "country": "United States",
+        "deadlines": "Nov 15 (ED) | Jan 5 (RD/ED2)",
+        "tuition": "$72,910",
+        "costOfAttendance": "$94,650",
+        "financialAid": "$73,316",
+        "scholarships": "Full-Ride",
+        "satMedian": "1450 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.6/4, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Commitment to environmental sustainability (Colby has strong eco focus); International experience or multicultural exposure (cross-border background or exchange programs)"
+        }
+    },
+    {
+        "rank": "32",
+        "name": "Bates College",
+        "country": "United States",
+        "deadlines": "Nov 15 (ED) | Jan 10 (RD/ED2)",
+        "tuition": "$70,146",
+        "costOfAttendance": "$89,930",
+        "financialAid": "",
+        "scholarships": "Full-Ride",
+        "satMedian": "1430 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.3/4, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Optional thesis; non-traditional path"
+        }
+    },
+    {
+        "rank": "33",
+        "name": "Davidson College",
+        "country": "United States",
+        "deadlines": "Nov 15 (ED) | Jan 5 (ED2) | Jan 12 (RD)",
+        "tuition": "$68,450",
+        "costOfAttendance": "$86,865",
+        "financialAid": "$66,640",
+        "scholarships": "Full-Tuition",
+        "satMedian": "1430 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.9/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Honor code alignment (Davidson is honor code-driven); Service/faith-based community"
+        }
+    },
+    {
+        "rank": "34",
+        "name": "Smith College",
+        "country": "United States",
+        "deadlines": "Nov 15 (ED) | Jan 5 (ED2) | Jan 15 (RD)",
+        "tuition": "$70,460",
+        "costOfAttendance": "$95,288",
+        "financialAid": "$83,285",
+        "scholarships": "Full-Ride",
+        "satMedian": "1420 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.6/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Leadership in women's issues or STEM; take into consideration: Five College Consortium (Amherst, Hampshire, Mount Holyoke, Smith Colleges, and the University of Massachusetts Amherst)"
+        }
+    },
+    {
+        "rank": "35",
+        "name": "Oberlin College",
+        "country": "United States",
+        "deadlines": "Nov 1 (ED/EA) | Jan 2 (ED2) | Jan 15 (RD)",
+        "tuition": "$68,340",
+        "costOfAttendance": "$89,528",
+        "financialAid": "$49,193",
+        "scholarships": "Partial-Tuition",
+        "satMedian": "1440 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.7/4, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "STEM international honors; Optional musical talent or arts background (Oberlin Conservatory connection)"
+        }
+    },
+    {
+        "rank": "36",
+        "name": "Bryn Mawr College",
+        "country": "United States",
+        "deadlines": "Nov 15 (ED) | Nov Jan1 (ED2) | Jan 15 (RD)",
+        "tuition": "$71,290",
+        "costOfAttendance": "$92,730",
+        "financialAid": "$45,000",
+        "scholarships": "Partial-Tuition",
+        "satMedian": "1430 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.7/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Academic ambition in traditionally male-dominated fields; TriCollege Consortium (Haverford/Swarthmore) cross-disciplinary interest"
+        }
+    },
+    {
+        "rank": "37",
+        "name": "Lehigh",
+        "country": "United States",
+        "deadlines": "Nov 1 (ED) | Jan 1 (RD/ED2)",
+        "tuition": "$66,810",
+        "costOfAttendance": "$86,970",
+        "financialAid": "$67,314",
+        "scholarships": "Full-Tuition",
+        "satMedian": "1430 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.9/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Either STEM research or innovation project, or both; If entrepreneurial mindset, interest in integrated business + engineering (IBE program)"
+        }
+    },
+    {
+        "rank": "38",
+        "name": "University of Notre Dame",
+        "country": "United States",
+        "deadlines": "Nov 1 (EA) | Jan 2 (RD)",
+        "tuition": "$67,100",
+        "costOfAttendance": "$86,045",
+        "financialAid": "$62,803",
+        "scholarships": "Full-Tuition",
+        "satMedian": "1500",
+        "requirements": {
+            "basic": "GPA (holistic), Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Catholic faith or engagement with faith/service community (not required but deeply valued); Community service"
+        }
+    },
+    {
+        "rank": "39",
+        "name": "University of Richmond",
+        "country": "United States",
+        "deadlines": "Nov 1 (ED/EA) | Jan 1 (RD/ED2)",
+        "tuition": "$67,840",
+        "costOfAttendance": "$85,850",
+        "financialAid": "$66,094",
+        "scholarships": "Full-Tuition",
+        "satMedian": "1470 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.5/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Leadership; If interested in business/law (strong programs), demonstrate civic or public service engagement"
+        }
+    },
+    {
+        "rank": "40",
+        "name": "Boston University",
+        "country": "United States",
+        "deadlines": "Nov 2 (ED1) | Jan 5 (RD/ED2)",
+        "tuition": "$66,670",
+        "costOfAttendance": "$90,207",
+        "financialAid": "$50,568",
+        "scholarships": "Full-Tuition",
+        "satMedian": "1440",
+        "requirements": {
+            "basic": "GPA of 3.8/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Specific major clarity (BU is school-specific in admissions)"
+        }
+    },
+    {
+        "rank": "41",
+        "name": "Reed College",
+        "country": "United States",
+        "deadlines": "Nov 1 (ED/EA) | Jan 15 (RD/ED2)",
+        "tuition": "$71,460",
+        "costOfAttendance": "$89,586",
+        "financialAid": "$66,151",
+        "scholarships": "Full-Tuition",
+        "satMedian": "1410 (Test-blind)",
+        "requirements": {
+            "basic": "GPA of 3.9/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": ""
+        }
+    },
+    {
+        "rank": "42",
+        "name": "Gettysburg College",
+        "country": "United States",
+        "deadlines": "Nov 15 (ED) | Dec 1 (EA) | Jan 15 (RD)",
+        "tuition": "$68,970",
+        "costOfAttendance": "$85,640",
+        "financialAid": "$59,613",
+        "scholarships": "Full-Tuition",
+        "satMedian": "1320",
+        "requirements": {
+            "basic": "GPA of 3.5/4, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Leadership in school community; makes sense if students shows interest in history/political science (given Gettysburg's location and strengths)"
+        }
+    },
+    {
+        "rank": "43",
+        "name": "Connecticut College",
+        "country": "United States",
+        "deadlines": "Nov 1 (ED/EA) | Jan 15 (RD/ED2)",
+        "tuition": "$69,836",
+        "costOfAttendance": "$91,660",
+        "financialAid": "$64,228",
+        "scholarships": "Full-Tuition",
+        "satMedian": "1380 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.5/4, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Big community or service project"
+        }
+    },
+    {
+        "rank": "44",
+        "name": "Purdue University",
+        "country": "United States",
+        "deadlines": "Nov 1 (EA) | Jan 15 (RD)",
+        "tuition": "$31,830",
+        "costOfAttendance": "$45,824",
+        "financialAid": "$3,024",
+        "scholarships": "No scholarship",
+        "satMedian": "1330",
+        "requirements": {
+            "basic": "GPA of 3.5/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Some background in research or science; high acceptance rate"
+        }
+    },
+    {
+        "rank": "45",
+        "name": "The University of California",
+        "country": "United States",
+        "deadlines": "2026-11-30 (deadline)",
+        "tuition": "$51,204",
+        "costOfAttendance": "$74,676",
+        "financialAid": "$10,570",
+        "scholarships": "Partial-Tuition",
+        "satMedian": "1415 (Test-optional)",
+        "requirements": {
+            "basic": "GPA of 3.4/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "First-gen or underrepresented background noted in PIQs"
+        }
+    },
+    {
+        "rank": "46",
+        "name": "University of Mississippi",
+        "country": "United States",
+        "deadlines": "Rolling",
+        "tuition": "$30,310",
+        "costOfAttendance": "$43,314",
+        "financialAid": "$27,379",
+        "scholarships": "Full-Tuition",
+        "satMedian": "1100",
+        "requirements": {
+            "basic": "GPA of 3.2/4, Supplemental essays, Recommendation letters, Personal Statement, extracurriculars",
+            "niceToHave": "Interest in Southern US culture or Ole Miss programs; Holistic profile; Scholarship application"
+        }
+    },
+    {
+        "rank": "47",
+        "name": "Washington and Lee",
+        "country": "United States",
+        "deadlines": "",
+        "tuition": "",
+        "costOfAttendance": "",
+        "financialAid": "",
+        "scholarships": "",
+        "satMedian": "",
+        "requirements": {
+            "basic": "",
+            "niceToHave": ""
+        }
+    },
+    {
+        "rank": "48",
+        "name": "Whitman College",
+        "country": "United States",
+        "deadlines": "",
+        "tuition": "",
+        "costOfAttendance": "",
+        "financialAid": "",
+        "scholarships": "",
+        "satMedian": "",
+        "requirements": {
+            "basic": "",
+            "niceToHave": ""
+        }
+    },
+    {
+        "rank": "49",
+        "name": "University of Richmond",
+        "country": "United States",
+        "deadlines": "",
+        "tuition": "",
+        "costOfAttendance": "",
+        "financialAid": "",
+        "scholarships": "",
+        "satMedian": "",
+        "requirements": {
+            "basic": "",
+            "niceToHave": ""
+        }
+    },
+    {
+        "rank": "50",
+        "name": "Lafayette College",
+        "country": "US",
+        "deadlines": "",
+        "tuition": "",
+        "costOfAttendance": "",
+        "financialAid": "",
+        "scholarships": "",
+        "satMedian": "",
+        "requirements": {
+            "basic": "",
+            "niceToHave": ""
+        }
+    },
+    {
+        "rank": "51",
+        "name": "Rhodes college",
+        "country": "US",
+        "deadlines": "",
+        "tuition": "",
+        "costOfAttendance": "",
+        "financialAid": "",
+        "scholarships": "",
+        "satMedian": "",
+        "requirements": {
+            "basic": "",
+            "niceToHave": ""
+        }
+    },
+    {
+        "rank": "52",
+        "name": "Franklin&Marshall",
+        "country": "US",
+        "deadlines": "",
+        "tuition": "",
+        "costOfAttendance": "",
+        "financialAid": "",
+        "scholarships": "",
+        "satMedian": "",
+        "requirements": {
+            "basic": "",
+            "niceToHave": ""
+        }
+    },
+    {
+        "rank": "53",
+        "name": "University of Michigan-Ann Arbor",
+        "country": "US",
+        "deadlines": "",
+        "tuition": "",
+        "costOfAttendance": "",
+        "financialAid": "",
+        "scholarships": "",
+        "satMedian": "",
+        "requirements": {
+            "basic": "",
+            "niceToHave": ""
+        }
+    }
+]

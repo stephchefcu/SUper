@@ -1,0 +1,54 @@
+rules_version = '2';
+
+// SUper - Cloud Storage Security Rules (see canvas: Cloud Storage & Media)
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function isActive() { return signedIn() && request.auth.token.get('suspended', false) != true; }
+    // Server-side limit: raster images only (SVG can carry script), strictly under 5MB
+    // (client compression is not trusted).
+    function isValidImage() {
+      return request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|gif|avif|heic)');
+    }
+
+    // User uploads live under the uploader's uid, so ownership can be checked before any
+    // Firestore document references the file, and account purge can delete by prefix.
+    match /uploads/{uid}/{fileName} {
+      allow read: if signedIn();
+      allow create: if isActive() && request.auth.uid == uid && isValidImage();
+      // Files are immutable (unique names); replacements are new uploads.
+      allow update: if false;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Canvas path convention, written by the server (processUpload / callables).
+    match /users/{uid}/{allPaths=**} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /projects/{projectId}/{allPaths=**} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /events/{eventId}/{allPaths=**} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /posts/{uid}/{allPaths=**} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // Legacy flat uploads (before files were scoped by uid): readable, no longer writable.
+    match /uploads/{fileName} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // Quarantined media is never served.
+    match /quarantine/{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
