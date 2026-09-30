@@ -926,6 +926,12 @@ type ModerationKey = typeof MODERATION_KEYS[number];
 type ModerationScores = Record<ModerationKey, number>;
 
 async function moderateText(text: string): Promise<ModerationScores> {
+  // Emulator only (never set in production): tests can make the classifier answer "clean" with
+  // config/emulatorModeration { mode: 'clear' }. Without that doc it fails like an outage.
+  if (process.env.FUNCTIONS_EMULATOR === 'true'
+      && (await db.doc('config/emulatorModeration').get()).data()?.mode === 'clear') {
+    return Object.fromEntries(MODERATION_KEYS.map((k) => [k, 0])) as ModerationScores;
+  }
   const { classifierModel } = await getAiConfig();
   const response = await genAI().models.generateContent({
     model: classifierModel,
@@ -2916,22 +2922,18 @@ export const editProject = functions.https.onCall(async (data, context) => {
   throw new functions.https.HttpsError('failed-precondition', 'Archived projects are read-only.');
 });
 
-// ---- Events: submission and cancellation ----
-export const submitEvent = functions.https.onCall(async (data, context) => {
-  const uid = await requireActiveCaller(context);
-  await enforceRateLimit(uid, 'submitEvent');
+// ---- Events: submission, edits and cancellation ----
+interface EventInput {
+  title: string; category: string; description: string; coverImageUrl: string | null;
+  locationType: string; location: string; tags: string[]; startMs: number; endMs: number; capacity: number | null;
+}
 
-  const projectId = requireString(data?.projectId, 'projectId', 128);
-  const title = requireString(data?.title, 'title', 150);
-  const category = requireString(data?.category, 'category', 100, false);
-  const description = requireString(data?.description, 'description', 20000);
-  const coverImageUrl = requireString(data?.coverImageUrl, 'coverImageUrl', 2000, false);
+// Shared by submitEvent and editEvent. The event must start in the future and end after it starts.
+function parseEventInput(data: Record<string, unknown>): EventInput {
   const locationType = requireString(data?.locationType, 'locationType', 20);
   if (!['Physical', 'Virtual'].includes(locationType)) {
     throw new functions.https.HttpsError('invalid-argument', 'Invalid locationType.');
   }
-  const location = requireString(data?.location, 'location', 500);
-  const tags = requireStringArray(data?.tags, 'tags', 10, 50);
   const startMs = Number(data?.startDateTime);
   const endMs = Number(data?.endDateTime);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs || startMs <= Date.now()) {
@@ -2944,30 +2946,60 @@ export const submitEvent = functions.https.onCall(async (data, context) => {
       throw new functions.https.HttpsError('invalid-argument', 'Capacity must be a positive whole number.');
     }
   }
+  return {
+    title: requireString(data?.title, 'title', 150),
+    category: requireString(data?.category, 'category', 100, false),
+    description: requireString(data?.description, 'description', 20000),
+    coverImageUrl: requireString(data?.coverImageUrl, 'coverImageUrl', 2000, false) || null,
+    locationType,
+    location: requireString(data?.location, 'location', 500),
+    tags: requireStringArray(data?.tags, 'tags', 10, 50),
+    startMs,
+    endMs,
+    capacity,
+  };
+}
+
+async function screenEventInput(f: EventInput) {
+  await screenText([f.title, f.description, ...f.tags]);
+  // Virtual links are structured, so invite links are allowed in `location` only.
+  await screenText([f.location], { allowContacts: f.locationType === 'Virtual', classify: f.locationType !== 'Virtual' });
+}
+
+function eventFields(f: EventInput) {
+  return {
+    title: f.title,
+    category: f.category,
+    description: f.description,
+    coverImageUrl: f.coverImageUrl,
+    locationType: f.locationType,
+    location: f.location,
+    tags: f.tags,
+    startDateTime: Timestamp.fromMillis(f.startMs),
+    endDateTime: Timestamp.fromMillis(f.endMs),
+    capacity: f.capacity,
+  };
+}
+
+export const submitEvent = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'submitEvent');
+
+  const projectId = requireString(data?.projectId, 'projectId', 128);
+  const input = parseEventInput(data);
 
   await requireLeader(projectId, uid);
   const project = (await db.collection('projects').doc(projectId).get()).data();
   if (project?.approvalStatus !== 'Approved') {
     throw new functions.https.HttpsError('failed-precondition', 'Only approved projects can host events.');
   }
-  // Virtual links are structured, so invite links are allowed in `location` only.
-  await screenText([title, description, ...tags]);
-  await screenText([location], { allowContacts: locationType === 'Virtual', classify: locationType !== 'Virtual' });
+  await screenEventInput(input);
 
   const eventRef = db.collection('events').doc();
   await eventRef.set({
     projectId,
     organizerName: project.name,
-    title,
-    category,
-    description,
-    coverImageUrl: coverImageUrl || null,
-    startDateTime: Timestamp.fromMillis(startMs),
-    endDateTime: Timestamp.fromMillis(endMs),
-    locationType,
-    location,
-    tags,
-    capacity,
+    ...eventFields(input),
     registeredCount: 0,
     waitlistCount: 0,
     checkedInCount: 0,
@@ -2981,6 +3013,102 @@ export const submitEvent = functions.https.onCall(async (data, context) => {
   });
   return { eventId: eventRef.id };
 });
+
+// Flow: Edit Event & Re-approval.
+// - Pending: edited freely (answers "Request Changes"); Rejected: Edit & Resubmit back to Pending.
+// - Approved: time, tags, capacity and a physical address change instantly (attendees get EventUpdate
+//   from onEventUpdate); title, category, description, cover and virtual links go to admin review
+//   through /events/{id}/private/pendingEdit while the live version stays public.
+const EVENT_REVIEWED_FIELDS = ['title', 'category', 'description', 'coverImageUrl'];
+
+export const editEvent = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'projectEdits');
+
+  const eventId = requireString(data?.eventId, 'eventId', 128);
+  const eventRef = db.collection('events').doc(eventId);
+  const event = (await eventRef.get()).data();
+  if (!event) throw new functions.https.HttpsError('not-found', 'Event not found.');
+  await requireLeader(event.projectId, uid);
+  // The stored status can lag the 15-minute job, so the start time decides.
+  if (event.status !== 'Upcoming' || (event.startDateTime?.toMillis?.() ?? 0) <= Date.now()) {
+    throw new functions.https.HttpsError('failed-precondition', 'Only upcoming events that have not started can be edited.');
+  }
+  const input = parseEventInput(data);
+  await screenEventInput(input);
+  const fields = eventFields(input);
+
+  if (event.approvalStatus === 'Pending') {
+    await eventRef.update({ ...fields, updatedAt: FieldValue.serverTimestamp() });
+    return { result: 'updated' };
+  }
+  if (event.approvalStatus === 'Rejected') {
+    await eventRef.update({
+      ...fields, approvalStatus: 'Pending', rejectionReason: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp(),
+    });
+    return { result: 'resubmitted' };
+  }
+  if (event.approvalStatus !== 'Approved') {
+    throw new functions.https.HttpsError('failed-precondition', 'This event can no longer be edited.');
+  }
+
+  const virtual = input.locationType === 'Virtual';
+  const reviewedKeys = [...EVENT_REVIEWED_FIELDS, ...(virtual ? ['locationType', 'location'] : [])];
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const reviewed = Object.fromEntries(Object.entries(fields)
+    .filter(([k, v]) => reviewedKeys.includes(k) && !same(v, event[k])));
+  const instant = Object.fromEntries(Object.entries(fields).filter(([k]) => !reviewedKeys.includes(k)));
+
+  await applyInstantEventEdit(eventRef, instant, input.capacity);
+  if (Object.keys(reviewed).length === 0) return { result: 'updated' };
+
+  // One pending edit at a time; a new save replaces it.
+  await eventRef.collection('private').doc('pendingEdit').set({
+    type: 'eventEdit', // lets the Approvals Inbox find edits with a collection-group query
+    eventId,
+    fields: reviewed,
+    submittedBy: uid,
+    submittedAt: FieldValue.serverTimestamp(),
+  });
+  return { result: 'pendingReview' };
+});
+
+// Capacity cannot drop below registeredCount; raising it promotes the waitlist (earliest first).
+async function applyInstantEventEdit(eventRef: FirebaseFirestore.DocumentReference, instant: Record<string, unknown>, capacity: number | null) {
+  await db.runTransaction(async (t) => {
+    const event = (await t.get(eventRef)).data() || {};
+    const registered = event.registeredCount || 0;
+    const waitlisted = event.waitlistCount || 0;
+    if (capacity !== null && capacity < registered) {
+      throw new functions.https.HttpsError('failed-precondition',
+        `Capacity can't be lower than the ${registered} students already registered.`);
+    }
+    const freeSeats = capacity === null ? waitlisted : Math.min(waitlisted, capacity - registered);
+    // Each promotion is two writes (attendee + notification); a transaction allows 500.
+    const promoted = freeSeats > 0
+      ? (await t.get(eventRef.collection('attendees').where('status', '==', 'Waitlisted')
+        .orderBy('joinedAt', 'asc').limit(Math.min(freeSeats, 200)))).docs
+      : [];
+    t.update(eventRef, {
+      ...instant,
+      registeredCount: registered + promoted.length,
+      waitlistCount: Math.max(0, waitlisted - promoted.length),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    for (const a of promoted) {
+      t.update(a.ref, {
+        status: 'Registered', ticketId: crypto.randomUUID(), ticketIssuedAt: FieldValue.serverTimestamp(), promotedFromWaitlist: true,
+      });
+      t.set(db.collection('notifications').doc(), notificationDoc({
+        receiverId: a.id,
+        senderId: event.projectId || 'system',
+        type: 'WaitlistPromoted',
+        message: `A spot opened up: you're now registered for "${String(instant.title || event.title)}"!`,
+        linkUrl: `/events/${eventRef.id}`,
+      }));
+    }
+  });
+}
 
 export const cancelEvent = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
@@ -3106,38 +3234,42 @@ export const adminDecideSubmission = functions.https.onCall(async (data, context
   const id = requireString(data?.id, 'id', 128);
   const decision = requireString(data?.decision, 'decision', 20);
   const note = requireString(data?.note, 'note', 2000, false);
-  if (!['project', 'event', 'projectEdit'].includes(kind) || !['approve', 'reject', 'requestChanges'].includes(decision)) {
+  if (!['project', 'event', 'projectEdit', 'eventEdit'].includes(kind) || !['approve', 'reject', 'requestChanges'].includes(decision)) {
     throw new functions.https.HttpsError('invalid-argument', 'Invalid decision.');
   }
   if (decision !== 'approve' && !note) {
     throw new functions.https.HttpsError('invalid-argument', 'A reason is required.');
   }
 
-  // Post-Approval Edits: approve copies the reviewed fields onto the live project; reject leaves it untouched.
-  if (kind === 'projectEdit') {
+  // Post-Approval Edits: approve copies the reviewed fields onto the live doc; reject leaves it untouched.
+  if (kind === 'projectEdit' || kind === 'eventEdit') {
     if (decision === 'requestChanges') {
       throw new functions.https.HttpsError('invalid-argument', 'Edits can only be approved or rejected.');
     }
-    const projectRef = db.collection('projects').doc(id);
-    const editRef = projectRef.collection('private').doc('pendingEdit');
-    const [projectSnap, editSnap] = await Promise.all([projectRef.get(), editRef.get()]);
+    const isEvent = kind === 'eventEdit';
+    const liveRef = db.collection(isEvent ? 'events' : 'projects').doc(id);
+    const editRef = liveRef.collection('private').doc('pendingEdit');
+    const [liveSnap, editSnap] = await Promise.all([liveRef.get(), editRef.get()]);
     const edit = editSnap.data();
-    if (!edit || !projectSnap.exists) throw new functions.https.HttpsError('not-found', 'This edit was already handled.');
+    const live = liveSnap.data();
+    if (!edit || !live) throw new functions.https.HttpsError('not-found', 'This edit was already handled.');
     const batch = db.batch();
-    if (decision === 'approve') batch.update(projectRef, { ...edit.fields, updatedAt: FieldValue.serverTimestamp() });
+    // A changed virtual link reaches attendees through onEventUpdate's EventUpdate.
+    if (decision === 'approve') batch.update(liveRef, { ...edit.fields, updatedAt: FieldValue.serverTimestamp() });
     batch.delete(editRef);
     await batch.commit();
 
-    const name = (decision === 'approve' ? edit.fields?.name : projectSnap.data()?.name) || 'your project';
-    await notifyMany(await projectLeaderIds(id), {
+    const nameKey = isEvent ? 'title' : 'name';
+    const name = (decision === 'approve' ? edit.fields?.[nameKey] : undefined) || live[nameKey] || (isEvent ? 'your event' : 'your project');
+    await notifyMany(await projectLeaderIds(isEvent ? live.projectId : id), {
       senderId: 'system',
       type: decision === 'approve' ? 'EditApproved' : 'EditRejected',
       message: decision === 'approve'
         ? `Your changes to "${name}" are now live.`
         : `Your changes to "${name}" were not approved. Reason: ${note}`,
-      linkUrl: `/projects/${id}`,
+      linkUrl: `/${isEvent ? 'events' : 'projects'}/${id}`,
     });
-    await writeAudit(adminId, decision === 'approve' ? 'approveEdit' : 'rejectEdit', 'project', id, note ? { note } : {});
+    await writeAudit(adminId, decision === 'approve' ? 'approveEdit' : 'rejectEdit', isEvent ? 'event' : 'project', id, note ? { note } : {});
     return { success: true };
   }
 

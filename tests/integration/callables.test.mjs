@@ -972,6 +972,98 @@ describe("notification TTL (Notification Data Schema)", () => {
   });
 });
 
+// The emulator has no classifier; this switch (emulator only) makes it answer "clean".
+async function withCleanClassifier(fn) {
+  await db.doc("config/emulatorModeration").set({ mode: "clear" });
+  try {
+    return await fn();
+  } finally {
+    await db.doc("config/emulatorModeration").delete();
+  }
+}
+
+describe("editEvent (Flow: Edit Event & Re-approval)", () => {
+  const hours = (h) => Date.now() + h * HOUR;
+  const form = (overrides = {}) => ({
+    title: "Robotics Night", category: "workshop", description: "Build a robot.", coverImageUrl: "",
+    locationType: "Physical", location: "Room 204", tags: ["tech"], capacity: 1,
+    startDateTime: hours(48), endDateTime: hours(50), ...overrides,
+  });
+
+  test("approved event: time and capacity change now (waitlist promoted), the title waits for review", async () => {
+    const leader = id("leader");
+    const leaderToken = await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), {
+      title: "Robotics Night", category: "workshop", description: "Build a robot.", locationType: "Physical", location: "Room 204",
+      tags: ["tech"], capacity: 1, startDateTime: Timestamp.fromMillis(hours(48)), endDateTime: Timestamp.fromMillis(hours(50)),
+    });
+    const [r, w] = [id("s"), id("s")];
+    const [rt, wt] = await Promise.all([createTestUser(r), createTestUser(w)]);
+    await call("joinEvent", { eventId }, { token: rt });
+    await call("joinEvent", { eventId }, { token: wt });
+
+    const newStart = hours(72);
+    const res = await withCleanClassifier(() => call("editEvent",
+      { eventId, ...form({ title: "Robotics Night 2.0", capacity: 5, startDateTime: newStart, endDateTime: hours(74) }) }, { token: leaderToken }));
+    assert.equal(res.data?.result, "pendingReview", JSON.stringify(res));
+
+    const live = await eventDoc(eventId);
+    assert.equal(live.title, "Robotics Night", "the reviewed field stays as approved");
+    assert.equal(live.approvalStatus, "Approved");
+    assert.equal(live.startDateTime.toMillis(), newStart, "the new time is live right away");
+    assert.equal(live.capacity, 5);
+    assert.equal(live.registeredCount, 2);
+    assert.equal(live.waitlistCount, 0);
+    assert.equal((await attendee(eventId, w)).status, "Registered", "raising capacity promotes the waitlist");
+    const pending = (await db.doc(`events/${eventId}/private/pendingEdit`).get()).data();
+    assert.deepEqual(pending.fields, { title: "Robotics Night 2.0" });
+    await eventually(async () => (await notificationsOf(r, "EventUpdate")).length === 1, { timeoutMs: 30000 });
+
+    // Admin approves the reviewed part.
+    const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    assert.ok((await call("adminDecideSubmission", { kind: "eventEdit", id: eventId, decision: "approve" }, { token: admin })).data);
+    assert.equal((await eventDoc(eventId)).title, "Robotics Night 2.0");
+    assert.equal((await db.doc(`events/${eventId}/private/pendingEdit`).get()).exists, false);
+    assert.equal((await notificationsOf(leader, "EditApproved")).length, 1);
+  });
+
+  test("capacity can't drop below registrations; only Leaders edit; started events are read-only", async () => {
+    const leader = id("leader");
+    const leaderToken = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const eventId = await makeEvent(projectId, { capacity: 3, startDateTime: Timestamp.fromMillis(hours(48)), endDateTime: Timestamp.fromMillis(hours(50)) });
+    for (const token of await Promise.all([createTestUser(id("s")), createTestUser(id("s"))])) await call("joinEvent", { eventId }, { token });
+    const stranger = await createTestUser(id("s"));
+    const started = await makeEvent(projectId, { startDateTime: Timestamp.fromMillis(hours(-1)) });
+
+    await withCleanClassifier(async () => {
+      assert.equal((await call("editEvent", { eventId, ...form({ capacity: 1 }) }, { token: leaderToken })).error?.status, "FAILED_PRECONDITION");
+      assert.equal((await call("editEvent", { eventId, ...form() }, { token: stranger })).error?.status, "PERMISSION_DENIED");
+      assert.equal((await call("editEvent", { eventId: started, ...form() }, { token: leaderToken })).error?.status, "FAILED_PRECONDITION");
+    });
+    assert.equal((await eventDoc(eventId)).capacity, 3);
+  });
+
+  test("pending events are edited in place; rejected ones are resubmitted", async () => {
+    const leader = id("leader");
+    const leaderToken = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const pending = await makeEvent(projectId, { approvalStatus: "Pending", startDateTime: Timestamp.fromMillis(hours(48)) });
+    const rejected = await makeEvent(projectId, { approvalStatus: "Rejected", rejectionReason: "Too vague", startDateTime: Timestamp.fromMillis(hours(48)) });
+
+    await withCleanClassifier(async () => {
+      assert.equal((await call("editEvent", { eventId: pending, ...form({ title: "Clearer title" }) }, { token: leaderToken })).data?.result, "updated");
+      assert.equal((await call("editEvent", { eventId: rejected, ...form() }, { token: leaderToken })).data?.result, "resubmitted");
+    });
+    const p = await eventDoc(pending);
+    assert.equal(p.title, "Clearer title");
+    assert.equal(p.approvalStatus, "Pending");
+    const r = await eventDoc(rejected);
+    assert.equal(r.approvalStatus, "Pending");
+    assert.equal(r.rejectionReason, undefined);
+  });
+});
+
 describe("Terms & Privacy (System Settings > Legal)", () => {
   test("drafts stay private; publishing bumps the version that students then accept", async () => {
     const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
