@@ -190,6 +190,34 @@ describe("checkInTicket", () => {
 });
 
 // ---------------------------------------------------------------------------------------
+describe("initAccount", () => {
+  test("repairs an older account: creates only the missing private doc, never touches the profile", async () => {
+    const u = id("legacy");
+    const token = await createTestUser(u, { profile: { username: "oldtimer", bio: "Built before initAccount", gameScores: { snake: 99 } } });
+    await db.doc(`users/${u}/private/account`).delete(); // older accounts have no private doc
+
+    const res = await call("initAccount", {}, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+
+    const profile = (await db.doc(`users/${u}`).get()).data();
+    assert.equal(profile.username, "oldtimer");
+    assert.equal(profile.bio, "Built before initAccount");
+    assert.equal(profile.gameScores.snake, 99);
+    const account = (await db.doc(`users/${u}/private/account`).get()).data();
+    assert.equal(account.role, "Student");
+    assert.equal(account.dailyAiTokens, 20);
+    assert.equal(account.email, `${u}@test.super.dev`);
+  });
+
+  test("running it again changes nothing", async () => {
+    const u = id("legacy");
+    const token = await createTestUser(u, { account: { dailyAiTokens: 3 } });
+    assert.ok((await call("initAccount", {}, { token })).data);
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().dailyAiTokens, 3);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
 describe("claimUsername", () => {
   test("two students racing for the same name: exactly one gets it", async () => {
     const [a, b] = [id("u"), id("u")];

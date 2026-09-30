@@ -91,10 +91,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Fallback: role stays Student if token can't be read
     }
 
-    const [userDoc, privateDoc] = await Promise.all([
+    const [userDoc, fetchedPrivateDoc] = await Promise.all([
       getDoc(userDocRef),
       getDoc(privateDocRef)
     ]);
+    let privateDoc = fetchedPrivateDoc;
+
+    // Accounts created before initAccount existed can have a profile but no /private/account doc
+    // (Sparks, email, notification prefs). initAccount is idempotent: it only creates missing docs.
+    if (userDoc.exists() && !privateDoc.exists() && !userDoc.data().isSuspended && !isSuspendedClaim) {
+      try {
+        await httpsCallable(functions, 'initAccount')();
+        privateDoc = await getDoc(privateDocRef);
+      } catch (e) {
+        console.error("Could not repair the account's private settings:", e);
+      }
+    }
 
     if (userDoc.exists()) {
       const data = userDoc.data();
