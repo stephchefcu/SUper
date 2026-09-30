@@ -348,6 +348,11 @@ describe("admin & public config", () => {
   test("a role stored in a document grants nothing", async () => {
     await assertFails(getDoc(doc(as(BOB, { role: "Student" }), "feedback", "f1")));
   });
+  test("unpublished legal drafts are admin-only", async () => {
+    await assertFails(getDoc(doc(as(ALICE), "legalDrafts", "terms")));
+    await assertSucceeds(getDoc(doc(admin(), "legalDrafts", "terms")));
+    await assertFails(setDoc(doc(admin(), "legalDrafts", "terms"), { bodyMarkdown: "x" }));
+  });
   test("legal pages are public, even signed out", async () => {
     await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), "legal", "terms")));
   });

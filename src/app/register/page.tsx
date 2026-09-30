@@ -17,6 +17,7 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -57,6 +58,10 @@ export default function RegisterPage() {
     }
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
+      return;
+    }
+    if (!acceptedTerms) {
+      setError("Please accept the Terms of Service and Privacy Policy.");
       return;
     }
 
@@ -181,13 +186,22 @@ export default function RegisterPage() {
               )}
             </div>
 
+            <label className="flex items-start gap-3 text-sm font-medium text-left cursor-pointer">
+              <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} required className="mt-0.5 h-4 w-4 accent-[#8A0029]" />
+              <span>
+                I agree to the{" "}
+                <Link href="/terms" target="_blank" className="text-primary font-bold hover:underline">Terms of Service</Link> and{" "}
+                <Link href="/privacy" target="_blank" className="text-primary font-bold hover:underline">Privacy Policy</Link>
+              </span>
+            </label>
+
             {error && (
               <p className="text-sm font-medium text-destructive text-center">{error}</p>
             )}
 
             <Button
               type="submit"
-              disabled={submitting || !username || !email || !password || !confirmPassword}
+              disabled={submitting || !username || !email || !password || !confirmPassword || !acceptedTerms}
               className="w-full btn-spring rounded-2xl h-14 text-lg font-bold bg-foreground text-background hover:bg-foreground/90 mt-4"
             >
               {submitting ? "Creating account..." : "Sign up"}

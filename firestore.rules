@@ -292,6 +292,11 @@ service cloud.firestore {
       allow read: if true;
       allow write: if false;
     }
+    // Unpublished Terms / Privacy drafts (adminLegal): admins only.
+    match /legalDrafts/{docId} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
 
     // ---------- Admin-only / server-only ----------
     match /feedback/{feedbackId} {

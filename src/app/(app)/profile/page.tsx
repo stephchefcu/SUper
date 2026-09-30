@@ -545,6 +545,20 @@ export default function ProfilePage() {
             </Button>
           </div>
 
+          <section className="space-y-3">
+            <h3 className="font-bold text-xl border-b border-border pb-4">Legal</h3>
+            <div className="flex gap-4 text-sm font-bold">
+              <Link href="/terms" className="text-primary hover:underline">Terms of Service</Link>
+              <Link href="/privacy" className="text-primary hover:underline">Privacy Policy</Link>
+            </div>
+            {userData.termsVersion && (
+              <p className="text-sm text-muted-foreground">
+                You accepted version {userData.termsVersion}
+                {userData.termsAcceptedAt?.toDate ? ` on ${userData.termsAcceptedAt.toDate().toLocaleDateString()}` : ""}.
+              </p>
+            )}
+          </section>
+
           <section className="space-y-4 border border-destructive/30 rounded-3xl p-6">
             <h3 className="font-bold text-xl text-destructive">Danger Zone</h3>
             <p className="text-sm text-muted-foreground">

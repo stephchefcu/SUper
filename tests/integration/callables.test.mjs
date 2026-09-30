@@ -223,7 +223,7 @@ describe("claimUsername", () => {
     const [a, b] = [id("u"), id("u")];
     const [ta, tb] = await Promise.all([a, b].map((u) => createTestUser(u, { profile: { username: "" } })));
     const name = `racer${seq}`;
-    const results = await Promise.all([ta, tb].map((token) => call("claimUsername", { username: name }, { token })));
+    const results = await Promise.all([ta, tb].map((token) => call("claimUsername", { username: name, acceptTerms: true }, { token })));
     assert.equal(results.filter((r) => r.data).length, 1, JSON.stringify(results));
     assert.equal(results.filter((r) => r.error?.status === "ALREADY_EXISTS").length, 1);
     const claim = (await db.doc(`usernames/${name}`).get()).data();
@@ -237,7 +237,7 @@ describe("claimUsername", () => {
     for (const username of ["ab", "has space", "Bad!Name", "admin", "support"]) {
       // A fresh student per attempt: claimUsername allows only 3 attempts a minute.
       const token = await createTestUser(id("u"), { profile: { username: "" } });
-      const res = await call("claimUsername", { username }, { token });
+      const res = await call("claimUsername", { username, acceptTerms: true }, { token });
       assert.equal(res.error?.status, "INVALID_ARGUMENT", `"${username}" should be rejected`);
     }
   });
@@ -245,10 +245,24 @@ describe("claimUsername", () => {
   test("a username cannot be changed after it is claimed", async () => {
     const u = id("u");
     const token = await createTestUser(u, { profile: { username: "" } });
-    assert.ok((await call("claimUsername", { username: `first${seq}` }, { token })).data);
-    const second = await call("claimUsername", { username: `second${seq}` }, { token });
+    assert.ok((await call("claimUsername", { username: `first${seq}`, acceptTerms: true }, { token })).data);
+    const second = await call("claimUsername", { username: `second${seq}`, acceptTerms: true }, { token });
     assert.ok(second.error, "a second claim must be rejected");
     assert.equal((await db.doc(`usernames/second${seq}`).get()).exists, false);
+  });
+
+  test("the Terms must be accepted, and the accepted version is stored with the claim", async () => {
+    const u = id("u");
+    const token = await createTestUser(u, { profile: { username: "" } });
+    const refused = await call("claimUsername", { username: `terms${seq}` }, { token });
+    assert.equal(refused.error?.status, "INVALID_ARGUMENT");
+    assert.equal((await db.doc(`usernames/terms${seq}`).get()).exists, false);
+
+    assert.ok((await call("claimUsername", { username: `terms${seq}`, acceptTerms: true }, { token })).data);
+    const current = String((await db.doc("legal/terms").get()).data()?.version ?? "0");
+    const account = (await db.doc(`users/${u}/private/account`).get()).data();
+    assert.equal(account.termsVersion, current);
+    assert.ok(account.termsAcceptedAt);
   });
 });
 
@@ -955,5 +969,37 @@ describe("notification TTL (Notification Data Schema)", () => {
     await ref.set({ receiverId: "x", message: "m", isRead: false, expireAt: Timestamp.fromMillis(Date.now() + 90 * 24 * HOUR) });
     await ref.update({ isRead: true });
     await eventually(async () => (await ref.get()).data().expireAt.toMillis() <= Date.now() + 30 * 24 * HOUR, { timeoutMs: 30000 });
+  });
+});
+
+describe("Terms & Privacy (System Settings > Legal)", () => {
+  test("drafts stay private; publishing bumps the version that students then accept", async () => {
+    const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    const s = id("s");
+    const student = await createTestUser(s);
+    const body = { terms: "# Terms\n\nBe kind.", privacy: "# Privacy\n\nWe keep little." };
+    const before = String((await db.doc("legal/terms").get()).data()?.version ?? "0");
+
+    assert.equal((await call("adminLegal", { action: "publish", ...body }, { token: student })).error?.status, "PERMISSION_DENIED");
+
+    assert.ok((await call("adminLegal", { action: "saveDraft", ...body }, { token: admin })).data);
+    assert.equal((await db.doc("legalDrafts/terms").get()).data().bodyMarkdown, body.terms);
+    assert.equal(String((await db.doc("legal/terms").get()).data()?.version ?? "0"), before, "a draft does not change the live version");
+
+    const published = await call("adminLegal", { action: "publish", ...body }, { token: admin });
+    const next = String(Number(before) + 1);
+    assert.equal(published.data?.version, next, JSON.stringify(published));
+    for (const name of ["terms", "privacy"]) {
+      const live = (await db.doc(`legal/${name}`).get()).data();
+      assert.equal(live.version, next);
+      assert.ok(live.lastUpdated);
+      assert.equal((await db.doc(`legalDrafts/${name}`).get()).exists, false);
+    }
+    const audit = await db.collection("auditLog").where("action", "==", "publishLegal").get();
+    assert.ok(audit.docs.some((d) => d.data().metadata.version === next));
+
+    const accepted = await call("acceptTerms", {}, { token: student });
+    assert.equal(accepted.data?.termsVersion, next);
+    assert.equal((await db.doc(`users/${s}/private/account`).get()).data().termsVersion, next);
   });
 });

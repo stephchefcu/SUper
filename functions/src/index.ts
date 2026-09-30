@@ -43,6 +43,7 @@ const RATE_LIMITS = {
   mindsparkSessions: { max: 30, windowMs: HOUR },
   initAccount: { max: 10, windowMs: MINUTE },
   accountDeletion: { max: 5, windowMs: DAY }, // request + restore
+  acceptTerms: { max: 10, windowMs: HOUR },
 };
 type RateLimitAction = keyof typeof RATE_LIMITS;
 
@@ -497,6 +498,24 @@ export const syncUserToTypesense = functions.firestore
 // Roles are set only by the setUserRole callable (SuperAdmin-only); the first SuperAdmin is created
 // with scripts/bootstrap-superadmin.mjs. The /private/account `role` field is a display mirror only.
 
+// ---- Terms & Privacy ----
+// /legal/{terms|privacy} { version, lastUpdated, bodyMarkdown } are public. Both documents are published
+// together, so /legal/terms.version is the currentTermsVersion every user accepts once. Before the
+// first publish the version is "0".
+const LEGAL_TERMS_REF = () => db.doc('legal/terms');
+const termsVersionOf = (snap: FirebaseFirestore.DocumentSnapshot) => String(snap.data()?.version ?? '0');
+
+export const acceptTerms = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'acceptTerms');
+  const termsVersion = termsVersionOf(await LEGAL_TERMS_REF().get());
+  await db.doc(`users/${uid}/private/account`).set({
+    termsVersion,
+    termsAcceptedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+  return { termsVersion };
+});
+
 const RESERVED_USERNAMES = new Set([
   'admin', 'administrator', 'superadmin', 'super', 'support', 'moderator', 'mod', 'root', 'system',
   'staff', 'official', 'help', 'security', 'mindspark', 'majorspark', 'activityspark', 'unispark',
@@ -511,6 +530,9 @@ export const claimUsername = functions.https.onCall(async (data, context) => {
   // Username Claims: lowercase, 3-20 chars of [a-z0-9_.], reserved words blocked. Invalid input is
   // rejected, never silently rewritten (the student must see the exact handle they get).
   const { username } = data;
+  if (data?.acceptTerms !== true) {
+    throw new functions.https.HttpsError('invalid-argument', 'Please accept the Terms of Service and Privacy Policy.');
+  }
   const cleanUsername = typeof username === 'string' ? username.trim().toLowerCase() : '';
   if (!/^[a-z0-9_.]{3,20}$/.test(cleanUsername) || cleanUsername.startsWith('.') || cleanUsername.endsWith('.')
       || cleanUsername.includes('..')) {
@@ -525,7 +547,7 @@ export const claimUsername = functions.https.onCall(async (data, context) => {
   const userRef = db.collection('users').doc(uid);
 
   return await db.runTransaction(async (t) => {
-    const [usernameDoc, userDoc] = await Promise.all([t.get(usernameRef), t.get(userRef)]);
+    const [usernameDoc, userDoc, termsDoc] = await Promise.all([t.get(usernameRef), t.get(userRef), t.get(LEGAL_TERMS_REF())]);
     // Usernames are read-only after the claim (@username is a shareable URL).
     if (userDoc.data()?.username) {
       throw new functions.https.HttpsError('failed-precondition', 'You already have a username.');
@@ -543,6 +565,10 @@ export const claimUsername = functions.https.onCall(async (data, context) => {
       username: cleanUsername,
       profileUrl: `super.satashkent.uz/@${cleanUsername}`
     });
+    t.set(db.doc(`users/${uid}/private/account`), {
+      termsVersion: termsVersionOf(termsDoc),
+      termsAcceptedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
 
     return { success: true, username: cleanUsername };
   });
@@ -3473,6 +3499,36 @@ export const adminSetConfig = functions.https.onCall(async (data, context) => {
   await writeAudit(adminId, 'setConfig', 'config', key,
     key === 'moderation' ? { words: (doc.blocklist as string[]).length } : doc);
   return { success: true };
+});
+
+// ---- System Settings > Legal: drafts stay private; publishing bumps the version for everyone ----
+export const adminLegal = functions.https.onCall(async (data, context) => {
+  const adminId = requireSuperAdmin(context);
+  const action = requireString(data?.action, 'action', 20);
+  if (!['saveDraft', 'publish'].includes(action)) throw new functions.https.HttpsError('invalid-argument', 'Invalid action.');
+  const terms = requireString(data?.terms, 'terms', 100000);
+  const privacy = requireString(data?.privacy, 'privacy', 100000);
+
+  if (action === 'saveDraft') {
+    const batch = db.batch();
+    for (const [name, bodyMarkdown] of [['terms', terms], ['privacy', privacy]]) {
+      batch.set(db.doc(`legalDrafts/${name}`), { bodyMarkdown, updatedBy: adminId, updatedAt: FieldValue.serverTimestamp() });
+    }
+    await batch.commit();
+    return { success: true };
+  }
+
+  const version = await db.runTransaction(async (t) => {
+    const current = Number(termsVersionOf(await t.get(LEGAL_TERMS_REF()))) || 0;
+    const next = String(current + 1);
+    for (const [name, bodyMarkdown] of [['terms', terms], ['privacy', privacy]]) {
+      t.set(db.doc(`legal/${name}`), { version: next, lastUpdated: FieldValue.serverTimestamp(), bodyMarkdown });
+      t.delete(db.doc(`legalDrafts/${name}`));
+    }
+    return next;
+  });
+  await writeAudit(adminId, 'publishLegal', 'legal', 'terms+privacy', { version });
+  return { success: true, version };
 });
 
 // ---- Broadcast Center: one announcement doc, read by every client on startup (O(1)) ----

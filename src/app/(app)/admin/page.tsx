@@ -15,6 +15,7 @@ import {
 import { httpsCallable } from "firebase/functions";
 import { useAuth } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
+import { LegalMarkdown } from "@/components/legal-document";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDoc = { id: string; [key: string]: any };
@@ -903,7 +904,7 @@ const TAXONOMY_TABS = [
 
 function SystemSettingsView() {
   const [tab, setTab] = useState("projectCategories");
-  const tabs = [...TAXONOMY_TABS, { id: "helplines", label: "Safety Resources" }, { id: "ai", label: "AI Models" }, { id: "moderation", label: "Blocklist" }];
+  const tabs = [...TAXONOMY_TABS, { id: "helplines", label: "Safety Resources" }, { id: "ai", label: "AI Models" }, { id: "moderation", label: "Blocklist" }, { id: "legal", label: "Legal" }];
   return (
     <div className="p-6 space-y-6">
       <div>
@@ -919,6 +920,7 @@ function SystemSettingsView() {
       {tab === "helplines" && <HelplinesEditor />}
       {tab === "ai" && <AiModelsEditor />}
       {tab === "moderation" && <BlocklistEditor />}
+      {tab === "legal" && <LegalEditor />}
     </div>
   );
 }
@@ -1043,6 +1045,79 @@ function AiModelsEditor() {
         <Input value={classifierModel} onChange={e => setClassifierModel(e.target.value)} className="rounded-xl mt-1" />
       </label>
       <Button onClick={save} disabled={!chatModel.trim() || !classifierModel.trim()} className="rounded-2xl font-bold">Save</Button>
+    </div>
+  );
+}
+
+// Starting outline from the canvas (Terms & Privacy), used until real text has been written.
+const LEGAL_OUTLINES = {
+  terms: ["Who can use SUper and account rules", "Community guidelines (what is not allowed)", "Content you post and how moderation works",
+    "Projects, events and tickets", "MindSpark (AI counselors) disclaimer", "Suspension and account deletion", "Changes to these terms", "Contact"],
+  privacy: ["What data we collect", "How we use it",
+    "MindSpark safety: chats are private, but if a message suggests someone may be at risk of harm, that one message is shown to SUper admins",
+    "What is public on your profile vs private", "How long we keep data and how to delete your account", "Contact"],
+};
+const outline = (title: string, sections: string[]) => `# ${title}\n\n` + sections.map(h => `## ${h}\n\n`).join("");
+
+// System Settings > Legal: [ Save draft ] keeps the live version; [ Publish new version ] bumps the
+// version, and every student accepts it once before the app loads again.
+function LegalEditor() {
+  const [terms, setTerms] = useState("");
+  const [privacy, setPrivacy] = useState("");
+  const [liveVersion, setLiveVersion] = useState("0");
+  const [preview, setPreview] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const [liveTerms, livePrivacy, draftTerms, draftPrivacy] = await Promise.all([
+        getDoc(doc(db, "legal", "terms")), getDoc(doc(db, "legal", "privacy")),
+        getDoc(doc(db, "legalDrafts", "terms")), getDoc(doc(db, "legalDrafts", "privacy")),
+      ]);
+      setLiveVersion(String(liveTerms.data()?.version ?? "0"));
+      setTerms(draftTerms.data()?.bodyMarkdown || liveTerms.data()?.bodyMarkdown || outline("Terms of Service", LEGAL_OUTLINES.terms));
+      setPrivacy(draftPrivacy.data()?.bodyMarkdown || livePrivacy.data()?.bodyMarkdown || outline("Privacy Policy", LEGAL_OUTLINES.privacy));
+    })().catch(console.error);
+  }, []);
+
+  const saveDraft = async () => {
+    setBusy(true);
+    if (await callAdmin("adminLegal", { action: "saveDraft", terms, privacy })) toast.success("Draft saved. The live version is unchanged.");
+    setBusy(false);
+  };
+  const publish = async () => {
+    if (!window.confirm(`Publish version ${Number(liveVersion) + 1}? Every student will have to accept it before using the app again.`)) return;
+    setBusy(true);
+    const res = await callAdmin<{ version: string }>("adminLegal", { action: "publish", terms, privacy });
+    if (res) {
+      setLiveVersion(res.version);
+      toast.success(`Version ${res.version} is live.`);
+    }
+    setBusy(false);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm font-medium text-muted-foreground">Live version: <span className="font-bold text-foreground">{liveVersion === "0" ? "not published yet" : liveVersion}</span></p>
+        <Button variant="secondary" onClick={() => setPreview(p => !p)} className="rounded-2xl font-bold">{preview ? "Edit" : "Preview"}</Button>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {([["Terms of Service", terms, setTerms], ["Privacy Policy", privacy, setPrivacy]] as const).map(([label, value, set]) => (
+          <div key={label} className="space-y-2">
+            <p className="text-sm font-bold">{label} (Markdown)</p>
+            {preview ? (
+              <div className="border border-border rounded-2xl p-4 max-h-[60vh] overflow-y-auto"><LegalMarkdown markdown={value} /></div>
+            ) : (
+              <Textarea value={value} onChange={e => set(e.target.value)} className="rounded-2xl min-h-[50vh] font-mono text-sm" />
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="flex gap-3">
+        <Button variant="secondary" onClick={saveDraft} disabled={busy} className="rounded-2xl font-bold">Save draft</Button>
+        <Button onClick={publish} disabled={busy || !terms.trim() || !privacy.trim()} className="rounded-2xl font-bold">Publish new version</Button>
+      </div>
     </div>
   );
 }
