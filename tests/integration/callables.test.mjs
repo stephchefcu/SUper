@@ -1106,6 +1106,73 @@ describe("Collab closing and expiry (Collab Applicants - Review & Expiry)", () =
   });
 });
 
+describe("follow graph (Architecture: Follow Graph & Social Relations)", () => {
+  test("users and projects: prefixed docs, counters, toggle back off", async () => {
+    const [me, them] = [id("f"), id("f")];
+    const token = await createTestUser(me);
+    await createTestUser(them);
+    const leader = id("leader");
+    await createTestUser(leader);
+    const projectId = await makeProject(leader, { followerCount: 0 });
+
+    assert.equal((await call("toggleFollow", { targetId: them, targetType: "user" }, { token })).data?.following, true);
+    assert.equal((await call("toggleFollow", { targetId: projectId, targetType: "project" }, { token })).data?.following, true);
+    assert.deepEqual((await db.doc(`users/${me}/following/user_${them}`).get()).data().targetId, them);
+    assert.equal((await db.doc(`users/${me}/following/project_${projectId}`).get()).data().targetType, "project");
+    assert.equal((await db.doc(`projects/${projectId}/followers/${me}`).get()).data().followerId, me);
+    assert.equal((await db.doc(`users/${me}`).get()).data().followingCount, 2);
+    assert.equal((await db.doc(`users/${them}`).get()).data().followersCount, 1);
+    assert.equal((await db.doc(`projects/${projectId}`).get()).data().followerCount, 1);
+
+    assert.equal((await call("toggleFollow", { targetId: projectId, targetType: "project" }, { token })).data?.following, false);
+    assert.equal((await db.doc(`projects/${projectId}`).get()).data().followerCount, 0);
+    assert.equal((await db.doc(`users/${me}/following/project_${projectId}`).get()).exists, false);
+  });
+
+  test("follows made before the prefix are recognised and removed on unfollow", async () => {
+    const [me, them] = [id("f"), id("f")];
+    const token = await createTestUser(me, { profile: { followingCount: 1 } });
+    await createTestUser(them, { profile: { followersCount: 1 } });
+    await db.doc(`users/${me}/following/${them}`).set({ followedAt: Timestamp.now() });
+    await db.doc(`users/${them}/followers/${me}`).set({ followedAt: Timestamp.now() });
+
+    assert.equal((await call("toggleFollow", { targetUserId: them }, { token })).data?.following, false);
+    assert.equal((await db.doc(`users/${me}/following/${them}`).get()).exists, false);
+    assert.equal((await db.doc(`users/${them}`).get()).data().followersCount, 0);
+  });
+
+  test("no self-follows, no unavailable accounts, no unapproved projects", async () => {
+    const me = id("f");
+    const token = await createTestUser(me);
+    const gone = id("f");
+    await createTestUser(gone, { profile: { isSuspended: true } });
+    const leader = id("leader");
+    await createTestUser(leader);
+    const pendingProject = await makeProject(leader, { approvalStatus: "Pending" });
+
+    assert.equal((await call("toggleFollow", { targetId: me, targetType: "user" }, { token })).error?.status, "INVALID_ARGUMENT");
+    assert.equal((await call("toggleFollow", { targetId: gone, targetType: "user" }, { token })).error?.status, "FAILED_PRECONDITION");
+    assert.equal((await call("toggleFollow", { targetId: pendingProject, targetType: "project" }, { token })).error?.status, "FAILED_PRECONDITION");
+  });
+
+  test("suspending a student removes their user and project follows", async () => {
+    const [me, them] = [id("f"), id("f")];
+    const token = await createTestUser(me);
+    await createTestUser(them);
+    const leader = id("leader");
+    await createTestUser(leader);
+    const projectId = await makeProject(leader, { followerCount: 0 });
+    await call("toggleFollow", { targetId: them, targetType: "user" }, { token });
+    await call("toggleFollow", { targetId: projectId, targetType: "project" }, { token });
+    const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+
+    assert.ok((await call("suspendUser", { uid: me, reason: "Spam" }, { token: admin })).data);
+    assert.equal((await db.doc(`projects/${projectId}`).get()).data().followerCount, 0);
+    assert.equal((await db.doc(`projects/${projectId}/followers/${me}`).get()).exists, false);
+    assert.equal((await db.doc(`users/${them}`).get()).data().followersCount, 0);
+  });
+});
+
 describe("trending score (Pagination & Feed Performance, 4)", () => {
   test("canvas formula; project posts boosted; closed Collabs and deleted posts drop out", async () => {
     const fns = await scheduled();

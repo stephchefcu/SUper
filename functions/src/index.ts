@@ -1010,51 +1010,55 @@ export const generateThumbnails = functions.storage.object().onFinalize(async (o
 
 
 // --- FOLLOW GRAPH ---
+// Architecture: Follow Graph. /users/{uid}/following/{targetType}_{targetId} (prefixed so a user ID
+// and a project ID never collide), mirrored by /users/{id}/followers/{uid} or
+// /projects/{id}/followers/{uid}. Docs hold IDs only. Counters change in the same transaction.
+// Follows written before the prefix (following/{userId}) are still recognised.
 export const toggleFollow = functions.https.onCall(async (data, context) => {
-  // App Check + auth + suspension (claim AND public doc), like every write callable
-  await requireActiveCaller(context);
-  await enforceRateLimit(context.auth.uid, 'follow');
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'follow');
 
-  const { targetUserId } = data;
-  const currentUserId = context.auth.uid;
-  
-  if (!targetUserId || targetUserId === currentUserId) {
-    throw new functions.https.HttpsError('invalid-argument', 'Invalid target user.');
+  // targetUserId is the older, user-only form of this call.
+  const targetType = data?.targetType === 'project' ? 'project' : 'user';
+  const targetId = requireString(data?.targetId ?? data?.targetUserId, 'targetId', 128);
+  if (targetType === 'user' && targetId === uid) {
+    throw new functions.https.HttpsError('invalid-argument', "You can't follow yourself.");
   }
-  
-  const currentUserRef = db.collection('users').doc(currentUserId);
-  const targetUserRef = db.collection('users').doc(targetUserId);
-  
-  const followingRef = currentUserRef.collection('following').doc(targetUserId);
-  const followerRef = targetUserRef.collection('followers').doc(currentUserId);
 
-  await db.runTransaction(async (t) => {
-    const followingDoc = await t.get(followingRef);
-    
-    if (followingDoc.exists) {
-      // Unfollow
+  const meRef = db.collection('users').doc(uid);
+  const targetRef = db.collection(targetType === 'user' ? 'users' : 'projects').doc(targetId);
+  const followingRef = meRef.collection('following').doc(`${targetType}_${targetId}`);
+  const legacyRef = targetType === 'user' ? meRef.collection('following').doc(targetId) : null;
+  const followerRef = targetRef.collection('followers').doc(uid);
+  const counter = targetType === 'user' ? 'followersCount' : 'followerCount';
+
+  const following = await db.runTransaction(async (t) => {
+    const [target, current, legacy] = await Promise.all([
+      t.get(targetRef), t.get(followingRef), legacyRef ? t.get(legacyRef) : Promise.resolve(null),
+    ]);
+    if (current.exists || legacy?.exists) {
       t.delete(followingRef);
+      if (legacyRef && legacy?.exists) t.delete(legacyRef);
       t.delete(followerRef);
-      t.update(currentUserRef, { followingCount: FieldValue.increment(-1) });
-      t.update(targetUserRef, { followersCount: FieldValue.increment(-1) });
-    } else {
-      // Follow
-      t.set(followingRef, { followedAt: FieldValue.serverTimestamp() });
-      t.set(followerRef, { followedAt: FieldValue.serverTimestamp() });
-      t.update(currentUserRef, { followingCount: FieldValue.increment(1) });
-      t.update(targetUserRef, { followersCount: FieldValue.increment(1) });
-      
-      t.set(db.collection('notifications').doc(), notificationDoc({
-        receiverId: targetUserId,
-        senderId: currentUserId,
-        type: 'NewFollower',
-        message: 'started following you',
-        linkUrl: `/profile/${currentUserId}`,
-      }));
+      t.update(meRef, { followingCount: FieldValue.increment(-1) });
+      if (target.exists) t.update(targetRef, { [counter]: FieldValue.increment(-1) });
+      return false;
     }
+    const targetData = target.data();
+    if (!targetData) throw new functions.https.HttpsError('not-found', 'Not found.');
+    if (targetType === 'user' && (targetData.isSuspended || targetData.isPendingDeletion || targetData.isDeleted)) {
+      throw new functions.https.HttpsError('failed-precondition', 'This account is unavailable.');
+    }
+    if (targetType === 'project' && targetData.approvalStatus !== 'Approved') {
+      throw new functions.https.HttpsError('failed-precondition', 'Only approved projects can be followed.');
+    }
+    t.set(followingRef, { targetType, targetId, createdAt: FieldValue.serverTimestamp() });
+    t.set(followerRef, { followerId: uid, createdAt: FieldValue.serverTimestamp() });
+    t.update(meRef, { followingCount: FieldValue.increment(1) });
+    t.update(targetRef, { [counter]: FieldValue.increment(1) });
+    return true;
   });
-  
-  return { success: true };
+  return { following };
 });
 
 
@@ -3404,13 +3408,19 @@ async function removeFollowGraph(uid: string) {
   ]);
   const ops: Array<(b: FirebaseFirestore.WriteBatch) => void> = [];
   for (const f of following.docs) {
-    ops.push((b) => b.delete(db.doc(`users/${f.id}/followers/${uid}`)));
-    ops.push((b) => b.update(db.collection('users').doc(f.id), { followersCount: FieldValue.increment(-1) }));
+    // Prefixed docs carry targetType / targetId; legacy docs are keyed by the followed user's ID.
+    const targetType = f.data().targetType || (f.id.startsWith('project_') ? 'project' : 'user');
+    const targetId = f.data().targetId || f.id.replace(/^(user|project)_/, '');
+    const targetRef = db.collection(targetType === 'project' ? 'projects' : 'users').doc(targetId);
+    ops.push((b) => b.delete(targetRef.collection('followers').doc(uid)));
+    ops.push((b) => b.update(targetRef, { [targetType === 'project' ? 'followerCount' : 'followersCount']: FieldValue.increment(-1) }));
     ops.push((b) => b.delete(f.ref));
   }
   for (const f of followers.docs) {
-    ops.push((b) => b.delete(db.doc(`users/${f.id}/following/${uid}`)));
-    ops.push((b) => b.update(db.collection('users').doc(f.id), { followingCount: FieldValue.increment(-1) }));
+    const followerRef = db.collection('users').doc(f.id);
+    ops.push((b) => b.delete(followerRef.collection('following').doc(`user_${uid}`)));
+    ops.push((b) => b.delete(followerRef.collection('following').doc(uid))); // legacy
+    ops.push((b) => b.update(followerRef, { followingCount: FieldValue.increment(-1) }));
     ops.push((b) => b.delete(f.ref));
   }
   ops.push((b) => b.update(userRef, { followingCount: 0, followersCount: 0 }));

@@ -61,11 +61,12 @@ export function PublicProfile({ uid }: { uid: string }) {
       setProfile({ id: snap.id, ...data });
       setStatus("ready");
 
-      const [memberships, posts, followDoc] = await Promise.all([
+      const [memberships, posts, followDoc, legacyFollowDoc] = await Promise.all([
         getDocs(query(collectionGroup(db, "members"), where("userId", "==", uid))),
         getDocs(query(collection(db, "posts"), where("authorId", "==", uid), where("isQuarantined", "==", false),
           where("isDeleted", "==", false), where("postType", "==", "Moment"), orderBy("createdAt", "desc"), limit(10))),
-        getDoc(doc(db, "users", user.uid, "following", uid)),
+        getDoc(doc(db, "users", user.uid, "following", `user_${uid}`)),
+        getDoc(doc(db, "users", user.uid, "following", uid)), // follows made before the prefix
       ]);
       const projects = await Promise.all(memberships.docs.map(async (m) => {
         const p = await getDoc(doc(db, "projects", m.data().projectId || m.ref.parent.parent!.id));
@@ -77,7 +78,7 @@ export function PublicProfile({ uid }: { uid: string }) {
       setLed(visible.filter(p => p.role === "Leader"));
       setJoined(visible.filter(p => p.role !== "Leader"));
       setMoments(posts.docs.map(d => ({ id: d.id, ...d.data() })));
-      setFollowing(followDoc.exists());
+      setFollowing(followDoc.exists() || legacyFollowDoc.exists());
     })().catch((e) => {
       console.error(e);
       if (!cancelled) setStatus("unavailable");
@@ -88,9 +89,9 @@ export function PublicProfile({ uid }: { uid: string }) {
   const toggleFollow = async () => {
     setFollowBusy(true);
     try {
-      await httpsCallable(functions, "toggleFollow")({ targetUserId: uid });
-      setFollowing(f => !f);
-      setProfile(p => p && { ...p, followersCount: (p.followersCount || 0) + (following ? -1 : 1) });
+      const res = await httpsCallable<object, { following: boolean }>(functions, "toggleFollow")({ targetId: uid, targetType: "user" });
+      setFollowing(res.data.following);
+      setProfile(p => p && { ...p, followersCount: Math.max(0, (p.followersCount || 0) + (res.data.following ? 1 : -1)) });
     } catch (e) {
       toast.error((e as Error).message || "Could not update follow.");
     } finally {

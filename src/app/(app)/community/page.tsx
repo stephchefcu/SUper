@@ -72,7 +72,8 @@ export default function CommunityPage() {
         let followingIds = new Set<string>();
         if (user) {
            const followingSnap = await getDocs(collection(db, `users/${user.uid}/following`));
-           followingSnap.docs.forEach(d => followingIds.add(d.id));
+           // targetId on prefixed follow docs (user_{id} / project_{id}); legacy docs are keyed by user ID
+           followingSnap.docs.forEach(d => followingIds.add(d.data().targetId || d.id));
         }
 
         newPosts.forEach((p: any) => {
@@ -481,9 +482,11 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   const handleFollow = async () => {
     if (!user) return toast.error("Log in first");
     try {
-      const toggleFollow = httpsCallable(functions, "toggleFollow");
-      await toggleFollow({ targetUserId: post.authorId });
-      toast.success(`Followed ${post.authorName}`);
+      const res = await httpsCallable<object, { following: boolean }>(functions, "toggleFollow")(
+        post.authorType === "Project" && post.linkedProjectId
+          ? { targetId: post.linkedProjectId, targetType: "project" }
+          : { targetId: post.authorId, targetType: "user" });
+      toast.success(res.data.following ? `Following ${post.authorName}` : `Unfollowed ${post.authorName}`);
     } catch(e) {
       toast.error("Failed to follow");
     }
@@ -532,7 +535,7 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
                   onClick={(e) => { e.stopPropagation(); handleFollow(); setMenuOpen(false); }}
                   className="w-full text-left px-4 py-3 text-sm font-bold hover:bg-secondary transition-colors flex items-center gap-2"
                 >
-                  <UserPlus className="w-4 h-4" /> Follow {post.authorName}
+                  <UserPlus className="w-4 h-4" /> Follow / unfollow {post.authorName}
                 </button>
                 <button 
                   onClick={(e) => { e.stopPropagation(); onFlag(); setMenuOpen(false); }}
