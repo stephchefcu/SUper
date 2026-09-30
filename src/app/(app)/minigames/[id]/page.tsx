@@ -77,7 +77,9 @@ export default function SingleGamePage({ params }: { params: { id: string } }) {
     setScore(0);
     setInputLog([]);
     setStartTime(Date.now());
-    
+    // WordSprint runs its own server session (startGame / submitGuess) inside the game component.
+    if (params.id === "wordsprint") return;
+
     // Anti-Cheat Init
     try {
       const startGameFn = httpsCallable(functions, 'startGame');
@@ -98,6 +100,12 @@ export default function SingleGamePage({ params }: { params: { id: string } }) {
     setGameOver(true);
     const scoreToSubmit = finalScore !== undefined ? finalScore : score;
     setScore(scoreToSubmit);
+
+    // WordSprint is scored on the server by submitGuess; only reflect the result here.
+    if (params.id === "wordsprint") {
+      if (user && scoreToSubmit > bestScore) setBestScore(scoreToSubmit);
+      return;
+    }
     
     if (!sessionToken) {
       toast.error("Anti-Cheat Engine: Missing session token. Score rejected.");

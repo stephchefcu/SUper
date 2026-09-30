@@ -2,6 +2,9 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { httpsCallable } from "firebase/functions";
+import { toast } from "sonner";
+import { functions } from "@/lib/firebase";
 
 export function SnakeGame({ onGameOver }: { onGameOver: (score: number) => void }) {
   const [snake, setSnake] = useState([{ x: 10, y: 10 }]);
@@ -190,42 +193,114 @@ export function BrainMatchGame({ onGameOver }: { onGameOver: (score: number) => 
   );
 }
 
+// WordSprint: the answer never reaches the browser. startGame / submitGuess run on the server, which
+// returns only per-letter feedback (the practice word is revealed once that game is over).
+type LetterResult = "correct" | "present" | "absent";
+interface WordSprintView {
+  sessionToken: string | null;
+  mode: "daily" | "practice";
+  guesses: { guess: string; feedback: LetterResult[] }[];
+  finished: boolean;
+  solved: boolean;
+  score: number;
+  word?: string;
+}
+const LETTER_STYLE: Record<LetterResult, string> = {
+  correct: "bg-green-600 text-white border-green-600",
+  present: "bg-amber-500 text-white border-amber-500",
+  absent: "bg-gray-400 text-white border-gray-400",
+};
+
 export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => void }) {
-  const [text] = useState("the quick brown fox jumps over the lazy dog and the mindspark ai helps you find your path");
+  const [game, setGame] = useState<WordSprintView | null>(null);
   const [input, setInput] = useState("");
-  const [startTime, setStartTime] = useState<number | null>(null);
-  
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!startTime) setStartTime(Date.now());
-    const val = e.target.value;
-    setInput(val);
-    if (val === text) {
-      const timeMs = Date.now() - startTime!;
-      const words = text.split(" ").length;
-      const wpm = (words / (timeMs / 1000)) * 60;
-      onGameOver(Math.floor(wpm * 10));
+  const [busy, setBusy] = useState(false);
+
+  const start = async (mode: "daily" | "practice") => {
+    setBusy(true);
+    try {
+      const res = await httpsCallable<object, WordSprintView>(functions, "startGame")({ gameId: "wordsprint", mode });
+      setGame(res.data);
+      setInput("");
+    } catch (e) {
+      toast.error((e as Error).message || "Could not start WordSprint.");
+    } finally {
+      setBusy(false);
     }
   };
 
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!game?.sessionToken || input.length !== 5 || busy) return;
+    setBusy(true);
+    try {
+      const res = await httpsCallable<object, WordSprintView>(functions, "submitGuess")({ mode: game.mode, jwt: game.sessionToken, guess: input });
+      setGame(res.data);
+      setInput("");
+      if (res.data.finished && res.data.mode === "daily") setTimeout(() => onGameOver(res.data.score), 1200);
+    } catch (e) {
+      toast.error((e as Error).message || "Could not check that guess.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!game) {
+    return (
+      <div className="flex flex-col items-center gap-4 text-center">
+        <p className="text-xl font-bold">Guess the 5-letter word in 6 tries.</p>
+        <div className="flex flex-wrap justify-center gap-3">
+          <Button onClick={() => start("daily")} disabled={busy} className="rounded-2xl h-12 px-6 font-bold">The Daily Word</Button>
+          <Button onClick={() => start("practice")} disabled={busy} variant="outline" className="rounded-2xl h-12 px-6 font-bold">Endless Practice</Button>
+        </div>
+        <p className="text-sm text-muted-foreground">The Daily Word is the same for everyone and counts for the leaderboard. One try a day.</p>
+      </div>
+    );
+  }
+
+  const rows = Array.from({ length: 6 }, (_, i) => game.guesses[i] || (i === game.guesses.length && !game.finished ? { guess: input, feedback: null } : null));
   return (
-    <div className="flex flex-col items-center w-full max-w-lg">
-      <div className="text-xl font-bold mb-8 text-primary">Type the following text:</div>
-      <p className="text-xl font-medium mb-8 leading-relaxed text-left text-muted-foreground select-none">
-        {text.split('').map((char, i) => {
-          let color = "";
-          if (i < input.length) {
-            color = input[i] === char ? "text-green-500" : "text-red-500 bg-red-100";
-          }
-          return <span key={i} className={color}>{char}</span>;
-        })}
-      </p>
-      <input 
-        autoFocus
-        className="w-full h-14 rounded-full border-2 border-primary px-6 text-lg focus:outline-none focus:ring-4 focus:ring-primary/20 transition-all"
-        value={input}
-        onChange={handleChange}
-        placeholder="Start typing..."
-      />
+    <div className="flex flex-col items-center gap-4 w-full max-w-sm">
+      <p className="text-sm font-bold text-muted-foreground uppercase tracking-wider">{game.mode === "daily" ? "The Daily Word" : "Endless Practice"}</p>
+      <div className="grid gap-2">
+        {rows.map((row, r) => (
+          <div key={r} className="grid grid-cols-5 gap-2">
+            {Array.from({ length: 5 }, (_, c) => {
+              const letter = row?.guess?.[c] || "";
+              const result = row?.feedback?.[c] as LetterResult | undefined;
+              return (
+                <div key={c} className={`w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center text-2xl font-black uppercase rounded-xl border-2 ${result ? LETTER_STYLE[result] : letter ? "border-foreground" : "border-border"}`}>
+                  {letter}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+
+      {game.finished ? (
+        <div className="text-center space-y-3">
+          <p className="font-bold text-lg">
+            {game.solved ? (game.mode === "daily" ? `Solved! ${game.score} points.` : "Solved!") : "Out of guesses."}
+            {game.word && !game.solved ? ` The word was ${game.word.toUpperCase()}.` : ""}
+          </p>
+          {game.mode === "daily" && <p className="text-sm text-muted-foreground">Come back tomorrow for a new Daily Word.</p>}
+          <Button onClick={() => start("practice")} disabled={busy} variant="outline" className="rounded-2xl font-bold">
+            {game.mode === "practice" ? "Next practice word" : "Play Endless Practice"}
+          </Button>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="flex gap-2 w-full">
+          <input
+            autoFocus
+            value={input}
+            onChange={e => setInput(e.target.value.toLowerCase().replace(/[^a-z]/g, "").slice(0, 5))}
+            placeholder="Type a word"
+            className="flex-1 h-12 rounded-2xl border-2 border-primary px-4 text-lg font-bold uppercase tracking-widest focus:outline-none focus:ring-4 focus:ring-primary/20"
+          />
+          <Button type="submit" disabled={busy || input.length !== 5} className="h-12 rounded-2xl px-6 font-bold">Guess</Button>
+        </form>
+      )}
     </div>
   );
 }

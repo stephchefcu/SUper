@@ -1106,6 +1106,57 @@ describe("Collab closing and expiry (Collab Applicants - Review & Expiry)", () =
   });
 });
 
+describe("WordSprint (Anti-Cheat Engine, 3: answers never leave the server)", () => {
+  test("Daily Word: the word is never sent, solving scores once, the day can't be replayed", async () => {
+    const u = id("w");
+    const token = await createTestUser(u, { profile: { username: `${u}_h` } });
+    const start = await call("startGame", { gameId: "wordsprint", mode: "daily" }, { token });
+    assert.ok(start.data?.sessionToken, JSON.stringify(start));
+    assert.equal(JSON.stringify(start.data).includes('"word"'), false, "no answer in the response");
+    const word = (await db.doc(`gameSessions/${u}_wordsprint-daily`).get()).data().word;
+
+    const wrong = word === "zzzzz" ? "yyyyy" : "zzzzz";
+    const first = await call("submitGuess", { mode: "daily", jwt: start.data.sessionToken, guess: wrong }, { token });
+    assert.deepEqual(first.data.guesses[0].feedback, ["absent", "absent", "absent", "absent", "absent"]);
+    assert.equal(first.data.finished, false);
+    assert.equal(first.data.word, undefined);
+
+    const solved = await call("submitGuess", { mode: "daily", jwt: start.data.sessionToken, guess: word }, { token });
+    assert.equal(solved.data.solved, true);
+    assert.ok(solved.data.score >= 4100 && solved.data.score <= 5000, `2 guesses: ${solved.data.score}`);
+    assert.equal(solved.data.word, undefined, "the daily answer stays secret");
+    assert.equal((await db.doc(`users/${u}`).get()).data().gameScores.wordsprint, solved.data.score);
+    assert.ok((await db.doc("leaderboardCache/wordsprint").get()).data().topPlayers.some((p) => p.userId === u));
+
+    const again = await call("startGame", { gameId: "wordsprint", mode: "daily" }, { token });
+    assert.equal(again.data.finished, true);
+    assert.equal(again.data.sessionToken, null, "one Daily Word a day");
+    assert.equal((await call("submitGameScore", { gameId: "wordsprint", score: 9999, jwt: "x" }, { token })).error?.status, "INVALID_ARGUMENT");
+  });
+
+  test("per-letter feedback handles repeated letters; practice reveals its word only at the end", async () => {
+    const u = id("w");
+    const token = await createTestUser(u);
+    const start = await call("startGame", { gameId: "wordsprint", mode: "practice" }, { token });
+    await db.doc(`gameSessions/${u}_wordsprint-practice`).update({ word: "apple" });
+    const jwt = start.data.sessionToken;
+
+    const res = await call("submitGuess", { mode: "practice", jwt, guess: "ppall" }, { token });
+    assert.deepEqual(res.data.guesses[0].feedback, ["present", "correct", "present", "correct", "absent"]);
+    assert.equal((await call("submitGuess", { mode: "practice", jwt, guess: "toolong" }, { token })).error?.status, "INVALID_ARGUMENT");
+
+    let last;
+    for (const guess of ["crane", "moist", "lucky", "ghost", "vivid"]) {
+      last = await call("submitGuess", { mode: "practice", jwt, guess }, { token });
+    }
+    assert.equal(last.data.finished, true);
+    assert.equal(last.data.solved, false);
+    assert.equal(last.data.word, "apple");
+    assert.equal(last.data.score, 0, "practice is unscored");
+    assert.equal((await call("submitGuess", { mode: "practice", jwt, guess: "apple" }, { token })).error?.status, "PERMISSION_DENIED");
+  });
+});
+
 describe("follow graph (Architecture: Follow Graph & Social Relations)", () => {
   test("users and projects: prefixed docs, counters, toggle back off", async () => {
     const [me, them] = [id("f"), id("f")];
