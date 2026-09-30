@@ -10,9 +10,26 @@ import { SystemAnnouncements } from "@/components/system-announcements";
 import { useAuth } from "@/components/auth-provider";
 import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { httpsCallable } from "firebase/functions";
+import { functions } from "@/lib/firebase";
+import { toast } from "sonner";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { user, loading, gateState, logOut } = useAuth();
+  const { user, loading, gateState, logOut, reloadUser } = useAuth();
+  const [restoring, setRestoring] = useState(false);
+
+  const restoreAccount = async () => {
+    setRestoring(true);
+    try {
+      await httpsCallable(functions, "restoreAccount")();
+      await reloadUser();
+      toast.success("Welcome back! Your account has been restored.");
+    } catch (e) {
+      toast.error((e as Error).message || "Could not restore your account.");
+    } finally {
+      setRestoring(false);
+    }
+  };
   const router = useRouter();
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -95,11 +112,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <p className="text-muted-foreground max-w-md">
           Your account is scheduled for permanent deletion
           {deletionDate ? ` on ${deletionDate.toLocaleDateString()}` : " within 14 days"}.
-          You can restore your account before then.
+          You can restore your account before then. Event registrations you had were cancelled and are not restored.
         </p>
         <div className="flex gap-3 mt-8">
-          <Button className="rounded-2xl btn-spring bg-primary text-primary-foreground hover:bg-primary/90">
-            <RotateCcw className="w-4 h-4 mr-2" /> Restore My Account
+          <Button onClick={restoreAccount} disabled={restoring} className="rounded-2xl btn-spring bg-primary text-primary-foreground hover:bg-primary/90">
+            <RotateCcw className="w-4 h-4 mr-2" /> {restoring ? "Restoring..." : "Restore My Account"}
           </Button>
           <Button onClick={logOut} variant="ghost" className="rounded-2xl btn-spring text-destructive hover:text-destructive hover:bg-destructive/10">
             <LogOut className="w-4 h-4 mr-2" /> Log Out

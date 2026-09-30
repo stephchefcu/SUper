@@ -3,6 +3,7 @@ import * as functions from 'firebase-functions/v1';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
+import { getStorage } from 'firebase-admin/storage';
 import * as crypto from 'crypto';
 
 initializeApp();
@@ -41,6 +42,7 @@ const RATE_LIMITS = {
   mindsparkReport: { max: 5, windowMs: HOUR },
   mindsparkSessions: { max: 30, windowMs: HOUR },
   initAccount: { max: 10, windowMs: MINUTE },
+  accountDeletion: { max: 5, windowMs: DAY }, // request + restore
 };
 type RateLimitAction = keyof typeof RATE_LIMITS;
 
@@ -482,16 +484,15 @@ export const syncUserToTypesense = functions.firestore
       }
       
       const data = change.after.data();
-      if (data.isSuspended || data.isDeleted) {
+      if (data.isSuspended || data.isPendingDeletion || data.isDeleted) {
         try { await client.collections('users').documents(userId).delete(); } catch(e) {}
         return;
       }
       
       const document = {
         id: userId,
-        displayName: data.displayName || '',
-        username: data.username || '',
-        headline: data.headline || ''
+        fullName: data.fullName || '',
+        username: data.username || ''
       };
       
       await client.collections('users').documents().upsert(document);
@@ -1123,107 +1124,214 @@ export const onCommentMention = functions.firestore
 
 
 // --- ACCOUNT DELETION FLOW ---
+// Flow: Account Deletion & Data Retention. requestDeletion starts a 14-day grace period (profile hidden,
+// registrations cancelled); restoreAccount ends it; purgeDeletedAccounts runs the final purge.
+const DELETION_GRACE_MS = 14 * DAY;
+const RECENT_LOGIN_MS = 5 * MINUTE;
+
 export const requestDeletion = functions.https.onCall(async (data, context) => {
-  // App Check + auth + suspension (claim AND public doc), like every write callable
-  await requireActiveCaller(context);
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'accountDeletion');
 
-  const uid = context.auth.uid;
-  const { deletePosts } = data || {};
-  
-  // Blocker: If user is the ONLY leader of any project, block deletion.
-  const memberships = await db.collectionGroup('members').where('userId', '==', uid).where('role', '==', 'Leader').get();
-  
-  for (const doc of memberships.docs) {
-    const projectId = doc.ref.parent.parent.id;
-    const projectMembers = await db.collection(`projects/${projectId}/members`).where('role', '==', 'Leader').get();
-    if (projectMembers.size === 1) {
-      throw new functions.https.HttpsError('failed-precondition', `You are the only leader of project ${projectId}. Transfer leadership or archive it first.`);
-    }
+  // Re-authentication: the ID token must come from a sign-in within the last 5 minutes.
+  const authTimeMs = Number(context.auth?.token.auth_time || 0) * 1000;
+  if (Date.now() - authTimeMs > RECENT_LOGIN_MS) {
+    throw new functions.https.HttpsError('failed-precondition', 'Please sign in again to confirm.', { reason: 'requires-recent-login' });
+  }
+  const userRef = db.collection('users').doc(uid);
+  const profile = (await userRef.get()).data() || {};
+  const confirmUsername = requireString(data?.confirmUsername, 'confirmUsername', 40).toLowerCase();
+  if (!profile.username || confirmUsername !== profile.username) {
+    throw new functions.https.HttpsError('invalid-argument', 'Type your username exactly to confirm.');
+  }
+  const deletePosts = data?.deletePosts === true;
+
+  // Blocker: the only Leader of a live project must transfer leadership or archive it first.
+  const soleLeaderOf: Array<{ id: string; name: string }> = [];
+  const led = await db.collectionGroup('members').where('userId', '==', uid).get();
+  for (const m of led.docs) {
+    if (m.data().role !== 'Leader') continue;
+    const projectId = m.data().projectId || m.ref.parent.parent?.id;
+    const project = (await db.collection('projects').doc(projectId).get()).data();
+    if (!project || project.approvalStatus === 'Archived') continue;
+    if ((await projectLeaderIds(projectId)).length <= 1) soleLeaderOf.push({ id: projectId, name: project.name || 'Untitled project' });
+  }
+  if (soleLeaderOf.length) {
+    throw new functions.https.HttpsError('failed-precondition',
+      `You are the only Leader of ${soleLeaderOf.map((p) => `"${p.name}"`).join(', ')}. Transfer leadership or archive it first.`,
+      { projects: soleLeaderOf });
   }
 
-  // Schedule deletion for 14 days from now
-  const deletionDate = Timestamp.fromDate(new Date(Date.now() + 14 * 24 * 60 * 60 * 1000));
-  
+  const deletionScheduledFor = Timestamp.fromMillis(Date.now() + DELETION_GRACE_MS);
   const batch = db.batch();
-  
-  // Set deletion flag on private account doc
-  batch.set(db.doc(`users/${uid}/private/account`), {
-    deletionScheduledFor: deletionDate,
-    deletePostsFlag: !!deletePosts
-  }, { merge: true });
+  batch.set(db.doc(`users/${uid}/private/account`), { deletionScheduledFor, deletePostsFlag: deletePosts }, { merge: true });
+  // Hides the profile (treated like isSuspended by others) and drops the user from search.
+  batch.update(userRef, { isPendingDeletion: true });
+  await batch.commit();
 
-  // Cancel any active event registrations
-  const attendees = await db.collectionGroup('attendees').where('userId', '==', uid).get();
-  for (const att of attendees.docs) {
-    if (att.data().status === 'Registered' || att.data().status === 'Waitlisted') {
-      batch.delete(att.ref);
-    }
+  // Registrations are cancelled through the normal path, so seats are freed and the waitlist is
+  // promoted. They are not restored if the account is.
+  await cancelActiveRegistrations(uid);
+  return { deletionScheduledFor: deletionScheduledFor.toMillis() };
+});
+
+export const restoreAccount = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context, { allowPendingDeletion: true });
+  await enforceRateLimit(uid, 'accountDeletion');
+  const accountRef = db.doc(`users/${uid}/private/account`);
+  if (!(await accountRef.get()).data()?.deletionScheduledFor) {
+    throw new functions.https.HttpsError('failed-precondition', 'This account is not scheduled for deletion.');
   }
-
+  const batch = db.batch();
+  batch.update(accountRef, { deletionScheduledFor: FieldValue.delete(), deletePostsFlag: FieldValue.delete() });
+  batch.update(db.collection('users').doc(uid), { isPendingDeletion: false }); // the search sync re-indexes
   await batch.commit();
   return { success: true };
 });
 
-export const purgeDeletedAccounts = functions.pubsub.schedule('every 24 hours').onRun(async (context) => {
-  const now = Timestamp.now();
-  
-  const accountsToPurge = await db.collectionGroup('account')
-    .where('deletionScheduledFor', '<=', now)
-    .get();
-
-  for (const accountDoc of accountsToPurge.docs) {
-    const uid = accountDoc.ref.parent.parent.id;
-    const deletePostsFlag = accountDoc.data().deletePostsFlag;
-    
-    console.log(`Starting final purge for user: ${uid}`);
-    
-    // 1. ANONYMIZE public doc
-    const publicRef = db.collection('users').doc(uid);
-    const publicDoc = await publicRef.get();
-    let username = '';
-    
-    if (publicDoc.exists) {
-      username = publicDoc.data().username;
-      await publicRef.update({
-        fullName: 'Deleted user',
-        displayName: 'Deleted user',
-        bio: FieldValue.delete(),
-        photoURL: FieldValue.delete(),
-        skills: FieldValue.delete(),
-        languages: FieldValue.delete(),
-        externalLinks: FieldValue.delete(),
-        intendedMajor: FieldValue.delete(),
-        dreamUniversity: FieldValue.delete(),
-        isDeleted: true
-      });
-    }
-
-    // 2. Free up username
-    if (username) {
-      await db.collection('usernames').doc(username).delete().catch(() => {});
-    }
-
-    // 3. Purge Posts & Comments (if flag set)
-    if (deletePostsFlag) {
-      const posts = await db.collection('posts').where('authorId', '==', uid).get();
-      const batch = db.batch();
-      posts.forEach(p => batch.update(p.ref, { isDeleted: true }));
-      await batch.commit();
-      // (Cascade triggers will handle comments)
-    }
-
-    // 4. Delete Firebase Auth user
+// Registered / Waitlisted spots for events that have not ended, cancelled like cancelRegistration.
+async function cancelActiveRegistrations(uid: string) {
+  const attendance = await db.collectionGroup('attendees').where('userId', '==', uid).get();
+  for (const a of attendance.docs) {
+    if (!['Registered', 'Waitlisted'].includes(a.data().status)) continue;
+    const eventRef = a.ref.parent.parent;
+    const event = eventRef ? (await eventRef.get()).data() : null;
+    if (!eventRef || !event || (event.endDateTime && event.endDateTime.toMillis() < Date.now())) continue;
     try {
-      await getAuth().deleteUser(uid);
+      await removeAttendee(eventRef.id, uid);
     } catch (e) {
-      console.error(`Failed to delete auth user ${uid}: `, e);
+      console.error(`Could not cancel registration of ${uid} for event ${eventRef.id}`, e);
     }
-
-    // 5. Delete private doc
-    await accountDoc.ref.delete();
   }
-});
+}
 
+async function deleteAll(docs: FirebaseFirestore.QueryDocumentSnapshot[]) {
+  await commitInChunks(docs.map((d) => (b: FirebaseFirestore.WriteBatch) => b.delete(d.ref)));
+}
+
+// Firebase download URL -> object path, only for files this user uploaded.
+function ownStoragePath(url: string, uid: string): string | null {
+  const match = /\/o\/([^?]+)/.exec(url || '');
+  if (!match) return null;
+  const path = decodeURIComponent(match[1]);
+  return path.startsWith(`uploads/${uid}/`) || path.startsWith(`users/${uid}/`) ? path : null;
+}
+
+async function deleteStorage(uid: string, avatarUrl: string, deletePosts: boolean) {
+  // With emulated Firestore but no Storage emulator, never reach a real bucket.
+  const emulated = process.env.FUNCTIONS_EMULATOR === 'true' || !!process.env.FIRESTORE_EMULATOR_HOST;
+  if (emulated && !process.env.FIREBASE_STORAGE_EMULATOR_HOST) return;
+  try {
+    const bucket = getStorage().bucket();
+    await bucket.deleteFiles({ prefix: `users/${uid}/` });
+    const avatarPath = ownStoragePath(avatarUrl, uid);
+    if (avatarPath) await bucket.file(avatarPath).delete({ ignoreNotFound: true });
+    if (deletePosts) {
+      // uploads/{uid}/ also holds post images, so it is only cleared when posts are deleted.
+      await bucket.deleteFiles({ prefix: `uploads/${uid}/` });
+      await bucket.deleteFiles({ prefix: `posts/${uid}/` });
+    }
+  } catch (e) {
+    console.error(`Storage cleanup failed for ${uid}`, e);
+  }
+}
+
+// Final purge (Flow: Account Deletion, 3.). Safe to re-run: the private account doc, which marks the
+// account for purging, is deleted last, so a failed run is retried the next day.
+async function purgeAccount(uid: string, deletePosts: boolean) {
+  const userRef = db.collection('users').doc(uid);
+  const profile = (await userRef.get()).data() || {};
+
+  // The /usernames claim is released (only if it still belongs to this user).
+  if (profile.username) {
+    const claimRef = db.collection('usernames').doc(profile.username);
+    if ((await claimRef.get()).data()?.uid === uid) await claimRef.delete();
+  }
+
+  // Event registrations: open seats are freed through removeAttendee, then every attendee doc goes.
+  await cancelActiveRegistrations(uid);
+  await deleteAll((await db.collectionGroup('attendees').where('userId', '==', uid).get()).docs);
+
+  // Memberships, votes, role and Collab applications (triggers adjust the counters).
+  await deleteAll((await db.collectionGroup('members').where('userId', '==', uid).get()).docs);
+  await deleteAll((await db.collectionGroup('votes').where('userId', '==', uid).get()).docs);
+  await deleteAll((await db.collectionGroup('applicants').where('userId', '==', uid).get()).docs);
+
+  // Follow graph, both directions, counters adjusted.
+  await removeFollowGraph(uid);
+
+  // Notifications, MindSpark sessions (with messages), reports and safety alerts.
+  await deleteAll((await db.collection('notifications').where('receiverId', '==', uid).get()).docs);
+  for (const session of (await db.collection('mindspark_sessions').where('userId', '==', uid).get()).docs) {
+    await db.recursiveDelete(session.ref);
+  }
+  await deleteAll((await db.collection('mindspark_reports').where('userId', '==', uid).get()).docs);
+  await deleteAll((await db.collection('safetyAlerts').where('uid', '==', uid).get()).docs);
+
+  // Remaining posts and comments render as "Deleted user"; ticked ones are soft-deleted too.
+  const contentUpdate = { authorName: 'Deleted user', authorLeaderOf: null, ...(deletePosts ? { isDeleted: true } : {}) };
+  const posts = (await db.collection('posts').where('authorId', '==', uid).get()).docs
+    .filter((p) => p.data().authorType !== 'Project'); // project-authored posts belong to the project
+  const comments = (await db.collectionGroup('comments').where('authorId', '==', uid).get()).docs;
+  await commitInChunks([...posts, ...comments].map((d) => (b: FirebaseFirestore.WriteBatch) => b.update(d.ref, contentUpdate)));
+
+  await removeFromLeaderboards(uid);
+  await deleteStorage(uid, String(profile.avatarUrl || profile.photoURL || ''), deletePosts);
+
+  // The public doc is ANONYMIZED, not deleted (referential integrity). isDeleted drops it from search.
+  await userRef.set({
+    fullName: 'Deleted user',
+    username: '',
+    profileUrl: '',
+    avatarUrl: '',
+    bio: '',
+    intendedMajor: '',
+    dreamUniversity: '',
+    languages: [],
+    skills: [],
+    externalLinks: {},
+    isAvailableForProjects: false,
+    gameScores: {},
+    profileCompletion: 0,
+    isPendingDeletion: false,
+    isDeleted: true,
+    deletedAt: FieldValue.serverTimestamp(),
+    displayName: FieldValue.delete(), // legacy fields
+    photoURL: FieldValue.delete(),
+    headline: FieldValue.delete(),
+  }, { merge: true });
+
+  try {
+    await getAuth().deleteUser(uid);
+  } catch (e) {
+    if ((e as { code?: string }).code !== 'auth/user-not-found') throw e;
+  }
+
+  // Last: every private doc (rate limits, then the account doc that marks the purge).
+  const privateDocs = (await userRef.collection('private').get()).docs;
+  await deleteAll(privateDocs.filter((d) => d.id !== 'account'));
+  await userRef.collection('private').doc('account').delete();
+}
+
+export const purgeDeletedAccounts = functions
+  .runWith({ timeoutSeconds: 540 })
+  .pubsub.schedule('every 24 hours').onRun(async () => {
+    // The account doc lives in the `private` collection (users/{uid}/private/account).
+    const due = await db.collectionGroup('private')
+      .where('deletionScheduledFor', '<=', Timestamp.now())
+      .get();
+    for (const accountDoc of due.docs) {
+      const uid = accountDoc.ref.parent.parent?.id;
+      if (accountDoc.id !== 'account' || !uid) continue;
+      try {
+        console.log(`Starting final purge for user: ${uid}`);
+        await purgeAccount(uid, accountDoc.data().deletePostsFlag === true);
+      } catch (e) {
+        console.error(`Purge failed for ${uid}; it will be retried on the next run`, e);
+      }
+    }
+    return null;
+  });
 
 
 // --- PROJECT ARCHIVAL ---
@@ -1854,7 +1962,10 @@ export const recalculateTrendingScores = functions.pubsub.schedule('every 24 hou
 });
 
 // ---- Shared guard for write callables: App Check + auth + suspension (claim AND public doc) ----
-async function requireActiveCaller(context: functions.https.CallableContext): Promise<string> {
+async function requireActiveCaller(
+  context: functions.https.CallableContext,
+  { allowPendingDeletion = false } = {},
+): Promise<string> {
   if (!context.app) {
     throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
   }
@@ -1867,7 +1978,7 @@ async function requireActiveCaller(context: functions.https.CallableContext): Pr
   }
   const userSnap = await db.collection('users').doc(uid).get();
   const userData = userSnap.data() || {};
-  if (userData.isSuspended || userData.isPendingDeletion || userData.isDeleted) {
+  if (userData.isSuspended || userData.isDeleted || (userData.isPendingDeletion && !allowPendingDeletion)) {
     throw new functions.https.HttpsError('permission-denied', 'Account unavailable.');
   }
   return uid;

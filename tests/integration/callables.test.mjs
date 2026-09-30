@@ -571,5 +571,153 @@ describe("rate limiting (Security: Platform-Wide Rate Limiting)", () => {
   });
 });
 
-// Keep the eventually() helper referenced for trigger-based assertions added later.
-void eventually;
+// ---------------------------------------------------------------------------------------
+describe("account deletion (Flow: Account Deletion & Data Retention)", () => {
+  test("requires the exact username, and the only Leader of a live project is blocked", async () => {
+    const u = id("del");
+    const token = await createTestUser(u);
+    const projectId = await makeProject(u);
+    const wrong = await call("requestDeletion", { confirmUsername: "someone-else" }, { token });
+    assert.equal(wrong.error?.status, "INVALID_ARGUMENT");
+    const blocked = await call("requestDeletion", { confirmUsername: u }, { token });
+    assert.equal(blocked.error?.status, "FAILED_PRECONDITION");
+    assert.match(blocked.error.message, new RegExp(`Project ${projectId}`));
+    assert.equal((await db.doc(`users/${u}`).get()).data().isPendingDeletion, undefined);
+  });
+
+  test("hides the profile, frees event seats for the waitlist, and can be restored", async () => {
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: 1 });
+    const [u, w] = [id("del"), id("s")];
+    const [token, wToken] = await Promise.all([createTestUser(u), createTestUser(w)]);
+    await call("joinEvent", { eventId }, { token });
+    await call("joinEvent", { eventId }, { token: wToken });
+
+    const res = await call("requestDeletion", { confirmUsername: u, deletePosts: true }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    assert.equal((await db.doc(`users/${u}`).get()).data().isPendingDeletion, true);
+    const account = (await db.doc(`users/${u}/private/account`).get()).data();
+    assert.ok(account.deletionScheduledFor.toMillis() > Date.now() + 13 * 24 * HOUR);
+    assert.equal(account.deletePostsFlag, true);
+    assert.equal(await attendee(eventId, u), undefined);
+    assert.equal((await attendee(eventId, w)).status, "Registered", "the waitlist is promoted");
+    const event = await eventDoc(eventId);
+    assert.equal(event.registeredCount, 1);
+    assert.equal(event.waitlistCount, 0);
+
+    // While pending, other writes are refused but restoring works.
+    assert.equal((await call("createPost", { postType: "SUgram", content: "hi" }, { token })).error?.status, "PERMISSION_DENIED");
+    assert.ok((await call("restoreAccount", {}, { token })).data);
+    assert.equal((await db.doc(`users/${u}`).get()).data().isPendingDeletion, false);
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().deletionScheduledFor, undefined);
+    assert.equal(await attendee(eventId, u), undefined, "cancelled registrations are not restored");
+  });
+
+  test("restoreAccount refuses accounts that are not scheduled for deletion", async () => {
+    const token = await createTestUser(id("s"));
+    assert.equal((await call("restoreAccount", {}, { token })).error?.status, "FAILED_PRECONDITION");
+  });
+
+  test("the final purge anonymizes the profile and removes the user's data", async () => {
+    process.env.GCLOUD_PROJECT ||= "demo-super";
+    process.env.GOOGLE_CLOUD_PROJECT ||= "demo-super";
+    // The emulator runs triggers one at a time, so counter updates can take a while here.
+    const SLOW = { timeoutMs: 60000 };
+    const fns = (await import("../../functions/lib/index.js")).default;
+
+    const u = id("del");
+    await createTestUser(u, { profile: { bio: "hi", skills: ["Python"], gameScores: { snake: 500 } } });
+    const [other, waiting] = [id("s"), id("s")];
+    const [otherToken, waitingToken] = await Promise.all([createTestUser(other), createTestUser(waiting)]);
+    const notYet = id("s");
+    await createTestUser(notYet, { account: { deletionScheduledFor: Timestamp.fromMillis(Date.now() + HOUR) } });
+
+    const leader = id("leader");
+    await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const eventId = await makeEvent(projectId, { capacity: 1 });
+    await db.doc(`events/${eventId}/attendees/${u}`).set({ userId: u, status: "Registered", ticketId: "t1", joinedAt: Timestamp.now() });
+    await db.doc(`events/${eventId}`).update({ registeredCount: 1 });
+    await call("joinEvent", { eventId }, { token: waitingToken });
+
+    await db.doc(`usernames/${u}`).set({ uid: u });
+    await db.doc(`projects/${projectId}/members/${u}`).set({ userId: u, projectId, role: "Member" });
+    await db.doc(`projects/${projectId}/applicants/${u}`).set({ userId: u, projectId, status: "Pending" });
+    await eventually(async () => (await db.doc(`projects/${projectId}`).get()).data().memberCount === 2, SLOW);
+
+    await db.doc(`posts/p_${u}`).set({ authorId: u, authorType: "User", authorName: u, postType: "SUgram", content: "mine", isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/p_${other}`).set({ authorId: other, authorType: "User", postType: "SUgram", content: "theirs", upvotes: 0, downvotes: 0, isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/p_${other}/comments/c1`).set({ authorId: u, authorName: u, content: "nice", isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/p_${other}/votes/${u}`).set({ userId: u, value: 1 });
+    await eventually(async () => (await db.doc(`posts/p_${other}`).get()).data().upvotes === 1, SLOW);
+
+    await db.doc(`users/${u}/following/${other}`).set({ followedAt: Timestamp.now() });
+    await db.doc(`users/${other}/followers/${u}`).set({ followedAt: Timestamp.now() });
+    await db.doc(`users/${other}`).update({ followersCount: 1 });
+    await db.doc(`notifications/n_${u}`).set({ receiverId: u, message: "hi", isRead: false });
+    await db.doc(`mindspark_sessions/s_${u}`).set({ userId: u, aiPersona: "major" });
+    await db.doc(`mindspark_sessions/s_${u}/messages/m1`).set({ sender: "User", text: "hello" });
+    await db.doc(`mindspark_reports/r_${u}`).set({ userId: u, theVerdict: "CS" });
+    await db.doc(`safetyAlerts/a_${u}`).set({ uid: u, messageText: "x", status: "Open" });
+    await db.doc("leaderboardCache/snake").set({ gameId: "snake", topPlayers: [{ userId: u, username: u, score: 500 }] });
+    await db.doc(`users/${u}/private/rateLimits`).set({ createPost: { count: 1, windowStart: Timestamp.now() } });
+    await db.doc(`users/${u}/private/account`).update({ deletionScheduledFor: Timestamp.fromMillis(Date.now() - 1000), deletePostsFlag: false });
+    await db.doc(`users/${u}`).update({ isPendingDeletion: true });
+    void otherToken;
+
+    await fns.purgeDeletedAccounts.run({}, {});
+
+    const profile = (await db.doc(`users/${u}`).get()).data();
+    assert.equal(profile.fullName, "Deleted user");
+    assert.equal(profile.username, "");
+    assert.equal(profile.bio, "");
+    assert.deepEqual(profile.skills, []);
+    assert.deepEqual(profile.gameScores, {});
+    assert.equal(profile.isDeleted, true);
+    assert.equal(profile.isPendingDeletion, false);
+    await assert.rejects(auth.getUser(u), "the Auth user is deleted");
+    assert.equal((await db.doc(`usernames/${u}`).get()).exists, false, "the username is released");
+    assert.equal((await db.collection(`users/${u}/private`).get()).size, 0);
+
+    assert.equal(await attendee(eventId, u), undefined);
+    assert.equal((await attendee(eventId, waiting)).status, "Registered", "the freed seat goes to the waitlist");
+    assert.equal((await db.doc(`projects/${projectId}/members/${u}`).get()).exists, false);
+    assert.equal((await db.doc(`projects/${projectId}/applicants/${u}`).get()).exists, false);
+    await eventually(async () => (await db.doc(`projects/${projectId}`).get()).data().memberCount === 1, SLOW);
+    assert.equal((await db.doc(`posts/p_${other}/votes/${u}`).get()).exists, false);
+    await eventually(async () => (await db.doc(`posts/p_${other}`).get()).data().upvotes === 0, SLOW);
+
+    assert.equal((await db.doc(`users/${other}/followers/${u}`).get()).exists, false);
+    assert.equal((await db.doc(`users/${other}`).get()).data().followersCount, 0);
+    for (const path of [`notifications/n_${u}`, `mindspark_sessions/s_${u}`, `mindspark_sessions/s_${u}/messages/m1`,
+      `mindspark_reports/r_${u}`, `safetyAlerts/a_${u}`]) {
+      assert.equal((await db.doc(path).get()).exists, false, `${path} is deleted`);
+    }
+    assert.deepEqual((await db.doc("leaderboardCache/snake").get()).data().topPlayers, []);
+
+    // Posts and comments stay (the box was not ticked) but show "Deleted user".
+    const post = (await db.doc(`posts/p_${u}`).get()).data();
+    assert.equal(post.authorName, "Deleted user");
+    assert.equal(post.isDeleted, false);
+    assert.equal((await db.doc(`posts/p_${other}/comments/c1`).get()).data().authorName, "Deleted user");
+
+    // An account whose grace period has not ended is untouched.
+    assert.equal((await db.doc(`users/${notYet}`).get()).data().isDeleted, false);
+    assert.ok((await db.doc(`users/${notYet}/private/account`).get()).exists);
+  });
+
+  test("with 'also delete my posts' ticked, posts and comments are soft-deleted", async () => {
+    const fns = (await import("../../functions/lib/index.js")).default;
+    const u = id("del");
+    await createTestUser(u);
+    await db.doc(`posts/q_${u}`).set({ authorId: u, authorType: "User", postType: "SUgram", content: "mine", isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/q_${u}/comments/c1`).set({ authorId: u, content: "me", isDeleted: false, isQuarantined: false });
+    await db.doc(`users/${u}/private/account`).update({ deletionScheduledFor: Timestamp.fromMillis(Date.now() - 1000), deletePostsFlag: true });
+
+    await fns.purgeDeletedAccounts.run({}, {});
+
+    assert.equal((await db.doc(`posts/q_${u}`).get()).data().isDeleted, true);
+    assert.equal((await db.doc(`posts/q_${u}/comments/c1`).get()).data().isDeleted, true);
+  });
+});
