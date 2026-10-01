@@ -39,6 +39,22 @@ npx firebase deploy --only apphosting --project dev
   - Firebase Auth > Settings > Authorized domains;
   - the reCAPTCHA Enterprise key's allowed domains.
 
+### Production location: put everything in Europe
+
+Most users are in Central Asia. The test project's Firestore is in `nam5` (USA), so every read crosses
+the Atlantic (about 0.25 s per round trip from Tashkent). A database's location can't be changed later,
+so choose it when creating `super-prod`:
+
+- **Firestore:** `eur3` (Europe multi-region) or `europe-west3` (Frankfurt).
+- **Cloud Storage bucket:** the same region.
+- **App Hosting backend:** `europe-west4` (or the host the team picks, in Europe).
+- **Cloud Functions:** they default to `us-central1`. Set one region in code, e.g. add
+  `.region('europe-west3')` to every function (or wrap `functions` in `functions/src/index.ts`), and
+  call `getFunctions(app, 'europe-west3')` in `src/lib/firebase.ts`.
+- **Cold starts:** App Hosting runs with `minInstances: 0`, so the first visit after a quiet period
+  waits a few seconds while the server starts. For launch, set `runConfig.minInstances: 1` in
+  `apphosting.yaml` (roughly $8–10 a month for one always-on instance).
+
 Developers never write to production from a laptop. Rules, indexes, Storage rules and functions reach
 production only through the `deploy` job in `.github/workflows/ci.yml`, after the tests pass on
 `main`. That job stays off until the repository has:

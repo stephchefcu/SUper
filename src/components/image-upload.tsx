@@ -4,7 +4,6 @@ import { useState, useRef } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ImageIcon, X, Loader2, Plus } from "lucide-react";
-import imageCompression from "browser-image-compression";
 import { auth, storage } from "@/lib/firebase";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { StorageImage } from "@/components/storage-image";
@@ -17,6 +16,8 @@ const CSS_ASPECT: Record<Aspect, string> = { "1:1": "1/1", "4:5": "4/5", "16:9":
 async function uploadImage(file: File, { maxSizeMB, maxDimension }: { maxSizeMB: number; maxDimension: number }, onProgress?: (percent: number) => void) {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error("You must be logged in to upload.");
+  // Loaded on first upload, so pages with an upload button don't download the compressor up front.
+  const { default: imageCompression } = await import("browser-image-compression");
   const compressed = await imageCompression(file, { maxSizeMB: Math.min(maxSizeMB, 5), maxWidthOrHeight: maxDimension, useWebWorker: true });
   const fileName = `${Date.now()}_${compressed.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
   const task = uploadBytesResumable(ref(storage, `uploads/${uid}/${fileName}`), compressed);

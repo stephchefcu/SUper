@@ -26,7 +26,7 @@ import { ImageUpload } from "@/components/image-upload";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { StorageImage } from "@/components/storage-image";
-import { stripMarkdown } from "@/components/chat-markdown";
+import { stripMarkdown } from "@/lib/text";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -123,77 +123,63 @@ export default function ProfilePage() {
     }
   }, [user, userData]);
 
+  // The four sections are independent, so they load in parallel (one round trip each, not six in
+  // a row), and only when the signed-in user changes, not after every profile save.
+  const uid = user?.uid;
   useEffect(() => {
-    async function fetchData() {
-      if (!user) return;
-      try {
-        // Fetch Projects I Lead & Joined
-        const membershipsQ = query(collectionGroup(db, 'members'), where('userId', '==', user.uid));
-        const membershipsSnap = await getDocs(membershipsQ);
+    if (!uid) return;
 
-        const led: GenericDoc[] = [];
-        const joined: GenericDoc[] = [];
+    const loadProjects = async () => {
+      const membershipsSnap = await getDocs(query(collectionGroup(db, 'members'), where('userId', '==', uid)));
+      const led: GenericDoc[] = [];
+      const joined: GenericDoc[] = [];
+      await Promise.all(membershipsSnap.docs.map(async (docSnap) => {
+        const projectRef = docSnap.ref.parent.parent;
+        if (!projectRef) return;
+        const projDoc = await getDoc(projectRef);
+        if (!projDoc.exists()) return;
+        const pData = { id: projDoc.id, ...projDoc.data() };
+        if (docSnap.data().role === 'Leader') led.push(pData); else joined.push(pData);
+      }));
+      setLedProjects(led);
+      setJoinedProjects(joined);
+    };
 
-        const projectPromises = membershipsSnap.docs.map(async (docSnap) => {
-          const projectRef = docSnap.ref.parent.parent;
-          if (projectRef) {
-             const projDoc = await getDoc(projectRef);
-             if (projDoc.exists()) {
-               const pData = { id: projDoc.id, ...projDoc.data() };
-               if (docSnap.data().role === 'Leader') {
-                 led.push(pData);
-               } else {
-                 joined.push(pData);
-               }
-             }
-          }
-        });
-        await Promise.all(projectPromises);
+    // Upcoming tickets only (not ended, not cancelled), with the attendee status
+    const loadTickets = async () => {
+      const attendeesSnap = await getDocs(query(collectionGroup(db, 'attendees'), where('userId', '==', uid)));
+      const myEventsList: GenericDoc[] = [];
+      await Promise.all(attendeesSnap.docs.map(async (docSnap) => {
+        const eventRef = docSnap.ref.parent.parent;
+        if (!eventRef) return;
+        const evDoc = await getDoc(eventRef);
+        const ev = evDoc.data();
+        const ended = (ev?.endDateTime?.toMillis?.() ?? 0) < Date.now();
+        if (ev && !ended && ev.status !== "Cancelled") {
+          myEventsList.push({ id: evDoc.id, ...ev, attendeeStatus: docSnap.data().status });
+        }
+      }));
+      myEventsList.sort((a, b) => (a.startDateTime?.toMillis?.() ?? 0) - (b.startDateTime?.toMillis?.() ?? 0));
+      const waitlisted = myEventsList.filter(e => e.attendeeStatus === "Waitlisted").map(e => e.id);
+      const positions = await getWaitlistPositions(waitlisted).catch(() => ({} as Record<string, number>));
+      setMyEvents(myEventsList.map(e => ({ ...e, waitlistPosition: positions[e.id] })));
+    };
 
-        setLedProjects(led);
-        setJoinedProjects(joined);
+    const loadActivity = async () => {
+      const actSnap = await getDocs(query(collection(db, "posts"), where("authorId", "==", uid), orderBy("createdAt", "desc"), dbLimit(5)));
+      setActivityFeed(actSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+    };
 
-        // Fetch Events
-        const attendeesQ = query(collectionGroup(db, 'attendees'), where('userId', '==', user.uid));
-        const attendeesSnap = await getDocs(attendeesQ);
+    const loadReports = async () => {
+      const rSnap = await getDocs(query(collection(db, "mindspark_reports"), where("userId", "==", uid), orderBy("createdAt", "desc"), dbLimit(20)));
+      setReports(rSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+    };
 
-        // Upcoming tickets only (not ended, not cancelled), with the attendee status
-        const myEventsList: GenericDoc[] = [];
-        const eventPromises = attendeesSnap.docs.map(async (docSnap) => {
-          const eventRef = docSnap.ref.parent.parent;
-          if (eventRef) {
-             const evDoc = await getDoc(eventRef);
-             const ev = evDoc.data();
-             const ended = (ev?.endDateTime?.toMillis?.() ?? 0) < Date.now();
-             if (ev && !ended && ev.status !== "Cancelled") {
-                myEventsList.push({ id: evDoc.id, ...ev, attendeeStatus: docSnap.data().status });
-             }
-          }
-        });
-        await Promise.all(eventPromises);
-        myEventsList.sort((a, b) => (a.startDateTime?.toMillis?.() ?? 0) - (b.startDateTime?.toMillis?.() ?? 0));
-        const waitlisted = myEventsList.filter(e => e.attendeeStatus === "Waitlisted").map(e => e.id);
-        const positions = await getWaitlistPositions(waitlisted).catch(() => ({} as Record<string, number>));
-        setMyEvents(myEventsList.map(e => ({ ...e, waitlistPosition: positions[e.id] })));
-
-        // Fetch Activity Feed (Moments)
-        const actQ = query(collection(db, "posts"), where("authorId", "==", user.uid), orderBy("createdAt", "desc"), dbLimit(5));
-        const actSnap = await getDocs(actQ);
-        setActivityFeed(actSnap.docs.map(d => ({ id: d.id, ...d.data() })));
-
-        // Fetch Reports
-        const rQ = query(collection(db, "mindspark_reports"), where("userId", "==", user.uid), orderBy("createdAt", "desc"), dbLimit(20));
-        const rSnap = await getDocs(rQ);
-        setReports(rSnap.docs.map(d => ({ id: d.id, ...d.data() })));
-
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchData();
-  }, [user, userData]);
+    Promise.allSettled([loadProjects(), loadTickets(), loadActivity(), loadReports()]).then((results) => {
+      results.forEach(r => { if (r.status === "rejected") console.error(r.reason); });
+      setLoading(false);
+    });
+  }, [uid]);
 
   const handleSave = async () => {
     if (!user) return;

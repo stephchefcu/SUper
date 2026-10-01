@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LayoutDashboard, Calendar, Folder, Users, Gamepad2, Sparkles, User, ShieldAlert, LogOut, Menu, X, Search, PanelLeftClose, PanelLeftOpen, Clock, RotateCcw, Mail } from "lucide-react";
+import { LayoutDashboard, Calendar, Folder, Users, Gamepad2, Sparkles, User, ShieldAlert, LogOut, Menu, X, Search, PanelLeftClose, Clock, RotateCcw, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { FeedbackButton } from "@/components/feedback-button";
@@ -90,7 +90,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   // Loading state
   if (loading || gateState === "loading") {
-    return <div className="flex h-screen items-center justify-center bg-background text-muted-foreground font-bold">Loading...</div>;
+    return <FullScreenLoader />;
   }
 
   // V2 Auth Routing Gate - Step 1: Suspended
@@ -153,7 +153,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   // V2 Auth Routing Gate - Step 3: Needs Username
   if (gateState === "needs_username" || !user?.username) {
-    return <div className="flex h-screen items-center justify-center bg-background text-muted-foreground font-bold">Loading...</div>;
+    return <FullScreenLoader />;
   }
 
   // Auth Routing Gate - Step 4: Outdated (or never accepted) Terms
@@ -181,24 +181,26 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   // V2 Auth Routing Gate - Step 5: Unauthenticated
   if (gateState === "unauthenticated" || !user) {
-    return <div className="flex h-screen items-center justify-center bg-background text-muted-foreground font-bold">Loading...</div>;
+    return <FullScreenLoader />;
   }
 
   const role = user.role || "Student";
 
   // Collapsing only animates the width: every row keeps its icon in the same place and the labels
-  // fade, so nothing jumps. Collapsed, the expand button takes the logo's place at the top.
-  const SidebarContent = ({ isCollapsed = false, canToggle = true }: { isCollapsed?: boolean; canToggle?: boolean }) => (
+  // fade, so nothing jumps. The toggle is pinned to the right edge, so it slides with the panel and
+  // ends up where the logo was. Called as a function (not <Sidebar />): a component defined inside
+  // this render would be remounted on every render, which cancels the transitions.
+  const renderSidebar = (isCollapsed: boolean, canToggle: boolean) => (
     <>
       <div className="relative flex h-16 shrink-0 items-center border-b border-border px-3">
         <Link href="/dashboard" aria-label="SUper home"
-          className={`px-2.5 text-2xl font-black tracking-tight whitespace-nowrap transition-opacity duration-200 ${isCollapsed && canToggle ? "pointer-events-none opacity-0" : "opacity-100"}`}>
-          <span className="text-primary">SU</span><span className={`transition-opacity duration-200 ${isCollapsed ? "opacity-0" : "opacity-100"}`}>per</span>
+          className={`px-2.5 text-2xl font-black tracking-tight whitespace-nowrap transition-opacity ${isCollapsed && canToggle ? "pointer-events-none opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>
+          <span className="text-primary">SU</span><span className={`transition-opacity ${isCollapsed ? "opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>per</span>
         </Link>
         {canToggle && (
           <Button variant="ghost" size="icon" onClick={toggleSidebar} aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className={`absolute top-1/2 -translate-y-1/2 text-muted-foreground transition-[left,right] duration-300 hover:text-foreground ${isCollapsed ? "left-4" : "right-3"}`}>
-            {isCollapsed ? <PanelLeftOpen className="size-5" /> : <PanelLeftClose className="size-5" />}
+            className="absolute top-1/2 right-4 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+            <PanelLeftClose className={`size-5 transition-transform duration-300 ${isCollapsed ? "rotate-180" : ""}`} />
           </Button>
         )}
       </div>
@@ -220,9 +222,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <button onClick={logOut} title={isCollapsed ? "Log out" : undefined}
           className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
           <LogOut size={20} className="shrink-0" />
-          <span className={`transition-opacity duration-200 ${isCollapsed ? "opacity-0" : "opacity-100"}`}>Log out</span>
+          <span className={`transition-opacity ${isCollapsed ? "opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>Log out</span>
         </button>
-        <div className={`flex gap-3 px-3.5 pt-1 text-xs whitespace-nowrap text-muted-foreground transition-opacity duration-200 ${isCollapsed ? "pointer-events-none opacity-0" : "opacity-100"}`}>
+        <div className={`flex gap-3 px-3.5 pt-1 text-xs whitespace-nowrap text-muted-foreground transition-opacity ${isCollapsed ? "pointer-events-none opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>
           <Link href="/terms" className="hover:text-foreground">Terms</Link>
           <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
         </div>
@@ -234,7 +236,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <div className="flex h-screen bg-background overflow-hidden relative">
       {/* Desktop Sidebar */}
       <aside className={`${sidebarCollapsed || isTablet ? "w-[72px]" : "w-64"} hidden shrink-0 flex-col overflow-hidden border-r border-border bg-background transition-[width] duration-300 ease-out md:flex`}>
-        <SidebarContent isCollapsed={sidebarCollapsed || isTablet} canToggle={!isTablet} />
+        {renderSidebar(sidebarCollapsed || isTablet, !isTablet)}
       </aside>
 
       {/* Mobile [ More ] sheet: the pages that don't fit in the bottom tab bar */}
@@ -324,6 +326,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   );
 }
 
+// First load (auth and account): the wordmark, gently pulsing.
+function FullScreenLoader() {
+  return (
+    <div className="flex h-screen items-center justify-center bg-background" aria-busy="true" aria-label="Loading">
+      <span className="animate-pulse text-3xl font-black tracking-tight"><span className="text-primary">SU</span>per</span>
+    </div>
+  );
+}
+
 function MobileNavItem({ href, icon, label, pathname }: { href: string; icon: React.ReactNode; label: string; pathname: string }) {
   const isActive = pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
   return (
@@ -340,7 +351,7 @@ function NavItem({ href, icon, label, pathname, isCollapsed }: { href: string; i
     <Link href={href} title={isCollapsed ? label : undefined} aria-current={isActive ? "page" : undefined}
       className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors ${isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
       <span className="shrink-0">{icon}</span>
-      <span className={`transition-opacity duration-200 ${isCollapsed ? "opacity-0" : "opacity-100"}`}>{label}</span>
+      <span className={`transition-opacity ${isCollapsed ? "opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>{label}</span>
     </Link>
   );
 }
