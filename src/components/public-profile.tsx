@@ -16,6 +16,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { PageMessage } from "@/components/page-header";
 import { ProjectTile, EmptyNote } from "@/components/project-tile";
 import { Badge } from "@/components/ui/badge";
+import { StorageImage } from "@/components/storage-image";
+import { MediaCarousel } from "@/components/media-carousel";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
@@ -118,8 +120,7 @@ export function PublicProfile({ uid }: { uid: string }) {
       <div className="flex flex-col items-center gap-6 rounded-3xl border border-border bg-card p-6 md:flex-row md:items-start md:p-8">
         <div className="flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/10 md:size-32">
           {profile.avatarUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={profile.avatarUrl} alt="" className="w-full h-full object-cover" />
+            <StorageImage src={profile.avatarUrl} alt="" size={128} priority />
           ) : (
             <span className="text-5xl font-bold text-primary">{(profile.fullName || profile.username || "?").charAt(0).toUpperCase()}</span>
           )}
@@ -173,9 +174,10 @@ export function PublicProfile({ uid }: { uid: string }) {
             {moments.map(m => (
               <div key={m.id} className="rounded-2xl border border-border bg-card p-4">
                 <p className="text-sm">{m.content}</p>
-                {m.media?.[0]?.url && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={m.media[0].url} alt={m.media[0].altText || ""} loading="lazy" className="mt-3 rounded-2xl max-h-80 object-cover" />
+                {m.media?.length > 0 && (
+                  <div className="mt-3 max-w-sm overflow-hidden rounded-xl">
+                    <MediaCarousel media={m.media} sizes="384px" />
+                  </div>
                 )}
               </div>
             ))}

@@ -25,7 +25,6 @@ function socialLabel(link: string) {
   return host || "Website";
 }
 import { useAuth } from "@/components/auth-provider";
-import { useRouter } from "next/navigation";
 
 import {
   Dialog,
@@ -36,13 +35,14 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { StorageImage } from "@/components/storage-image";
+import type { AnyDoc } from "@/lib/types";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
 
 export default function ProjectDetailsPage({ params }: { params: { id: string } }) {
   const { user } = useAuth();
-  const router = useRouter();
 
   const [project, setProject] = useState<GenericDoc | null>(null);
   const [userRole, setUserRole] = useState<"none" | "Member" | "Leader">("none");
@@ -55,7 +55,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
   const [pitch, setPitch] = useState("");
   const [applying, setApplying] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
-  const [events, setEvents] = useState<any[]>([]);
+  const [events, setEvents] = useState<AnyDoc[]>([]);
   const [myRoleTitle, setMyRoleTitle] = useState("");
 
   useEffect(() => {
@@ -133,8 +133,8 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
 
       setUserRole("Member");
       toast.success("Joined successfully!");
-    } catch (e: any) {
-      toast.error(e.message);
+    } catch (e) {
+      toast.error((e as Error)?.message);
     }
   };
 
@@ -145,8 +145,8 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
 
       setUserRole("none");
       toast.success("Left project.");
-    } catch (e: any) {
-      toast.error(e.message);
+    } catch (e) {
+      toast.error((e as Error)?.message);
     }
   };
 
@@ -160,8 +160,8 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
       setModalOpen(false);
       setPitch("");
       setTargetRole("");
-    } catch (err: any) {
-      toast.error(err.message);
+    } catch (err) {
+      toast.error((err as Error)?.message);
     } finally {
       setApplying(false);
     }
@@ -179,8 +179,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
       <div className="flex flex-col items-center gap-6 rounded-3xl border border-border bg-card p-6 text-center md:flex-row md:items-start md:p-8 md:text-left">
         <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-primary/10 text-4xl font-bold text-primary md:size-28">
           {project.logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={project.logoUrl} alt={project.name} className="w-full h-full object-cover" />
+            <StorageImage src={project.logoUrl} alt={project.name} size={112} priority />
           ) : (
             project.name?.charAt(0).toUpperCase()
           )}
@@ -334,8 +333,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
               <Link key={m.id} href={`/profile/${m.id}`} className="flex items-center gap-3 rounded-2xl border border-border p-3 transition-colors hover:border-foreground/20 hover:bg-muted/40">
                 <div className="size-11 shrink-0 overflow-hidden rounded-full bg-secondary">
                   {m.avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={m.avatarUrl} alt="" className="w-full h-full object-cover" />
+                    <StorageImage src={m.avatarUrl} alt="" size={44} />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center bg-primary/10 text-primary font-bold">
                       {(m.fullName || m.username || "?").charAt(0)}

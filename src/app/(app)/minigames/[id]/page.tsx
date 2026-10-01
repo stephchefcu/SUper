@@ -12,6 +12,10 @@ import { useAuth } from "@/components/auth-provider";
 import { db, functions } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
+import { StorageImage } from "@/components/storage-image";
+
+// One row of /leaderboardCache/{gameId}.topPlayers (written by recordScore).
+type LeaderboardEntry = { userId: string; username: string; avatarUrl?: string; score: number };
 
 const GAMES_MAP: Record<string, string> = {
   wordsprint: "WordSprint",
@@ -37,7 +41,7 @@ export default function SingleGamePage({ params }: { params: { id: string } }) {
   const [inputLog, setInputLog] = useState<{t: number, k: string}[]>([]);
 
   // Leaderboard Cache
-  const [leaderboard, setLeaderboard] = useState<any[]>([]);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
 
   useEffect(() => {
     if (user?.userData?.gameScores?.[params.id]) {
@@ -84,8 +88,8 @@ export default function SingleGamePage({ params }: { params: { id: string } }) {
     try {
       const startGameFn = httpsCallable(functions, 'startGame');
       const res = await startGameFn({ gameId: params.id });
-      setSessionToken((res.data as any).sessionToken);
-    } catch (e) {
+      setSessionToken((res.data as { sessionToken: string }).sessionToken);
+    } catch {
       toast.error("Failed to start secure session.");
       setIsPlaying(false);
     }
@@ -231,7 +235,7 @@ export default function SingleGamePage({ params }: { params: { id: string } }) {
                   <div key={idx} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${p.userId === user?.uid ? "bg-primary/5" : ""}`}>
                     <span className={`w-6 text-center font-bold text-sm ${idx < 3 ? 'text-primary' : 'text-muted-foreground'}`}>{idx + 1}</span>
                     <div className="w-8 h-8 rounded-full bg-secondary overflow-hidden shrink-0">
-                      {p.avatarUrl && <img src={p.avatarUrl} alt="" className="w-full h-full object-cover" />}
+                      {p.avatarUrl && <StorageImage src={p.avatarUrl} alt="" size={32} />}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-bold text-sm truncate">{p.username}</p>

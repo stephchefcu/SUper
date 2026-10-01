@@ -16,6 +16,7 @@ import { ImageUpload } from "@/components/image-upload";
 import { useSettings } from "@/lib/useSettings";
 import { confirmAction } from "@/components/app-dialogs";
 import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
+import { StorageImage } from "@/components/storage-image";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -101,8 +102,8 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
            const chunked = userIds.slice(0,10); // Firestore IN limit
            const uQ = query(collection(db, "users"), where("__name__", "in", chunked));
            const uSnap = await getDocs(uQ);
-           const cache: Record<string, any> = {};
-           uSnap.forEach(d => { cache[d.id] = d.data(); });
+           const cache: Record<string, GenericDoc> = {};
+           uSnap.forEach(d => { cache[d.id] = { id: d.id, ...d.data() }; });
            setUsersCache(cache);
         }
 
@@ -374,7 +375,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
                   <div className="flex justify-between items-start">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-full bg-secondary overflow-hidden">
-                        {usersCache[app.userId]?.avatarUrl ? <img src={usersCache[app.userId]?.avatarUrl} alt="" /> : null}
+                        {usersCache[app.userId]?.avatarUrl ? <StorageImage src={usersCache[app.userId].avatarUrl} alt="" size={40} /> : null}
                       </div>
                       <div>
                         <p className="font-bold">{(usersCache[app.userId]?.fullName || usersCache[app.userId]?.username) || app.userId}</p>
@@ -413,7 +414,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
                     <tr key={m.id}>
                       <td className="px-6 py-4 font-bold flex items-center gap-3">
                         <div className="w-8 h-8 rounded-full bg-secondary overflow-hidden">
-                          {usersCache[m.id]?.avatarUrl ? <img src={usersCache[m.id]?.avatarUrl} alt="" /> : null}
+                          {usersCache[m.id]?.avatarUrl ? <StorageImage src={usersCache[m.id].avatarUrl} alt="" size={32} /> : null}
                         </div>
                         {(usersCache[m.id]?.fullName || usersCache[m.id]?.username) || m.id}
                       </td>

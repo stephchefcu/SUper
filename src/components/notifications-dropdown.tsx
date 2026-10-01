@@ -9,12 +9,12 @@ import { db } from "@/lib/firebase";
 import { collection, query, where, orderBy, limit, onSnapshot, doc, updateDoc, writeBatch } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 
-function formatTimeAgo(date: any) {
+function formatTimeAgo(date: { toDate(): Date } | Date | string | number | null | undefined) {
   if (!date) return "Just now";
   const now = new Date();
-  const past = date.toDate ? date.toDate() : new Date(date);
+  const past = typeof date === "object" && "toDate" in date ? date.toDate() : new Date(date);
   const diffInSeconds = Math.floor((now.getTime() - past.getTime()) / 1000);
-  
+
   if (diffInSeconds < 60) return "Just now";
   if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)}m ago`;
   if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)}h ago`;
@@ -32,7 +32,7 @@ export function NotificationsDropdown() {
 
   useEffect(() => {
     if (!user) return;
-    
+
     // Limits to 50 for performance and cost as mandated by Canvas
     const q = query(
       collection(db, "notifications"),
@@ -96,8 +96,8 @@ export function NotificationsDropdown() {
             </div>
           ) : (
             notifications.map((n) => (
-              <div 
-                key={n.id} 
+              <div
+                key={n.id}
                 onClick={() => markAsReadAndNavigate(n)}
                 className={`p-4 border-b border-border hover:bg-secondary/50 cursor-pointer transition-colors flex gap-3 ${!n.isRead ? 'bg-primary/5' : ''}`}
               >

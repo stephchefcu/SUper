@@ -16,7 +16,11 @@ const nextConfig = {
   async rewrites() {
     return [{ source: '/@:username', destination: '/u/:username' }];
   },
+  // Uploads are resized on demand to the displayed width and cached (see components/storage-image.tsx).
+  // Upload URLs are immutable (unique file names), so optimized copies can be cached for a long time.
   images: {
+    formats: ['image/avif', 'image/webp'],
+    minimumCacheTTL: 60 * 60 * 24 * 30,
     remotePatterns: [
       {
         protocol: 'https',

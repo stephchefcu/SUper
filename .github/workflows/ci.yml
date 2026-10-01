@@ -70,8 +70,12 @@ jobs:
 
       - run: npm ci
 
+      # Lint runs here (the build itself skips it, so a lint slip never blocks a deploy).
+      - name: Lint
+        run: npm run lint
+
       # Placeholder public config: the build only needs the variables to exist. Real values live in
-      # Vercel; the App Check debug token is never set outside a developer's machine.
+      # the host (apphosting.yaml); the App Check debug token is never set outside a developer's machine.
       - name: Build
         run: npm run build
         env:

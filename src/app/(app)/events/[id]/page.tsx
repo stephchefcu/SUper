@@ -17,6 +17,7 @@ import { RichText } from "@/components/rich-text";
 import { joinEvent, leaveEvent, checkInTicket, getWaitlistPositions } from "@/lib/events";
 import { QRCodeSVG } from "qrcode.react";
 import { confirmAction } from "@/components/app-dialogs";
+import { StorageImage } from "@/components/storage-image";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -156,8 +157,8 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
     try {
       await leaveEvent(user.uid, event.id);
       toast.success(waitlistStatus ? "Left waitlist." : "Registration cancelled successfully!");
-    } catch (e: any) {
-      toast.error("Cancellation failed: " + e.message);
+    } catch (e) {
+      toast.error("Cancellation failed: " + (e as Error)?.message);
     } finally {
       setLoading(false);
     }
@@ -224,8 +225,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
 
         <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-secondary md:w-1/2">
           {event.coverImageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={event.coverImageUrl} alt="" className="size-full object-cover" />
+            <StorageImage src={event.coverImageUrl} alt="" sizes="(max-width: 768px) 100vw, 480px" priority />
           ) : (
             <CoverPlaceholder label={event.title} />
           )}
@@ -261,8 +261,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
               {attendeePreview.map((a) => (
                 <div key={a.userId} className="flex size-10 items-center justify-center overflow-hidden rounded-full border-2 border-card bg-primary/10 text-sm font-semibold text-primary">
                   {a.avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={a.avatarUrl} alt="Attendee" className="w-full h-full object-cover" />
+                    <StorageImage src={a.avatarUrl} alt="" size={40} />
                   ) : (
                     <UserIcon className="size-4" />
                   )}
@@ -531,8 +530,8 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
       });
       toast.success('Moment shared with the community!');
       onDone();
-    } catch(e: any) {
-      toast.error('Failed to post: ' + e.message);
+    } catch (e) {
+      toast.error('Failed to post: ' + (e as Error)?.message);
     } finally {
       setLoading(false);
     }

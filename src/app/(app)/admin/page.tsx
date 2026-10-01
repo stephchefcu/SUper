@@ -20,6 +20,7 @@ import { RichText } from "@/components/rich-text";
 import { useRouter } from "next/navigation";
 import { LegalMarkdown } from "@/components/legal-document";
 import { confirmAction } from "@/components/app-dialogs";
+import { StorageImage } from "@/components/storage-image";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDoc = { id: string; [key: string]: any };
@@ -500,8 +501,7 @@ function UserDirectory() {
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-xl bg-secondary overflow-hidden shrink-0">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      {(u.avatarUrl || u.photoURL) && <img src={u.avatarUrl || u.photoURL} alt="" className="w-full h-full object-cover" />}
+                      {(u.avatarUrl || u.photoURL) && <StorageImage src={u.avatarUrl || u.photoURL} alt="" size={36} />}
                     </div>
                     <div>
                       <p className="font-bold">{u.fullName || u.displayName || "Unnamed"}</p>

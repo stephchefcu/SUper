@@ -6,16 +6,43 @@ import { httpsCallable } from "firebase/functions";
 import { toast } from "sonner";
 import { functions } from "@/lib/firebase";
 
+// Phones have no arrow keys or Space bar: a swipe on a game board sends the matching arrow key and a
+// tap sends Space, so every game keeps a single keyboard handler.
+function pressKey(key: string, code = key) {
+  window.dispatchEvent(new KeyboardEvent("keydown", { key, code }));
+}
+
+function useSwipeKeys() {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  return {
+    onTouchStart: (e: React.TouchEvent) => {
+      const t = e.touches[0];
+      start.current = { x: t.clientX, y: t.clientY };
+    },
+    onTouchEnd: (e: React.TouchEvent) => {
+      const from = start.current;
+      start.current = null;
+      if (!from) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - from.x;
+      const dy = t.clientY - from.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return; // a tap, not a swipe
+      pressKey(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "ArrowRight" : "ArrowLeft") : (dy > 0 ? "ArrowDown" : "ArrowUp"));
+    },
+  };
+}
+
 export function SnakeGame({ onGameOver }: { onGameOver: (score: number) => void }) {
+  const swipe = useSwipeKeys();
   const [snake, setSnake] = useState([{ x: 10, y: 10 }]);
   const [food, setFood] = useState({ x: 5, y: 5 });
   const [dir, setDir] = useState({ x: 0, y: -1 });
   const [score, setScore] = useState(0);
   const [isDead, setIsDead] = useState(false);
-  
+
   const dirRef = useRef(dir);
   dirRef.current = dir;
-  
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       switch (e.key) {
@@ -35,13 +62,13 @@ export function SnakeGame({ onGameOver }: { onGameOver: (score: number) => void 
       setSnake((prev) => {
         const head = prev[0];
         const newHead = { x: head.x + dirRef.current.x, y: head.y + dirRef.current.y };
-        
+
         if (newHead.x < 0 || newHead.x >= 20 || newHead.y < 0 || newHead.y >= 20 || prev.some(seg => seg.x === newHead.x && seg.y === newHead.y)) {
           setIsDead(true);
           onGameOver(score);
           return prev;
         }
-        
+
         const newSnake = [newHead, ...prev];
         if (newHead.x === food.x && newHead.y === food.y) {
           setScore(s => s + 100);
@@ -56,22 +83,22 @@ export function SnakeGame({ onGameOver }: { onGameOver: (score: number) => void 
   }, [isDead, food, score, onGameOver]);
 
   return (
-    <div className="flex flex-col items-center">
-      <div className="text-xl font-bold mb-4 text-primary">Score: {score}</div>
-      <div className="w-[300px] h-[300px] sm:w-[400px] sm:h-[400px] bg-secondary/30 relative border-4 border-foreground rounded-lg overflow-hidden">
-        <div 
-          className="absolute bg-destructive rounded-full" 
-          style={{ width: '5%', height: '5%', left: `${food.x * 5}%`, top: `${food.y * 5}%` }} 
+    <div className="flex w-full flex-col items-center">
+      <div className="mb-4 text-lg font-semibold">Score: {score}</div>
+      <div {...swipe} className="relative size-[300px] touch-none overflow-hidden rounded-xl border border-border bg-muted sm:size-[400px]">
+        <div
+          className="absolute rounded-full bg-destructive"
+          style={{ width: '5%', height: '5%', left: `${food.x * 5}%`, top: `${food.y * 5}%` }}
         />
         {snake.map((seg, i) => (
-          <div 
-            key={i} 
-            className="absolute bg-foreground" 
-            style={{ width: '5%', height: '5%', left: `${seg.x * 5}%`, top: `${seg.y * 5}%` }} 
+          <div
+            key={i}
+            className="absolute rounded-[3px] bg-primary"
+            style={{ width: '5%', height: '5%', left: `${seg.x * 5}%`, top: `${seg.y * 5}%` }}
           />
         ))}
       </div>
-      <p className="mt-4 text-muted-foreground text-sm font-medium">Use Arrow Keys to move.</p>
+      <p className="mt-4 text-sm text-muted-foreground">Arrow keys or swipe to move.</p>
     </div>
   );
 }
@@ -144,15 +171,17 @@ export function ReflexGame({ onGameOver }: { onGameOver: (score: number) => void
   );
 }
 
+// Brain Match card faces: 8 pairs.
+const CARD_FACES = ["🚀", "🎨", "🧪", "📚", "🎵", "⚽", "🧠", "💡"];
+
 export function BrainMatchGame({ onGameOver }: { onGameOver: (score: number) => void }) {
   const [cards, setCards] = useState<{id: number, val: string, flipped: boolean, matched: boolean}[]>([]);
   const [flippedIds, setFlippedIds] = useState<number[]>([]);
   const [misses, setMisses] = useState(0);
   const [startTime, setStartTime] = useState(0);
-  const emojis = ["??", "??", "??", "??", "??", "??", "??", "??"];
-  
+
   useEffect(() => {
-    const deck = [...emojis, ...emojis].map((val, i) => ({ id: i, val, flipped: false, matched: false }));
+    const deck = [...CARD_FACES, ...CARD_FACES].map((val, i) => ({ id: i, val, flipped: false, matched: false }));
     deck.sort(() => Math.random() - 0.5);
     setCards(deck);
     setStartTime(Date.now());
@@ -162,18 +191,18 @@ export function BrainMatchGame({ onGameOver }: { onGameOver: (score: number) => 
     if (flippedIds.length === 2) return;
     const card = cards.find(c => c.id === id);
     if (!card || card.flipped || card.matched) return;
-    
+
     const newFlipped = [...flippedIds, id];
     setFlippedIds(newFlipped);
     setCards(prev => prev.map(c => c.id === id ? { ...c, flipped: true } : c));
-    
+
     if (newFlipped.length === 2) {
       const [id1, id2] = newFlipped;
       const c1 = cards.find(c => c.id === id1)!;
       // use the value from initial cards array because state update is async
       const val1 = c1.val;
       const val2 = cards.find(c => c.id === id2)!.val;
-      
+
       if (val1 === val2) {
         setTimeout(() => {
           setCards(prev => {
@@ -197,17 +226,20 @@ export function BrainMatchGame({ onGameOver }: { onGameOver: (score: number) => 
   };
 
   return (
-    <div className="flex flex-col items-center">
-      <div className="text-xl font-bold mb-4 text-primary">Misses: {misses}</div>
-      <div className="grid grid-cols-4 gap-2 w-full max-w-[300px] sm:max-w-[400px]">
+    <div className="flex w-full flex-col items-center">
+      <div className="mb-4 text-lg font-semibold">Misses: {misses}</div>
+      <div className="grid w-full max-w-[320px] grid-cols-4 gap-2 sm:max-w-[400px]">
         {cards.map(c => (
-          <div 
-            key={c.id} 
+          <button
+            key={c.id}
+            type="button"
             onClick={() => handleFlip(c.id)}
-            className={`aspect-square flex items-center justify-center text-4xl rounded-xl cursor-pointer transition-all duration-300 ${c.matched ? 'bg-green-100 opacity-50' : c.flipped ? 'bg-primary/20' : 'bg-foreground'}`}
+            disabled={c.matched}
+            aria-label={c.flipped || c.matched ? c.val : "Hidden card"}
+            className={`flex aspect-square items-center justify-center rounded-xl text-3xl transition-all duration-300 sm:text-4xl ${c.matched ? "bg-success/10 opacity-60" : c.flipped ? "bg-primary/10" : "bg-primary hover:bg-primary/90"}`}
           >
-            {(c.flipped || c.matched) ? c.val : ''}
-          </div>
+            {(c.flipped || c.matched) ? c.val : ""}
+          </button>
         ))}
       </div>
     </div>
@@ -331,9 +363,9 @@ export function PixelSprintGame({ onGameOver }: { onGameOver: (score: number) =>
   const [isJumping, setIsJumping] = useState(false);
   const [obstacleX, setObstacleX] = useState(100);
   const [isDead, setIsDead] = useState(false);
-  
+
   const jumpRef = useRef(false);
-  
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.code === "Space" && !jumpRef.current && !isDead) {
@@ -358,7 +390,7 @@ export function PixelSprintGame({ onGameOver }: { onGameOver: (score: number) =>
            next = 100;
            setScore(s => s + 100);
         }
-        
+
         // collision roughly at x=10 to x=20
         if (next > 5 && next < 15 && !jumpRef.current) {
           setIsDead(true);
@@ -371,44 +403,38 @@ export function PixelSprintGame({ onGameOver }: { onGameOver: (score: number) =>
   }, [isDead, score, onGameOver]);
 
   return (
-    <div className="flex flex-col items-center w-full max-w-lg">
-      <div className="text-xl font-bold mb-4 text-primary">Score: {score}</div>
-      <div className="w-full h-48 bg-secondary/30 relative border-b-4 border-foreground overflow-hidden rounded-t-3xl">
-        <div 
-          className="absolute left-[10%] w-10 h-10 bg-foreground rounded-lg transition-all duration-300 ease-out"
+    <div className="flex w-full max-w-lg flex-col items-center">
+      <div className="mb-4 text-lg font-semibold">Score: {score}</div>
+      <div onPointerDown={() => pressKey(" ", "Space")} className="relative h-48 w-full cursor-pointer touch-none overflow-hidden rounded-t-2xl border-b-4 border-foreground bg-muted select-none">
+        <div
+          className="absolute left-[10%] size-10 rounded-lg bg-primary transition-all duration-300 ease-out"
           style={{ bottom: isJumping ? '80px' : '0px' }}
         />
-        <div 
+        <div
           className="absolute bottom-0 w-8 h-12 bg-destructive rounded-t-md"
           style={{ left: `${obstacleX}%` }}
         />
       </div>
-      <p className="mt-4 text-muted-foreground text-sm font-medium">Press SPACE to jump.</p>
+      <p className="mt-4 text-sm text-muted-foreground">Press Space or tap to jump.</p>
     </div>
   );
 }
 
+function addRandomTile(currentGrid: number[]) {
+  const emptySpots = currentGrid.map((val, i) => val === 0 ? i : null).filter(val => val !== null) as number[];
+  if (emptySpots.length === 0) return currentGrid;
+  const spot = emptySpots[Math.floor(Math.random() * emptySpots.length)];
+  const newGrid = [...currentGrid];
+  newGrid[spot] = Math.random() < 0.9 ? 2 : 4;
+  return newGrid;
+}
+
 export function Grid2048Game({ onGameOver }: { onGameOver: (score: number) => void }) {
-  const [grid, setGrid] = useState<number[]>([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]);
+  const swipe = useSwipeKeys();
+  // Starts with two random tiles.
+  const [grid, setGrid] = useState<number[]>(() => addRandomTile(addRandomTile(Array(16).fill(0))));
   const [score, setScore] = useState(0);
   const [isOver, setIsOver] = useState(false);
-
-  // Initialize with 2 tiles
-  useEffect(() => {
-    let initialGrid = [...grid];
-    initialGrid = addRandomTile(initialGrid);
-    initialGrid = addRandomTile(initialGrid);
-    setGrid(initialGrid);
-  }, []);
-
-  const addRandomTile = (currentGrid: number[]) => {
-    const emptySpots = currentGrid.map((val, i) => val === 0 ? i : null).filter(val => val !== null) as number[];
-    if (emptySpots.length === 0) return currentGrid;
-    const spot = emptySpots[Math.floor(Math.random() * emptySpots.length)];
-    const newGrid = [...currentGrid];
-    newGrid[spot] = Math.random() < 0.9 ? 2 : 4;
-    return newGrid;
-  };
 
   useEffect(() => {
     if (isOver) return;
@@ -416,14 +442,14 @@ export function Grid2048Game({ onGameOver }: { onGameOver: (score: number) => vo
       let moved = false;
       let newGrid = [...grid];
       let newScore = score;
-      
+
       const slide = (row: number[]) => {
-        let arr = row.filter(val => val);
+        const arr = row.filter(val => val);
         for(let i=0; i<arr.length-1; i++){
-          if(arr[i] === arr[i+1]){ 
-            arr[i] *= 2; 
+          if(arr[i] === arr[i+1]){
+            arr[i] *= 2;
             newScore += arr[i];
-            arr.splice(i+1, 1); 
+            arr.splice(i+1, 1);
           }
         }
         while(arr.length < 4) arr.push(0);
@@ -476,34 +502,34 @@ export function Grid2048Game({ onGameOver }: { onGameOver: (score: number) => vo
   }, [grid, score, isOver, onGameOver]);
 
   const colors: Record<number, string> = {
-    0: "bg-secondary/20",
-    2: "bg-secondary text-secondary-foreground",
-    4: "bg-orange-100 text-orange-900",
-    8: "bg-orange-300 text-orange-900",
-    16: "bg-orange-500 text-white",
-    32: "bg-red-500 text-white",
-    64: "bg-red-600 text-white",
-    128: "bg-yellow-400 text-yellow-900",
-    256: "bg-yellow-500 text-yellow-900",
-    512: "bg-yellow-600 text-white",
-    1024: "bg-primary text-white",
+    0: "bg-background/70",
+    2: "bg-background text-foreground shadow-sm",
+    4: "bg-primary/10 text-primary",
+    8: "bg-primary/20 text-primary",
+    16: "bg-primary/35 text-primary",
+    32: "bg-primary/50 text-white",
+    64: "bg-primary/65 text-white",
+    128: "bg-primary/80 text-white",
+    256: "bg-primary/90 text-white",
+    512: "bg-primary text-white",
+    1024: "bg-[#6b0020] text-white",
     2048: "bg-foreground text-background"
   };
 
   return (
-    <div className="flex flex-col items-center">
-      <div className="text-xl font-bold mb-4 text-primary">Score: {score}</div>
-      <div className="w-[300px] h-[300px] bg-secondary/30 rounded-xl p-2 grid grid-cols-4 gap-2">
+    <div className="flex w-full flex-col items-center">
+      <div className="mb-4 text-lg font-semibold">Score: {score}</div>
+      <div {...swipe} className="grid size-[300px] touch-none grid-cols-4 gap-2 rounded-xl bg-muted p-2 sm:size-[340px]">
         {grid.map((val, i) => (
-          <div 
-            key={i} 
+          <div
+            key={i}
             className={`flex items-center justify-center rounded-lg font-black text-2xl transition-colors ${colors[val] || "bg-foreground text-background"}`}
           >
             {val > 0 ? val : ""}
           </div>
         ))}
       </div>
-      <p className="mt-4 text-muted-foreground text-sm font-medium">Use Arrow Keys to merge tiles.</p>
+      <p className="mt-4 text-sm text-muted-foreground">Arrow keys or swipe to merge tiles.</p>
     </div>
   );
 }
