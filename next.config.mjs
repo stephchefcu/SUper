@@ -31,7 +31,7 @@ const nextConfig = {
 };
 
 // Source maps are uploaded to Sentry only when SENTRY_AUTH_TOKEN / SENTRY_ORG / SENTRY_PROJECT are set
-// (in Vercel); otherwise the build is unchanged.
+// (in the host: apphosting.yaml on Firebase App Hosting); otherwise the build is unchanged.
 export default withSentryConfig(nextConfig, {
   org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT,
