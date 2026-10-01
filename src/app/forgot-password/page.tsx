@@ -31,7 +31,7 @@ export default function ForgotPasswordPage() {
     <div className="flex min-h-screen items-center justify-center bg-background p-4">
       <div className="w-full max-w-md space-y-8">
         <div className="text-center space-y-2">
-          <h1 className="text-4xl font-black tracking-tight">
+          <h1 className="text-3xl md:text-4xl font-bold tracking-tight">
             <span className="text-primary">SU</span>
             <span>per</span>
           </h1>
@@ -54,7 +54,7 @@ export default function ForgotPasswordPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="rounded-2xl h-14 px-6 border-border focus-visible:ring-primary"
+                className="border-border focus-visible:ring-primary"
               />
             </div>
             
@@ -62,10 +62,10 @@ export default function ForgotPasswordPage() {
               <p className="text-destructive text-sm font-medium">{errorMessage}</p>
             )}
 
-            <Button 
+            <Button size="lg" 
               type="submit" 
               disabled={status === "loading" || !email}
-              className="w-full btn-spring rounded-2xl h-14 text-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90"
+              className="w-full"
             >
               {status === "loading" ? "Sending..." : "Send Reset Link"}
             </Button>

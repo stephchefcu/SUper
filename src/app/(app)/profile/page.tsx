@@ -9,13 +9,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { useSettings } from "@/lib/useSettings";
-import { Shield, Sparkles, Globe, Share2, Settings, Bookmark, QrCode, FileText, CheckCircle2, ChevronRight, X, ExternalLink, Activity } from "lucide-react";
+import { Shield, Globe, Share2, Settings, Bookmark, QrCode, FileText, ExternalLink, Activity } from "lucide-react";
 import Link from "next/link";
 import { db, auth } from "@/lib/firebase";
 import { updatePassword, updateProfile, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider, GoogleAuthProvider } from "firebase/auth";
 import { collection, query, where, getDocs, doc, updateDoc, orderBy, limit as dbLimit, collectionGroup, getDoc } from "firebase/firestore";
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
 import { getWaitlistPositions } from "@/lib/events";
@@ -250,7 +250,7 @@ export default function ProfilePage() {
             </div>
             <p className="text-xs text-muted-foreground font-medium">Complete your profile to unlock Collab Applications!</p>
           </div>
-          <Button variant="outline" className="rounded-2xl shrink-0 font-bold text-primary border-primary hover:bg-primary/10" onClick={() => {
+          <Button variant="outline" className="shrink-0 text-primary border-primary hover:bg-primary/10" onClick={() => {
             const tabsTrigger = document.querySelector('[value="settings"]') as HTMLElement;
             if (tabsTrigger) tabsTrigger.click();
           }}>
@@ -260,7 +260,7 @@ export default function ProfilePage() {
       )}
 
       {/* 1. Profile Hero Section */}
-      <div className="bg-white rounded-[2rem] border border-border p-6 md:p-10 flex flex-col md:flex-row gap-8 items-center md:items-start relative overflow-hidden">
+      <div className="bg-white rounded-3xl border border-border p-6 md:p-10 flex flex-col md:flex-row gap-8 items-center md:items-start relative overflow-hidden">
         <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3" />
         
         {/* Avatar */}
@@ -269,7 +269,7 @@ export default function ProfilePage() {
             // eslint-disable-next-line @next/next/no-img-element
             <img src={user.photoURL} alt="Avatar" className="w-full h-full object-cover" />
           ) : (
-            <span className="text-6xl font-black text-muted-foreground">{displayName.charAt(0).toUpperCase()}</span>
+            <span className="text-6xl font-bold text-muted-foreground">{displayName.charAt(0).toUpperCase()}</span>
           )}
           {userData.role === 'admin' || userData.role === 'SuperAdmin' ? (
             <div className="absolute -bottom-2 -right-2 bg-foreground text-background p-2 rounded-full z-20">
@@ -282,7 +282,7 @@ export default function ProfilePage() {
         <div className="flex-1 text-center md:text-left z-10 w-full space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <h1 className="text-3xl md:text-4xl font-black tracking-tight flex items-center justify-center md:justify-start gap-2">
+              <h1 className="text-3xl md:text-4xl font-bold tracking-tight flex items-center justify-center md:justify-start gap-2">
                 {displayName}
                 {userData.isAvailableForProjects !== false && (
                   <Badge className="bg-green-500/10 text-green-600 hover:bg-green-500/20 border-0 rounded-2xl text-xs font-bold px-2 py-0.5">Available for Projects</Badge>
@@ -306,11 +306,11 @@ export default function ProfilePage() {
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-2">
             {userData.externalLinks?.linkedin && (
                <Link href={userData.externalLinks.linkedin} target="_blank">
-                 <Button variant="outline" size="sm" className="rounded-2xl font-bold btn-spring"><ExternalLink className="w-4 h-4 mr-2"/> LinkedIn</Button>
+                 <Button variant="outline" size="sm"><ExternalLink className="w-4 h-4 mr-2"/> LinkedIn</Button>
                </Link>
             )}
-            <Button variant="outline" size="sm" className="rounded-2xl font-bold btn-spring" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/@${user.username}`); toast.success("Profile link copied!"); }}><Share2 className="w-4 h-4 mr-2" /> Share Profile</Button>
-            <Button size="sm" className="rounded-2xl font-bold btn-spring bg-foreground text-background" onClick={() => {
+            <Button variant="outline" size="sm" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/@${user.username}`); toast.success("Profile link copied!"); }}><Share2 className="w-4 h-4 mr-2" /> Share Profile</Button>
+            <Button size="sm" className="bg-foreground text-background" onClick={() => {
               const tabsTrigger = document.querySelector('[value="settings"]') as HTMLElement;
               if (tabsTrigger) tabsTrigger.click();
             }}>
@@ -322,23 +322,23 @@ export default function ProfilePage() {
 
       {/* 2. Tab Navigation Area */}
       <Tabs defaultValue="overview" className="w-full">
-        <TabsList className="bg-transparent border-0 h-auto p-0 flex gap-2 overflow-x-auto pb-2 snap-x mb-6">
-          <TabsTrigger value="overview" className="snap-start rounded-2xl px-6 py-2.5 font-bold border border-border bg-white data-[state=active]:bg-foreground data-[state=active]:text-background transition-colors shrink-0">
+        <TabsList className="mb-6 flex h-auto! w-full snap-x justify-start gap-2 overflow-x-auto bg-transparent p-0 no-scrollbar">
+          <TabsTrigger value="overview" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
             Overview
           </TabsTrigger>
-          <TabsTrigger value="tickets" className="snap-start rounded-2xl px-6 py-2.5 font-bold border border-border bg-white data-[state=active]:bg-foreground data-[state=active]:text-background transition-colors shrink-0">
+          <TabsTrigger value="tickets" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
             <QrCode className="w-4 h-4 mr-2" /> My Tickets
           </TabsTrigger>
-          <TabsTrigger value="vault" className="snap-start rounded-2xl px-6 py-2.5 font-bold border border-border bg-white data-[state=active]:bg-foreground data-[state=active]:text-background transition-colors shrink-0">
+          <TabsTrigger value="vault" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
             <Bookmark className="w-4 h-4 mr-2" /> Private Vault
           </TabsTrigger>
-          <TabsTrigger value="settings" className="snap-start rounded-2xl px-6 py-2.5 font-bold border border-border bg-white data-[state=active]:bg-foreground data-[state=active]:text-background transition-colors shrink-0">
+          <TabsTrigger value="settings" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
             <Settings className="w-4 h-4 mr-2" /> Settings
           </TabsTrigger>
         </TabsList>
 
         {/* Tab A: Overview */}
-        <TabsContent value="overview" className="space-y-8 outline-none">
+        <TabsContent value="overview" className="space-y-8 outline-hidden">
           <section>
             <h2 className="text-xl font-bold mb-4">Projects I Lead</h2>
             {loading ? <p className="text-muted-foreground font-bold">Loading...</p> : ledProjects.length === 0 ? (
@@ -392,7 +392,7 @@ export default function ProfilePage() {
         </TabsContent>
 
         {/* Tab B: My Tickets */}
-        <TabsContent value="tickets" className="outline-none space-y-4">
+        <TabsContent value="tickets" className="outline-hidden space-y-4">
           {loading ? <p className="text-muted-foreground font-bold">Loading...</p> : myEvents.length === 0 ? (
             <div className="bg-white border border-border rounded-3xl p-8 text-center">
               <p className="text-muted-foreground font-bold">You have no upcoming tickets.</p>
@@ -409,7 +409,7 @@ export default function ProfilePage() {
                   <p className="text-muted-foreground font-medium mt-1">{e.location}</p>
                 </div>
                 <Link href={`/events/${e.id}`}>
-                  <Button className="w-full md:w-auto rounded-2xl h-12 px-8 font-bold bg-foreground text-background hover:bg-foreground/90 btn-spring shrink-0">
+                  <Button className="w-full md:w-auto bg-foreground text-background hover:bg-foreground/90 shrink-0">
                     <QrCode className="w-5 h-5 mr-2" /> {e.attendeeStatus === "Waitlisted" ? "View Event" : "View Ticket"}
                   </Button>
                 </Link>
@@ -419,7 +419,7 @@ export default function ProfilePage() {
         </TabsContent>
 
         {/* Tab C: Private Vault */}
-        <TabsContent value="vault" className="outline-none space-y-6">
+        <TabsContent value="vault" className="outline-hidden space-y-6">
           {reports.length === 0 ? (
             <div className="bg-secondary/50 rounded-3xl p-8 text-center border border-border border-dashed">
                <FileText className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
@@ -429,9 +429,9 @@ export default function ProfilePage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {reports.map(r => (
-                <div key={r.id} className="bg-white p-6 rounded-3xl border border-border space-y-3 shadow-sm hover:border-primary transition-colors cursor-pointer btn-spring">
+                <div key={r.id} className="bg-white p-6 rounded-3xl border border-border space-y-3 shadow-xs hover:border-primary transition-colors cursor-pointer btn-spring">
                   <div className="flex justify-between items-start">
-                    <h4 className="font-black text-lg leading-tight pr-4">{r.generatedTitle || "MindSpark Report"}</h4>
+                    <h4 className="font-bold text-lg leading-tight pr-4">{r.generatedTitle || "MindSpark Report"}</h4>
                     <span className="text-xs font-bold text-primary bg-primary/10 px-2 py-1 rounded-md capitalize shrink-0">{r.aiPersona}Spark</span>
                   </div>
                   <p className="text-sm font-medium text-muted-foreground line-clamp-3">{r.theVerdict}</p>
@@ -445,7 +445,7 @@ export default function ProfilePage() {
         </TabsContent>
 
         {/* Tab D: Settings */}
-        <TabsContent value="settings" className="outline-none bg-white p-8 rounded-[32px] border border-border space-y-8">
+        <TabsContent value="settings" className="outline-hidden bg-white p-8 rounded-3xl border border-border space-y-8">
           
           <section className="space-y-4">
             <h3 className="font-bold text-xl border-b border-border pb-4">Account & Security</h3>
@@ -464,7 +464,7 @@ export default function ProfilePage() {
                     value={newPassword} 
                     onChange={e=>setNewPassword(e.target.value)} 
                     placeholder="Enter new password to change..." 
-                    className="rounded-full h-12 px-6" 
+                    className="rounded-full" 
                   />
                   <p className="text-xs text-muted-foreground font-medium pl-2">Leave blank if you don't want to change your password. Note: Only applies to email/password logins.</p>
                 </div>
@@ -495,16 +495,16 @@ export default function ProfilePage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className="text-sm font-bold">Display Name</label>
-                <Input value={displayName} onChange={e=>setDisplayName(e.target.value)} className="rounded-2xl h-12 px-6" />
+                <Input value={displayName} onChange={e=>setDisplayName(e.target.value)} />
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-bold">Username</label>
-                <Input value={user.username || ""} disabled className="rounded-2xl h-12 px-6 opacity-50 cursor-not-allowed" />
+                <Input value={user.username || ""} disabled className="opacity-50 cursor-not-allowed" />
               </div>
             </div>
             <div className="space-y-2">
               <label className="text-sm font-bold">Bio</label>
-              <Textarea value={bio} onChange={e=>setBio(e.target.value)} placeholder="Aspiring software engineer..." className="rounded-2xl p-4 min-h-[100px] resize-none" />
+              <Textarea value={bio} onChange={e=>setBio(e.target.value)} placeholder="Aspiring software engineer..." className="p-4 min-h-[100px] resize-none" />
             </div>
           </section>
 
@@ -514,7 +514,7 @@ export default function ProfilePage() {
               <div className="space-y-2">
                 <label className="text-sm font-bold">Intended Major</label>
                 <Select value={intendedMajor} onValueChange={val => setIntendedMajor(val ?? "")}>
-                  <SelectTrigger className="rounded-2xl h-12 px-6">
+                  <SelectTrigger>
                     <SelectValue placeholder="Select Major" />
                   </SelectTrigger>
                   <SelectContent>
@@ -528,7 +528,7 @@ export default function ProfilePage() {
               <div className="space-y-2">
                 <label className="text-sm font-bold">Dream University</label>
                 <Select value={dreamUni} onValueChange={val => setDreamUni(val ?? "")}>
-                  <SelectTrigger className="rounded-2xl h-12 px-6">
+                  <SelectTrigger>
                     <SelectValue placeholder="Select University" />
                   </SelectTrigger>
                   <SelectContent>
@@ -541,11 +541,11 @@ export default function ProfilePage() {
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-bold">Skills (comma separated)</label>
-                <Input value={skillsStr} onChange={e=>setSkillsStr(e.target.value)} placeholder="Python, React, UI Design" className="rounded-2xl h-12 px-6" />
+                <Input value={skillsStr} onChange={e=>setSkillsStr(e.target.value)} placeholder="Python, React, UI Design" />
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-bold">Languages (comma separated)</label>
-                <Input value={languagesStr} onChange={e=>setLanguagesStr(e.target.value)} placeholder="English, Spanish" className="rounded-2xl h-12 px-6" />
+                <Input value={languagesStr} onChange={e=>setLanguagesStr(e.target.value)} placeholder="English, Spanish" />
               </div>
             </div>
           </section>
@@ -562,14 +562,14 @@ export default function ProfilePage() {
               ] as const).map(([key, label, placeholder]) => (
                 <div key={key} className="space-y-2">
                   <label className="text-sm font-bold">{label}</label>
-                  <Input value={links[key]} onChange={e => setLinks(l => ({ ...l, [key]: e.target.value }))} placeholder={placeholder} className="rounded-2xl h-12 px-6" />
+                  <Input value={links[key]} onChange={e => setLinks(l => ({ ...l, [key]: e.target.value }))} placeholder={placeholder} />
                 </div>
               ))}
             </div>
           </section>
 
           <div className="flex justify-end pt-4">
-            <Button onClick={handleSave} disabled={saving} className="rounded-2xl h-14 px-10 text-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
+            <Button size="lg" onClick={handleSave} disabled={saving} className="px-10">
               {saving ? "Saving..." : "Save Settings"}
             </Button>
           </div>
@@ -594,7 +594,7 @@ export default function ProfilePage() {
               Deleting your account hides your profile right away and removes your data after 14 days.
               You can change your mind by signing in during that time.
             </p>
-            <Button onClick={() => setDeleteOpen(true)} variant="outline" className="rounded-2xl font-bold border-destructive text-destructive hover:bg-destructive hover:text-white">
+            <Button onClick={() => setDeleteOpen(true)} variant="outline" className="border-destructive text-destructive hover:bg-destructive hover:text-white">
               Delete Account
             </Button>
           </section>
@@ -618,12 +618,12 @@ export default function ProfilePage() {
                 )}
                 <div className="space-y-2">
                   <label className="text-sm font-bold">Type your username (<span className="font-mono">{user?.username}</span>) to confirm</label>
-                  <Input value={deleteConfirm} onChange={e => setDeleteConfirm(e.target.value)} autoComplete="off" className="rounded-2xl h-12 px-4" />
+                  <Input value={deleteConfirm} onChange={e => setDeleteConfirm(e.target.value)} autoComplete="off" />
                 </div>
                 {usesPassword && (
                   <div className="space-y-2">
                     <label className="text-sm font-bold">Your password</label>
-                    <Input type="password" value={deletePassword} onChange={e => setDeletePassword(e.target.value)} autoComplete="current-password" className="rounded-2xl h-12 px-4" />
+                    <Input type="password" value={deletePassword} onChange={e => setDeletePassword(e.target.value)} autoComplete="current-password" />
                   </div>
                 )}
                 <label className="flex items-center gap-3 text-sm font-medium cursor-pointer">
@@ -632,11 +632,11 @@ export default function ProfilePage() {
                 </label>
               </div>
               <DialogFooter>
-                <Button variant="ghost" onClick={() => setDeleteOpen(false)} className="rounded-2xl">Cancel</Button>
+                <Button variant="ghost" onClick={() => setDeleteOpen(false)}>Cancel</Button>
                 <Button
                   onClick={handleRequestDeletion}
                   disabled={deleting || deleteConfirm.trim().toLowerCase() !== (user?.username || "") || (usesPassword && !deletePassword)}
-                  className="rounded-2xl font-bold bg-destructive text-white hover:bg-destructive/90"
+                  className="bg-destructive text-white hover:bg-destructive/90"
                 >
                   {deleting ? "Deleting..." : usesPassword ? "Delete my account" : "Confirm with Google & delete"}
                 </Button>

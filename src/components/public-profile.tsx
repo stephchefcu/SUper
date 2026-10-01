@@ -103,8 +103,8 @@ export function PublicProfile({ uid }: { uid: string }) {
   if (status === "unavailable" || !profile) {
     return (
       <div className="max-w-md mx-auto text-center py-24 space-y-4">
-        <h1 className="text-2xl font-black">This account is unavailable</h1>
-        <Link href="/community"><Button variant="outline" className="rounded-2xl font-bold">Back to Community</Button></Link>
+        <h1 className="text-2xl font-bold">This account is unavailable</h1>
+        <Link href="/community"><Button variant="outline">Back to Community</Button></Link>
       </div>
     );
   }
@@ -113,19 +113,19 @@ export function PublicProfile({ uid }: { uid: string }) {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-24">
-      <div className="bg-white rounded-[2rem] border border-border p-6 md:p-10 flex flex-col md:flex-row gap-8 items-center md:items-start">
+      <div className="bg-white rounded-3xl border border-border p-6 md:p-10 flex flex-col md:flex-row gap-8 items-center md:items-start">
         <div className="w-32 h-32 md:w-40 md:h-40 rounded-full bg-secondary border-4 border-white shrink-0 flex items-center justify-center overflow-hidden">
           {profile.avatarUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={profile.avatarUrl} alt="" className="w-full h-full object-cover" />
           ) : (
-            <span className="text-6xl font-black text-muted-foreground">{(profile.fullName || profile.username || "?").charAt(0).toUpperCase()}</span>
+            <span className="text-6xl font-bold text-muted-foreground">{(profile.fullName || profile.username || "?").charAt(0).toUpperCase()}</span>
           )}
         </div>
 
         <div className="flex-1 text-center md:text-left w-full space-y-4">
           <div>
-            <h1 className="text-3xl md:text-4xl font-black tracking-tight flex flex-wrap items-center justify-center md:justify-start gap-2">
+            <h1 className="text-3xl md:text-4xl font-bold tracking-tight flex flex-wrap items-center justify-center md:justify-start gap-2">
               {profile.fullName || profile.username}
               <Badge className={`border-0 rounded-2xl text-xs font-bold px-2 py-0.5 ${profile.isAvailableForProjects !== false ? "bg-green-500/10 text-green-600" : "bg-secondary text-muted-foreground"}`}>
                 {profile.isAvailableForProjects !== false ? "Open to projects" : "Busy"}
@@ -152,7 +152,7 @@ export function PublicProfile({ uid }: { uid: string }) {
             </Button>
             {links.map(([kind, value]) => (
               <a key={kind} href={linkHref(kind, value)} target="_blank" rel="noopener noreferrer">
-                <Button variant="outline" size="sm" className="rounded-2xl font-bold btn-spring capitalize"><ExternalLink className="w-4 h-4 mr-2" /> {kind}</Button>
+                <Button variant="outline" size="sm" className="capitalize"><ExternalLink className="w-4 h-4 mr-2" /> {kind}</Button>
               </a>
             ))}
           </div>

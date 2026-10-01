@@ -52,9 +52,9 @@ export default function ClaimUsernamePage() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
-      <div className="w-full max-w-md space-y-8 bg-white p-8 sm:p-12 rounded-[40px] border border-border text-center">
+      <div className="w-full max-w-md space-y-8 bg-white p-8 sm:p-12 rounded-3xl border border-border text-center">
         <div>
-          <h1 className="text-3xl font-black tracking-tight mb-2">Welcome to SUper!</h1>
+          <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-2">Welcome to SUper!</h1>
           <p className="text-muted-foreground font-medium">Let&apos;s set up your profile.</p>
         </div>
 
@@ -72,7 +72,7 @@ export default function ClaimUsernamePage() {
                 placeholder="yourname"
                 type="text"
                 required
-                className="rounded-2xl h-14 pl-10 pr-6 border-border focus-visible:ring-primary font-bold text-lg"
+                className="pl-10 pr-6 border-border focus-visible:ring-primary font-bold text-lg"
               />
             </div>
             {error && <p className="text-xs text-destructive font-bold pl-4">{error}</p>}
@@ -90,7 +90,7 @@ export default function ClaimUsernamePage() {
             </span>
           </label>
 
-          <Button type="submit" disabled={loading || !username || !acceptedTerms} className="w-full btn-spring rounded-2xl h-14 text-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90">
+          <Button size="lg" type="submit" disabled={loading || !username || !acceptedTerms} className="w-full">
             {loading ? "Claiming..." : "Continue to Dashboard"}
           </Button>
         </form>

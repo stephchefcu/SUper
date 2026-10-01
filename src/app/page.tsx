@@ -89,10 +89,10 @@ export default function LoginPage() {
             </p>
           </div>
 
-          <Button 
+          <Button size="lg" 
             onClick={handleGoogleLogin} 
             disabled={loading || submitting}
-            className="w-full btn-spring rounded-2xl h-14 text-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90"
+            className="w-full"
           >
             {loading ? "Loading..." : "Continue with Google"}
           </Button>
@@ -121,7 +121,7 @@ export default function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="rounded-2xl h-12 px-6 border-border focus-visible:ring-primary"
+                  className="border-border focus-visible:ring-primary"
                 />
               </div>
               <div className="space-y-2">
@@ -131,7 +131,7 @@ export default function LoginPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="rounded-2xl h-12 px-6 border-border focus-visible:ring-primary pr-12"
+                  className="border-border focus-visible:ring-primary pr-12"
                 />
               </div>
             </div>
@@ -150,10 +150,10 @@ export default function LoginPage() {
               </Link>
             </div>
 
-            <Button
+            <Button size="lg"
               type="submit"
               disabled={submitting || !email || !password}
-              className="w-full btn-spring rounded-2xl h-14 text-lg font-bold bg-foreground text-background hover:bg-foreground/90"
+              className="w-full bg-foreground text-background hover:bg-foreground/90"
             >
               {submitting ? "Signing in..." : "Sign in"}
             </Button>

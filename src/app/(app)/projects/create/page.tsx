@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { startProject } from "@/lib/projects";
@@ -14,6 +14,7 @@ import { useAuth } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { ImageUpload } from "@/components/image-upload";
 import { useSettings } from "@/lib/useSettings";
+import { BackLink, PageHeader } from "@/components/page-header";
 
 export default function CreateProjectPage() {
   const { user } = useAuth();
@@ -68,25 +69,14 @@ export default function CreateProjectPage() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto pb-24">
-      {/* Header */}
-      <div className="mb-8">
-        <Link href="/projects">
-          <Button variant="ghost" className="mb-4 -ml-4 text-muted-foreground btn-spring">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Projects
-          </Button>
-        </Link>
-        <h1 className="text-4xl font-black tracking-tight">Start a New Project</h1>
-        <p className="text-muted-foreground mt-2">
-          Launch your initiative. Once submitted, it will be reviewed by the SUper admins.
-        </p>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <BackLink href="/projects" label="Projects" />
+      <PageHeader title="Start a project" description="Launch your initiative. The SUper team reviews it before it goes live." />
 
-      <form onSubmit={handleSubmit} className="space-y-12">
+      <form onSubmit={handleSubmit} className="space-y-6">
         {/* Section 1: Basic Info */}
-        <section className="bg-white p-8 rounded-3xl border border-border space-y-6">
-          <h2 className="text-xl font-bold border-b border-border pb-4">Basic Information</h2>
+        <section className="space-y-5 rounded-2xl border border-border bg-card p-6 md:p-8">
+          <h2 className="text-lg font-bold">Basic Information</h2>
           
           <div className="space-y-4">
             <div>
@@ -96,14 +86,14 @@ export default function CreateProjectPage() {
                 value={name} 
                 onChange={e => setName(e.target.value)} 
                 placeholder="e.g. Robotics Club" 
-                className="rounded-full h-12 px-6 bg-background" 
+                className="rounded-full" 
               />
             </div>
 
             <div>
               <label className="text-sm font-bold mb-2 block">Category *</label>
               <Select required value={category} onValueChange={val => setCategory(val || "")}>
-                <SelectTrigger className="rounded-2xl h-12 px-6 bg-background">
+                <SelectTrigger>
                   <SelectValue placeholder="Select a category" />
                 </SelectTrigger>
                 <SelectContent>
@@ -132,8 +122,8 @@ export default function CreateProjectPage() {
         </section>
 
         {/* Section 2: Details */}
-        <section className="bg-white p-8 rounded-3xl border border-border space-y-6">
-          <h2 className="text-xl font-bold border-b border-border pb-4">Project Details</h2>
+        <section className="space-y-5 rounded-2xl border border-border bg-card p-6 md:p-8">
+          <h2 className="text-lg font-bold">Project Details</h2>
           
           <div>
             <label className="text-sm font-bold mb-2 block">Description *</label>
@@ -153,7 +143,7 @@ export default function CreateProjectPage() {
                     value={link}
                     onChange={e => handleLinkChange(idx, e.target.value)}
                     placeholder="https://instagram.com/..." 
-                    className="rounded-full h-12 px-6 bg-background"
+                    className="rounded-full"
                   />
                   {socialLinks.length > 1 && (
                     <Button 
@@ -172,7 +162,7 @@ export default function CreateProjectPage() {
                 type="button" 
                 variant="ghost" 
                 onClick={handleAddLink}
-                className="rounded-2xl font-bold text-primary hover:bg-primary/10 mt-2 btn-spring"
+                className="text-primary hover:bg-primary/10 mt-2"
               >
                 <Plus className="mr-2 h-4 w-4" /> Add another link
               </Button>
@@ -195,7 +185,7 @@ export default function CreateProjectPage() {
               value={adminPitch}
               onChange={e => setAdminPitch(e.target.value)}
               placeholder="How does this benefit the student body? Are you replacing an inactive club?" 
-              className="min-h-[120px] rounded-2xl p-4 bg-background resize-none"
+              className="min-h-[120px] p-4 resize-none"
             />
           </div>
         </section>
@@ -203,11 +193,11 @@ export default function CreateProjectPage() {
         {/* Sticky Footer Controls */}
         <div className="fixed bottom-0 left-0 md:left-64 right-0 p-4 bg-white border-t border-border flex justify-end gap-4 z-10">
           <Link href="/projects">
-            <Button type="button" variant="outline" className="rounded-2xl h-12 px-8 font-bold btn-spring">
+            <Button type="button" variant="outline">
               Cancel
             </Button>
           </Link>
-          <Button disabled={loading} type="submit" className="rounded-2xl h-12 px-8 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
+          <Button disabled={loading} type="submit">
             {loading ? "Submitting..." : "Submit Application"}
           </Button>
         </div>

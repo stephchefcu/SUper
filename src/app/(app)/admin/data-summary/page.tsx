@@ -54,7 +54,7 @@ export default function DataSummaryPage() {
 
   return (
     <div className="p-8 max-w-5xl mx-auto space-y-8">
-      <h1 className="text-3xl font-black">Live Database State</h1>
+      <h1 className="text-3xl md:text-4xl font-bold">Live Database State</h1>
       <p className="text-muted-foreground">Here is the actual data currently sitting in your Firestore database.</p>
       
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

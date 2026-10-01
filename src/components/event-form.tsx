@@ -3,10 +3,8 @@
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { query, where, doc, getDoc, getDocs, collectionGroup } from "firebase/firestore";
@@ -16,6 +14,7 @@ import { useAuth } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { ImageUpload } from "@/components/image-upload";
 import { useSettings } from "@/lib/useSettings";
+import { BackLink, PageHeader } from "@/components/page-header";
 
 // View: Create Event Form. With editEventId it becomes the Edit Event form (Flow: Edit Event &
 // Re-approval): the host project is fixed and saving calls editEvent, which decides per field what
@@ -125,30 +124,23 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   };
 
   return (
-    <div className="max-w-3xl mx-auto pb-24">
-      <div className="mb-8">
-        <Link href={editEventId ? `/events/${editEventId}` : "/events"}>
-          <Button variant="ghost" className="mb-4 -ml-4 text-muted-foreground btn-spring">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            {editEventId ? "Back to Event" : "Back to Events"}
-          </Button>
-        </Link>
-        <h1 className="text-4xl font-black tracking-tight">{editEventId ? "Edit Event" : "Create a New Event"}</h1>
-        <p className="text-muted-foreground mt-2">
-          {editing?.approvalStatus === "Approved"
-            ? "Time, place, capacity and tags change right away and attendees are told. New title, description, cover or meeting link go live after admin review."
-            : editEventId ? "Update your event before it is reviewed." : "Host a workshop, meetup, or online session for your project."}
-        </p>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <BackLink href={editEventId ? `/events/${editEventId}` : "/events"} label={editEventId ? "Event" : "Events"} />
+      <PageHeader
+        title={editEventId ? "Edit event" : "Create an event"}
+        description={editing?.approvalStatus === "Approved"
+          ? "Time, place, capacity and tags change right away and attendees are told. New title, description, cover or meeting link go live after admin review."
+          : editEventId ? "Update your event before it is reviewed." : "Host a workshop, meetup, or online session for your project."}
+      />
 
-      <form onSubmit={handleSubmit} className="space-y-12">
-        <section className="bg-white p-8 rounded-3xl border border-border space-y-6">
-          <h2 className="text-xl font-bold border-b border-border pb-4">Basic Information</h2>
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <section className="space-y-5 rounded-2xl border border-border bg-card p-6 md:p-8">
+          <h2 className="text-lg font-bold">Basic Information</h2>
           
           <div className="space-y-4">
             <div>
               <label className="text-sm font-bold mb-2 block">Event Title *</label>
-              <Input required value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Intro to Algorithms" className="rounded-2xl h-12 px-6 bg-background" />
+              <Input required value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Intro to Algorithms" />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -161,7 +153,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
               <div>
                 <label className="text-sm font-bold mb-2 block">Host Project *</label>
                 <Select required value={hostProjectId} onValueChange={val => setHostProjectId(val || "")}>
-                  <SelectTrigger className="rounded-2xl h-12 px-6 bg-background">
+                  <SelectTrigger>
                     <SelectValue placeholder="Select project" />
                   </SelectTrigger>
                   <SelectContent>
@@ -176,7 +168,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
               <div>
                 <label className="text-sm font-bold mb-2 block">Category *</label>
                 <Select required value={category} onValueChange={val => setCategory(val || "")}>
-                  <SelectTrigger className="rounded-2xl h-12 px-6 bg-background">
+                  <SelectTrigger>
                     <SelectValue placeholder="Select a category" />
                   </SelectTrigger>
                   <SelectContent>
@@ -204,17 +196,17 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
           </div>
         </section>
 
-        <section className="bg-white p-8 rounded-3xl border border-border space-y-6">
-          <h2 className="text-xl font-bold border-b border-border pb-4">When & Where</h2>
+        <section className="space-y-5 rounded-2xl border border-border bg-card p-6 md:p-8">
+          <h2 className="text-lg font-bold">When & Where</h2>
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="text-sm font-bold mb-2 block">Start Date & Time *</label>
-              <Input required type="datetime-local" value={dateStr} onChange={e => setDateStr(e.target.value)} className="rounded-2xl h-12 px-6 bg-background" />
+              <Input required type="datetime-local" value={dateStr} onChange={e => setDateStr(e.target.value)} />
             </div>
             <div>
               <label className="text-sm font-bold mb-2 block">End Date & Time *</label>
-              <Input required type="datetime-local" value={endDateStr} onChange={e => setEndDateStr(e.target.value)} className="rounded-2xl h-12 px-6 bg-background" />
+              <Input required type="datetime-local" value={endDateStr} onChange={e => setEndDateStr(e.target.value)} />
             </div>
           </div>
 
@@ -248,14 +240,14 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                 value={location}
                 onChange={e => setLocation(e.target.value)}
                 placeholder={locationType === "physical" ? "e.g. Room 204, Main Building" : "https://zoom.us/j/..."} 
-                className="rounded-full h-12 px-6 bg-background" 
+                className="rounded-full" 
               />
             </div>
           </div>
         </section>
 
-        <section className="bg-white p-8 rounded-3xl border border-border space-y-6">
-          <h2 className="text-xl font-bold border-b border-border pb-4">Details & Capacity</h2>
+        <section className="space-y-5 rounded-2xl border border-border bg-card p-6 md:p-8">
+          <h2 className="text-lg font-bold">Details & Capacity</h2>
           
           <div>
             <label className="text-sm font-bold mb-2 block">Event Description *</label>
@@ -265,7 +257,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="text-sm font-bold mb-2 block">Max Capacity (Optional)</label>
-              <Input value={capacity} onChange={e => setCapacity(e.target.value)} type="number" placeholder="Leave empty for unlimited" min={1} className="rounded-2xl h-12 px-6 bg-background" />
+              <Input value={capacity} onChange={e => setCapacity(e.target.value)} type="number" placeholder="Leave empty for unlimited" min={1} />
             </div>
             <div>
               <label className="text-sm font-bold mb-2 block">Tags</label>
@@ -291,11 +283,11 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
 
         <div className="fixed bottom-0 left-0 md:left-64 right-0 p-4 bg-white border-t border-border flex justify-end gap-4 z-10">
           <Link href={editEventId ? `/events/${editEventId}` : "/events"}>
-            <Button type="button" variant="outline" className="rounded-2xl h-12 px-8 font-bold btn-spring">
+            <Button type="button" variant="outline">
               Cancel
             </Button>
           </Link>
-          <Button disabled={loading} type="submit" className="rounded-2xl h-12 px-8 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
+          <Button disabled={loading} type="submit">
             {loading ? "Saving..." : !editEventId ? "Create Event" : editing?.approvalStatus === "Rejected" ? "Resubmit for Approval" : "Save Changes"}
           </Button>
         </div>

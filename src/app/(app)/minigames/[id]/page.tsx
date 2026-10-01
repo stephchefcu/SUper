@@ -5,12 +5,12 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, Trophy, Play, Share2 } from "lucide-react";
 import Link from "next/link";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { SnakeGame, ReflexGame, BrainMatchGame, WordSprintGame, PixelSprintGame, Grid2048Game } from "@/components/minigames-engines";
 
 import { useAuth } from "@/components/auth-provider";
 import { db, functions } from "@/lib/firebase";
-import { doc, getDoc, arrayUnion, setDoc } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 
 const GAMES_MAP: Record<string, string> = {
@@ -157,11 +157,11 @@ export default function SingleGamePage({ params }: { params: { id: string } }) {
       {/* 1. Top Navigation Bar */}
       <div className="flex items-center justify-between mb-4 shrink-0">
         <Link href="/minigames">
-          <Button variant="ghost" className="rounded-2xl font-bold">
+          <Button variant="ghost">
             <ArrowLeft className="w-4 h-4 mr-2" /> Back to Arcade
           </Button>
         </Link>
-        <h1 className="text-2xl font-black">{gameName}</h1>
+        <h1 className="text-2xl font-bold">{gameName}</h1>
         <Badge variant="secondary" className="px-4 py-1.5 rounded-2xl font-bold border-border bg-white text-foreground">
           Personal Best: {bestScore}
         </Badge>
@@ -170,13 +170,13 @@ export default function SingleGamePage({ params }: { params: { id: string } }) {
       <div className="flex flex-col lg:flex-row gap-6 flex-1 min-h-0">
         
         {/* 2. Main Content (The Game Canvas) */}
-        <div className="flex-1 bg-white rounded-[2rem] border border-border overflow-hidden flex flex-col relative min-h-[400px]">
+        <div className="flex-1 bg-white rounded-3xl border border-border overflow-hidden flex flex-col relative min-h-[400px]">
           <div className="flex-1 bg-secondary/20 flex flex-col items-center justify-center p-8 relative">
             
             {!isPlaying && !gameOver && (
               <div className="text-center z-10">
-                <h2 className="text-3xl font-black mb-4">Ready to Play?</h2>
-                <Button onClick={startGame} className="rounded-2xl h-14 px-12 text-lg font-bold bg-foreground text-background hover:bg-foreground/90 btn-spring">
+                <h2 className="text-3xl font-bold mb-4">Ready to Play?</h2>
+                <Button size="lg" onClick={startGame} className="px-12 bg-foreground text-background hover:bg-foreground/90">
                   <Play className="w-5 h-5 mr-2" /> Play Now
                 </Button>
               </div>
@@ -197,15 +197,15 @@ export default function SingleGamePage({ params }: { params: { id: string } }) {
                     ) : params.id === 'grid2048' ? (
                       <Grid2048Game onGameOver={(score) => { setScore(score); endGame(score); }} />
                     ) : (
-                      <div className="text-center w-full max-w-md bg-white p-8 rounded-3xl border border-border shadow-sm z-10 flex flex-col items-center">
+                      <div className="text-center w-full max-w-md bg-white p-8 rounded-3xl border border-border shadow-xs z-10 flex flex-col items-center">
                         <h3 className="text-xl font-bold text-muted-foreground mb-2">Engine Not Loaded</h3>
                         <p className="mb-8 font-medium">This game engine ({params.id}) is deferred to v2. Use mock score for testing.</p>
                         <p className="text-6xl font-black text-primary mb-8">{score}</p>
                         <div className="flex gap-4 w-full">
-                          <Button onClick={handleMockScore} variant="outline" className="flex-1 h-14 rounded-2xl font-bold border-primary text-primary hover:bg-primary hover:text-white transition-colors">
+                          <Button size="lg" onClick={handleMockScore} variant="outline" className="flex-1 border-primary text-primary hover:bg-primary hover:text-white transition-colors">
                             + Mock Score
                           </Button>
-                          <Button onClick={() => endGame(score)} className="flex-1 h-14 rounded-2xl font-bold bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors">
+                          <Button size="lg" onClick={() => endGame(score)} className="flex-1 bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors">
                             End Game
                           </Button>
                         </div>
@@ -215,19 +215,19 @@ export default function SingleGamePage({ params }: { params: { id: string } }) {
               )}
 
             {gameOver && (
-              <div className="text-center z-10 bg-white p-10 rounded-[3rem] border border-border shadow-xl">
+              <div className="text-center z-10 bg-white p-10 rounded-3xl border border-border shadow-xl">
                 <div className="w-20 h-20 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
                   <Trophy className="w-10 h-10 text-primary" />
                 </div>
-                <h2 className="text-4xl font-black mb-2">Game Over!</h2>
+                <h2 className="text-4xl font-bold mb-2">Game Over!</h2>
                 <p className="text-xl font-bold text-muted-foreground mb-8">Final Score: <span className="text-foreground">{score}</span></p>
                 
                 {/* 4. Post-Game Action Bar */}
                 <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                  <Button onClick={startGame} className="rounded-2xl h-14 px-8 text-lg font-bold bg-foreground text-background hover:bg-foreground/90 btn-spring">
+                  <Button size="lg" onClick={startGame} className="bg-foreground text-background hover:bg-foreground/90">
                     Play Again
                   </Button>
-                  <Button onClick={shareScore} variant="outline" className="rounded-2xl h-14 px-8 text-lg font-bold border-border bg-white btn-spring">
+                  <Button size="lg" onClick={shareScore} variant="outline" className="border-border bg-white">
                     <Share2 className="w-5 h-5 mr-2" /> Share Score
                   </Button>
                 </div>
@@ -237,7 +237,7 @@ export default function SingleGamePage({ params }: { params: { id: string } }) {
         </div>
 
         {/* 3. Right Sidebar (Leaderboard Cache) */}
-        <div className="w-full lg:w-80 shrink-0 bg-white border border-border rounded-[2rem] flex flex-col overflow-hidden">
+        <div className="w-full lg:w-80 shrink-0 bg-white border border-border rounded-3xl flex flex-col overflow-hidden">
           <div className="p-5 border-b border-border bg-secondary/30 flex items-center gap-2">
             <Trophy className="w-5 h-5 text-primary" />
             <h3 className="font-bold text-lg">Top Players</h3>
@@ -249,14 +249,14 @@ export default function SingleGamePage({ params }: { params: { id: string } }) {
               <div className="space-y-1">
                 {leaderboard.map((p, idx) => (
                   <div key={idx} className={`flex items-center gap-3 p-3 rounded-2xl ${p.userId === user?.uid ? 'bg-primary/5 border border-primary/20' : 'hover:bg-secondary'}`}>
-                    <span className={`w-6 text-center font-black text-sm ${idx < 3 ? 'text-primary' : 'text-muted-foreground'}`}>{idx + 1}</span>
+                    <span className={`w-6 text-center font-bold text-sm ${idx < 3 ? 'text-primary' : 'text-muted-foreground'}`}>{idx + 1}</span>
                     <div className="w-8 h-8 rounded-full bg-secondary overflow-hidden shrink-0">
                       {p.avatarUrl && <img src={p.avatarUrl} alt="" className="w-full h-full object-cover" />}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-bold text-sm truncate">{p.username}</p>
                     </div>
-                    <span className="font-black">{p.score}</span>
+                    <span className="font-bold">{p.score}</span>
                   </div>
                 ))}
               </div>
@@ -270,7 +270,7 @@ export default function SingleGamePage({ params }: { params: { id: string } }) {
                   <div className="flex-1 min-w-0">
                     <p className="font-bold text-sm truncate">You</p>
                   </div>
-                  <span className="font-black text-primary">{bestScore}</span>
+                  <span className="font-bold text-primary">{bestScore}</span>
                 </div>
              </div>
           )}

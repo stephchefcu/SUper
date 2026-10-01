@@ -1,10 +1,12 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { BackLink } from "@/components/page-header";
+import { CoverPlaceholder } from "@/components/event-card";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { ArrowLeft, Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle } from "lucide-react";
+import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { doc, onSnapshot, getDoc } from "firebase/firestore";
@@ -186,154 +188,129 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
   const timeStr = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8 pb-24 relative">
-      <Link href="/events">
-        <Button variant="ghost" className="mb-2 -ml-4 text-muted-foreground btn-spring">
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to Events
-        </Button>
-      </Link>
+    <div className="relative mx-auto max-w-5xl space-y-6">
+      <BackLink href="/events" label="Events" />
 
       {isOrganizer && event.approvalStatus === "Rejected" && (
-        <div className="bg-destructive/10 border border-destructive/20 text-destructive p-4 rounded-3xl font-medium">
-          <span className="font-bold">This event was not approved.</span> {event.rejectionReason ? `Reason: ${event.rejectionReason}` : ""} Edit it and resubmit.
+        <div className="rounded-2xl border border-destructive/25 bg-destructive/5 p-4 text-sm text-destructive">
+          <span className="font-semibold">This event was not approved.</span> {event.rejectionReason ? `Reason: ${event.rejectionReason}` : ""} Edit it and resubmit.
         </div>
       )}
       {isOrganizer && event.approvalStatus === "Pending" && event.changesRequested?.note && (
-        <div className="bg-primary/10 border border-primary/20 text-primary p-4 rounded-3xl font-medium">
-          <span className="font-bold">Changes requested:</span> {event.changesRequested.note}
+        <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm text-primary">
+          <span className="font-semibold">Changes requested:</span> {event.changesRequested.note}
         </div>
       )}
       {isOrganizer && hasPendingEdit && (
-        <div className="bg-secondary border border-border p-4 rounded-3xl font-medium text-muted-foreground">
-          <span className="font-bold text-foreground">Changes pending review.</span> The live event stays as it is until an admin approves your edit.
+        <div className="rounded-2xl border border-border bg-secondary p-4 text-sm text-muted-foreground">
+          <span className="font-semibold text-foreground">Changes pending review.</span> The live event stays as it is until an admin approves your edit.
         </div>
       )}
 
-      {/* 1. Hero Section (Split Row) */}
-      <div className="flex flex-col-reverse md:flex-row gap-8 bg-white p-8 rounded-[40px] border border-border">
-        {/* Left Side: Info */}
-        <div className="flex-1 space-y-4 flex flex-col justify-center">
+      {/* 1. Hero */}
+      <div className="flex flex-col-reverse gap-6 rounded-3xl border border-border bg-card p-6 md:flex-row md:items-center md:p-8">
+        <div className="flex flex-1 flex-col justify-center gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-3">
-              <Badge variant="secondary" className="bg-secondary text-muted-foreground font-bold uppercase tracking-wider">
-                {event.category || "Event"}
-              </Badge>
-              {event.status === "Cancelled" && <Badge variant="destructive" className="font-bold">Cancelled</Badge>}
+            <div className="mb-2 flex items-center gap-2">
+              <Badge variant="secondary">{event.category || "Event"}</Badge>
+              {event.status === "Cancelled" && <Badge variant="destructive">Cancelled</Badge>}
             </div>
-            <h1 className="text-4xl md:text-5xl font-black tracking-tight leading-tight">{event.title}</h1>
+            <h1 className="text-3xl leading-tight font-bold tracking-tight md:text-4xl">{event.title}</h1>
           </div>
-          <p className="text-muted-foreground font-medium flex items-center gap-2">
-            Hosted by <Link href={`/projects/${event.projectId}`} className="text-primary hover:underline font-bold">{event.organizerName}</Link>
+          <p className="text-muted-foreground">
+            Hosted by <Link href={`/projects/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>
           </p>
         </div>
 
-        {/* Right Side: Banner */}
-        <div className="w-full md:w-1/2 aspect-video bg-secondary rounded-[24px] border border-border flex items-center justify-center relative overflow-hidden">
-           {event.coverImageUrl ? (
-             // eslint-disable-next-line @next/next/no-img-element
-             <img src={event.coverImageUrl} alt={event.title} className="w-full h-full object-cover" />
-           ) : (
-             <div className="text-muted-foreground/50 font-bold text-xl">No Cover Image</div>
-           )}
+        <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-secondary md:w-1/2">
+          {event.coverImageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={event.coverImageUrl} alt="" className="size-full object-cover" />
+          ) : (
+            <CoverPlaceholder label={event.title} />
+          )}
         </div>
       </div>
 
-      {/* 2. Quick Info Bar */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white border border-border p-6 rounded-3xl flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center shrink-0 text-muted-foreground">
-            <CalendarIcon className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="font-bold">{dateStr}</p>
-            <p className="text-sm text-muted-foreground">{timeStr}</p>
-          </div>
-        </div>
-        
-        <div className="bg-white border border-border p-6 rounded-3xl flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center shrink-0 text-muted-foreground">
-            <MapPin className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="font-bold line-clamp-1">{event.location}</p>
-            <p className="text-sm text-muted-foreground capitalize">{event.locationType || "Physical"} Event</p>
-          </div>
-        </div>
-
-        <div className="bg-white border border-border p-6 rounded-3xl flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center shrink-0 text-muted-foreground">
-            <Users className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="font-bold">{spotsLeft !== null ? `${spotsLeft} spots left` : 'Unlimited capacity'}</p>
-            <p className="text-sm text-muted-foreground">{registeredAttendees} {capacity > 0 ? `/ ${capacity}` : ''} registered</p>
-          </div>
-        </div>
+      {/* 2. Quick facts */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <Fact icon={<CalendarIcon />} title={dateStr} detail={timeStr} />
+        <Fact
+          icon={event.locationType === "Virtual" ? <Video /> : <MapPin />}
+          title={event.locationType === "Virtual" ? "Online" : event.location || "Location to be announced"}
+          detail={event.locationType === "Virtual" ? "Link shown on your ticket" : "In person"}
+        />
+        <Fact
+          icon={<Users />}
+          title={spotsLeft !== null ? (spotsLeft > 0 ? `${spotsLeft} ${spotsLeft === 1 ? "spot" : "spots"} left` : "Full") : "Open to everyone"}
+          detail={capacity > 0 ? `${registeredAttendees} of ${capacity} registered` : `${registeredAttendees} registered`}
+        />
       </div>
 
       {/* 3. Content Area */}
-      <div className="bg-white p-8 rounded-3xl border border-border space-y-8">
+      <div className="space-y-8 rounded-3xl border border-border bg-card p-6 md:p-8">
         <section>
-          <h2 className="text-2xl font-bold mb-4">About this Event</h2>
+          <h2 className="mb-3 text-xl font-bold tracking-tight">About</h2>
           <RichText html={event.description} className="text-muted-foreground" />
         </section>
 
-        <section className="pt-8 border-t border-border">
-          <h2 className="text-2xl font-bold mb-4">Who&apos;s Coming</h2>
+        <section className="border-t border-border pt-8">
+          <h2 className="mb-4 text-xl font-bold tracking-tight">Who&apos;s coming</h2>
           <div className="flex items-center gap-4">
             <div className="flex -space-x-3">
               {attendeePreview.map((a) => (
-                <div key={a.userId} className="w-12 h-12 rounded-full bg-secondary border-4 border-white overflow-hidden flex items-center justify-center font-bold text-muted-foreground text-xs">
+                <div key={a.userId} className="flex size-10 items-center justify-center overflow-hidden rounded-full border-2 border-card bg-primary/10 text-sm font-semibold text-primary">
                   {a.avatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={a.avatarUrl} alt="Attendee" className="w-full h-full object-cover" />
                   ) : (
-                    "U"
+                    <UserIcon className="size-4" />
                   )}
                 </div>
               ))}
             </div>
-            <p className="text-muted-foreground font-medium">+ {Math.max(0, registeredAttendees - attendeePreview.length)} others are going</p>
+            <p className="text-sm text-muted-foreground">
+              {registeredAttendees === 0 ? "Be the first to register." : registeredAttendees > attendeePreview.length ? `and ${registeredAttendees - attendeePreview.length} more going` : `${registeredAttendees} going`}
+            </p>
           </div>
         </section>
       </div>
 
-      {/* 4. Primary Action (Sticky) */}
-      <div className="fixed bottom-0 left-0 md:left-64 right-0 p-4 bg-white border-t border-border flex justify-center z-20 gap-4">
-        
+      {/* 4. Primary action: sticks to the bottom of the content column, above the mobile tab bar */}
+      <div className="sticky bottom-20 z-20 flex flex-wrap justify-center gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
+
         {user && checkingTicket ? (
-          <div className="w-full max-w-sm rounded-full h-14 bg-secondary animate-pulse" />
+          <div className="h-12 w-full max-w-sm animate-pulse rounded-xl bg-secondary" />
         ) : userContext === "standard" && event.status !== "Cancelled" && (
-          <Button 
+          <Button size="lg" 
             disabled={isSoldOut || loading}
             onClick={handleRegister}
-            className="w-full max-w-sm rounded-2xl h-14 text-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring disabled:opacity-50"
+            className="w-full max-w-sm disabled:opacity-50"
           >
-            {loading ? "Processing..." : isSoldOut ? "Event Full / Sold Out" : "Register Now"}
+            {loading ? "Registering…" : isSoldOut ? "Event full" : "Register"}
           </Button>
         )}
 
         {userContext === "attendee" && event.status !== "Cancelled" && (
           <div className="flex flex-col items-center gap-2 w-full max-w-md">
           {waitlistStatus && (
-            <p className="font-bold text-sm">{waitlistPosition ? `You're #${waitlistPosition} on the waitlist` : "You're on the waitlist"}</p>
+            <p className="text-sm font-semibold">{waitlistPosition ? `You're #${waitlistPosition} on the waitlist` : "You're on the waitlist"}</p>
           )}
           <div className="flex gap-2 w-full">
-            <Button disabled={loading} variant="outline" className="flex-1 rounded-2xl h-14 text-lg font-bold btn-spring border-destructive text-destructive hover:bg-destructive/10" onClick={handleLeaveEvent}>
-              {waitlistStatus ? "Leave Waitlist" : "Cancel Reg"}
+            <Button size="lg" disabled={loading} variant="destructive" className="flex-1" onClick={handleLeaveEvent}>
+              {waitlistStatus ? "Leave waitlist" : "Cancel registration"}
             </Button>
             {!waitlistStatus && (
               <Dialog>
-              <DialogTrigger render={<Button className="w-full max-w-sm rounded-2xl h-14 text-lg font-bold bg-foreground text-background hover:bg-foreground/90 btn-spring">
-                  <QrCode className="mr-2 h-5 w-5" /> View My QR Ticket
+              <DialogTrigger render={<Button size="lg" className="flex-1">
+                  <QrCode data-icon="inline-start" /> View ticket
                 </Button>} />
-              <DialogContent className="sm:max-w-md rounded-3xl border-border text-center">
+              <DialogContent className="p-6 text-center sm:max-w-md">
                 <DialogHeader>
-                  <DialogTitle className="text-center text-xl font-bold">Your Ticket: {event.title}</DialogTitle>
+                  <DialogTitle className="text-center text-lg font-bold">{event.title}</DialogTitle>
                 </DialogHeader>
-                <div className="flex flex-col items-center justify-center p-8 space-y-6">
-                  <div className="bg-white p-4 rounded-xl border-4 border-foreground">
+                <div className="flex flex-col items-center justify-center space-y-5 pt-2">
+                  <div className="rounded-2xl border border-border bg-white p-4">
                     <QRCodeSVG
                       value={qrPayload}
                       size={224}
@@ -344,14 +321,15 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
                     />
                   </div>
                   <div className="space-y-1">
-                    <p className="font-bold text-lg">{user?.displayName}</p>
-                    <p className="text-muted-foreground font-medium">{dateStr} -- {event.location}</p>
+                    <p className="text-lg font-semibold">{user?.displayName}</p>
+                    <p className="text-sm text-muted-foreground">{dateStr} · {timeStr}</p>
+                    <p className="text-sm text-muted-foreground">{event.location}</p>
                   </div>
                   {ticketStatus === "CheckedIn" ? (
-                    <p className="text-sm text-green-600 font-bold bg-green-100 px-4 py-2 rounded-full">Checked In</p>
+                    <p className="rounded-full bg-success/10 px-4 py-1.5 text-sm font-semibold text-success">Checked in</p>
                   ) : (
                     <>
-                      <p className="text-sm text-primary font-bold bg-primary/10 px-4 py-2 rounded-full">Show this code at the door.</p>
+                      <p className="text-sm font-medium">Show this code at the door.</p>
                       <p className="text-xs text-muted-foreground font-mono break-all">Code: {ticketId}</p>
                     </>
                   )}
@@ -366,12 +344,12 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
         {userContext === "organizer" && (
           <>
             <Dialog open={scannerOpen} onOpenChange={setScannerOpen}>
-              <DialogTrigger render={<Button className="w-full max-w-sm rounded-2xl h-14 text-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
-                  <Scan className="mr-2 h-5 w-5" /> Open Check-In Scanner
+              <DialogTrigger render={<Button size="lg" className="flex-1 sm:max-w-xs">
+                  <Scan data-icon="inline-start" /> Check in guests
                 </Button>} />
-              <DialogContent className="sm:max-w-md rounded-3xl border-border overflow-hidden">
+              <DialogContent className="overflow-hidden p-6 sm:max-w-md">
                 <DialogHeader>
-                  <DialogTitle className="text-center text-xl font-bold">Scanning...</DialogTitle>
+                  <DialogTitle className="text-center text-lg font-bold">Scan a ticket</DialogTitle>
                 </DialogHeader>
                 {scannerOpen && (
                   <QrScannerView
@@ -380,7 +358,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
                   />
                 )}
                 {scanResult && (
-                  <div className={`p-4 rounded-2xl text-center font-bold text-sm ${scanResult.success ? "bg-green-100 text-green-700" : "bg-red-100 text-destructive"}`}>
+                  <div role="status" className={`rounded-xl p-3 text-center text-sm font-semibold ${scanResult.success ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
                     {scanResult.message}
                   </div>
                 )}
@@ -388,16 +366,14 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
             </Dialog>
 
             {canEdit && (
-              <Link href={`/events/${event.id}/edit`} className="w-full max-w-sm">
-                <Button variant="outline" className="w-full rounded-2xl h-14 text-lg font-bold btn-spring bg-white">
-                  {event.approvalStatus === "Rejected" ? "Edit & Resubmit" : "Edit Event"}
-                </Button>
+              <Link href={`/events/${event.id}/edit`} className={buttonVariants({ size: "lg", variant: "outline", className: "flex-1 sm:max-w-xs" })}>
+                {event.approvalStatus === "Rejected" ? "Edit and resubmit" : "Edit event"}
               </Link>
             )}
 
             {event.status !== "Cancelled" && (
-              <Button onClick={handleCancelEvent} variant="outline" className="w-full max-w-sm rounded-2xl h-14 text-lg font-bold border-destructive text-destructive hover:bg-destructive/10 btn-spring bg-white">
-                <XCircle className="mr-2 h-5 w-5" /> Cancel Event
+              <Button size="lg" onClick={handleCancelEvent} variant="destructive" className="flex-1 sm:max-w-xs">
+                <XCircle data-icon="inline-start" /> Cancel event
               </Button>
             )}
           </>
@@ -406,12 +382,12 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
 
       {/* Moment trigger modal on checkin */}
       <Dialog open={showMomentModal} onOpenChange={setShowMomentModal}>
-        <DialogContent className="sm:max-w-md rounded-3xl text-center p-8">
-           <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-             <span className="text-4xl">&#x2713;</span>
+        <DialogContent className="p-8 text-center sm:max-w-md">
+           <div className="mx-auto mb-2 flex size-16 items-center justify-center rounded-full bg-success/10 text-success">
+             <CheckCircle2 className="size-8" />
            </div>
-           <DialogTitle className="text-2xl font-black mb-2">You&apos;re Checked In!</DialogTitle>
-           <p className="text-muted-foreground mb-6">Share a moment with the community about this event.</p>
+           <DialogTitle className="text-xl font-bold">You&apos;re checked in</DialogTitle>
+           <p className="mb-4 text-muted-foreground">Share a moment with the community about this event.</p>
            <CheckInMomentForm
              eventTitle={event.title}
              eventId={event.id}
@@ -529,7 +505,7 @@ function QrScannerView({
           placeholder="Enter code manually"
           className="flex-1 h-11 rounded-xl border border-border px-3 font-mono text-sm"
         />
-        <Button type="submit" disabled={!manualCode.trim()} className="h-11 rounded-xl font-bold">Check in</Button>
+        <Button type="submit" disabled={!manualCode.trim()}>Check in</Button>
       </form>
     </div>
   );
@@ -565,18 +541,30 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
   return (
     <div className="space-y-4">
       <textarea 
-        className="w-full p-4 border border-border rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-primary h-32"
+        className="w-full p-4 border border-border rounded-xl resize-none focus:outline-hidden focus:ring-2 focus:ring-primary h-32"
         placeholder={`Had a great time at ${eventTitle}! Share your thoughts...`}
         value={content}
         onChange={(e) => setContent(e.target.value)}
       />
       <div className="flex gap-3">
-        <Button onClick={onDone} variant="outline" className="flex-1 rounded-2xl font-bold btn-spring" disabled={loading}>
+        <Button onClick={onDone} variant="outline" className="flex-1" disabled={loading}>
           Skip
         </Button>
-        <Button onClick={handlePost} className="flex-1 rounded-2xl font-bold btn-spring" disabled={loading}>
+        <Button onClick={handlePost} className="flex-1" disabled={loading}>
           {loading ? 'Posting...' : 'Post Moment'}
         </Button>
+      </div>
+    </div>
+  );
+}
+
+function Fact({ icon, title, detail }: { icon: React.ReactNode; title: string; detail: string }) {
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border border-border bg-card p-4">
+      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-muted-foreground [&_svg]:size-5">{icon}</div>
+      <div className="min-w-0">
+        <p className="line-clamp-2 font-semibold" title={title}>{title}</p>
+        <p className="text-sm text-muted-foreground">{detail}</p>
       </div>
     </div>
   );

@@ -117,10 +117,10 @@ export default function RegisterPage() {
             </p>
           </div>
 
-          <Button 
+          <Button size="lg" 
             onClick={handleGoogleLogin}
             disabled={loading || submitting}
-            className="w-full btn-spring rounded-2xl h-14 text-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90"
+            className="w-full"
           >
             {loading ? "Loading..." : "Continue with Google"}
           </Button>
@@ -145,7 +145,7 @@ export default function RegisterPage() {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="rounded-2xl h-12 px-6 border-border focus-visible:ring-primary"
+                className="border-border focus-visible:ring-primary"
               />
             </div>
             <div className="space-y-2">
@@ -156,7 +156,7 @@ export default function RegisterPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="rounded-2xl h-12 px-6 border-border focus-visible:ring-primary"
+                className="border-border focus-visible:ring-primary"
               />
             </div>
             <div className="space-y-2">
@@ -166,7 +166,7 @@ export default function RegisterPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="rounded-2xl h-12 px-6 border-border focus-visible:ring-primary pr-12"
+                className="border-border focus-visible:ring-primary pr-12"
               />
               <p className={`text-xs pl-4 ${password.length > 0 ? (passwordValid ? "text-green-600" : "text-destructive") : "text-muted-foreground"}`}>
                 Must be at least 8 characters.
@@ -179,7 +179,7 @@ export default function RegisterPage() {
                 required
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="rounded-2xl h-12 px-6 border-border focus-visible:ring-primary pr-12"
+                className="border-border focus-visible:ring-primary pr-12"
               />
               {confirmPassword.length > 0 && !passwordsMatch && (
                 <p className="text-xs pl-4 text-destructive">Passwords do not match.</p>
@@ -199,10 +199,10 @@ export default function RegisterPage() {
               <p className="text-sm font-medium text-destructive text-center">{error}</p>
             )}
 
-            <Button
+            <Button size="lg"
               type="submit"
               disabled={submitting || !username || !email || !password || !confirmPassword || !acceptedTerms}
-              className="w-full btn-spring rounded-2xl h-14 text-lg font-bold bg-foreground text-background hover:bg-foreground/90 mt-4"
+              className="w-full bg-foreground text-background hover:bg-foreground/90 mt-4"
             >
               {submitting ? "Creating account..." : "Sign up"}
             </Button>

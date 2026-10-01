@@ -94,7 +94,7 @@ export default function AdminDashboardPage() {
           <ShieldCheck className="w-6 h-6" />
         </div>
         <div>
-          <h1 className="text-3xl font-black tracking-tight leading-none">Admin Portal</h1>
+          <h1 className="text-3xl md:text-4xl font-bold tracking-tight leading-none">Admin Portal</h1>
           <p className="text-sm font-bold text-muted-foreground mt-1">Every action here is recorded in the audit log.</p>
         </div>
       </div>
@@ -110,14 +110,14 @@ export default function AdminDashboardPage() {
             </button>
           ))}
           <div className="pt-8">
-            <Button onClick={() => router.push("/dashboard")} variant="ghost" className="w-full justify-start rounded-2xl font-bold text-muted-foreground hover:bg-secondary">
+            <Button onClick={() => router.push("/dashboard")} variant="ghost" className="w-full justify-start text-muted-foreground hover:bg-secondary">
               {"<-"} Return to Student App
             </Button>
           </div>
         </div>
 
         {/* Content */}
-        <div className="lg:col-span-3 bg-white rounded-[2rem] border border-border min-h-[70vh] overflow-hidden">
+        <div className="lg:col-span-3 bg-white rounded-3xl border border-border min-h-[70vh] overflow-hidden">
           {activeTab === "approvals" && <ApprovalsView onChange={refreshBadges} />}
           {activeTab === "users" && <UsersAndModerationView onChange={refreshBadges} />}
           {activeTab === "feedback" && <FeedbackInboxView />}
@@ -222,7 +222,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
       <div className="md:w-1/3 flex flex-col bg-secondary/10">
         <div className="p-4 border-b border-border bg-white flex gap-2">
           {(["projects", "events"] as const).map(t => (
-            <Button key={t} onClick={() => setTab(t)} variant={tab === t ? "default" : "secondary"} className="flex-1 rounded-2xl font-bold capitalize btn-spring">{t}</Button>
+            <Button key={t} onClick={() => setTab(t)} variant={tab === t ? "default" : "secondary"} className="flex-1 capitalize">{t}</Button>
           ))}
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[70vh]">
@@ -244,7 +244,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
               <p className="text-xs text-muted-foreground font-medium mt-1">{fmtDate(item.createdAt || item.submittedAt)}</p>
             </button>
           ))}
-          {hasMore && <Button variant="ghost" onClick={() => load(true)} className="w-full rounded-2xl font-bold">Load More</Button>}
+          {hasMore && <Button variant="ghost" onClick={() => load(true)} className="w-full">Load More</Button>}
         </div>
       </div>
 
@@ -260,7 +260,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
             <div className="flex-1 overflow-y-auto p-8 space-y-6 max-h-[60vh]">
               <div>
                 <Badge className="mb-2">{selected.kind === "projectEdit" ? "PROJECT EDIT" : selected.kind === "eventEdit" ? "EVENT EDIT" : selected.kind.toUpperCase()}</Badge>
-                <h2 className="text-3xl font-black">{title(selected)}</h2>
+                <h2 className="text-3xl font-bold">{title(selected)}</h2>
                 {selected.changesRequested?.note && (
                   <p className="mt-2 text-sm font-bold text-primary">Changes requested: {selected.changesRequested.note}</p>
                 )}
@@ -268,7 +268,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
 
               {selected.kind === "project" && (
                 <>
-                  <div className="bg-secondary/30 p-6 rounded-[2rem] border border-border">
+                  <div className="bg-secondary/30 p-6 rounded-3xl border border-border">
                     <h3 className="font-bold text-xs uppercase tracking-wider text-muted-foreground mb-2">Admin Pitch (private)</h3>
                     <p className="font-medium whitespace-pre-wrap">{detail?.pitch || "Loading..."}</p>
                   </div>
@@ -322,28 +322,28 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
                   onChange={e => setNote(e.target.value)}
                   maxLength={2000}
                   placeholder={mode === "reject" ? "Reason for rejection (sent to the student)..." : "Required fixes (sent to the student)..."}
-                  className="rounded-2xl p-4 min-h-[90px]"
+                  className="p-4 min-h-[90px]"
                 />
               )}
               <div className="flex flex-wrap gap-3">
                 {mode ? (
                   <>
-                    <Button onClick={() => { setMode(null); setNote(""); }} variant="ghost" className="rounded-2xl font-bold">Cancel</Button>
-                    <Button onClick={() => decide(mode)} disabled={busy || !note.trim()} className="flex-1 h-12 rounded-2xl font-bold btn-spring">
+                    <Button onClick={() => { setMode(null); setNote(""); }} variant="ghost">Cancel</Button>
+                    <Button onClick={() => decide(mode)} disabled={busy || !note.trim()} className="flex-1">
                       {mode === "reject" ? "Confirm Rejection" : "Send Request"}
                     </Button>
                   </>
                 ) : (
                   <>
-                    <Button onClick={() => setMode("reject")} disabled={busy} variant="outline" className="flex-1 h-12 rounded-2xl font-bold border-destructive text-destructive hover:bg-destructive/10 btn-spring">
+                    <Button onClick={() => setMode("reject")} disabled={busy} variant="outline" className="flex-1 border-destructive text-destructive hover:bg-destructive/10">
                       <Ban className="w-4 h-4 mr-2" /> Reject
                     </Button>
                     {!isEdit(selected) && (
-                      <Button onClick={() => setMode("requestChanges")} disabled={busy} variant="outline" className="flex-1 h-12 rounded-2xl font-bold btn-spring">
+                      <Button onClick={() => setMode("requestChanges")} disabled={busy} variant="outline" className="flex-1">
                         <AlertCircle className="w-4 h-4 mr-2" /> Request Changes
                       </Button>
                     )}
-                    <Button onClick={() => decide("approve")} disabled={busy} className="flex-1 h-12 rounded-2xl font-bold btn-spring">
+                    <Button onClick={() => decide("approve")} disabled={busy} className="flex-1">
                       <Check className="w-4 h-4 mr-2" /> Approve
                     </Button>
                   </>
@@ -385,7 +385,7 @@ function UsersAndModerationView({ onChange }: { onChange: () => void }) {
     <div className="flex flex-col h-full">
       <div className="p-4 border-b border-border flex flex-wrap gap-2">
         {subs.map(s => (
-          <Button key={s.id} onClick={() => setSub(s.id)} variant={sub === s.id ? "default" : "secondary"} className="rounded-2xl font-bold btn-spring">{s.label}</Button>
+          <Button key={s.id} onClick={() => setSub(s.id)} variant={sub === s.id ? "default" : "secondary"}>{s.label}</Button>
         ))}
       </div>
       {sub === "users" && <UserDirectory />}
@@ -487,14 +487,14 @@ function UserDirectory() {
             onChange={e => setSearch(e.target.value)}
             onKeyDown={e => e.key === "Enter" && runSearch()}
             placeholder={searchMode === "name" ? "Search by full name (starts with)..." : "Search by exact email..."}
-            className="pl-12 rounded-2xl h-12"
+            className="pl-12"
           />
         </div>
         <select value={searchMode} onChange={e => setSearchMode(e.target.value as "name" | "email")} className="h-12 rounded-2xl border border-border px-4 bg-white font-bold text-sm">
           <option value="name">Name</option>
           <option value="email">Email</option>
         </select>
-        <Button onClick={runSearch} className="h-12 rounded-2xl font-bold">Search</Button>
+        <Button onClick={runSearch}>Search</Button>
       </div>
 
       <div className="border border-border rounded-3xl overflow-x-auto">
@@ -541,8 +541,8 @@ function UserDirectory() {
         <div className="flex items-center justify-between">
           <span className="text-sm text-muted-foreground font-medium">Page {pageStack.length}</span>
           <div className="flex gap-2">
-            <Button variant="outline" disabled={pageStack.length <= 1} onClick={prev} className="rounded-2xl font-bold">Prev</Button>
-            <Button variant="outline" disabled={!hasNext} onClick={next} className="rounded-2xl font-bold">Next</Button>
+            <Button variant="outline" disabled={pageStack.length <= 1} onClick={prev}>Prev</Button>
+            <Button variant="outline" disabled={!hasNext} onClick={next}>Next</Button>
           </div>
         </div>
       )}
@@ -594,20 +594,20 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
       <div className="w-full max-w-md bg-white rounded-3xl border border-border p-6 space-y-4" onClick={e => e.stopPropagation()}>
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="text-xl font-black">{user.fullName || user.displayName || "Unnamed"}</h3>
+            <h3 className="text-xl font-bold">{user.fullName || user.displayName || "Unnamed"}</h3>
             <p className="text-sm text-muted-foreground">@{user.username || user.id}</p>
           </div>
           <button onClick={onClose} className="p-1 text-muted-foreground"><X className="w-4 h-4" /></button>
         </div>
 
         {user.isSuspended ? (
-          <Button onClick={unsuspend} disabled={busy} className="w-full h-12 rounded-2xl font-bold">
+          <Button onClick={unsuspend} disabled={busy} className="w-full">
             <RotateCcw className="w-4 h-4 mr-2" /> Unsuspend Account
           </Button>
         ) : role !== "SuperAdmin" && (
           <div className="space-y-2">
-            <Textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder="Reason category (shown to the user on the suspended screen)..." className="rounded-2xl" />
-            <Button onClick={suspend} disabled={busy || !reason.trim()} className="w-full h-12 rounded-2xl font-bold bg-destructive text-white hover:bg-destructive/90">
+            <Textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder="Reason category (shown to the user on the suspended screen)..." />
+            <Button onClick={suspend} disabled={busy || !reason.trim()} className="w-full bg-destructive text-white hover:bg-destructive/90">
               <Ban className="w-4 h-4 mr-2" /> Suspend Account
             </Button>
           </div>
@@ -615,9 +615,9 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
 
         <div className="pt-2 border-t border-border">
           {role === "SuperAdmin" ? (
-            <Button onClick={() => setRole("Student")} disabled={busy} variant="outline" className="w-full rounded-2xl font-bold">Remove SuperAdmin</Button>
+            <Button onClick={() => setRole("Student")} disabled={busy} variant="outline" className="w-full">Remove SuperAdmin</Button>
           ) : (
-            <Button onClick={() => setRole("SuperAdmin")} disabled={busy || user.isSuspended} variant="outline" className="w-full rounded-2xl font-bold">Make SuperAdmin</Button>
+            <Button onClick={() => setRole("SuperAdmin")} disabled={busy || user.isSuspended} variant="outline" className="w-full">Make SuperAdmin</Button>
           )}
         </div>
       </div>
@@ -686,9 +686,9 @@ function ContentQueue({ mode }: { mode: "reported" | "quarantine" }) {
             )}
             <div className="flex gap-2">
               {mode === "reported"
-                ? <Button size="sm" variant="outline" onClick={() => act(item, "dismissReports")} className="rounded-xl font-bold">Dismiss Reports</Button>
-                : <Button size="sm" variant="outline" onClick={() => act(item, "approveQuarantine")} className="rounded-xl font-bold"><Check className="w-4 h-4 mr-1" /> Approve</Button>}
-              <Button size="sm" onClick={() => act(item, "delete")} className="rounded-xl font-bold bg-destructive text-white hover:bg-destructive/90">Delete</Button>
+                ? <Button size="sm" variant="outline" onClick={() => act(item, "dismissReports")}>Dismiss Reports</Button>
+                : <Button size="sm" variant="outline" onClick={() => act(item, "approveQuarantine")}><Check className="w-4 h-4 mr-1" /> Approve</Button>}
+              <Button size="sm" onClick={() => act(item, "delete")} className="bg-destructive text-white hover:bg-destructive/90">Delete</Button>
             </div>
           </div>
         ))}
@@ -738,7 +738,7 @@ function SafetyAlertsView({ onChange }: { onChange: () => void }) {
       </div>
       <div className="flex gap-2">
         {(["Open", "Reviewed"] as const).map(s => (
-          <Button key={s} onClick={() => setStatus(s)} variant={status === s ? "default" : "secondary"} className="rounded-2xl font-bold">{s}</Button>
+          <Button key={s} onClick={() => setStatus(s)} variant={status === s ? "default" : "secondary"}>{s}</Button>
         ))}
       </div>
       {loading ? <p className="text-center font-bold text-muted-foreground">Loading...</p>
@@ -762,7 +762,7 @@ function SafetyAlertsView({ onChange }: { onChange: () => void }) {
             <div className="flex items-start justify-between">
               <div>
                 <Badge>{categoryLabel[opened.category] || opened.category}</Badge>
-                <h3 className="text-xl font-black mt-2">{opened.studentName}</h3>
+                <h3 className="text-xl font-bold mt-2">{opened.studentName}</h3>
                 <p className="text-xs text-muted-foreground">{fmtDate(opened.createdAt)}</p>
               </div>
               <button onClick={() => setOpened(null)} className="p-1 text-muted-foreground"><X className="w-4 h-4" /></button>
@@ -773,8 +773,8 @@ function SafetyAlertsView({ onChange }: { onChange: () => void }) {
             </div>
             {opened.status === "Open" ? (
               <>
-                <Textarea value={note} onChange={e => setNote(e.target.value)} maxLength={2000} placeholder="Optional note (e.g. who was contacted)..." className="rounded-2xl" />
-                <Button onClick={markReviewed} className="w-full h-12 rounded-2xl font-bold">Mark Reviewed</Button>
+                <Textarea value={note} onChange={e => setNote(e.target.value)} maxLength={2000} placeholder="Optional note (e.g. who was contacted)..." />
+                <Button onClick={markReviewed} className="w-full">Mark Reviewed</Button>
               </>
             ) : opened.adminNote && (
               <p className="text-sm"><span className="font-bold">Note:</span> {opened.adminNote}</p>
@@ -828,7 +828,7 @@ function FeedbackInboxView() {
       <div className="md:w-1/3 flex flex-col bg-secondary/10">
         <div className="p-4 border-b border-border bg-white flex gap-2">
           {(["Open", "Resolved"] as const).map(f => (
-            <Button key={f} onClick={() => setFilter(f)} variant={filter === f ? "default" : "secondary"} className="flex-1 rounded-2xl font-bold">{f}</Button>
+            <Button key={f} onClick={() => setFilter(f)} variant={filter === f ? "default" : "secondary"} className="flex-1">{f}</Button>
           ))}
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[70vh]">
@@ -859,7 +859,7 @@ function FeedbackInboxView() {
                 <span>From: {names[selected.userId] || selected.userId}</span>
                 <span>· {fmtDate(selected.createdAt)}</span>
               </div>
-              <div className="bg-secondary/30 p-6 rounded-[2rem] border border-border">
+              <div className="bg-secondary/30 p-6 rounded-3xl border border-border">
                 <p className="font-medium leading-relaxed whitespace-pre-wrap">{selected.details}</p>
               </div>
               {selected.userAgent && (
@@ -874,15 +874,15 @@ function FeedbackInboxView() {
             </div>
             <div className="p-6 border-t border-border space-y-3">
               {selected.status !== "Resolved" && (
-                <Textarea value={reply} onChange={e => setReply(e.target.value)} maxLength={1000} placeholder="Reply (sent to the student's notifications)..." className="rounded-2xl" />
+                <Textarea value={reply} onChange={e => setReply(e.target.value)} maxLength={1000} placeholder="Reply (sent to the student's notifications)..." />
               )}
               <div className="flex justify-end gap-3">
                 {selected.status === "Resolved" ? (
-                  <Button onClick={() => handle("reopen")} variant="outline" className="rounded-2xl font-bold">Reopen</Button>
+                  <Button onClick={() => handle("reopen")} variant="outline">Reopen</Button>
                 ) : (
                   <>
-                    <Button onClick={() => handle("resolve")} variant="outline" className="rounded-2xl font-bold">Mark as Resolved</Button>
-                    <Button onClick={() => handle("reply")} disabled={!reply.trim()} className="rounded-2xl font-bold">
+                    <Button onClick={() => handle("resolve")} variant="outline">Mark as Resolved</Button>
+                    <Button onClick={() => handle("reply")} disabled={!reply.trim()}>
                       <MessageCircle className="w-4 h-4 mr-2" /> Reply
                     </Button>
                   </>
@@ -913,12 +913,12 @@ function SystemSettingsView() {
   return (
     <div className="p-6 space-y-6">
       <div>
-        <h2 className="text-2xl font-black">System Settings</h2>
+        <h2 className="text-2xl font-bold">System Settings</h2>
         <p className="text-muted-foreground font-medium">Change the app&apos;s lists and safety settings without a release.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {tabs.map(t => (
-          <Button key={t.id} onClick={() => setTab(t.id)} variant={tab === t.id ? "default" : "secondary"} className="rounded-2xl font-bold">{t.label}</Button>
+          <Button key={t.id} onClick={() => setTab(t.id)} variant={tab === t.id ? "default" : "secondary"}>{t.label}</Button>
         ))}
       </div>
       {TAXONOMY_TABS.some(t => t.id === tab) && <TaxonomyEditor list={tab} />}
@@ -953,8 +953,8 @@ function TaxonomyEditor({ list }: { list: string }) {
   return (
     <div className="space-y-4">
       <div className="flex gap-3">
-        <Input value={newItem} onChange={e => setNewItem(e.target.value)} maxLength={100} placeholder="New item..." className="rounded-2xl h-12" />
-        <Button onClick={() => change("add", newItem.trim())} disabled={!newItem.trim()} className="rounded-2xl h-12 px-6 font-bold shrink-0">
+        <Input value={newItem} onChange={e => setNewItem(e.target.value)} maxLength={100} placeholder="New item..." />
+        <Button onClick={() => change("add", newItem.trim())} disabled={!newItem.trim()} className="shrink-0">
           <Plus className="w-4 h-4 mr-1" /> Add New Item
         </Button>
       </div>
@@ -965,7 +965,7 @@ function TaxonomyEditor({ list }: { list: string }) {
         {active.map(item => (
           <div key={item} className="flex items-center justify-between p-3 bg-white border border-border rounded-2xl">
             <span className="font-bold text-sm truncate pr-2">{item}</span>
-            <Button onClick={() => change("retire", item)} variant="ghost" size="sm" className="rounded-xl text-muted-foreground shrink-0">
+            <Button onClick={() => change("retire", item)} variant="ghost" size="sm" className="text-muted-foreground shrink-0">
               <Archive className="w-4 h-4 mr-1" /> Retire
             </Button>
           </div>
@@ -973,7 +973,7 @@ function TaxonomyEditor({ list }: { list: string }) {
         {retired.map(item => (
           <div key={item} className="flex items-center justify-between p-3 bg-secondary/40 border border-border rounded-2xl">
             <span className="text-sm truncate pr-2 text-muted-foreground line-through">{item}</span>
-            <Button onClick={() => change("reactivate", item)} variant="ghost" size="sm" className="rounded-xl shrink-0">
+            <Button onClick={() => change("reactivate", item)} variant="ghost" size="sm" className="shrink-0">
               <RotateCcw className="w-4 h-4 mr-1" /> Reactivate
             </Button>
           </div>
@@ -1010,18 +1010,18 @@ function HelplinesEditor() {
       </p>
       {rows.map((r, i) => (
         <div key={i} className="grid grid-cols-1 md:grid-cols-[2fr_1.5fr_1.5fr_1.5fr_auto] gap-2">
-          <Input value={r.name} onChange={e => update(i, "name", e.target.value)} placeholder="Name" className="rounded-xl" />
-          <Input value={r.phone} onChange={e => update(i, "phone", e.target.value)} placeholder="Phone" className="rounded-xl" />
-          <Input value={r.hours} onChange={e => update(i, "hours", e.target.value)} placeholder="Hours (e.g. 24/7)" className="rounded-xl" />
-          <Input value={r.languages} onChange={e => update(i, "languages", e.target.value)} placeholder="Languages (comma separated)" className="rounded-xl" />
-          <Button variant="ghost" onClick={() => setRows(rs => rs.filter((_, idx) => idx !== i))} className="rounded-xl"><X className="w-4 h-4" /></Button>
+          <Input value={r.name} onChange={e => update(i, "name", e.target.value)} placeholder="Name" />
+          <Input value={r.phone} onChange={e => update(i, "phone", e.target.value)} placeholder="Phone" />
+          <Input value={r.hours} onChange={e => update(i, "hours", e.target.value)} placeholder="Hours (e.g. 24/7)" />
+          <Input value={r.languages} onChange={e => update(i, "languages", e.target.value)} placeholder="Languages (comma separated)" />
+          <Button variant="ghost" onClick={() => setRows(rs => rs.filter((_, idx) => idx !== i))}><X className="w-4 h-4" /></Button>
         </div>
       ))}
       <div className="flex gap-2">
-        <Button variant="outline" onClick={() => setRows(r => [...r, { name: "", phone: "", hours: "", languages: "" }])} className="rounded-2xl font-bold">
+        <Button variant="outline" onClick={() => setRows(r => [...r, { name: "", phone: "", hours: "", languages: "" }])}>
           <Plus className="w-4 h-4 mr-1" /> Add Helpline
         </Button>
-        <Button onClick={save} className="rounded-2xl font-bold">Save</Button>
+        <Button onClick={save}>Save</Button>
       </div>
     </div>
   );
@@ -1044,12 +1044,12 @@ function AiModelsEditor() {
   return (
     <div className="space-y-4 max-w-lg">
       <label className="block text-sm font-bold">Chat model (MindSpark replies and reports)
-        <Input value={chatModel} onChange={e => setChatModel(e.target.value)} className="rounded-xl mt-1" />
+        <Input value={chatModel} onChange={e => setChatModel(e.target.value)} className="mt-1" />
       </label>
       <label className="block text-sm font-bold">Classifier model (content screening, MindSpark safety, summaries)
-        <Input value={classifierModel} onChange={e => setClassifierModel(e.target.value)} className="rounded-xl mt-1" />
+        <Input value={classifierModel} onChange={e => setClassifierModel(e.target.value)} className="mt-1" />
       </label>
-      <Button onClick={save} disabled={!chatModel.trim() || !classifierModel.trim()} className="rounded-2xl font-bold">Save</Button>
+      <Button onClick={save} disabled={!chatModel.trim() || !classifierModel.trim()}>Save</Button>
     </div>
   );
 }
@@ -1105,7 +1105,7 @@ function LegalEditor() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm font-medium text-muted-foreground">Live version: <span className="font-bold text-foreground">{liveVersion === "0" ? "not published yet" : liveVersion}</span></p>
-        <Button variant="secondary" onClick={() => setPreview(p => !p)} className="rounded-2xl font-bold">{preview ? "Edit" : "Preview"}</Button>
+        <Button variant="secondary" onClick={() => setPreview(p => !p)}>{preview ? "Edit" : "Preview"}</Button>
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         {([["Terms of Service", terms, setTerms], ["Privacy Policy", privacy, setPrivacy]] as const).map(([label, value, set]) => (
@@ -1114,14 +1114,14 @@ function LegalEditor() {
             {preview ? (
               <div className="border border-border rounded-2xl p-4 max-h-[60vh] overflow-y-auto"><LegalMarkdown markdown={value} /></div>
             ) : (
-              <Textarea value={value} onChange={e => set(e.target.value)} className="rounded-2xl min-h-[50vh] font-mono text-sm" />
+              <Textarea value={value} onChange={e => set(e.target.value)} className="min-h-[50vh] font-mono text-sm" />
             )}
           </div>
         ))}
       </div>
       <div className="flex gap-3">
-        <Button variant="secondary" onClick={saveDraft} disabled={busy} className="rounded-2xl font-bold">Save draft</Button>
-        <Button onClick={publish} disabled={busy || !terms.trim() || !privacy.trim()} className="rounded-2xl font-bold">Publish new version</Button>
+        <Button variant="secondary" onClick={saveDraft} disabled={busy}>Save draft</Button>
+        <Button onClick={publish} disabled={busy || !terms.trim() || !privacy.trim()}>Publish new version</Button>
       </div>
     </div>
   );
@@ -1144,8 +1144,8 @@ function BlocklistEditor() {
         (&quot;пизд*&quot;). Terms with spaces match that phrase. Case, stretched letters (&quot;fuuuck&quot;), symbol
         swaps (&quot;sh1t&quot;, &quot;a$$&quot;) and spelled-out words (&quot;f.u.c.k&quot;) are handled automatically.
       </p>
-      <Textarea value={text} onChange={e => setText(e.target.value)} className="rounded-2xl min-h-[300px] font-mono text-sm" />
-      <Button onClick={save} className="rounded-2xl font-bold">Save Blocklist</Button>
+      <Textarea value={text} onChange={e => setText(e.target.value)} className="min-h-[300px] font-mono text-sm" />
+      <Button onClick={save}>Save Blocklist</Button>
     </div>
   );
 }
@@ -1241,17 +1241,17 @@ function BroadcastCenterView() {
     <div className="flex flex-col xl:flex-row xl:divide-x divide-border">
       <div className="xl:w-1/2 p-8 space-y-5">
         <div>
-          <h2 className="text-2xl font-black mb-1">Global Broadcasts</h2>
+          <h2 className="text-2xl font-bold mb-1">Global Broadcasts</h2>
           <p className="text-muted-foreground font-medium text-sm">One announcement document that every app reads on startup.</p>
         </div>
         <div className="flex gap-2">
           {["FeatureUpdate", "Maintenance", "Alert"].map(t => (
-            <Button key={t} onClick={() => setType(t)} variant={type === t ? "default" : "outline"} className="rounded-2xl font-bold">{t}</Button>
+            <Button key={t} onClick={() => setType(t)} variant={type === t ? "default" : "outline"}>{t}</Button>
           ))}
         </div>
-        <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={120} placeholder="Headline" className="rounded-2xl h-12" />
-        <Textarea value={message} onChange={e => setMessage(e.target.value)} maxLength={2000} placeholder="Write your announcement..." className="rounded-2xl min-h-[120px]" />
-        <Input value={linkUrl} onChange={e => setLinkUrl(e.target.value)} maxLength={500} placeholder="Optional link (e.g. /events)" className="rounded-2xl h-12" />
+        <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={120} placeholder="Headline" />
+        <Textarea value={message} onChange={e => setMessage(e.target.value)} maxLength={2000} placeholder="Write your announcement..." className="min-h-[120px]" />
+        <Input value={linkUrl} onChange={e => setLinkUrl(e.target.value)} maxLength={500} placeholder="Optional link (e.g. /events)" />
         <div className="flex flex-wrap items-center gap-6 text-sm font-bold">
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={isDismissible} onChange={e => setIsDismissible(e.target.checked)} className="w-4 h-4" /> Dismissible
@@ -1262,7 +1262,7 @@ function BroadcastCenterView() {
             days
           </label>
         </div>
-        <Button onClick={push} disabled={!title.trim() || !message.trim()} className="w-full h-12 rounded-2xl font-bold">Push to All Users</Button>
+        <Button onClick={push} disabled={!title.trim() || !message.trim()} className="w-full">Push to All Users</Button>
 
         {active.length > 0 && (
           <div className="pt-4 space-y-2">
@@ -1272,7 +1272,7 @@ function BroadcastCenterView() {
                 <Badge variant="outline">{a.type}</Badge>
                 <span className="font-bold text-sm truncate flex-1">{a.title}</span>
                 <span className="text-xs text-muted-foreground">until {fmtDate(a.activeUntil)}</span>
-                <Button size="sm" variant="ghost" onClick={() => end(a.id)} className="rounded-xl">End</Button>
+                <Button size="sm" variant="ghost" onClick={() => end(a.id)}>End</Button>
               </div>
             ))}
           </div>
@@ -1281,7 +1281,7 @@ function BroadcastCenterView() {
 
       <div className="xl:w-1/2 p-8 space-y-6 bg-secondary/10">
         <div>
-          <h2 className="text-2xl font-black mb-1">MindSpark Trends</h2>
+          <h2 className="text-2xl font-bold mb-1">MindSpark Trends</h2>
           <p className="text-muted-foreground font-medium text-sm">
             Week {week}. Built only from topic tags on saved reports. No chat content, and no student can be identified.
           </p>

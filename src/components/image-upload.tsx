@@ -75,7 +75,7 @@ export function ImageUpload({ value, onChange, aspectRatio = "auto", maxSizeMB =
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={value} alt="Uploaded" className="w-full h-full object-cover" style={{ aspectRatio: aspectRatio === "16:9" ? "16/9" : aspectRatio === "1:1" ? "1/1" : "auto" }} />
         <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-          <Button type="button" variant="destructive" size="icon" className="rounded-2xl" onClick={() => onChange("")}>
+          <Button type="button" variant="destructive" size="icon" onClick={() => onChange("")}>
             <X className="w-5 h-5" />
           </Button>
         </div>

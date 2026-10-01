@@ -10,11 +10,11 @@ export function FeedbackButton() {
 
   return (
     <>
-      <Button 
-        variant="outline" 
-        className="rounded-2xl font-bold btn-spring"
-        onClick={() => setOpen(true)}
-      >
+      <Button
+    variant="outline"
+
+    onClick={() => setOpen(true)}
+   >
         <MessageSquare className="mr-2 h-4 w-4" />
         Feedback
       </Button>

@@ -8,8 +8,11 @@ import { useEffect, useState } from "react";
 
 const ALLOWED_TAGS = ["p", "br", "strong", "b", "em", "i", "u", "s", "a", "ul", "ol", "li", "h1", "h2", "h3", "blockquote", "code", "pre"];
 
-function toPlainText(html: string) {
-  return html.replace(/<(br|\/p|\/li|\/h[1-3])\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
+// Plain text of stored rich text, for card previews.
+export function toPlainText(html: string) {
+  return String(html || "").replace(/<(br|\/p|\/li|\/h[1-3])\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
+    .trim();
 }
 
 export function RichText({ html, className = "" }: { html?: string; className?: string }) {

@@ -1,95 +1,110 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@import "tw-animate-css";
 
-@layer base {
-  :root {
-    --background: #FFFFFF;
-    --foreground: #000000;
-    
-    --card: #FFFFFF;
-    --card-foreground: #000000;
-    
-    --popover: #FFFFFF;
-    --popover-foreground: #000000;
-    
-    --primary: #8A0029;
-    --primary-foreground: #FFFFFF;
-    
-    --secondary: #F3F4F6;
-    --secondary-foreground: #000000;
-    
-    --muted: #F3F4F6;
-    --muted-foreground: #6B7280;
-    
-    --accent: #8A0029;
-    --accent-foreground: #FFFFFF;
-    
-    --destructive: #EF4444;
-    --destructive-foreground: #FFFFFF;
+/* Light-only app: dark: variants apply only under an explicit .dark class (never set), not the OS setting. */
+@custom-variant dark (&:is(.dark *));
 
-    --border: #E5E7EB;
-    --input: #E5E7EB;
-    --ring: #8A0029;
+:root {
+  --background: #FFFFFF;
+  --foreground: #0A0A0A;
 
-    --radius: 9999px; /* Continuous curve squircles / pills */
-  }
+  --card: #FFFFFF;
+  --card-foreground: #0A0A0A;
 
-  .dark {
-    /* Forcing light mode as per 'Pure white backgrounds' instruction, but adding safe fallbacks just in case */
-    --background: #FFFFFF;
-    --foreground: #000000;
-    
-    --card: #FFFFFF;
-    --card-foreground: #000000;
-    
-    --popover: #FFFFFF;
-    --popover-foreground: #000000;
-    
-    --primary: #8A0029;
-    --primary-foreground: #FFFFFF;
-    
-    --secondary: #F3F4F6;
-    --secondary-foreground: #000000;
-    
-    --muted: #F3F4F6;
-    --muted-foreground: #6B7280;
-    
-    --accent: #8A0029;
-    --accent-foreground: #FFFFFF;
-    
-    --destructive: #EF4444;
-    --destructive-foreground: #FFFFFF;
+  --popover: #FFFFFF;
+  --popover-foreground: #0A0A0A;
 
-    --border: #E5E7EB;
-    --input: #E5E7EB;
-    --ring: #8A0029;
-  }
+  --primary: #8A0029;
+  --primary-foreground: #FFFFFF;
+
+  --secondary: #F4F4F5;
+  --secondary-foreground: #0A0A0A;
+
+  --muted: #F4F4F5;
+  --muted-foreground: #6B7280;
+
+  --accent: #F4F4F5;
+  --accent-foreground: #0A0A0A;
+
+  --destructive: #DC2626;
+  --destructive-foreground: #FFFFFF;
+
+  --success: #15803D;
+  --warning: #B45309;
+
+  --border: #E5E7EB;
+  --input: #E5E7EB;
+  --ring: #8A0029;
+
+  --radius: 0.625rem;
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Radius scale. Controls (buttons, inputs, selects) use rounded-xl, cards rounded-2xl, large panels
+     and dialogs rounded-3xl; xl and up keep Tailwind's defaults (0.75 / 1 / 1.5 / 2rem). */
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
+  --radius-lg: var(--radius);
 }
 
 @layer base {
   * {
-    @apply border-border;
+    @apply border-border outline-ring/50;
   }
   body {
     @apply bg-background text-foreground;
   }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
-/* Micro-Interactions (Springs) for buttons - Physical spring response on tap */
-@layer utilities {
-  .btn-spring {
-    @apply transition-transform;
-    transition-duration: 150ms;
-    transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1); /* spring overshoot */
-    will-change: transform;
-  }
-  .btn-spring:hover {
-    transform: scale(1.02);
-  }
-  .btn-spring:active {
-    transform: scale(0.95);
+/* Spring response on tap for buttons */
+@utility btn-spring {
+  transition-property: transform, color, background-color, border-color, box-shadow, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+  &:active:not(:disabled) {
+    transform: scale(0.97);
     transition-duration: 80ms;
     transition-timing-function: ease-out;
   }
+}
+
+/* Horizontal chip rows that scroll without a visible scrollbar */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Bottom padding that clears the iPhone home indicator */
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
 }
