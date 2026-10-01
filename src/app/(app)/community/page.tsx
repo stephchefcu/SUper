@@ -19,6 +19,7 @@ import { EmptyState } from "@/components/empty-state";
 import Link from "next/link";
 import Image from "next/image";
 import { toast } from "sonner";
+import { confirmAction } from "@/components/app-dialogs";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface PostData { id: string; [key: string]: any }
@@ -278,7 +279,7 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
   const hoursLeft = post.expiresAt ? Math.max(0, Math.round((post.expiresAt.toDate().getTime() - Date.now()) / 3600e3)) : null;
 
   const handleClose = async () => {
-    if (!confirm("Close this Collab? No new applications will come in; you can still review the ones you have.")) return;
+    if (!await confirmAction({ title: "Close this Collab?", description: "No new applications will come in. You can still review the ones you have.", confirmLabel: "Close Collab", destructive: true })) return;
     try {
       await httpsCallable(functions, "closeCollab")({ postId: post.id });
       updatePost(post.id, { collabStatus: "Closed" });

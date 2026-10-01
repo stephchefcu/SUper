@@ -11,6 +11,7 @@ import { db, functions } from "@/lib/firebase";
 import { doc, getDoc, updateDoc, collection, query, where, orderBy, onSnapshot, limit } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { toast } from "sonner";
+import { confirmAction } from "@/components/app-dialogs";
 
 const SPARKS_PER_DAY = 20;
 const PAGE_SIZE = 30;
@@ -142,7 +143,7 @@ function ChatInterface() {
 
   const deleteSession = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    if (!confirm("Delete this session? This removes all of its messages.")) return;
+    if (!await confirmAction({ title: "Delete this session?", description: "All of its messages are removed.", confirmLabel: "Delete", destructive: true })) return;
     try {
       await httpsCallable(functions, "deleteMindsparkSession")({ sessionId: id });
       if (sessionId === id) router.push(`/mindspark/chat?agent=${agentType}`);
@@ -205,7 +206,7 @@ function ChatInterface() {
 
   const reportReply = async (messageId: string) => {
     if (!sessionId) return;
-    if (!confirm("Report this AI reply to the SUper team?")) return;
+    if (!await confirmAction({ title: "Report this reply?", description: "The SUper team will review this AI reply.", confirmLabel: "Report" })) return;
     try {
       await httpsCallable(functions, "reportMindsparkReply")({ sessionId, messageId });
       toast.success("Thanks. The SUper team will review this reply.");

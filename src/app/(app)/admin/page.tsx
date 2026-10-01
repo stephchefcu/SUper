@@ -17,6 +17,7 @@ import { useAuth } from "@/components/auth-provider";
 import { RichText } from "@/components/rich-text";
 import { useRouter } from "next/navigation";
 import { LegalMarkdown } from "@/components/legal-document";
+import { confirmAction } from "@/components/app-dialogs";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDoc = { id: string; [key: string]: any };
@@ -566,7 +567,7 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
 
   const suspend = async () => {
     if (!reason.trim()) return toast.error("A reason is required.");
-    if (!confirm(`Suspend ${user.fullName || "this user"}? Their registrations are cancelled and projects they lead alone are archived.`)) return;
+    if (!await confirmAction({ title: `Suspend ${user.fullName || "this user"}?`, description: "Their registrations are cancelled and projects they lead alone are archived.", confirmLabel: "Suspend", destructive: true })) return;
     setBusy(true);
     const res = await callAdmin<{ cancelledRegistrations: number; archivedProjects: string[] }>("suspendUser", { uid: user.id, reason: reason.trim() });
     setBusy(false);
@@ -581,7 +582,7 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
     if (res) { toast.success("Account restored."); onChanged(user.id, { isSuspended: false }); }
   };
   const setRole = async (newRole: "Student" | "SuperAdmin") => {
-    if (!confirm(newRole === "SuperAdmin" ? "Give this user full admin access?" : "Remove SuperAdmin access?")) return;
+    if (!await confirmAction({ confirmLabel: newRole === "SuperAdmin" ? "Make SuperAdmin" : "Remove access", destructive: newRole !== "SuperAdmin", title: newRole === "SuperAdmin" ? "Give this user full admin access?" : "Remove SuperAdmin access?" })) return;
     setBusy(true);
     const res = await callAdmin("setUserRole", { uid: user.id, role: newRole });
     setBusy(false);
@@ -648,7 +649,7 @@ function ContentQueue({ mode }: { mode: "reported" | "quarantine" }) {
   }, [mode]);
 
   const act = async (item: AnyDoc, action: "delete" | "dismissReports" | "approveQuarantine") => {
-    if (action === "delete" && !confirm("Delete this content? It is soft-deleted and hidden everywhere.")) return;
+    if (action === "delete" && !await confirmAction({ title: "Delete this content?", description: "It is hidden everywhere. The record is kept for the audit log.", confirmLabel: "Delete", destructive: true })) return;
     const ok = await callAdmin("adminModerateContent", {
       postId: item.postId, commentId: item._kind === "comment" ? item.id : null, action,
     });
@@ -1090,7 +1091,7 @@ function LegalEditor() {
     setBusy(false);
   };
   const publish = async () => {
-    if (!window.confirm(`Publish version ${Number(liveVersion) + 1}? Every student will have to accept it before using the app again.`)) return;
+    if (!await confirmAction({ title: `Publish version ${Number(liveVersion) + 1}?`, description: "Every student will have to accept it before using the app again.", confirmLabel: "Publish" })) return;
     setBusy(true);
     const res = await callAdmin<{ version: string }>("adminLegal", { action: "publish", terms, privacy });
     if (res) {

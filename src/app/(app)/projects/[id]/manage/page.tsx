@@ -16,6 +16,7 @@ import { useAuth } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { ImageUpload } from "@/components/image-upload";
 import { useSettings } from "@/lib/useSettings";
+import { confirmAction } from "@/components/app-dialogs";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -201,7 +202,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
   // in one transaction (updateMember transferLeadership).
   const transferLeadership = async (memberId: string) => {
     const name = (usersCache[memberId]?.fullName || usersCache[memberId]?.username) || "this member";
-    if (!confirm(`Make ${name} the Leader? You will stay on the project as a Member.`)) return;
+    if (!await confirmAction({ title: `Make ${name} the Leader?`, description: "You will stay on the project as a Member.", confirmLabel: "Make Leader" })) return;
     if (await callFn("updateMember", { projectId: params.id, memberId, action: "transferLeadership" })) {
       toast.success(`${name} is now the Leader.`);
       router.push(`/projects/${params.id}`);
@@ -209,7 +210,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
   };
 
   const stepDown = async () => {
-    if (!user || !confirm("Step down as Leader? You will stay on the project as a Member.")) return;
+    if (!user || !await confirmAction({ title: "Step down as Leader?", description: "You will stay on the project as a Member.", confirmLabel: "Step down" })) return;
     if (await callFn("updateMember", { projectId: params.id, action: "stepDown" })) {
       toast.success("You are now a Member.");
       router.push(`/projects/${params.id}`);
@@ -224,7 +225,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
   };
 
     const archiveProject = async () => {
-    if (confirm("Are you sure you want to archive this project? This will cancel all events and reject pending applications. This cannot be undone.")) {
+    if (await confirmAction({ title: "Archive this project?", description: "All its events are cancelled and pending applications are rejected. This cannot be undone.", confirmLabel: "Archive", destructive: true })) {
       const archiveProjectFn = httpsCallable(functions, 'archiveProject');
       try {
         await archiveProjectFn({ projectId: params.id });

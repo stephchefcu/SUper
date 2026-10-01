@@ -14,6 +14,7 @@ import { useAuth } from "@/components/auth-provider";
 import { RichText } from "@/components/rich-text";
 import { joinEvent, leaveEvent, checkInTicket, getWaitlistPositions } from "@/lib/events";
 import { QRCodeSVG } from "qrcode.react";
+import { confirmAction } from "@/components/app-dialogs";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -145,7 +146,10 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
 
   const handleLeaveEvent = async () => {
     if (!user) return;
-    if (!confirm(waitlistStatus ? "Are you sure you want to leave the waitlist?" : "Are you sure you want to cancel your registration?")) return;
+    const ok = await confirmAction(waitlistStatus
+      ? { title: "Leave the waitlist?", description: "You will lose your place in line.", confirmLabel: "Leave waitlist", cancelLabel: "Stay on waitlist", destructive: true }
+      : { title: "Cancel your registration?", description: "Your ticket stops working and your spot goes to the next person waiting.", confirmLabel: "Cancel registration", cancelLabel: "Keep my spot", destructive: true });
+    if (!ok) return;
     setLoading(true);
     try {
       await leaveEvent(user.uid, event.id);
@@ -158,7 +162,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
   };
 
   const handleCancelEvent = async () => {
-    if (!confirm("Are you sure you want to cancel this event? Notifications will be sent to all attendees.")) return;
+    if (!await confirmAction({ title: "Cancel this event?", description: "Everyone registered gets a notification. This cannot be undone.", confirmLabel: "Cancel event", cancelLabel: "Keep event", destructive: true })) return;
     try {
       // cancelEvent sets status Cancelled (permanent) and notifies every Registered + Waitlisted attendee
       await httpsCallable(functions, "cancelEvent")({ eventId: event.id });
