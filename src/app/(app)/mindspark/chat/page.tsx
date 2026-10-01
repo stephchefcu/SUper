@@ -525,7 +525,7 @@ function ChatInterface() {
               type="submit"
               size="icon"
               disabled={!input.trim() || isGenerating || tokens <= 0}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-2xl w-12 h-12 bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg"
+              className="absolute inset-y-0 right-2 my-auto size-12 rounded-2xl shadow-lg"
             >
               <Send className="w-5 h-5" />
             </Button>
