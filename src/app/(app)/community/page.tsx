@@ -14,8 +14,8 @@ import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { ImageUpload } from "@/components/image-upload";
+import { loadForYouPool } from "@/lib/for-you";
 import { EmptyState } from "@/components/empty-state";
-import { v4 as uuidv4 } from "uuid";
 import Link from "next/link";
 import Image from "next/image";
 import { toast } from "sonner";
@@ -36,63 +36,42 @@ export default function CommunityPage() {
   const [hasMore, setHasMore] = useState(true);
   
   const observerTarget = useRef<HTMLDivElement>(null);
+  const forYouPool = useRef<PostData[] | null>(null);
+  const forYouOffset = useRef(0);
 
   const fetchPosts = useCallback(async (isNextPage = false) => {
     if (loading || (!hasMore && isNextPage)) return;
     setLoading(true);
 
     try {
-      // Public feeds only ever ask for visible posts: the rules refuse any query that could return
-      // quarantined content (held posts are shown only to their author, on their profile).
-      let q = query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", false)) as any;
-
-      if (activeTab !== "all" && activeTab !== "foryou") {
-        q = query(q, where("postType", "==", activeTab));
-      }
-      
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let newPosts: any[];
+      let pageFull = false;
       if (activeTab === "foryou") {
-        q = query(q, orderBy("createdAt", "desc"), limit(100));
+        // Personalized Feed: build and rank the candidate pool once, then page through it.
+        if (!isNextPage || !forYouPool.current) {
+          forYouPool.current = user ? await loadForYouPool(user.uid, user.userData || {}) : [];
+        }
+        const offset = isNextPage ? forYouOffset.current : 0;
+        newPosts = forYouPool.current.slice(offset, offset + 20);
+        forYouOffset.current = offset + newPosts.length;
+        pageFull = forYouOffset.current < forYouPool.current.length;
       } else {
+        // Public feeds only ever ask for visible posts: the rules refuse any query that could return
+        // quarantined content (held posts are shown only to their author, on their profile).
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        let q = query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", false)) as any;
+        if (activeTab !== "all") q = query(q, where("postType", "==", activeTab));
         // Trending reads the precomputed trendingScore (posts that must not trend have none);
         // Latest is strictly chronological. Both page 20 at a time with a cursor.
         q = activeSort === "trending"
           ? query(q, orderBy("trendingScore", "desc"), orderBy("createdAt", "desc"), limit(20))
           : query(q, orderBy("createdAt", "desc"), limit(20));
-        if (isNextPage && lastDoc) {
-          q = query(q, startAfter(lastDoc));
-        }
-      }
-
-      const snap = await getDocs(q);
-      let newPosts = snap.docs.map(doc => ({ id: doc.id, ...(doc.data() as any) }));
-
-            if (activeTab === "foryou") {
-        const now = Date.now();
-        // Fetch following list if For You
-        let followingIds = new Set<string>();
-        if (user) {
-           const followingSnap = await getDocs(collection(db, `users/${user.uid}/following`));
-           // targetId on prefixed follow docs (user_{id} / project_{id}); legacy docs are keyed by user ID
-           followingSnap.docs.forEach(d => followingIds.add(d.data().targetId || d.id));
-        }
-
-        newPosts.forEach((p: any) => {
-           const created = p.createdAt?.toMillis() || now;
-           const hoursAge = Math.max((now - created) / (1000 * 60 * 60), 0.1);
-           let score = (p.upvotes || 0) / Math.pow(hoursAge + 2, 1.5);
-           
-           if (followingIds.has(p.authorId)) {
-             score += 50; 
-           }
-           p._forYouScore = score;
-        });
-        
-        newPosts.sort((a: any, b: any) => b._forYouScore - a._forYouScore);
-        
-        if (isNextPage) {
-           return;
-        }
-        newPosts = newPosts.slice(0, 20);
+        if (isNextPage && lastDoc) q = query(q, startAfter(lastDoc));
+        const snap = await getDocs(q);
+        newPosts = snap.docs.map(d => ({ id: d.id, ...(d.data() as object) }));
+        setLastDoc((snap.docs[snap.docs.length - 1] as QueryDocumentSnapshot) || null);
+        pageFull = snap.docs.length === 20;
       }
 
       // Resolve user votes (No N+1 array reads; scalable concurrent fetch)
@@ -111,12 +90,7 @@ export default function CommunityPage() {
         myVote: userVotes[p.id] || 0
       }));
 
-      setLastDoc(snap.docs[snap.docs.length - 1] || null);
-      if (activeTab === "foryou") {
-        setHasMore(false);
-      } else {
-        setHasMore(snap.docs.length === 20);
-      }
+      setHasMore(pageFull);
 
       if (isNextPage) {
         // Scores shift between page loads, so the same post can come back: de-duplicate by id.
@@ -203,8 +177,9 @@ export default function CommunityPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-[2rem] border border-border sticky top-4 z-20">
         <h1 className="text-3xl font-black tracking-tight">Community</h1>
         
-        <div className="flex bg-secondary p-1 rounded-full">
-          <button 
+        {/* For You is ranked by forYouScore, so the sort toggle is hidden there */}
+        <div className={`flex bg-secondary p-1 rounded-full ${activeTab === "foryou" ? "invisible" : ""}`}>
+          <button
             onClick={() => setActiveSort("trending")}
             className={`px-4 py-1.5 rounded-full font-bold text-sm transition-colors ${activeSort === "trending" ? "bg-white text-foreground" : "text-muted-foreground hover:text-foreground"}`}
           >
@@ -381,11 +356,9 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
             <Button variant="outline" onClick={handleClose} className="rounded-2xl px-6 font-bold btn-spring">Close Collab</Button>
           )}
           <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
-            <DialogTrigger asChild>
-              <Button onClick={loadApplicants} className="rounded-2xl px-6 font-bold bg-foreground text-background hover:bg-foreground/90 btn-spring">
+            <DialogTrigger render={<Button onClick={loadApplicants} className="rounded-2xl px-6 font-bold bg-foreground text-background hover:bg-foreground/90 btn-spring">
                 <Users className="w-4 h-4 mr-2" /> Review Applicants
-              </Button>
-            </DialogTrigger>
+              </Button>} />
             <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white max-h-[80vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle className="text-xl font-bold">Applicants for {post.title}</DialogTitle>
@@ -413,11 +386,9 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
           </div>
         ) : (
           <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-            <DialogTrigger asChild>
-              <Button disabled={status !== "Open"} className="rounded-2xl px-8 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring disabled:opacity-50">
+            <DialogTrigger render={<Button disabled={status !== "Open"} className="rounded-2xl px-8 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring disabled:opacity-50">
                 {status === "Open" ? "I'm Interested" : "Closed"}
-              </Button>
-            </DialogTrigger>
+              </Button>} />
             <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white">
               <DialogHeader>
                 <DialogTitle className="text-xl font-bold">Connect with {post.authorName}</DialogTitle>
@@ -695,7 +666,7 @@ function SinglePostModal({ post, children }: { post: PostData, children: React.R
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{children}</DialogTrigger>
+      <DialogTrigger render={children as React.ReactElement} />
       <DialogContent className="sm:max-w-xl rounded-[2rem] border-border bg-white p-0 overflow-hidden flex flex-col max-h-[85vh]">
         <DialogHeader className="p-4 border-b border-border flex flex-row items-center justify-between sticky top-0 bg-white/80 backdrop-blur-md z-10">
           <DialogTitle className="text-lg font-bold">Thread</DialogTitle>
@@ -821,11 +792,9 @@ function CreatePostModal() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button size="icon" className="fixed bottom-6 right-6 md:bottom-8 md:right-8 w-14 h-14 rounded-2xl bg-primary text-primary-foreground hover:bg-primary/90 btn-spring z-30 shadow-xl">
+      <DialogTrigger render={<Button size="icon" className="fixed bottom-24 right-6 md:bottom-8 md:right-8 w-14 h-14 rounded-2xl bg-primary text-primary-foreground hover:bg-primary/90 btn-spring z-30 shadow-xl">
           <PenSquare className="w-6 h-6" />
-        </Button>
-      </DialogTrigger>
+        </Button>} />
       <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white overflow-hidden">
         <DialogHeader className="p-6 pb-0">
           <DialogTitle className="text-2xl font-black">Create a New Post</DialogTitle>
@@ -834,7 +803,7 @@ function CreatePostModal() {
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Post As</label>
-              <Select value={authorType} onValueChange={setAuthorType}>
+              <Select value={authorType} onValueChange={v => v && setAuthorType(v)}>
                 <SelectTrigger className="rounded-2xl h-12 px-4 font-bold bg-secondary border-0">
                   <SelectValue />
                 </SelectTrigger>
@@ -849,7 +818,7 @@ function CreatePostModal() {
             
             <div className="space-y-2">
               <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Post Type</label>
-              <Select value={postType} onValueChange={setPostType}>
+              <Select value={postType} onValueChange={v => v && setPostType(v)}>
                 <SelectTrigger className="rounded-2xl h-12 px-4 font-bold bg-secondary border-0">
                   <SelectValue />
                 </SelectTrigger>
@@ -876,7 +845,7 @@ function CreatePostModal() {
                 <Input value={tagsStr} onChange={e=>setTagsStr(e.target.value)} placeholder="Required Skills (comma separated)" className="rounded-2xl h-12 px-6" />
                 <div className="flex items-center gap-4">
                   <label className="text-sm font-bold w-24">Expires in:</label>
-                  <Select value={expiry} onValueChange={setExpiry}>
+                  <Select value={expiry} onValueChange={v => v && setExpiry(v)}>
                     <SelectTrigger className="rounded-2xl h-10 px-4 font-bold border border-border">
                       <SelectValue />
                     </SelectTrigger>

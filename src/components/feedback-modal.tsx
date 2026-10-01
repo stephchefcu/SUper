@@ -48,7 +48,7 @@ export function FeedbackModal({ open, onOpenChange }: { open: boolean, onOpenCha
         <div className="space-y-4 py-4">
           <div className="space-y-2">
             <label className="text-sm font-bold">Category</label>
-            <Select value={category} onValueChange={setCategory}>
+            <Select value={category} onValueChange={v => v && setCategory(v)}>
               <SelectTrigger>
                 <SelectValue placeholder="Select a category" />
               </SelectTrigger>

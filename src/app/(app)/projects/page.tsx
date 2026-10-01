@@ -11,6 +11,7 @@ import { collection, query, where, onSnapshot, limit, getDocs, collectionGroup, 
 import { db } from "@/lib/firebase";
 import { EmptyState } from "@/components/empty-state";
 import { useAuth } from "@/components/auth-provider";
+import { searchProjectIds } from "@/lib/search";
 import { useSettings } from "@/lib/useSettings";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -22,6 +23,8 @@ export default function ProjectsPage() {
   const [myProjects, setMyProjects] = useState<ProjectDoc[]>([]);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
+  // Typesense matches (name, category, description) for the search bar; null = use the local filter.
+  const [searchMatches, setSearchMatches] = useState<Set<string> | null>(null);
   const { settings } = useSettings();
 
   useEffect(() => {
@@ -60,8 +63,20 @@ export default function ProjectsPage() {
     fetchMyProjects();
   }, [user]);
 
+  // Debounced (300 ms) search-engine lookup; if Typesense is down the list is filtered locally.
+  useEffect(() => {
+    if (!search.trim()) {
+      setSearchMatches(null);
+      return;
+    }
+    const t = setTimeout(() => { searchProjectIds(search).then(setSearchMatches); }, 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
   const filteredProjects = projects.filter(p => {
-    const matchesSearch = p.name?.toLowerCase().includes(search.toLowerCase());
+    const matchesSearch = !search.trim()
+      || searchMatches?.has(p.id)
+      || p.name?.toLowerCase().includes(search.toLowerCase());
     const matchesCat = category ? p.category === category : true;
     return matchesSearch && matchesCat;
   });

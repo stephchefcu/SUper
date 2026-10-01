@@ -38,7 +38,8 @@ export default function EventsPage() {
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const data: any[] = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       data.sort((a, b) => {
         const da = a.startDateTime?.toDate ? a.startDateTime.toDate() : new Date();
         const dbTime = b.startDateTime?.toDate ? b.startDateTime.toDate() : new Date();

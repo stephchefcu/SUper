@@ -227,7 +227,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
         toast.success("Project archived.");
         router.push("/projects");
       } catch (e) {
-        toast.error("Failed to archive: " + e.message);
+        toast.error("Failed to archive: " + (e as Error).message);
       }
     }
   };

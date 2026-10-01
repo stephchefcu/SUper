@@ -22,19 +22,24 @@ export function LegalMarkdown({ markdown }: { markdown: string }) {
   );
 }
 
-export function LegalDocument({ kind }: { kind: LegalKind }) {
+// Rendered on the server when the page could read /legal there (initial); otherwise loaded here.
+export interface LegalInitial { version?: string; lastUpdatedMs?: number | null; bodyMarkdown?: string }
+
+export function LegalDocument({ kind, initial }: { kind: LegalKind; initial?: LegalInitial | null }) {
   const router = useRouter();
-  const [data, setData] = useState<{ version?: string; lastUpdated?: Date; bodyMarkdown?: string } | null>(null);
+  const [data, setData] = useState<{ version?: string; lastUpdated?: Date; bodyMarkdown?: string } | null>(
+    initial ? { version: initial.version, lastUpdated: initial.lastUpdatedMs ? new Date(initial.lastUpdatedMs) : undefined, bodyMarkdown: initial.bodyMarkdown } : null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    if (initial) return;
     getDoc(doc(db, "legal", kind))
       .then((snap) => {
         const d = snap.data();
         setData({ version: d?.version, lastUpdated: d?.lastUpdated?.toDate?.(), bodyMarkdown: d?.bodyMarkdown });
       })
       .catch(() => setFailed(true));
-  }, [kind]);
+  }, [kind, initial]);
 
   const goBack = () => (window.history.length > 1 ? router.back() : router.push("/"));
 

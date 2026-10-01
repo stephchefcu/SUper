@@ -48,7 +48,8 @@ export default function ProfilePage() {
   const [languagesStr, setLanguagesStr] = useState("");
   const [linkedin, setLinkedin] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  // notificationPrefs in /private/account; the server skips a notification type that is turned off
+  const [notificationPrefs, setNotificationPrefs] = useState({ eventReminders: true, applicationUpdates: true, collabRequests: true, mentions: true });
   const [newPassword, setNewPassword] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState("");
@@ -106,7 +107,12 @@ export default function ProfilePage() {
       setLanguagesStr((userData.languages || []).join(", "));
       setLinkedin(userData.externalLinks?.linkedin || "");
       setAvatarUrl(user.photoURL || "");
-      setNotificationsEnabled(userData.notificationPrefs?.eventReminders ?? true);
+      setNotificationPrefs({
+        eventReminders: userData.notificationPrefs?.eventReminders ?? true,
+        applicationUpdates: userData.notificationPrefs?.applicationUpdates ?? true,
+        collabRequests: userData.notificationPrefs?.collabRequests ?? true,
+        mentions: userData.notificationPrefs?.mentions ?? true,
+      });
     }
   }, [user, userData]);
 
@@ -213,10 +219,7 @@ export default function ProfilePage() {
       // Notification preferences live on the owner-only private doc
       await updateDoc(doc(db, `users/${user.uid}/private/account`), {
         notificationPrefs: {
-          eventReminders: notificationsEnabled,
-          applicationUpdates: notificationsEnabled,
-          collabRequests: notificationsEnabled,
-          mentions: notificationsEnabled,
+          ...notificationPrefs,
         }
       });
       await reloadUser();
@@ -469,12 +472,22 @@ export default function ProfilePage() {
                   <p className="text-xs text-muted-foreground font-medium pl-2">Leave blank if you don't want to change your password. Note: Only applies to email/password logins.</p>
                 </div>
                 
-                <div className="flex items-center justify-between bg-secondary/30 p-4 rounded-2xl border border-border">
-                  <div>
-                    <h4 className="font-bold text-sm">Email Notifications</h4>
-                    <p className="text-xs text-muted-foreground font-medium">Receive updates about projects, events, and collabs.</p>
-                  </div>
-                  <Switch checked={notificationsEnabled} onCheckedChange={setNotificationsEnabled} />
+                <div className="bg-secondary/30 p-4 rounded-2xl border border-border space-y-3">
+                  <h4 className="font-bold text-sm">Notifications</h4>
+                  {([
+                    ["eventReminders", "Event reminders", "24 hours and 1 hour before events you registered for."],
+                    ["applicationUpdates", "Application updates", "When a project accepts or declines your role application."],
+                    ["collabRequests", "Collab requests", "When someone applies to one of your Collabs."],
+                    ["mentions", "Mentions", "When someone @mentions you in a post or comment."],
+                  ] as const).map(([key, label, hint]) => (
+                    <div key={key} className="flex items-center justify-between gap-4">
+                      <div>
+                        <p className="font-semibold text-sm">{label}</p>
+                        <p className="text-xs text-muted-foreground font-medium">{hint}</p>
+                      </div>
+                      <Switch checked={notificationPrefs[key]} onCheckedChange={(v) => setNotificationPrefs(p => ({ ...p, [key]: !!v }))} />
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -503,7 +516,7 @@ export default function ProfilePage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className="text-sm font-bold">Intended Major</label>
-                <Select value={intendedMajor} onValueChange={val => setIntendedMajor(val)}>
+                <Select value={intendedMajor} onValueChange={val => setIntendedMajor(val ?? "")}>
                   <SelectTrigger className="rounded-2xl h-12 px-6">
                     <SelectValue placeholder="Select Major" />
                   </SelectTrigger>
@@ -517,7 +530,7 @@ export default function ProfilePage() {
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-bold">Dream University</label>
-                <Select value={dreamUni} onValueChange={val => setDreamUni(val)}>
+                <Select value={dreamUni} onValueChange={val => setDreamUni(val ?? "")}>
                   <SelectTrigger className="rounded-2xl h-12 px-6">
                     <SelectValue placeholder="Select University" />
                   </SelectTrigger>
