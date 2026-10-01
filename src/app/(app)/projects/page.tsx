@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { PageHeader } from "@/components/page-header";
+import { FilterSelect } from "@/components/filter-select";
+import { toPlainText } from "@/components/rich-text";
 import { Input } from "@/components/ui/input";
-import { Search, Plus } from "lucide-react";
+import { Search, Plus, Users } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { useState, useEffect } from "react";
@@ -82,64 +85,42 @@ export default function ProjectsPage() {
   });
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto">
-      {/* Page Header & Actions */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-4xl font-black tracking-tight">SU Projects</h1>
-          <p className="text-muted-foreground mt-1">Discover, join, or lead student initiatives.</p>
-        </div>
-        <Link href="/projects/create">
-          <Button className="btn-spring rounded-2xl font-bold bg-primary text-primary-foreground hover:bg-primary/90">
-            <Plus className="mr-2 h-5 w-5" />
-            Start a Project
-          </Button>
-        </Link>
-      </div>
+    <div className="mx-auto max-w-6xl space-y-8">
+      <PageHeader
+        title="SU Projects"
+        description="Discover, join, or lead student initiatives."
+        actions={<Link href="/projects/create" className={buttonVariants()}><Plus data-icon="inline-start" />Start a project</Link>}
+      />
 
-      <Tabs defaultValue="discover" className="w-full">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-          <TabsList className="bg-white border border-border h-12 rounded-2xl p-1">
-            <TabsTrigger value="discover" className="rounded-2xl px-6 font-bold data-[state=active]:bg-foreground data-[state=active]:text-background">
-              Discover
-            </TabsTrigger>
-            <TabsTrigger value="my-projects" className="rounded-2xl px-6 font-bold data-[state=active]:bg-foreground data-[state=active]:text-background">
-              My Projects
-            </TabsTrigger>
+      <Tabs defaultValue="discover" className="w-full gap-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <TabsList className="w-full sm:w-auto">
+            <TabsTrigger value="discover">Discover</TabsTrigger>
+            <TabsTrigger value="my-projects">My projects</TabsTrigger>
           </TabsList>
 
-          {/* Controls */}
-          <div className="flex w-full sm:w-auto gap-3">
+          <div className="flex w-full gap-3 sm:w-auto">
             <div className="relative w-full sm:w-64">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search projects..."
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                className="pl-10 rounded-2xl border-border focus-visible:ring-primary h-12"
-              />
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input placeholder="Search projects" aria-label="Search projects" value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />
             </div>
-            <select 
+            <FilterSelect
+              label="Category"
               value={category}
-              onChange={e => setCategory(e.target.value)}
-              className="h-12 rounded-full border border-border px-4 bg-white text-sm font-medium outline-none focus:ring-2 focus:ring-primary/50"
-            >
-              <option value="">All Categories</option>
-              {settings.projectCategories.map(cat => (
-                <option key={cat} value={cat.toLowerCase()}>{cat}</option>
-              ))}
-            </select>
+              onChange={setCategory}
+              options={[{ value: "", label: "All categories" }, ...settings.projectCategories.map(cat => ({ value: cat.toLowerCase(), label: cat }))]}
+            />
           </div>
         </div>
 
-        <TabsContent value="discover" className="mt-0 outline-none">
+        <TabsContent value="discover">
           {filteredProjects.length === 0 ? (
             <EmptyState 
               title="No projects found"
               description="We couldn't find any projects matching your search criteria."
             />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
               {filteredProjects.map((project) => (
                 <ProjectCard key={project.id} project={project} />
               ))}
@@ -147,14 +128,14 @@ export default function ProjectsPage() {
           )}
         </TabsContent>
 
-        <TabsContent value="my-projects" className="mt-0 outline-none">
+        <TabsContent value="my-projects">
           {myProjects.length === 0 ? (
             <EmptyState 
               title="No projects yet"
               description="You haven't joined or started any projects yet. Go to Discover to find one!"
             />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
               {myProjects.map((project) => (
                 <ProjectCard key={project.id} project={project} />
               ))}
@@ -170,45 +151,30 @@ export default function ProjectsPage() {
 interface ProjectData { id: string; [key: string]: any }
 
 function ProjectCard({ project }: { project: ProjectData }) {
+  const members = project.memberCount || 1;
   return (
-    <Link href={`/projects/${project.id}`}>
-      <div className="bg-white border border-border rounded-3xl p-6 hover:border-primary transition-all btn-spring group flex flex-col h-full cursor-pointer relative overflow-hidden">
-        
-        {/* Recruiting Badge */}
-        {project.isRecruiting && (
-          <div className="absolute top-4 right-4">
-            <Badge variant="secondary" className="bg-primary/10 text-primary hover:bg-primary/20 border-0 font-bold px-3 py-1">
-              We&apos;re Recruiting!
-            </Badge>
-          </div>
-        )}
-
-        <div className="flex items-center gap-4 mb-4 mt-2">
-          <div className="w-16 h-16 rounded-full bg-secondary border border-border flex items-center justify-center text-xl font-bold text-muted-foreground shrink-0 group-hover:scale-105 transition-transform overflow-hidden">
-            {project.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={project.logoUrl} alt={project.name} className="w-full h-full object-cover" />
-            ) : (
-              project.name?.charAt(0).toUpperCase()
-            )}
-          </div>
-          <div>
-            <h3 className="font-bold text-lg leading-tight group-hover:text-primary transition-colors line-clamp-2">
-              {project.name}
-            </h3>
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider mt-1 block">
-              {project.category}
-            </span>
-          </div>
+    <Link href={`/projects/${project.id}`} className="group flex h-full flex-col rounded-2xl border border-border bg-card p-5 transition-colors hover:border-foreground/20 hover:shadow-sm">
+      <div className="flex items-start gap-3.5">
+        <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary/10 text-lg font-bold text-primary">
+          {project.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={project.logoUrl} alt="" className="size-full object-cover" />
+          ) : (
+            project.name?.charAt(0).toUpperCase()
+          )}
         </div>
-
-        <p className="text-sm text-muted-foreground line-clamp-3 mb-6 flex-1">
-          {project.description}
-        </p>
-
-        <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground pt-4 border-t border-border">
-          <span className="bg-secondary px-3 py-1.5 rounded-full">{project.memberCount || 1} Members</span>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate font-bold transition-colors group-hover:text-primary">{project.name}</h3>
+          <p className="truncate text-sm text-muted-foreground">{project.category}</p>
         </div>
+      </div>
+
+      <p className="mt-4 line-clamp-3 flex-1 text-sm text-muted-foreground">{toPlainText(project.description)}</p>
+
+      <div className="mt-4 flex items-center gap-2 border-t border-border pt-4 text-sm text-muted-foreground">
+        <Users className="size-4" />
+        {members} {members === 1 ? "member" : "members"}
+        {project.isRecruiting && <Badge className="ml-auto bg-primary/10 text-primary">Recruiting</Badge>}
       </div>
     </Link>
   );

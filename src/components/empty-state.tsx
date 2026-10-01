@@ -8,24 +8,24 @@ interface EmptyStateProps {
 
 export function EmptyState({ title, description, icon = "default" }: EmptyStateProps) {
   return (
-    <div className="w-full py-24 flex flex-col items-center justify-center text-center bg-white border border-border rounded-3xl">
-      <div className="mb-6 text-primary">
+    <div className="flex w-full flex-col items-center justify-center rounded-2xl border border-dashed border-border px-6 py-14 text-center">
+      <div className="mb-4 flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary">
         <WireframeIcon type={icon} />
       </div>
-      <h3 className="text-xl font-bold mb-2">{title}</h3>
-      <p className="text-muted-foreground font-medium max-w-[300px]">{description}</p>
+      <h3 className="mb-1 font-semibold">{title}</h3>
+      <p className="max-w-xs text-sm text-muted-foreground">{description}</p>
     </div>
   );
 }
 
 function WireframeIcon({ type }: { type: EmptyStateProps["icon"] }) {
   const commonProps = {
-    width: "120",
-    height: "120",
+    width: "28",
+    height: "28",
     viewBox: "0 0 24 24",
     fill: "none",
     stroke: "currentColor",
-    strokeWidth: "0.5", // Single-line thin wireframe
+    strokeWidth: "1.5",
     strokeLinecap: "round" as const,
     strokeLinejoin: "round" as const,
   };

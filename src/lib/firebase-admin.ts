@@ -1,6 +1,7 @@
 // Server-only Firebase Admin access for the Next.js app (health check, server-rendered Terms pages).
 // Credentials come from the FIREBASE_SERVICE_ACCOUNT environment variable (the service-account JSON,
-// set in Vercel, never committed). Without it, admin() returns null and callers degrade gracefully.
+// set in the host, never committed), or from the runtime service account on App Hosting / Cloud Run.
+// Without either, adminDb() returns null and callers degrade gracefully.
 import "server-only";
 import { cert, getApps, initializeApp, type App } from "firebase-admin/app";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
@@ -10,9 +11,12 @@ let cached: Firestore | null | undefined;
 export function adminDb(): Firestore | null {
   if (cached !== undefined) return cached;
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
-  if (!raw) return (cached = null);
+  // On Firebase App Hosting / Cloud Run (K_SERVICE is set) the runtime service account is used.
+  const onGoogleRuntime = !!process.env.K_SERVICE;
+  if (!raw && !onGoogleRuntime) return (cached = null);
   try {
-    const app: App = getApps().find((a) => a.name === "server") ?? initializeApp({ credential: cert(JSON.parse(raw)) }, "server");
+    const app: App = getApps().find((a) => a.name === "server")
+      ?? initializeApp(raw ? { credential: cert(JSON.parse(raw)) } : {}, "server");
     cached = getFirestore(app);
   } catch (e) {
     console.error("FIREBASE_SERVICE_ACCOUNT is not valid service-account JSON", e);

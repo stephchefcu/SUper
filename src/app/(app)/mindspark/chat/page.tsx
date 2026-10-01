@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Send, Sparkles, Zap, RefreshCw, Plus, Trash2, Edit2, LayoutDashboard, Flag, Phone, X } from "lucide-react";
+import { ArrowLeft, Send, Sparkles, Zap, RefreshCw, Plus, Trash2, Edit2, LayoutDashboard, Flag, Phone, X, FileText } from "lucide-react";
 import Link from "next/link";
 import { useState, Suspense, useEffect, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -11,6 +11,7 @@ import { db, functions } from "@/lib/firebase";
 import { doc, getDoc, updateDoc, collection, query, where, orderBy, onSnapshot, limit } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { toast } from "sonner";
+import { confirmAction } from "@/components/app-dialogs";
 
 const SPARKS_PER_DAY = 20;
 const PAGE_SIZE = 30;
@@ -142,7 +143,7 @@ function ChatInterface() {
 
   const deleteSession = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    if (!confirm("Delete this session? This removes all of its messages.")) return;
+    if (!await confirmAction({ title: "Delete this session?", description: "All of its messages are removed.", confirmLabel: "Delete", destructive: true })) return;
     try {
       await httpsCallable(functions, "deleteMindsparkSession")({ sessionId: id });
       if (sessionId === id) router.push(`/mindspark/chat?agent=${agentType}`);
@@ -205,7 +206,7 @@ function ChatInterface() {
 
   const reportReply = async (messageId: string) => {
     if (!sessionId) return;
-    if (!confirm("Report this AI reply to the SUper team?")) return;
+    if (!await confirmAction({ title: "Report this reply?", description: "The SUper team will review this AI reply.", confirmLabel: "Report" })) return;
     try {
       await httpsCallable(functions, "reportMindsparkReply")({ sessionId, messageId });
       toast.success("Thanks. The SUper team will review this reply.");
@@ -279,21 +280,21 @@ function ChatInterface() {
     <div className="flex h-[calc(100vh-8rem)] gap-6 pb-6 w-full max-w-7xl mx-auto">
 
       {/* 1. Left Sidebar (History) */}
-      <div className="w-64 bg-white rounded-[40px] border border-border hidden md:flex flex-col overflow-hidden shrink-0">
-        <div className="p-6 border-b border-border shrink-0">
-          <Button onClick={handleNewChat} className="w-full rounded-2xl font-bold bg-foreground text-background hover:bg-foreground/90 btn-spring">
-            <Plus className="w-4 h-4 mr-2" /> New Chat
+      <div className="hidden w-64 shrink-0 flex-col overflow-hidden rounded-2xl border border-border bg-card md:flex">
+        <div className="shrink-0 border-b border-border p-4">
+          <Button onClick={handleNewChat} className="w-full">
+            <Plus data-icon="inline-start" /> New chat
           </Button>
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
-          <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-4 px-2">Recent Sessions</p>
-          {sessions.length === 0 && <p className="text-sm text-muted-foreground px-2">No history.</p>}
+          <p className="mb-2 px-2 text-xs font-semibold text-muted-foreground">Recent sessions</p>
+          {sessions.length === 0 && <p className="px-2 text-sm text-muted-foreground">No sessions yet.</p>}
           {sessions.map(s => (
-            <div key={s.id} onClick={() => router.push(`/mindspark/chat?agent=${s.aiPersona}&session=${s.id}`)} className={`group relative p-3 rounded-2xl cursor-pointer transition-colors ${sessionId === s.id ? "bg-secondary" : "hover:bg-secondary/50"}`}>
+            <div key={s.id} onClick={() => router.push(`/mindspark/chat?agent=${s.aiPersona}&session=${s.id}`)} className={`group relative cursor-pointer rounded-xl p-3 transition-colors ${sessionId === s.id ? "bg-muted" : "hover:bg-muted/60"}`}>
               {editingSessionId === s.id ? (
                 <input
                   autoFocus
-                  className="w-full text-sm font-bold bg-white border border-border rounded px-2 py-0.5 outline-none"
+                  className="w-full text-sm font-bold bg-white border border-border rounded px-2 py-0.5 outline-hidden"
                   value={editTitle}
                   onChange={e => setEditTitle(e.target.value)}
                   onKeyDown={e => submitRename(e, s.id)}
@@ -301,9 +302,9 @@ function ChatInterface() {
                   onClick={e => e.stopPropagation()}
                 />
               ) : (
-                <p className="font-bold text-sm truncate pr-12">{s.sessionTitle}</p>
+                <p className="truncate pr-12 text-sm font-semibold">{s.sessionTitle}</p>
               )}
-              <p className="text-xs text-muted-foreground truncate">{s.lastMessagePreview || <span className="capitalize">{s.aiPersona}Spark</span>}</p>
+              <p className="text-xs text-muted-foreground truncate">{s.lastMessagePreview || <span>{PERSONA_NAMES[s.aiPersona] || "MindSpark"}</span>}</p>
               <div className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 flex gap-1 transition-opacity">
                 <button onClick={(e) => handleRenameSession(e, s.id, s.sessionTitle)} className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-white rounded-md transition-colors" title="Rename">
                   <Edit2 className="w-3.5 h-3.5" />
@@ -318,38 +319,39 @@ function ChatInterface() {
       </div>
 
       {/* 2. Main Chat Area */}
-      <div className="flex-1 flex flex-col bg-white rounded-[40px] border border-border overflow-hidden relative min-w-0">
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card">
 
         {/* Chat Header */}
-        <div className="h-20 border-b border-border px-6 flex items-center justify-between bg-white z-10 shrink-0">
-          <div className="flex items-center gap-4">
+        <div className="z-10 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border px-4 md:px-5">
+          <div className="flex min-w-0 items-center gap-3">
             <Link href="/mindspark">
-              <Button variant="ghost" size="icon" className="rounded-2xl -ml-2 text-muted-foreground btn-spring md:hidden">
-                <ArrowLeft className="w-5 h-5" />
+              <Button variant="ghost" size="icon-sm" className="-ml-1 text-muted-foreground md:hidden" aria-label="Back to MindSpark">
+                <ArrowLeft />
               </Button>
             </Link>
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-[1.25rem] bg-primary/10 text-primary flex items-center justify-center">
-                <Sparkles className="w-6 h-6" />
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Sparkles className="size-5" />
               </div>
-              <div>
-                <h2 className="font-black text-xl capitalize leading-none mb-1">{agentType}Spark</h2>
-                <p className="text-xs font-bold text-muted-foreground truncate max-w-[12rem]">
+              <div className="min-w-0">
+                <h2 className="text-base leading-tight font-bold">{PERSONA_NAMES[agentType] || "MindSpark"}</h2>
+                <p className="max-w-48 truncate text-xs text-muted-foreground">
                   {sessions.find(s => s.id === sessionId)?.sessionTitle || "AI Counselor"}
                 </p>
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <Button onClick={generateReport} disabled={generatingReport || !sessionId} variant="outline" className="hidden sm:flex rounded-2xl font-bold border-primary text-primary hover:bg-primary/10 btn-spring">
-              {generatingReport ? "Generating..." : "Generate Report (2 Sparks)"}
+          <div className="flex shrink-0 items-center gap-2">
+            <Button onClick={generateReport} disabled={generatingReport || !sessionId} variant="outline" size="sm" className="hidden lg:inline-flex" title="Turns this conversation into a saved report. Uses 2 Sparks.">
+              <FileText data-icon="inline-start" /> {generatingReport ? "Generating…" : "Make report"}
             </Button>
-            <Button onClick={switchCounselor} variant="outline" className="hidden sm:flex rounded-2xl font-bold border-border bg-white text-foreground hover:bg-secondary btn-spring">
-              Switch Counselor
+            <Button onClick={switchCounselor} variant="ghost" size="sm" className="hidden lg:inline-flex">
+              Switch counselor
             </Button>
-            <div className="flex items-center gap-1.5 bg-secondary px-4 py-2 rounded-2xl border border-border/50">
-              <Zap className="w-4 h-4 text-primary" />
-              <span className="text-sm font-bold">{tokens} / {SPARKS_PER_DAY} Sparks</span>
+            <div className="flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1.5 text-sm" title={`${tokens} of ${SPARKS_PER_DAY} Sparks left today`}>
+              <Zap className="size-4 text-primary" />
+              <span className="font-semibold">{tokens}</span>
+              <span className="hidden text-muted-foreground sm:inline">Sparks</span>
             </div>
           </div>
         </div>
@@ -359,7 +361,7 @@ function ChatInterface() {
           <div className="mx-6 mt-4 rounded-2xl border border-primary/30 bg-primary/5 p-5 shrink-0">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="font-black text-lg">You&apos;re not alone.</p>
+                <p className="font-bold text-lg">You&apos;re not alone.</p>
                 <p className="text-sm font-medium text-muted-foreground mt-1">
                   Talk to a parent, teacher or school counselor you trust. You can also call:
                 </p>
@@ -386,7 +388,7 @@ function ChatInterface() {
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {hasOlder && (
             <div className="flex justify-center">
-              <Button variant="ghost" onClick={() => setPageCount(p => p + 1)} className="rounded-2xl font-bold text-muted-foreground">
+              <Button variant="ghost" onClick={() => setPageCount(p => p + 1)} className="text-muted-foreground">
                 Load older messages
               </Button>
             </div>
@@ -394,18 +396,18 @@ function ChatInterface() {
 
           {messages.length === 0 && !pendingText && (
             <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto">
-              <div className="w-16 h-16 bg-primary/10 rounded-[1.5rem] flex items-center justify-center mb-6">
+              <div className="w-16 h-16 bg-primary/10 rounded-3xl flex items-center justify-center mb-6">
                 <Sparkles className="w-8 h-8 text-primary" />
               </div>
-              <h3 className="text-2xl font-black mb-2">Hello, {user?.displayName?.split(" ")[0] || "there"}!</h3>
+              <h3 className="text-2xl font-bold mb-2">Hello, {user?.displayName?.split(" ")[0] || "there"}!</h3>
               <p className="text-muted-foreground font-medium mb-8">
-                I&apos;m {agentType}Spark.{handoffSessionId ? " I've read your previous conversation, so we can pick up from there." : " Tell me what you're working on or pick a topic below to get started."}
+                I&apos;m {PERSONA_NAMES[agentType] || "MindSpark"}.{handoffSessionId ? " I've read your previous conversation, so we can pick up from there." : " Tell me what you're working on or pick a topic below to get started."}
               </p>
 
               {/* Blank State: Prompt Starters */}
               <div className="flex flex-col gap-3 w-full">
                 {["Review my extracurricular portfolio.", "Help me brainstorm a unique passion project.", "Compare Computer Science vs Data Science for me."].map(p => (
-                  <Button key={p} onClick={() => handleSend(undefined, p)} disabled={tokens <= 0 || isGenerating} variant="outline" className="w-full justify-start h-auto py-4 px-6 rounded-2xl font-bold whitespace-normal text-left btn-spring">
+                  <Button key={p} onClick={() => handleSend(undefined, p)} disabled={tokens <= 0 || isGenerating} variant="outline" className="w-full justify-start h-auto py-4 whitespace-normal text-left">
                     &quot;{p}&quot;
                   </Button>
                 ))}
@@ -415,9 +417,9 @@ function ChatInterface() {
 
           {messages.map((msg) => (
             <div key={msg.id} className={`flex flex-col ${msg.sender === "User" ? "items-end" : "items-start"}`}>
-              <div className={`max-w-[80%] rounded-[2rem] px-6 py-4 shadow-sm ${
+              <div className={`max-w-[80%] rounded-3xl px-6 py-4 shadow-xs ${
                 msg.sender === "User"
-                  ? "bg-foreground text-background rounded-br-sm"
+                  ? "bg-primary text-primary-foreground rounded-br-sm"
                   : "bg-secondary text-foreground rounded-bl-sm border border-border/50"
               }`}>
                 <p className="font-medium leading-relaxed whitespace-pre-wrap">
@@ -438,7 +440,7 @@ function ChatInterface() {
                         <Link href={`/projects/${card.id}`} className="font-bold truncate block hover:underline">{card.name}</Link>
                         <p className="text-xs font-bold text-primary">{card.category}</p>
                       </div>
-                      <Button size="sm" onClick={() => joinProject(card.id)} className="rounded-xl font-bold btn-spring">Join</Button>
+                      <Button size="sm" onClick={() => joinProject(card.id)}>Join</Button>
                     </div>
                   ))}
                 </div>
@@ -454,14 +456,14 @@ function ChatInterface() {
 
           {pendingText && (
             <div className="flex justify-end">
-              <div className="max-w-[80%] rounded-[2rem] rounded-br-sm px-6 py-4 shadow-sm bg-foreground text-background opacity-70">
+              <div className="max-w-[80%] rounded-3xl rounded-br-sm px-6 py-4 bg-primary text-primary-foreground opacity-70">
                 <p className="font-medium leading-relaxed whitespace-pre-wrap">{pendingText}</p>
               </div>
             </div>
           )}
           {isGenerating && (
             <div className="flex justify-start">
-              <div className="max-w-[80%] bg-secondary text-foreground rounded-[2rem] rounded-bl-sm px-6 py-4 border border-border/50 shadow-sm">
+              <div className="max-w-[80%] bg-secondary text-foreground rounded-3xl rounded-bl-sm px-6 py-4 border border-border/50 shadow-xs">
                 <div className="flex items-center gap-3 text-muted-foreground font-bold">
                   <RefreshCw className="w-4 h-4 animate-spin" /> MindSpark is thinking...
                 </div>
@@ -479,14 +481,14 @@ function ChatInterface() {
               onChange={(e) => setInput(e.target.value)}
               maxLength={2000}
               placeholder={tokens <= 0 ? "You have used all your AI Sparks for today." : "Message MindSpark..."}
-              className="rounded-2xl h-16 pl-6 pr-16 bg-secondary border-transparent focus-visible:ring-primary focus-visible:bg-white transition-colors text-base font-medium shadow-inner"
+              className="h-16 pl-6 pr-16 bg-secondary border-transparent focus-visible:ring-primary focus-visible:bg-white transition-colors text-base font-medium shadow-inner"
               disabled={isGenerating || tokens <= 0}
             />
             <Button
               type="submit"
               size="icon"
               disabled={!input.trim() || isGenerating || tokens <= 0}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-2xl w-12 h-12 bg-primary text-primary-foreground hover:bg-primary/90 btn-spring shadow-lg"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-2xl w-12 h-12 bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg"
             >
               <Send className="w-5 h-5" />
             </Button>
@@ -498,20 +500,20 @@ function ChatInterface() {
       {/* 3. Saved Report (rendered from the structured report document) */}
       {report && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setReport(null)}>
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-[2rem] border border-border p-8 space-y-6" onClick={e => e.stopPropagation()}>
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-3xl border border-border p-8 space-y-6" onClick={e => e.stopPropagation()}>
             <div className="flex items-start gap-4">
               <div className="w-14 h-14 bg-primary/10 rounded-2xl flex items-center justify-center text-primary shrink-0">
                 <LayoutDashboard className="w-7 h-7" />
               </div>
               <div>
-                <h3 className="text-2xl font-black leading-tight">{report.generatedTitle}</h3>
+                <h3 className="text-2xl font-bold leading-tight">{report.generatedTitle}</h3>
                 <p className="text-xs font-bold text-muted-foreground mt-1">{new Date().toLocaleDateString()} · Saved to your Private Vault</p>
               </div>
             </div>
             <p className="text-lg font-bold leading-snug">{report.theVerdict}</p>
             {report.reasoningBullets.length > 0 && (
               <div>
-                <h4 className="font-black mb-2">Why</h4>
+                <h4 className="font-bold mb-2">Why</h4>
                 <ul className="list-disc pl-5 space-y-1 text-sm font-medium text-muted-foreground">
                   {report.reasoningBullets.map((b, i) => <li key={i}>{b}</li>)}
                 </ul>
@@ -519,11 +521,11 @@ function ChatInterface() {
             )}
             {report.nextSteps.length > 0 && (
               <div>
-                <h4 className="font-black mb-2">Next steps</h4>
+                <h4 className="font-bold mb-2">Next steps</h4>
                 <ol className="space-y-3">
                   {report.nextSteps.map((step, idx) => (
                     <li key={idx} className="flex gap-3 text-sm font-medium items-start">
-                      <span className="w-7 h-7 rounded-xl bg-secondary flex items-center justify-center font-black shrink-0">{idx + 1}</span>
+                      <span className="w-7 h-7 rounded-xl bg-secondary flex items-center justify-center font-bold shrink-0">{idx + 1}</span>
                       <span className="leading-relaxed">{step}</span>
                     </li>
                   ))}
@@ -531,10 +533,10 @@ function ChatInterface() {
               </div>
             )}
             <div className="flex gap-3 pt-2">
-              <Button onClick={shareReport} disabled={sharing} className="flex-1 rounded-2xl h-12 font-bold btn-spring">
+              <Button onClick={shareReport} disabled={sharing} className="flex-1">
                 {sharing ? "Sharing..." : "Share to Community Feed"}
               </Button>
-              <Button onClick={() => setReport(null)} variant="outline" className="rounded-2xl h-12 font-bold btn-spring">
+              <Button onClick={() => setReport(null)} variant="outline">
                 Close
               </Button>
             </div>
@@ -544,6 +546,8 @@ function ChatInterface() {
     </div>
   );
 }
+
+const PERSONA_NAMES: Record<string, string> = { major: "MajorSpark", activity: "ActivitySpark", uni: "UniSpark" };
 
 export default function MindSparkChatPage() {
   return (

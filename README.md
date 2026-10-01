@@ -6,9 +6,9 @@ events with QR ticketing, a moderated community feed, MindSpark AI counselors an
 The product spec is the **Visualized 3.canvas** design canvas (kept outside the repo). Section names
 in code comments ("Flow: Account Deletion", "Security: Data Exposure", ...) refer to its nodes.
 
-- **Web app:** Next.js 14 (App Router), Tailwind, shadcn/ui on base-ui. Hosted on Vercel.
+- **Web app:** Next.js 14 (App Router), Tailwind, shadcn/ui on base-ui. Any Next.js host works
+  (the canvas suggests Vercel). The test deployment runs on Firebase App Hosting (`apphosting.yaml`).
 - **Backend:** Firebase Auth, Firestore, Cloud Storage and Cloud Functions (`functions/`).
-  No Firebase Hosting.
 - **AI:** Gemini through Vertex AI, server-side only, using the Functions service account.
 - **Search:** Typesense Cloud.
 - **Errors:** Sentry.
@@ -21,10 +21,23 @@ Security Rules (`firestore.rules`, `storage.rules`) deny everything else.
 
 Two separate Firebase projects, per the canvas:
 
-| Environment | Firebase project | Vercel |
+| Environment | Firebase project | Web app |
 |---|---|---|
-| Development, previews, tests | `super-dev` (today: `super-satashkent`, alias `dev`) | Preview deployments (any branch) |
-| Production | `super-prod` (to be created) | Production deployment (`main`) |
+| Development, tests | `super-dev` (today: `super-satashkent`, alias `dev`) | Test deployment: App Hosting backend `super-test`, https://super-test--super-satashkent.us-central1.hosted.app |
+| Production | `super-prod` (to be created) | Main host, chosen at handover |
+
+### Test deployment (Firebase App Hosting)
+
+```bash
+npx firebase deploy --only firestore:rules,firestore:indexes,storage,functions --project dev
+npx firebase deploy --only apphosting --project dev
+```
+
+- `apphosting.yaml` holds the public web config. Server-side Admin access uses the App Hosting
+  runtime service account, so no `FIREBASE_SERVICE_ACCOUNT` is needed there.
+- Any new web domain must be added in two places, or sign-in and every callable fail on it:
+  - Firebase Auth > Settings > Authorized domains;
+  - the reCAPTCHA Enterprise key's allowed domains.
 
 Developers never write to production from a laptop. Rules, indexes, Storage rules and functions reach
 production only through the `deploy` job in `.github/workflows/ci.yml`, after the tests pass on
@@ -37,7 +50,7 @@ production only through the `deploy` job in `.github/workflows/ci.yml`, after th
 
 ## Configuration
 
-### Web app (Vercel environment variables, one set per environment)
+### Web app (host environment variables, one set per environment)
 
 | Variable | Purpose |
 |---|---|
@@ -48,7 +61,7 @@ production only through the `deploy` job in `.github/workflows/ci.yml`, after th
 | `NEXT_PUBLIC_TYPESENSE_SEARCH_ONLY_API_KEY` | Search-only key scoped to projects, events, users (see below) |
 | `NEXT_PUBLIC_SENTRY_DSN` | Browser and server error tracking (off when unset) |
 | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Source-map upload at build time (optional) |
-| `FIREBASE_SERVICE_ACCOUNT` | Server-only Admin credentials (JSON) for `/api/health`. Never `NEXT_PUBLIC_`. |
+| `FIREBASE_SERVICE_ACCOUNT` | Server-only Admin credentials (JSON) for `/api/health` and the Terms/Privacy pages. Never `NEXT_PUBLIC_`. Not needed on App Hosting or Cloud Run. |
 
 ### Cloud Functions
 
@@ -67,6 +80,17 @@ npm run dev
 
 Use the `dev` project and an App Check debug token (`NEXT_PUBLIC_APPCHECK_DEBUG_TOKEN`, registered
 under App Check > Manage debug tokens).
+
+### Fully local (emulators, no cloud project)
+
+```bash
+npm run emulators         # builds functions, starts Auth/Firestore/Functions/Storage on demo-super
+npm run seed:emulators    # demo users, projects, events and posts
+```
+
+Then run `npm run dev` with `NEXT_PUBLIC_USE_EMULATORS=true` in `.env.local`. The seeded accounts and
+their password are at the top of `scripts/emulator-seed.mjs`. MindSpark can't answer here, because
+the emulator has no Vertex AI.
 
 ## Tests (the CI gate)
 

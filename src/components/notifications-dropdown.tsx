@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Bell, Check } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { collection, query, where, orderBy, limit, onSnapshot, doc, updateDoc, writeBatch } from "firebase/firestore";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 function formatTimeAgo(date: any) {
@@ -74,7 +73,7 @@ export function NotificationsDropdown() {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="ghost" size="icon" className="rounded-2xl text-foreground hover:bg-secondary btn-spring relative">
+      <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label="Notifications" className="relative text-muted-foreground hover:text-foreground">
           <Bell className="h-5 w-5" />
           {unreadCount > 0 && (
             <span className="absolute top-2 right-2 w-2 h-2 bg-primary rounded-full animate-pulse" />
@@ -84,7 +83,7 @@ export function NotificationsDropdown() {
         <div className="p-4 border-b border-border bg-secondary/50 rounded-t-3xl flex items-center justify-between">
           <h4 className="font-bold">Notifications</h4>
           {unreadCount > 0 && (
-             <Button variant="ghost" size="sm" onClick={markAllAsRead} className="h-8 text-xs font-bold text-muted-foreground hover:text-foreground">
+             <Button variant="ghost" size="sm" onClick={markAllAsRead} className="h-8 text-xs text-muted-foreground hover:text-foreground">
                <Check className="w-3 h-3 mr-1" /> Mark all read
              </Button>
           )}

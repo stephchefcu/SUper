@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, MessageSquare, LayoutDashboard, Calendar, Folder, Users, Gamepad2, Sparkles, User, ShieldAlert, LogOut, Menu, X, Search, ChevronLeft, ChevronRight, Clock, RotateCcw, Mail } from "lucide-react";
+import { LayoutDashboard, Calendar, Folder, Users, Gamepad2, Sparkles, User, ShieldAlert, LogOut, Menu, X, Search, ChevronLeft, ChevronRight, Clock, RotateCcw, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { FeedbackButton } from "@/components/feedback-button";
@@ -99,7 +99,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return (
       <div className="flex h-screen flex-col items-center justify-center bg-background p-4 text-center">
         <ShieldAlert className="w-16 h-16 text-destructive mb-4" />
-        <h1 className="text-3xl font-black tracking-tight mb-2">Your account has been suspended</h1>
+        <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-2">Your account has been suspended</h1>
         {suspensionReason && (
           <p className="text-foreground font-medium max-w-md mb-2">
             Reason: {suspensionReason}
@@ -110,16 +110,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </p>
         <div className="flex gap-3 mt-8">
           <Button
-            variant="outline"
-            className="rounded-2xl btn-spring"
-            onClick={() => {
-              const email = user?.email || "";
-              window.location.href = `mailto:support@satashkent.uz?subject=Account%20Suspension%20Appeal&body=Account%20email:%20${encodeURIComponent(email)}`;
-            }}
-          >
+      variant="outline"
+
+      onClick={() => {
+       const email = user?.email || "";
+       window.location.href = `mailto:support@satashkent.uz?subject=Account%20Suspension%20Appeal&body=Account%20email:%20${encodeURIComponent(email)}`;
+      }}
+     >
             <Mail className="w-4 h-4 mr-2" /> Contact Support
           </Button>
-          <Button onClick={logOut} variant="ghost" className="rounded-2xl btn-spring text-destructive hover:text-destructive hover:bg-destructive/10">
+          <Button onClick={logOut} variant="ghost" className="text-destructive hover:text-destructive hover:bg-destructive/10">
             <LogOut className="w-4 h-4 mr-2" /> Log Out
           </Button>
         </div>
@@ -132,18 +132,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const deletionDate = user?.deletionScheduledFor;
     return (
       <div className="flex h-screen flex-col items-center justify-center bg-background p-4 text-center">
-        <Clock className="w-16 h-16 text-amber-500 mb-4" />
-        <h1 className="text-3xl font-black tracking-tight mb-2">Account Pending Deletion</h1>
+        <Clock className="w-16 h-16 text-warning mb-4" />
+        <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-2">Account Pending Deletion</h1>
         <p className="text-muted-foreground max-w-md">
           Your account is scheduled for permanent deletion
           {deletionDate ? ` on ${deletionDate.toLocaleDateString()}` : " within 14 days"}.
           You can restore your account before then. Event registrations you had were cancelled and are not restored.
         </p>
         <div className="flex gap-3 mt-8">
-          <Button onClick={restoreAccount} disabled={restoring} className="rounded-2xl btn-spring bg-primary text-primary-foreground hover:bg-primary/90">
+          <Button onClick={restoreAccount} disabled={restoring}>
             <RotateCcw className="w-4 h-4 mr-2" /> {restoring ? "Restoring..." : "Restore My Account"}
           </Button>
-          <Button onClick={logOut} variant="ghost" className="rounded-2xl btn-spring text-destructive hover:text-destructive hover:bg-destructive/10">
+          <Button onClick={logOut} variant="ghost" className="text-destructive hover:text-destructive hover:bg-destructive/10">
             <LogOut className="w-4 h-4 mr-2" /> Log Out
           </Button>
         </div>
@@ -160,7 +160,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (gateState === "needs_terms") {
     return (
       <div className="flex h-screen flex-col items-center justify-center bg-background p-4 text-center">
-        <h1 className="text-3xl font-black tracking-tight mb-2">We&apos;ve updated our Terms</h1>
+        <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-2">We&apos;ve updated our Terms</h1>
         <p className="text-muted-foreground max-w-md">
           Please read the updated{" "}
           <Link href="/terms" target="_blank" className="text-primary font-bold underline">Terms of Service</Link> and{" "}
@@ -168,10 +168,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           and accept them to keep using SUper.
         </p>
         <div className="flex gap-3 mt-8">
-          <Button onClick={acceptTerms} disabled={acceptingTerms} className="rounded-2xl btn-spring bg-primary text-primary-foreground hover:bg-primary/90">
+          <Button onClick={acceptTerms} disabled={acceptingTerms}>
             {acceptingTerms ? "Saving..." : "Accept"}
           </Button>
-          <Button onClick={logOut} variant="ghost" className="rounded-2xl btn-spring text-destructive hover:text-destructive hover:bg-destructive/10">
+          <Button onClick={logOut} variant="ghost" className="text-destructive hover:text-destructive hover:bg-destructive/10">
             <LogOut className="w-4 h-4 mr-2" /> Log Out
           </Button>
         </div>
@@ -189,7 +189,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const SidebarContent = ({ isCollapsed = false }: { isCollapsed?: boolean }) => (
     <>
       <div className={`h-16 flex items-center ${isCollapsed ? 'justify-center' : 'px-6 justify-between'} border-b border-border shrink-0`}>
-        <Link href="/dashboard" className="text-2xl font-black tracking-tight flex items-center gap-1">
+        <Link href="/dashboard" className="text-2xl font-black tracking-tight">
           <span className="text-primary">SU</span>{!isCollapsed && "per"}
         </Link>
         {!isCollapsed && (
@@ -250,8 +250,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="fixed inset-0 bg-black/50" onClick={() => setMobileMenuOpen(false)} />
           <div className="relative w-full bg-white rounded-t-3xl p-4 pb-8 space-y-1 animate-in slide-in-from-bottom">
             <div className="flex items-center justify-between px-2 pb-2">
-              <p className="font-black text-lg">More</p>
-              <Button variant="ghost" size="icon" className="rounded-2xl" onClick={() => setMobileMenuOpen(false)} aria-label="Close">
+              <p className="font-bold text-lg">More</p>
+              <Button variant="ghost" size="icon" onClick={() => setMobileMenuOpen(false)} aria-label="Close">
                 <X className="h-5 w-5 text-muted-foreground" />
               </Button>
             </div>
@@ -282,7 +282,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-4">
             <Button 
               variant="outline" 
-              className="hidden md:flex items-center gap-2 text-muted-foreground rounded-2xl w-64 justify-start px-4 btn-spring"
+              className="hidden md:flex items-center gap-2 text-muted-foreground w-64 justify-start px-4"
               onClick={() => document.dispatchEvent(new CustomEvent("open-search"))}
             >
               <Search className="w-4 h-4" />
@@ -295,7 +295,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Button 
               variant="ghost" 
               size="icon" 
-              className="md:hidden rounded-2xl text-foreground hover:bg-secondary btn-spring"
+              className="md:hidden text-foreground hover:bg-secondary"
               onClick={() => document.dispatchEvent(new CustomEvent("open-search"))}
             >
               <Search className="h-5 w-5" />
@@ -348,7 +348,7 @@ function NavItem({ href, icon, label, pathname, isCollapsed }: { href: string; i
   const isActive = pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
   return (
     <Link href={href} title={isCollapsed ? label : undefined}>
-      <span className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'} px-3 py-2.5 rounded-2xl text-sm font-semibold transition-colors btn-spring ${isActive ? "text-foreground bg-secondary shadow-sm" : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"}`}>
+      <span className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'} px-3 py-2.5 rounded-2xl text-sm font-semibold transition-colors btn-spring ${isActive ? "text-foreground bg-secondary shadow-xs" : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"}`}>
         {icon}
         {!isCollapsed && label}
       </span>

@@ -6,6 +6,9 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
   createUserWithEmailAndPassword,
   sendEmailVerification,
   signOut,
@@ -44,7 +47,7 @@ interface AuthContextType {
   loading: boolean;
   gateState: AuthGateState;
   signInWithGoogle: () => Promise<void>;
-  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signInWithEmail: (email: string, password: string, remember?: boolean) => Promise<void>;
   signUpWithEmail: (email: string, password: string, username: string) => Promise<void>;
   logOut: () => Promise<void>;
   reloadUser: () => Promise<void>;
@@ -246,7 +249,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await signInWithPopup(auth, provider);
   };
 
-  const signInWithEmail = async (email: string, password: string) => {
+  // "Remember me" off: the session ends when the browser closes.
+  const signInWithEmail = async (email: string, password: string, remember = true) => {
+    await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
     await signInWithEmailAndPassword(auth, email, password);
   };
 

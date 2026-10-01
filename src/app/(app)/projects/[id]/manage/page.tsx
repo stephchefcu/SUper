@@ -4,11 +4,9 @@ import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, Settings, Users, Inbox, AlertTriangle, UserPlus, Check, X, Plus, Trash2 } from "lucide-react";
-import Link from "next/link";
+import { Settings, Users, Inbox, AlertTriangle, UserPlus, Check, X, Plus, Trash2 } from "lucide-react";
 import { db, functions } from "@/lib/firebase";
 import { httpsCallable } from "firebase/functions";
 import { doc, getDoc, collection, query, where, getDocs } from "firebase/firestore";
@@ -16,6 +14,8 @@ import { useAuth } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { ImageUpload } from "@/components/image-upload";
 import { useSettings } from "@/lib/useSettings";
+import { confirmAction } from "@/components/app-dialogs";
+import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -59,7 +59,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
         const uMemRef = doc(db, `projects/${params.id}/members`, user.uid);
         const uMemSnap = await getDoc(uMemRef);
         if (!uMemSnap.exists() || uMemSnap.data().role !== "Leader") {
-          toast.error("Unauthorized");
+          toast.error("Only project leaders can open project settings.");
           router.push(`/projects/${params.id}`);
           return;
         }
@@ -172,9 +172,13 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
     if (!ok) return;
     const app = applications.find(a => a.id === appId);
     setApplications(prev => prev.filter(a => a.id !== appId));
-    if (decision === "Accepted" && !members.some(m => m.id === applicantId)) {
-      setMembers([...members, { id: applicantId, role: "Member", roleTitle: app?.targetRole }]);
+    if (decision === "Accepted") {
+      // New members join with the role title; existing members get the title on their row.
+      setMembers(prev => prev.some(m => m.id === applicantId)
+        ? prev.map(m => m.id === applicantId ? { ...m, roleTitle: app?.targetRole } : m)
+        : [...prev, { id: applicantId, role: "Member", roleTitle: app?.targetRole }]);
     }
+    toast.success(decision === "Accepted" ? "Application accepted." : "Application declined.");
   };
 
   const removeMember = async (memberId: string) => {
@@ -196,8 +200,8 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
   // Leadership & Archive Cascade: the only Leader hands over by promoting a member and stepping down
   // in one transaction (updateMember transferLeadership).
   const transferLeadership = async (memberId: string) => {
-    const name = usersCache[memberId]?.displayName || "this member";
-    if (!confirm(`Make ${name} the Leader? You will stay on the project as a Member.`)) return;
+    const name = (usersCache[memberId]?.fullName || usersCache[memberId]?.username) || "this member";
+    if (!await confirmAction({ title: `Make ${name} the Leader?`, description: "You will stay on the project as a Member.", confirmLabel: "Make Leader" })) return;
     if (await callFn("updateMember", { projectId: params.id, memberId, action: "transferLeadership" })) {
       toast.success(`${name} is now the Leader.`);
       router.push(`/projects/${params.id}`);
@@ -205,7 +209,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
   };
 
   const stepDown = async () => {
-    if (!user || !confirm("Step down as Leader? You will stay on the project as a Member.")) return;
+    if (!user || !await confirmAction({ title: "Step down as Leader?", description: "You will stay on the project as a Member.", confirmLabel: "Step down" })) return;
     if (await callFn("updateMember", { projectId: params.id, action: "stepDown" })) {
       toast.success("You are now a Member.");
       router.push(`/projects/${params.id}`);
@@ -220,7 +224,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
   };
 
     const archiveProject = async () => {
-    if (confirm("Are you sure you want to archive this project? This will cancel all events and reject pending applications. This cannot be undone.")) {
+    if (await confirmAction({ title: "Archive this project?", description: "All its events are cancelled and pending applications are rejected. This cannot be undone.", confirmLabel: "Archive", destructive: true })) {
       const archiveProjectFn = httpsCallable(functions, 'archiveProject');
       try {
         await archiveProjectFn({ projectId: params.id });
@@ -232,51 +236,41 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
     }
   };
 
-  if (loading || !project) return <div className="text-center py-24 font-bold text-muted-foreground">Loading Dashboard...</div>;
+  if (loading || !project) return <PageMessage>Loading project…</PageMessage>;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-8 pb-24">
-      <div>
-        <Link href={`/projects/${params.id}`}>
-          <Button variant="ghost" className="mb-4 -ml-4 text-muted-foreground btn-spring">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Project
-          </Button>
-        </Link>
-        <h1 className="text-4xl font-black tracking-tight flex items-center gap-3">
-          Manage Project
-        </h1>
-        <p className="text-muted-foreground mt-1 font-bold">{project.name}</p>
-      </div>
+    <div className="mx-auto max-w-6xl space-y-6">
+      <BackLink href={`/projects/${params.id}`} label={project.name} />
+      <PageHeader title="Project settings" description="Members, applications, recruiting and project details." />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col md:flex-row gap-8">
         
         {/* Left Navigation Menu */}
         <div className="w-full md:w-64 shrink-0">
-          <TabsList className="flex md:flex-col h-auto bg-transparent p-0 gap-2 overflow-x-auto">
-            <TabsTrigger value="general" className="justify-start px-4 py-3 rounded-xl data-[state=active]:bg-white data-[state=active]:border-border border border-transparent data-[state=active]:shadow-sm transition-all font-bold">
+          <TabsList className="flex h-auto! w-full gap-1 overflow-x-auto bg-transparent p-0 no-scrollbar md:flex-col md:items-stretch">
+            <TabsTrigger value="general" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-muted data-active:shadow-none">
               <Settings className="w-4 h-4 mr-3" /> General Details
             </TabsTrigger>
-            <TabsTrigger value="recruitment" className="justify-start px-4 py-3 rounded-xl data-[state=active]:bg-white data-[state=active]:border-border border border-transparent data-[state=active]:shadow-sm transition-all font-bold">
+            <TabsTrigger value="recruitment" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-muted data-active:shadow-none">
               <UserPlus className="w-4 h-4 mr-3" /> Recruitment Engine
             </TabsTrigger>
-            <TabsTrigger value="applications" className="justify-start px-4 py-3 rounded-xl data-[state=active]:bg-white data-[state=active]:border-border border border-transparent data-[state=active]:shadow-sm transition-all font-bold">
+            <TabsTrigger value="applications" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-muted data-active:shadow-none">
               <Inbox className="w-4 h-4 mr-3" /> Applications Inbox
               {applications.length > 0 && <span className="ml-auto bg-primary text-primary-foreground text-xs px-2 py-0.5 rounded-2xl">{applications.length}</span>}
             </TabsTrigger>
-            <TabsTrigger value="roster" className="justify-start px-4 py-3 rounded-xl data-[state=active]:bg-white data-[state=active]:border-border border border-transparent data-[state=active]:shadow-sm transition-all font-bold">
+            <TabsTrigger value="roster" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-muted data-active:shadow-none">
               <Users className="w-4 h-4 mr-3" /> Roster & Members
             </TabsTrigger>
-            <TabsTrigger value="danger" className="justify-start px-4 py-3 rounded-xl data-[state=active]:bg-destructive/10 data-[state=active]:text-destructive border border-transparent data-[state=active]:shadow-sm transition-all font-bold text-destructive hover:bg-destructive/5">
+            <TabsTrigger value="danger" className="h-10 flex-none justify-start rounded-xl px-3.5 text-destructive hover:bg-destructive/5 hover:text-destructive data-active:bg-destructive/10 data-active:text-destructive data-active:shadow-none">
               <AlertTriangle className="w-4 h-4 mr-3" /> Danger Zone
             </TabsTrigger>
           </TabsList>
         </div>
 
         {/* Right Active Panel */}
-        <div className="flex-1 bg-white border border-border rounded-[2rem] p-6 md:p-10 min-h-[500px]">
+        <div className="flex-1 bg-white border border-border rounded-3xl p-6 md:p-10 min-h-[500px]">
           
-          <TabsContent value="general" className="mt-0 outline-none space-y-6">
+          <TabsContent value="general" className="mt-0 outline-hidden space-y-6">
             <h2 className="text-2xl font-bold border-b border-border pb-4">General Details</h2>
             {hasPendingEdit && (
               <div className="max-w-2xl rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm font-medium">
@@ -286,12 +280,12 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
             <div className="space-y-4 max-w-2xl">
               <div>
                 <label className="text-sm font-bold mb-2 block">Project Name</label>
-                <Input value={name} onChange={e=>setName(e.target.value)} className="rounded-2xl h-12 px-6" />
+                <Input value={name} onChange={e=>setName(e.target.value)} />
               </div>
               
               <div>
                 <label className="text-sm font-bold mb-2 block">Category</label>
-                <select value={category} onChange={e=>setCategory(e.target.value)} className="w-full h-12 rounded-2xl border border-border px-6 bg-white outline-none focus:ring-2 focus:ring-primary/50 text-sm font-medium">
+                <select value={category} onChange={e=>setCategory(e.target.value)} className="w-full h-12 rounded-2xl border border-border px-6 bg-white outline-hidden focus:ring-2 focus:ring-primary/50 text-sm font-medium">
                   {settings.projectCategories.map(cat => (
                     <option key={cat} value={cat}>{cat}</option>
                   ))}
@@ -313,21 +307,21 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
                 <div className="space-y-3 mb-3">
                   {socialLinks.map((link, idx) => (
                     <div key={idx} className="flex gap-2">
-                      <Input value={link} onChange={e => handleLinkChange(idx, e.target.value)} placeholder="https://..." className="rounded-2xl h-12 px-6 flex-1" />
-                      <Button variant="outline" size="icon" onClick={() => handleRemoveLink(idx)} className="h-12 w-12 rounded-2xl shrink-0 border-border text-muted-foreground hover:text-destructive btn-spring"><Trash2 className="w-4 h-4" /></Button>
+                      <Input value={link} onChange={e => handleLinkChange(idx, e.target.value)} placeholder="https://..." className="flex-1" />
+                      <Button variant="outline" size="icon" onClick={() => handleRemoveLink(idx)} className="h-12 w-12 rounded-2xl shrink-0 border-border text-muted-foreground hover:text-destructive"><Trash2 className="w-4 h-4" /></Button>
                     </div>
                   ))}
                 </div>
-                <Button variant="outline" onClick={handleAddLink} className="rounded-2xl h-12 px-6 font-bold border-border bg-white text-foreground hover:bg-secondary btn-spring"><Plus className="w-4 h-4 mr-2" /> Add Link</Button>
+                <Button variant="outline" onClick={handleAddLink} className="border-border bg-white text-foreground hover:bg-secondary"><Plus className="w-4 h-4 mr-2" /> Add Link</Button>
               </div>
 
-              <Button onClick={saveGeneral} className="rounded-2xl h-12 px-8 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
+              <Button onClick={saveGeneral}>
                 Save Changes
               </Button>
             </div>
           </TabsContent>
 
-          <TabsContent value="recruitment" className="mt-0 outline-none space-y-6">
+          <TabsContent value="recruitment" className="mt-0 outline-hidden space-y-6">
             <div className="flex items-center justify-between border-b border-border pb-4">
               <h2 className="text-2xl font-bold">Recruitment Engine</h2>
               <label className="flex items-center gap-3 cursor-pointer">
@@ -353,18 +347,18 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
                         setOpenRoles(newRoles);
                       }}
                       placeholder="e.g. Marketing Lead" 
-                      className="rounded-full h-12 px-6 bg-background"
+                      className="rounded-full"
                     />
                     <Button type="button" variant="outline" size="icon" onClick={() => setOpenRoles(openRoles.filter((_, i) => i !== idx))} className="rounded-2xl h-12 w-12 shrink-0 border-border text-muted-foreground hover:text-destructive">
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
                 ))}
-                <Button type="button" variant="ghost" onClick={() => setOpenRoles([...openRoles, ""])} className="rounded-2xl font-bold text-primary hover:bg-primary/10 mt-2 btn-spring">
+                <Button type="button" variant="ghost" onClick={() => setOpenRoles([...openRoles, ""])} className="text-primary hover:bg-primary/10 mt-2">
                   <Plus className="mr-2 h-4 w-4" /> Add Role
                 </Button>
                 <div className="pt-4 border-t border-border">
-                  <Button onClick={saveRecruitment} className="rounded-2xl h-12 px-8 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
+                  <Button onClick={saveRecruitment}>
                     Save Roles
                   </Button>
                 </div>
@@ -372,7 +366,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
             )}
           </TabsContent>
 
-          <TabsContent value="applications" className="mt-0 outline-none space-y-6">
+          <TabsContent value="applications" className="mt-0 outline-hidden space-y-6">
             <h2 className="text-2xl font-bold border-b border-border pb-4">Applications Inbox</h2>
             <div className="space-y-4">
               {applications.length === 0 ? <p className="text-muted-foreground font-bold">No pending applications.</p> : applications.map(app => (
@@ -380,20 +374,20 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
                   <div className="flex justify-between items-start">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-full bg-secondary overflow-hidden">
-                        {usersCache[app.userId]?.photoURL ? <img src={usersCache[app.userId]?.photoURL} alt="" /> : null}
+                        {usersCache[app.userId]?.avatarUrl ? <img src={usersCache[app.userId]?.avatarUrl} alt="" /> : null}
                       </div>
                       <div>
-                        <p className="font-bold">{usersCache[app.userId]?.displayName || app.userId}</p>
-                        <p className="text-xs font-bold text-primary uppercase tracking-wider">{app.targetRole}</p>
+                        <p className="font-bold">{(usersCache[app.userId]?.fullName || usersCache[app.userId]?.username) || app.userId}</p>
+                        <p className="text-sm font-medium text-primary">{app.targetRole}</p>
                       </div>
                     </div>
                   </div>
                   <p className="text-sm text-foreground bg-secondary/50 p-4 rounded-xl">{app.pitch}</p>
                   <div className="flex justify-end gap-2 pt-2">
-                    <Button onClick={() => handleApp(app.id, app.userId, "Rejected")} variant="outline" className="rounded-2xl font-bold border-destructive text-destructive hover:bg-destructive/10 btn-spring">
+                    <Button onClick={() => handleApp(app.id, app.userId, "Rejected")} variant="outline" className="border-destructive text-destructive hover:bg-destructive/10">
                       <X className="mr-2 h-4 w-4" /> Decline
                     </Button>
-                    <Button onClick={() => handleApp(app.id, app.userId, "Accepted")} className="rounded-2xl font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
+                    <Button onClick={() => handleApp(app.id, app.userId, "Accepted")}>
                       <Check className="mr-2 h-4 w-4" /> Accept
                     </Button>
                   </div>
@@ -402,7 +396,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
             </div>
           </TabsContent>
 
-          <TabsContent value="roster" className="mt-0 outline-none space-y-6">
+          <TabsContent value="roster" className="mt-0 outline-hidden space-y-6">
             <h2 className="text-2xl font-bold border-b border-border pb-4">Roster & Members</h2>
             <div className="border border-border rounded-2xl overflow-hidden">
               <table className="w-full text-sm text-left">
@@ -419,26 +413,26 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
                     <tr key={m.id}>
                       <td className="px-6 py-4 font-bold flex items-center gap-3">
                         <div className="w-8 h-8 rounded-full bg-secondary overflow-hidden">
-                          {usersCache[m.id]?.photoURL ? <img src={usersCache[m.id]?.photoURL} alt="" /> : null}
+                          {usersCache[m.id]?.avatarUrl ? <img src={usersCache[m.id]?.avatarUrl} alt="" /> : null}
                         </div>
-                        {usersCache[m.id]?.displayName || m.id}
+                        {(usersCache[m.id]?.fullName || usersCache[m.id]?.username) || m.id}
                       </td>
                       <td className="px-6 py-4 font-medium">{m.role}</td>
                       <td className="px-6 py-4 text-muted-foreground">{m.roleTitle || "-"}</td>
                       <td className="px-6 py-4 text-right">
                         {m.id === user?.uid ? (
                           members.filter(x => x.role === "Leader").length > 1 ? (
-                            <Button onClick={stepDown} variant="outline" size="sm" className="rounded-2xl font-bold btn-spring">Step Down</Button>
+                            <Button onClick={stepDown} variant="outline" size="sm">Step Down</Button>
                           ) : (
-                            <Button variant="ghost" size="sm" disabled className="rounded-2xl font-bold">Only Leader</Button>
+                            <Button variant="ghost" size="sm" disabled>Only Leader</Button>
                           )
                         ) : m.role === "Leader" ? (
                           <span className="text-xs font-bold text-muted-foreground">Leader</span>
                         ) : (
                           <div className="flex justify-end gap-2">
-                            <Button onClick={() => promoteLeader(m.id)} variant="outline" size="sm" className="rounded-2xl font-bold btn-spring">Promote to Leader</Button>
-                            <Button onClick={() => transferLeadership(m.id)} variant="outline" size="sm" className="rounded-2xl font-bold btn-spring">Transfer Leadership</Button>
-                            <Button onClick={() => removeMember(m.id)} variant="outline" size="sm" className="rounded-2xl font-bold border-destructive text-destructive hover:bg-destructive/10 btn-spring">Remove</Button>
+                            <Button onClick={() => promoteLeader(m.id)} variant="outline" size="sm">Promote to Leader</Button>
+                            <Button onClick={() => transferLeadership(m.id)} variant="outline" size="sm">Transfer Leadership</Button>
+                            <Button onClick={() => removeMember(m.id)} variant="outline" size="sm" className="border-destructive text-destructive hover:bg-destructive/10">Remove</Button>
                           </div>
                         )}
                       </td>
@@ -449,7 +443,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
             </div>
           </TabsContent>
 
-          <TabsContent value="danger" className="mt-0 outline-none space-y-6">
+          <TabsContent value="danger" className="mt-0 outline-hidden space-y-6">
             <h2 className="text-2xl font-bold border-b border-border pb-4 text-destructive">Danger Zone</h2>
             <div className="border border-destructive/20 bg-destructive/5 rounded-2xl p-6 space-y-4">
               <div>
@@ -460,14 +454,14 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
               </div>
               {project.approvalStatus === "Archived" ? (
                 project.archivedBy === "Leader" ? (
-                  <Button onClick={restoreProject} className="rounded-2xl font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
+                  <Button onClick={restoreProject}>
                     Restore Project
                   </Button>
                 ) : (
                   <p className="text-sm font-bold text-muted-foreground">This project was archived by an admin or the system. Contact an admin to restore it.</p>
                 )
               ) : (
-                <Button onClick={archiveProject} className="rounded-2xl font-bold bg-destructive text-destructive-foreground hover:bg-destructive/90 btn-spring">
+                <Button onClick={archiveProject} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                   Archive Project
                 </Button>
               )}

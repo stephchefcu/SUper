@@ -4,21 +4,23 @@ import { useState, useEffect, useRef, useCallback, createContext, useContext } f
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { MessageSquare, Heart, Clock, MoreHorizontal, ArrowBigUp, ArrowBigDown, Image as ImageIcon, PenSquare, Share2, Send, Loader2, Users, CheckCircle2, Flag, UserPlus } from "lucide-react";
-import { collection, collectionGroup, query, orderBy, onSnapshot, doc, setDoc, serverTimestamp, limit, startAfter, QueryDocumentSnapshot, getDocs, where, getDoc, writeBatch } from "firebase/firestore";
+import { MessageSquare, Heart, Clock, MoreHorizontal, ArrowBigUp, ArrowBigDown, PenSquare, Share2, Send, Users, Flag, UserPlus } from "lucide-react";
+import { collection, collectionGroup, query, orderBy, onSnapshot, doc, setDoc, serverTimestamp, limit, startAfter, QueryDocumentSnapshot, getDocs, where, getDoc, writeBatch, documentId } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { ImageUpload } from "@/components/image-upload";
 import { loadForYouPool } from "@/lib/for-you";
 import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
 import Image from "next/image";
 import { toast } from "sonner";
+import { confirmAction } from "@/components/app-dialogs";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface PostData { id: string; [key: string]: any }
@@ -173,42 +175,46 @@ export default function CommunityPage() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 pb-24 relative">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-[2rem] border border-border sticky top-4 z-20">
-        <h1 className="text-3xl font-black tracking-tight">Community</h1>
-        
-        {/* For You is ranked by forYouScore, so the sort toggle is hidden there */}
-        <div className={`flex bg-secondary p-1 rounded-full ${activeTab === "foryou" ? "invisible" : ""}`}>
-          <button
-            onClick={() => setActiveSort("trending")}
-            className={`px-4 py-1.5 rounded-full font-bold text-sm transition-colors ${activeSort === "trending" ? "bg-white text-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          >
-            Trending
-          </button>
-          <button 
-            onClick={() => setActiveSort("latest")}
-            className={`px-4 py-1.5 rounded-full font-bold text-sm transition-colors ${activeSort === "latest" ? "bg-white text-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          >
-            Latest
-          </button>
-        </div>
-      </div>
+    <div className="relative mx-auto max-w-3xl space-y-6">
+      <PageHeader
+        title="Community"
+        description="Moments, Collabs and SUgrams from students and projects."
+        actions={
+          /* For You is ranked by forYouScore, so the sort toggle is hidden there */
+          <div className={`flex rounded-xl bg-muted p-1 ${activeTab === "foryou" ? "invisible" : ""}`}>
+            <button
+              onClick={() => setActiveSort("trending")}
+              aria-pressed={activeSort === "trending"}
+              className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${activeSort === "trending" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              Trending
+            </button>
+            <button
+              onClick={() => setActiveSort("latest")}
+              aria-pressed={activeSort === "latest"}
+              className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${activeSort === "latest" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              Latest
+            </button>
+          </div>
+        }
+      />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="bg-transparent space-x-2 p-0 mb-6 flex overflow-x-auto no-scrollbar">
-          <TabsTrigger value="foryou" className="rounded-2xl px-6 py-2.5 font-bold border border-border bg-white data-[state=active]:bg-foreground data-[state=active]:text-background transition-colors">
+        <TabsList className="flex h-auto! w-full justify-start gap-2 overflow-x-auto bg-transparent p-0 no-scrollbar">
+          <TabsTrigger value="foryou" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
             For You
           </TabsTrigger>
-          <TabsTrigger value="all" className="rounded-2xl px-6 py-2.5 font-bold border border-border bg-white data-[state=active]:bg-foreground data-[state=active]:text-background transition-colors">
+          <TabsTrigger value="all" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
             Everything
           </TabsTrigger>
-          <TabsTrigger value="Moment" className="rounded-2xl px-6 py-2.5 font-bold border border-border bg-white data-[state=active]:bg-foreground data-[state=active]:text-background transition-colors">
+          <TabsTrigger value="Moment" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
             Moments
           </TabsTrigger>
-          <TabsTrigger value="Collab" className="rounded-2xl px-6 py-2.5 font-bold border border-border bg-white data-[state=active]:bg-foreground data-[state=active]:text-background transition-colors">
+          <TabsTrigger value="Collab" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
             Collabs
           </TabsTrigger>
-          <TabsTrigger value="SUgram" className="rounded-2xl px-6 py-2.5 font-bold border border-border bg-white data-[state=active]:bg-foreground data-[state=active]:text-background transition-colors">
+          <TabsTrigger value="SUgram" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
             SUgram
           </TabsTrigger>
         </TabsList>
@@ -220,7 +226,7 @@ export default function CommunityPage() {
             <FeedPost key={post.id} post={post} onVote={(d) => handleVote(post.id, d)} onFlag={() => handleFlag(post.id)} />
           ))}
         </PostUpdateContext.Provider>
-        {loading && <div className="text-center py-4 font-bold text-muted-foreground">Loading posts...</div>}
+        {loading && <div className="py-4 text-center text-sm text-muted-foreground">Loading posts…</div>}
         {!loading && posts.length === 0 && (
           <EmptyState title="No posts found" description="Be the first to share something!" />
         )}
@@ -228,6 +234,7 @@ export default function CommunityPage() {
       </div>
 
       <CreatePostModal />
+      <DeepLinkedPost />
     </div>
   );
 }
@@ -242,17 +249,17 @@ function FeedPost({ post, onVote, onFlag }: { post: PostData, onVote: (d: number
 
 function MomentCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: number) => void, onFlag: () => void }) {
   return (
-    <div className="bg-white border border-border rounded-[2rem] overflow-hidden">
-      <PostHeader post={post} onFlag={onFlag} />
+    <div className="overflow-hidden rounded-2xl border border-border bg-card">
+      <div className="p-4 pb-3"><PostHeader post={post} onFlag={onFlag} /></div>
       {post.media && post.media.length > 0 && (
-        <div className="relative w-full aspect-[4/5] bg-secondary">
+        <div className="relative w-full aspect-4/5 bg-secondary">
           <Image src={post.media[0].url} alt="Moment" fill className="object-cover" />
         </div>
       )}
       <div className="p-4">
         <PostActions post={post} onVote={onVote} />
         <p className="text-sm font-bold mb-1">{post.upvotes || 0} likes</p>
-        <p className="text-sm"><span className="font-bold mr-2">{post.authorName}</span>{post.content}</p>
+        <p className="text-sm"><span className="font-bold mr-2">{post.authorName}</span><MentionText text={post.content} /></p>
       </div>
     </div>
   );
@@ -277,7 +284,7 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
   const hoursLeft = post.expiresAt ? Math.max(0, Math.round((post.expiresAt.toDate().getTime() - Date.now()) / 3600e3)) : null;
 
   const handleClose = async () => {
-    if (!confirm("Close this Collab? No new applications will come in; you can still review the ones you have.")) return;
+    if (!await confirmAction({ title: "Close this Collab?", description: "No new applications will come in. You can still review the ones you have.", confirmLabel: "Close Collab", destructive: true })) return;
     try {
       await httpsCallable(functions, "closeCollab")({ postId: post.id });
       updatePost(post.id, { collabStatus: "Closed" });
@@ -311,7 +318,14 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
   const loadApplicants = async () => {
     setReviewOpen(true);
     const snap = await getDocs(query(collection(db, `posts/${post.id}/applicants`)));
-    setApplicants(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    // Name and avatar come from the public profiles (30 per in-query)
+    const ids = snap.docs.map(d => d.id);
+    const profiles = new Map<string, any>();
+    for (let i = 0; i < ids.length; i += 30) {
+      const ps = await getDocs(query(collection(db, "users"), where(documentId(), "in", ids.slice(i, i + 30))));
+      ps.docs.forEach(p => profiles.set(p.id, p.data()));
+    }
+    setApplicants(snap.docs.map(d => ({ id: d.id, ...d.data(), profile: profiles.get(d.id) || {} })));
   };
 
   const handleDecide = async (applicantId: string, decision: 'Accepted' | 'Declined') => {
@@ -327,11 +341,11 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
   };
 
   return (
-    <div className="bg-white border border-border rounded-[2rem] p-5">
+    <div className="rounded-2xl border border-border bg-card p-5">
       <PostHeader post={post} onFlag={onFlag} />
       <div className="mt-4 mb-6">
-        <h3 className="font-black text-xl mb-2">{post.title}</h3>
-        <p className="text-muted-foreground whitespace-pre-wrap">{post.content}</p>
+        <h3 className="font-bold text-xl mb-2">{post.title}</h3>
+        <p className="text-muted-foreground whitespace-pre-wrap"><MentionText text={post.content} /></p>
       </div>
       
       {post.tags && post.tags.length > 0 && (
@@ -343,20 +357,20 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
       )}
       
       <div className="pt-4 border-t border-border flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className={`flex items-center gap-2 text-sm font-bold ${status === "Open" ? "text-destructive" : "text-muted-foreground"}`}>
+        <div className={`flex items-center gap-2 text-sm font-semibold ${status === "Open" && hoursLeft !== null && hoursLeft < 6 ? "text-destructive" : status === "Open" ? "text-foreground" : "text-muted-foreground"}`}>
           <Clock className="w-4 h-4" />
           {status === "Open"
             ? (hoursLeft !== null && hoursLeft < 48 ? `Closes in ${hoursLeft}h` : "Open")
-            : `${status}${isAuthor && post.applicantCount ? ` - ${post.applicantCount} applicants to review` : ""}`}
+            : `${status}${isAuthor && post.applicantCount ? ` · ${post.applicantCount} applicants to review` : ""}`}
         </div>
         
         {isAuthor ? (
           <div className="flex flex-wrap gap-2">
           {status === "Open" && (
-            <Button variant="outline" onClick={handleClose} className="rounded-2xl px-6 font-bold btn-spring">Close Collab</Button>
+            <Button variant="outline" onClick={handleClose}>Close Collab</Button>
           )}
           <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
-            <DialogTrigger render={<Button onClick={loadApplicants} className="rounded-2xl px-6 font-bold bg-foreground text-background hover:bg-foreground/90 btn-spring">
+            <DialogTrigger render={<Button onClick={loadApplicants}>
                 <Users className="w-4 h-4 mr-2" /> Review Applicants
               </Button>} />
             <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white max-h-[80vh] overflow-y-auto">
@@ -367,14 +381,25 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
                 {applicants.length === 0 && <p className="text-muted-foreground">No applicants yet.</p>}
                 {applicants.map(app => (
                   <div key={app.id} className="bg-secondary p-4 rounded-xl">
-                    <Link href={`/profile/${app.id}`} className="font-bold text-primary hover:underline block mb-2">View Profile</Link>
+                    <div className="flex items-center gap-3 mb-2">
+                      <div className="w-9 h-9 rounded-full bg-background overflow-hidden shrink-0 flex items-center justify-center font-bold text-muted-foreground">
+                        {app.profile.avatarUrl
+                          // eslint-disable-next-line @next/next/no-img-element
+                          ? <img src={app.profile.avatarUrl} alt="" className="w-full h-full object-cover" />
+                          : (app.profile.fullName || "?").charAt(0)}
+                      </div>
+                      <div>
+                        <p className="font-bold leading-tight">{app.profile.fullName || app.profile.username || "Student"}</p>
+                        <Link href={`/profile/${app.id}`} className="text-xs font-bold text-primary hover:underline">View Profile</Link>
+                      </div>
+                    </div>
                     <p className="text-sm font-medium mb-3">"{app.pitch}"</p>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold px-2 py-1 bg-background rounded-full uppercase tracking-wider">{app.status || 'Pending'}</span>
+                      <Badge variant="secondary">{app.status || "Pending"}</Badge>
                       {(!app.status || app.status === 'Pending') && (
                         <div className="space-x-2">
-                          <Button size="sm" variant="outline" onClick={() => handleDecide(app.id, 'Declined')} className="font-bold rounded-2xl text-destructive">Decline</Button>
-                          <Button size="sm" onClick={() => handleDecide(app.id, 'Accepted')} className="font-bold rounded-2xl bg-primary text-primary-foreground">Accept</Button>
+                          <Button size="sm" variant="outline" onClick={() => handleDecide(app.id, 'Declined')} className="text-destructive">Decline</Button>
+                          <Button size="sm" onClick={() => handleDecide(app.id, 'Accepted')}>Accept</Button>
                         </div>
                       )}
                     </div>
@@ -386,7 +411,7 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
           </div>
         ) : (
           <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-            <DialogTrigger render={<Button disabled={status !== "Open"} className="rounded-2xl px-8 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring disabled:opacity-50">
+            <DialogTrigger render={<Button disabled={status !== "Open"} className="disabled:opacity-50">
                 {status === "Open" ? "I'm Interested" : "Closed"}
               </Button>} />
             <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white">
@@ -395,10 +420,10 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
               </DialogHeader>
               <div className="space-y-4 py-4">
                 <p className="text-sm text-muted-foreground font-medium">Let them know why you are a good fit for this!</p>
-                <Textarea value={pitch} onChange={e=>setPitch(e.target.value)} maxLength={280} className="rounded-2xl p-4 min-h-[120px] resize-none" placeholder="Short pitch..." />
+                <Textarea value={pitch} onChange={e=>setPitch(e.target.value)} maxLength={280} className="p-4 min-h-[120px] resize-none" placeholder="Short pitch..." />
                 <div className="flex justify-end gap-2">
-                  <Button variant="ghost" onClick={()=>setModalOpen(false)} className="rounded-2xl font-bold">Cancel</Button>
-                  <Button onClick={handleApply} disabled={applying || !pitch} className="rounded-2xl font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
+                  <Button variant="ghost" onClick={()=>setModalOpen(false)}>Cancel</Button>
+                  <Button onClick={handleApply} disabled={applying || !pitch}>
                     Send Request
                   </Button>
                 </div>
@@ -416,10 +441,10 @@ function SUgramCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
   const netScore = (post.upvotes || 0) - (post.downvotes || 0);
 
   return (
-    <div className="bg-white border border-border rounded-[2rem] p-5">
+    <div className="rounded-2xl border border-border bg-card p-5">
       <PostHeader post={post} onFlag={onFlag} />
-      <p className="text-lg font-medium whitespace-pre-wrap my-4">
-        {post.content}
+      <p className="my-4 whitespace-pre-wrap">
+        <MentionText text={post.content} />
       </p>
       
       <div className="flex items-center gap-4 border-t border-border pt-4">
@@ -434,7 +459,7 @@ function SUgramCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
         </div>
         
         <SinglePostModal post={post}>
-          <Button variant="ghost" className="rounded-2xl hover:bg-secondary text-muted-foreground hover:text-foreground font-bold btn-spring">
+          <Button variant="ghost" className="hover:bg-secondary text-muted-foreground hover:text-foreground">
             <MessageSquare className="w-4 h-4 mr-2" />
             Reply
           </Button>
@@ -464,31 +489,31 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   };
 
   return (
-    <div className="flex items-center gap-3 p-4 pb-0">
-      <div className="w-10 h-10 rounded-full bg-secondary border border-border overflow-hidden shrink-0 relative">
+    <div className="flex items-center gap-3">
+      <div className="relative size-10 shrink-0 overflow-hidden rounded-full bg-secondary">
          {post.authorAvatar && <Image src={post.authorAvatar} alt="avatar" fill className="object-cover" />}
       </div>
-      <div>
-        <div className="flex items-center gap-2">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {post.authorType === "User" && post.authorName !== "Deleted user" ? (
             <Link href={`/profile/${post.authorId}`} className="font-bold text-sm leading-tight hover:underline">{post.authorName}</Link>
           ) : (
             <p className="font-bold text-sm leading-tight">{post.authorName}</p>
           )}
           {post.authorType === "Project" && (
-            <Badge className="h-5 px-1.5 text-[10px] bg-primary/10 text-primary border-0 rounded">Verified Project</Badge>
+            <Badge className="h-5 bg-primary/10 px-2 text-[11px] text-primary">Verified project</Badge>
           )}
           {post.authorType === "User" && post.authorLeaderOf && (
-            <Badge className="h-5 px-1.5 text-[10px] bg-secondary text-muted-foreground border-0 rounded">Leader: {post.authorLeaderOf}</Badge>
+            <Badge variant="secondary" className="h-5 px-2 text-[11px] text-muted-foreground">Leads {post.authorLeaderOf}</Badge>
           )}
         </div>
-        <p className="text-xs text-muted-foreground font-bold uppercase tracking-wider mt-0.5">{post.postType}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{post.postType}</p>
         {post.isQuarantined && (
           <p className="text-xs font-bold text-primary mt-1">Post pending safety review. Only you can see it for now.</p>
         )}
       </div>
       <div className="ml-auto relative">
-        <Button variant="ghost" size="icon" onClick={() => setMenuOpen(!menuOpen)} className="rounded-2xl text-muted-foreground hover:bg-secondary btn-spring" title="More">
+        <Button variant="ghost" size="icon" onClick={() => setMenuOpen(!menuOpen)} className="text-muted-foreground hover:bg-secondary" title="More">
           <MoreHorizontal className="w-5 h-5" />
         </Button>
         {menuOpen && (
@@ -524,6 +549,35 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   );
 }
 
+// Notification links (mentions, Collab requests) point at /community?post={id}: open that post.
+function DeepLinkedPost() {
+  const [post, setPost] = useState<PostData | null>(null);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("post");
+    if (!id) return;
+    getDoc(doc(db, "posts", id))
+      .then(snap => { if (snap.exists() && !snap.data().isDeleted) setPost({ id: snap.id, ...snap.data() }); })
+      .catch(() => toast.error("That post is not available."));
+  }, []);
+  return post ? <SinglePostModal key={post.id} post={post} defaultOpen /> : null;
+}
+
+// @handle -> link to the vanity profile URL (Flow: @Mentions, 4. Rich Text Rendering). Same charset as
+// usernames; trailing dots are punctuation, not part of the handle.
+function MentionText({ text }: { text?: string }) {
+  const parts = String(text || "").split(/(@[a-zA-Z0-9_.]{3,20})/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        const handle = part.startsWith("@") ? part.slice(1).replace(/\.+$/, "") : "";
+        if (handle.length < 3) return <span key={i}>{part}</span>;
+        const rest = part.slice(1 + handle.length);
+        return <span key={i}><Link href={`/@${handle.toLowerCase()}`} className="text-primary font-semibold hover:underline">@{handle}</Link>{rest}</span>;
+      })}
+    </>
+  );
+}
+
 // Edits run through editPost (screened like new posts; media and type stay as published).
 function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: boolean, onOpenChange: (o: boolean) => void }) {
   const updatePost = useContext(PostUpdateContext);
@@ -555,13 +609,13 @@ function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: bo
         </DialogHeader>
         <div className="space-y-4 py-2">
           {post.postType === "Collab" && (
-            <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={150} placeholder="Title" className="rounded-2xl h-12 px-4" />
+            <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={150} placeholder="Title" />
           )}
-          <Textarea value={content} onChange={e => setContent(e.target.value)} maxLength={10000} className="rounded-2xl p-4 min-h-[140px]" />
-          <Input value={tagsStr} onChange={e => setTagsStr(e.target.value)} placeholder="Tags, comma separated (max 5)" className="rounded-2xl h-12 px-4" />
+          <Textarea value={content} onChange={e => setContent(e.target.value)} maxLength={10000} className="p-4 min-h-[140px]" />
+          <Input value={tagsStr} onChange={e => setTagsStr(e.target.value)} placeholder="Tags, comma separated (max 5)" />
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => onOpenChange(false)} className="rounded-2xl font-bold">Cancel</Button>
-            <Button onClick={save} disabled={saving || !content.trim() || (post.postType === "Collab" && !title.trim())} className="rounded-2xl font-bold">
+            <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button onClick={save} disabled={saving || !content.trim() || (post.postType === "Collab" && !title.trim())}>
               {saving ? "Saving..." : "Save"}
             </Button>
           </div>
@@ -580,18 +634,18 @@ function PostActions({ post, onVote }: { post: PostData, onVote: (d: number) => 
         <Heart className={`w-6 h-6 ${hasLiked ? "fill-primary text-primary" : ""}`} />
       </Button>
       <SinglePostModal post={post}>
-        <Button variant="ghost" size="icon" className="rounded-2xl hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors btn-spring">
+        <Button variant="ghost" size="icon" className="hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors">
           <MessageSquare className="w-6 h-6" />
         </Button>
       </SinglePostModal>
-      <Button variant="ghost" size="icon" className="ml-auto rounded-2xl hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors btn-spring" onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(window.location.origin + "/community?post=" + post.id); toast.success("Post link copied!"); }}><Share2 className="w-6 h-6" /></Button>
+      <Button variant="ghost" size="icon" className="ml-auto hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors" onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(window.location.origin + "/community?post=" + post.id); toast.success("Post link copied!"); }}><Share2 className="w-6 h-6" /></Button>
     </div>
   );
 }
 
 // Thread Modal
-function SinglePostModal({ post, children }: { post: PostData, children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
+function SinglePostModal({ post, children, defaultOpen = false }: { post: PostData, children?: React.ReactNode, defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   const [comments, setComments] = useState<any[]>([]);
   const [commentText, setCommentText] = useState("");
   const [replyTo, setReplyTo] = useState<{id: string, name: string} | null>(null);
@@ -666,8 +720,8 @@ function SinglePostModal({ post, children }: { post: PostData, children: React.R
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={children as React.ReactElement} />
-      <DialogContent className="sm:max-w-xl rounded-[2rem] border-border bg-white p-0 overflow-hidden flex flex-col max-h-[85vh]">
+      {children && <DialogTrigger render={children as React.ReactElement} />}
+      <DialogContent className="sm:max-w-xl rounded-2xl border-border bg-white p-0 overflow-hidden flex flex-col max-h-[85vh]">
         <DialogHeader className="p-4 border-b border-border flex flex-row items-center justify-between sticky top-0 bg-white/80 backdrop-blur-md z-10">
           <DialogTitle className="text-lg font-bold">Thread</DialogTitle>
         </DialogHeader>
@@ -675,7 +729,7 @@ function SinglePostModal({ post, children }: { post: PostData, children: React.R
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           <div className="bg-secondary/30 p-4 rounded-2xl">
             <PostHeader post={post} onFlag={() => {}} />
-            <p className="mt-4 px-4 font-medium whitespace-pre-wrap">{post.content}</p>
+            <p className="mt-4 px-4 font-medium whitespace-pre-wrap"><MentionText text={post.content} /></p>
           </div>
 
           <div className="space-y-4">
@@ -691,7 +745,7 @@ function SinglePostModal({ post, children }: { post: PostData, children: React.R
                     {c.parentName && (
                       <span className="text-xs font-bold text-primary mr-1">@{c.parentName}</span>
                     )}
-                    <span className="text-sm break-words">{c.content}</span>
+                    <span className="text-sm wrap-break-word"><MentionText text={c.content} /></span>
                     {c.isQuarantined && (
                       <span className="block text-xs font-bold text-primary mt-1">Pending safety review. Only you can see this.</span>
                     )}
@@ -719,8 +773,8 @@ function SinglePostModal({ post, children }: { post: PostData, children: React.R
             </div>
           )}
           <div className="flex items-center gap-2">
-            <Input ref={inputRef} value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="Write a comment..." className="flex-1 rounded-2xl h-12 px-6" onKeyDown={(e) => { if(e.key === 'Enter') handleSend(); }} />
-            <Button onClick={handleSend} size="icon" className="w-12 h-12 rounded-2xl btn-spring bg-primary text-primary-foreground hover:bg-primary/90 shrink-0">
+            <Input ref={inputRef} value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="Write a comment..." className="flex-1" onKeyDown={(e) => { if(e.key === 'Enter') handleSend(); }} />
+            <Button onClick={handleSend} size="icon" className="w-12 h-12 rounded-2xl bg-primary text-primary-foreground hover:bg-primary/90 shrink-0">
               <Send className="w-5 h-5" />
             </Button>
           </div>
@@ -792,19 +846,19 @@ function CreatePostModal() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button size="icon" className="fixed bottom-24 right-6 md:bottom-8 md:right-8 w-14 h-14 rounded-2xl bg-primary text-primary-foreground hover:bg-primary/90 btn-spring z-30 shadow-xl">
+      <DialogTrigger render={<Button size="icon-lg" aria-label="Create post" className="fixed right-5 bottom-24 z-30 size-14 rounded-2xl shadow-lg md:right-8 md:bottom-8">
           <PenSquare className="w-6 h-6" />
         </Button>} />
       <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white overflow-hidden">
         <DialogHeader className="p-6 pb-0">
-          <DialogTitle className="text-2xl font-black">Create a New Post</DialogTitle>
+          <DialogTitle className="text-2xl font-bold">Create a New Post</DialogTitle>
         </DialogHeader>
         <div className="p-6 space-y-6">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Post As</label>
-              <Select value={authorType} onValueChange={v => v && setAuthorType(v)}>
-                <SelectTrigger className="rounded-2xl h-12 px-4 font-bold bg-secondary border-0">
+              <label className="text-sm font-medium">Post as</label>
+              <Select value={authorType} onValueChange={v => v && setAuthorType(v)} items={{ User: "Personal Account", ...Object.fromEntries(ledProjects.map(p => [p.id, p.name])) }}>
+                <SelectTrigger className="font-bold bg-secondary border-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -817,9 +871,9 @@ function CreatePostModal() {
             </div>
             
             <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Post Type</label>
+              <label className="text-sm font-medium">Type</label>
               <Select value={postType} onValueChange={v => v && setPostType(v)}>
-                <SelectTrigger className="rounded-2xl h-12 px-4 font-bold bg-secondary border-0">
+                <SelectTrigger className="font-bold bg-secondary border-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -835,18 +889,18 @@ function CreatePostModal() {
             {postType === "Moment" && (
               <>
                 <ImageUpload value={mediaUrl} onChange={setMediaUrl} maxSizeMB={5} aspectRatio="1:1" />
-                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Write a caption..." className="rounded-2xl p-4 resize-none bg-background border-border" />
+                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Write a caption..." className="p-4 resize-none border-border" />
               </>
             )}
 
             {postType === "Collab" && (
               <>
-                <Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Collab Title (e.g. Need a Designer)" className="rounded-2xl h-12 px-6" />
-                <Input value={tagsStr} onChange={e=>setTagsStr(e.target.value)} placeholder="Required Skills (comma separated)" className="rounded-2xl h-12 px-6" />
+                <Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Collab Title (e.g. Need a Designer)" />
+                <Input value={tagsStr} onChange={e=>setTagsStr(e.target.value)} placeholder="Required Skills (comma separated)" />
                 <div className="flex items-center gap-4">
                   <label className="text-sm font-bold w-24">Expires in:</label>
-                  <Select value={expiry} onValueChange={v => v && setExpiry(v)}>
-                    <SelectTrigger className="rounded-2xl h-10 px-4 font-bold border border-border">
+                  <Select value={expiry} onValueChange={v => v && setExpiry(v)} items={{ "24h": "24 Hours", "48h": "48 Hours", "1w": "1 Week" }}>
+                    <SelectTrigger className="font-bold border border-border">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -856,18 +910,18 @@ function CreatePostModal() {
                     </SelectContent>
                   </Select>
                 </div>
-                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Project details..." className="rounded-2xl p-4 min-h-[100px] resize-none" />
+                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Project details..." className="p-4 min-h-[100px] resize-none" />
               </>
             )}
 
             {postType === "SUgram" && (
-              <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Start a discussion..." className="rounded-2xl p-4 min-h-[150px] resize-none text-lg" />
+              <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Start a discussion..." className="p-4 min-h-[150px] resize-none text-lg" />
             )}
           </div>
           
           <div className="flex gap-2 justify-end pt-2">
-            <Button variant="ghost" onClick={()=>setOpen(false)} className="rounded-2xl font-bold">Cancel</Button>
-            <Button disabled={loading} onClick={handlePost} className="rounded-2xl px-8 h-12 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
+            <Button variant="ghost" onClick={()=>setOpen(false)}>Cancel</Button>
+            <Button disabled={loading} onClick={handlePost}>
               {loading ? "Publishing..." : "Publish Post"}
             </Button>
           </div>

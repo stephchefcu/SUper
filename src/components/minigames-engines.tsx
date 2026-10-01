@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { httpsCallable } from "firebase/functions";
 import { toast } from "sonner";
@@ -131,7 +131,7 @@ export function ReflexGame({ onGameOver }: { onGameOver: (score: number) => void
       <div className="text-xl font-bold mb-4 text-primary">Round {Math.min(times.length + 1, REFLEX_ROUNDS)} of {REFLEX_ROUNDS}</div>
       <div
         onClick={handleClick}
-        className={`w-full max-w-sm h-64 rounded-3xl flex items-center justify-center cursor-pointer transition-colors shadow-sm border border-border select-none ${state === "ready" ? "bg-green-500" : state === "waiting" ? "bg-red-500" : "bg-secondary"}`}
+        className={`w-full max-w-sm h-64 rounded-3xl flex items-center justify-center cursor-pointer transition-colors shadow-xs border border-border select-none ${state === "ready" ? "bg-green-500" : state === "waiting" ? "bg-red-500" : "bg-secondary"}`}
       >
         <span className={`text-3xl font-black text-center p-4 ${state === "waiting" || state === "ready" ? "text-white" : "text-foreground"}`}>
           {state === "waiting" ? "Wait for green..." : state === "ready" ? "CLICK NOW!" : message}
@@ -271,8 +271,8 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
       <div className="flex flex-col items-center gap-4 text-center">
         <p className="text-xl font-bold">Guess the 5-letter word in 6 tries.</p>
         <div className="flex flex-wrap justify-center gap-3">
-          <Button onClick={() => start("daily")} disabled={busy} className="rounded-2xl h-12 px-6 font-bold">The Daily Word</Button>
-          <Button onClick={() => start("practice")} disabled={busy} variant="outline" className="rounded-2xl h-12 px-6 font-bold">Endless Practice</Button>
+          <Button onClick={() => start("daily")} disabled={busy}>The Daily Word</Button>
+          <Button onClick={() => start("practice")} disabled={busy} variant="outline">Endless Practice</Button>
         </div>
         <p className="text-sm text-muted-foreground">The Daily Word is the same for everyone and counts for the leaderboard. One try a day.</p>
       </div>
@@ -306,7 +306,7 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
             {game.word && !game.solved ? ` The word was ${game.word.toUpperCase()}.` : ""}
           </p>
           {game.mode === "daily" && <p className="text-sm text-muted-foreground">Come back tomorrow for a new Daily Word.</p>}
-          <Button onClick={() => start("practice")} disabled={busy} variant="outline" className="rounded-2xl font-bold">
+          <Button onClick={() => start("practice")} disabled={busy} variant="outline">
             {game.mode === "practice" ? "Next practice word" : "Play Endless Practice"}
           </Button>
         </div>
@@ -317,9 +317,9 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
             value={input}
             onChange={e => setInput(e.target.value.toLowerCase().replace(/[^a-z]/g, "").slice(0, 5))}
             placeholder="Type a word"
-            className="flex-1 h-12 rounded-2xl border-2 border-primary px-4 text-lg font-bold uppercase tracking-widest focus:outline-none focus:ring-4 focus:ring-primary/20"
+            className="flex-1 h-12 rounded-2xl border-2 border-primary px-4 text-lg font-bold uppercase tracking-widest focus:outline-hidden focus:ring-4 focus:ring-primary/20"
           />
-          <Button type="submit" disabled={busy || input.length !== 5} className="h-12 rounded-2xl px-6 font-bold">Guess</Button>
+          <Button type="submit" disabled={busy || input.length !== 5}>Guess</Button>
         </form>
       )}
     </div>

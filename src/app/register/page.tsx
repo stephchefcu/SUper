@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
+import { AuthShell, Field, GoogleButton, OrDivider } from "@/components/auth-shell";
 import { useAuth } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { normalizeUsername, usernameError } from "@/lib/username";
@@ -90,125 +91,45 @@ export default function RegisterPage() {
   const passwordsMatch = password === confirmPassword && confirmPassword.length > 0;
 
   return (
-    <div className="flex min-h-screen bg-background">
-      {/* Left Column (Static Branding) */}
-      <div className="hidden lg:flex flex-col justify-center items-center w-1/2 bg-white border-r border-border p-12">
-        <div className="max-w-md space-y-6 text-center">
-          <h1 className="text-6xl font-black tracking-tight">
-            <span className="text-primary">SU</span>
-            <span>per</span>
-          </h1>
-          <p className="text-xl font-medium text-muted-foreground">
-            Extracurriculars, reimagined
-          </p>
-        </div>
-      </div>
+    <AuthShell
+      title="Create your account"
+      subtitle={<>Already on SUper? <Link href="/" className="font-semibold text-primary hover:underline">Sign in</Link></>}
+    >
+      <GoogleButton onClick={handleGoogleLogin} disabled={loading || submitting} label="Sign up with Google" />
+      <OrDivider />
 
-      {/* Right Column (Registration Form) */}
-      <div className="flex flex-col justify-center w-full lg:w-1/2 p-8 sm:p-12 xl:p-24">
-        <div className="w-full max-w-sm mx-auto space-y-8">
-          <div className="space-y-2 text-center lg:text-left">
-            <h2 className="text-3xl font-bold tracking-tight">Create an account</h2>
-            <p className="text-sm text-muted-foreground">
-              Already have an account?{" "}
-              <Link href="/" className="font-semibold text-primary hover:underline btn-spring inline-block">
-                Sign in
-              </Link>
-            </p>
-          </div>
+      <form onSubmit={handleEmailRegister} className="space-y-4">
+        <Field label="Username" htmlFor="username" hint={<p className="text-xs text-muted-foreground">Your public handle, like @alex. You can&apos;t change it later.</p>}>
+          <Input id="username" type="text" autoComplete="username" placeholder="alex" required value={username} onChange={(e) => setUsername(e.target.value)} />
+        </Field>
+        <Field label="Email" htmlFor="email">
+          <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+        <Field label="Password" htmlFor="password" hint={
+          <p className={`text-xs ${password.length > 0 ? (passwordValid ? "text-success" : "text-destructive") : "text-muted-foreground"}`}>At least 8 characters.</p>
+        }>
+          <PasswordInput id="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        <Field label="Confirm password" htmlFor="confirmPassword" hint={
+          confirmPassword.length > 0 && !passwordsMatch ? <p className="text-xs text-destructive">Passwords don&apos;t match.</p> : null
+        }>
+          <PasswordInput id="confirmPassword" autoComplete="new-password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+        </Field>
 
-          <Button 
-            onClick={handleGoogleLogin}
-            disabled={loading || submitting}
-            className="w-full btn-spring rounded-2xl h-14 text-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90"
-          >
-            {loading ? "Loading..." : "Continue with Google"}
-          </Button>
+        <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+          <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} required className="mt-0.5 size-4 accent-primary" />
+          <span>
+            I agree to the <Link href="/terms" target="_blank" className="font-medium text-primary hover:underline">Terms of Service</Link> and{" "}
+            <Link href="/privacy" target="_blank" className="font-medium text-primary hover:underline">Privacy Policy</Link>
+          </span>
+        </label>
 
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t border-border" />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-background px-2 text-muted-foreground font-bold">
-                or
-              </span>
-            </div>
-          </div>
+        {error && <p role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{error}</p>}
 
-          <form onSubmit={handleEmailRegister} className="space-y-4">
-            <div className="space-y-2">
-              <Input
-                id="username"
-                placeholder="Username"
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="rounded-2xl h-12 px-6 border-border focus-visible:ring-primary"
-              />
-            </div>
-            <div className="space-y-2">
-              <Input
-                id="email"
-                placeholder="Email Address"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="rounded-2xl h-12 px-6 border-border focus-visible:ring-primary"
-              />
-            </div>
-            <div className="space-y-2">
-              <PasswordInput
-                id="password"
-                placeholder="Password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="rounded-2xl h-12 px-6 border-border focus-visible:ring-primary pr-12"
-              />
-              <p className={`text-xs pl-4 ${password.length > 0 ? (passwordValid ? "text-green-600" : "text-destructive") : "text-muted-foreground"}`}>
-                Must be at least 8 characters.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <PasswordInput
-                id="confirmPassword"
-                placeholder="Confirm Password"
-                required
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="rounded-2xl h-12 px-6 border-border focus-visible:ring-primary pr-12"
-              />
-              {confirmPassword.length > 0 && !passwordsMatch && (
-                <p className="text-xs pl-4 text-destructive">Passwords do not match.</p>
-              )}
-            </div>
-
-            <label className="flex items-start gap-3 text-sm font-medium text-left cursor-pointer">
-              <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} required className="mt-0.5 h-4 w-4 accent-[#8A0029]" />
-              <span>
-                I agree to the{" "}
-                <Link href="/terms" target="_blank" className="text-primary font-bold hover:underline">Terms of Service</Link> and{" "}
-                <Link href="/privacy" target="_blank" className="text-primary font-bold hover:underline">Privacy Policy</Link>
-              </span>
-            </label>
-
-            {error && (
-              <p className="text-sm font-medium text-destructive text-center">{error}</p>
-            )}
-
-            <Button
-              type="submit"
-              disabled={submitting || !username || !email || !password || !confirmPassword || !acceptedTerms}
-              className="w-full btn-spring rounded-2xl h-14 text-lg font-bold bg-foreground text-background hover:bg-foreground/90 mt-4"
-            >
-              {submitting ? "Creating account..." : "Sign up"}
-            </Button>
-          </form>
-        </div>
-      </div>
-    </div>
+        <Button size="lg" type="submit" disabled={submitting} className="w-full">
+          {submitting ? "Creating account…" : "Create account"}
+        </Button>
+      </form>
+    </AuthShell>
   );
 }

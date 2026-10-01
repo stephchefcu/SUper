@@ -1,8 +1,8 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
-import { getStorage } from 'firebase/storage';
-import { getFunctions } from 'firebase/functions';
+import { getAuth, connectAuthEmulator } from 'firebase/auth';
+import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
+import { getStorage, connectStorageEmulator } from 'firebase/storage';
+import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 
 const firebaseConfig = {
@@ -21,12 +21,23 @@ const db = getFirestore(app);
 const storage = getStorage(app);
 const functions = getFunctions(app);
 
+// Local full-stack runs (npm run dev:emulators): everything talks to the Firebase Emulator Suite and
+// App Check is skipped (the functions emulator allows that only via functions/.env.local).
+const useEmulators = process.env.NEXT_PUBLIC_USE_EMULATORS === 'true';
+if (useEmulators && typeof window !== 'undefined' && !(globalThis as { __superEmulators?: boolean }).__superEmulators) {
+  (globalThis as { __superEmulators?: boolean }).__superEmulators = true;
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  connectStorageEmulator(storage, '127.0.0.1', 9199);
+  connectFunctionsEmulator(functions, '127.0.0.1', 5001);
+}
+
 // App Check (Security: App Check & Abuse Protection): reCAPTCHA Enterprise on the web client.
 // Every callable rejects requests without a valid App Check token.
 // Local dev: set NEXT_PUBLIC_APPCHECK_DEBUG_TOKEN (registered under App Check > Manage debug tokens),
 // because reCAPTCHA cannot attest localhost. The debug token is never used in production builds.
 let appCheck;
-if (typeof window !== 'undefined' && process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY) {
+if (typeof window !== 'undefined' && !useEmulators && process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY) {
   if (process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_APPCHECK_DEBUG_TOKEN) {
     (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string }).FIREBASE_APPCHECK_DEBUG_TOKEN =
       process.env.NEXT_PUBLIC_APPCHECK_DEBUG_TOKEN;
@@ -35,7 +46,7 @@ if (typeof window !== 'undefined' && process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY)
     provider: new ReCaptchaEnterpriseProvider(process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY),
     isTokenAutoRefreshEnabled: true
   });
-} else if (typeof window !== 'undefined') {
+} else if (typeof window !== 'undefined' && !useEmulators) {
   console.warn('App Check is not configured (NEXT_PUBLIC_RECAPTCHA_SITE_KEY missing): every callable will reject requests.');
 }
 

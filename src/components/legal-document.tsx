@@ -16,7 +16,7 @@ export const LEGAL_TITLES: Record<LegalKind, string> = { terms: "Terms of Servic
 
 export function LegalMarkdown({ markdown }: { markdown: string }) {
   return (
-    <div className="space-y-4 leading-relaxed text-foreground/90 [&_h1]:text-3xl [&_h1]:font-black [&_h2]:text-xl [&_h2]:font-bold [&_h2]:pt-4 [&_h3]:font-bold [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_a]:text-primary [&_a]:underline">
+    <div className="space-y-4 leading-relaxed text-foreground/90 [&_h1]:text-3xl [&_h1]:font-bold [&_h2]:text-xl [&_h2]:font-bold [&_h2]:pt-4 [&_h3]:font-bold [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_a]:text-primary [&_a]:underline">
       <ReactMarkdown>{markdown}</ReactMarkdown>
     </div>
   );
@@ -51,7 +51,7 @@ export function LegalDocument({ kind, initial }: { kind: LegalKind; initial?: Le
           <nav className="flex gap-2">
             {(Object.keys(LEGAL_TITLES) as LegalKind[]).map((k) => (
               <Link key={k} href={`/${k}`}>
-                <Button variant={k === kind ? "default" : "secondary"} className="rounded-2xl font-bold">{LEGAL_TITLES[k]}</Button>
+                <Button variant={k === kind ? "default" : "secondary"}>{LEGAL_TITLES[k]}</Button>
               </Link>
             ))}
           </nav>
@@ -74,7 +74,7 @@ export function LegalDocument({ kind, initial }: { kind: LegalKind; initial?: Le
           )}
         </main>
 
-        <Button variant="ghost" onClick={goBack} className="rounded-2xl font-bold"><ArrowLeft className="w-4 h-4 mr-2" /> Back</Button>
+        <Button variant="ghost" onClick={goBack}><ArrowLeft className="w-4 h-4 mr-2" /> Back</Button>
       </div>
     </div>
   );

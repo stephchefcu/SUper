@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { AlertTriangle, Info, Wrench, X } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { collection, query, getDocs, orderBy, where, limit, doc, updateDoc, Timestamp, arrayUnion } from "firebase/firestore";
@@ -61,31 +62,29 @@ export function SystemAnnouncements() {
   if (announcements.length === 0) return null;
 
   return (
-    <div className="flex flex-col gap-2 p-6 md:p-8 pb-0 shrink-0">
+    <div className="mx-auto flex w-full max-w-6xl shrink-0 flex-col gap-2 px-4 pt-4 md:px-8 md:pt-6">
       {announcements.map(a => {
         const isAlert = a.type === "Alert";
         const isMaintenance = a.type === "Maintenance";
 
         return (
-          <div key={a.id} className={`p-4 rounded-2xl flex items-start gap-4 border shadow-sm ${
-            isAlert ? 'bg-destructive/10 border-destructive/20 text-destructive' :
-            isMaintenance ? 'bg-amber-500/10 border-amber-500/20 text-amber-700' :
-            'bg-primary/10 border-primary/20 text-primary'
+          <div key={a.id} role={isAlert ? "alert" : "status"} className={`flex items-start gap-3 rounded-2xl border p-4 ${
+            isAlert ? "border-destructive/25 bg-destructive/5" : "border-border bg-card"
           }`}>
-            <div className="shrink-0 mt-0.5">
-              {isAlert ? <AlertTriangle className="w-5 h-5" /> : isMaintenance ? <Wrench className="w-5 h-5" /> : <Info className="w-5 h-5" />}
+            <div className={`mt-0.5 shrink-0 ${isAlert ? "text-destructive" : isMaintenance ? "text-warning" : "text-primary"}`}>
+              {isAlert ? <AlertTriangle className="size-5" /> : isMaintenance ? <Wrench className="size-5" /> : <Info className="size-5" />}
             </div>
-            <div className="flex-1">
-              <h4 className="font-bold">{a.title}</h4>
-              <p className="font-medium text-sm mt-1">{a.message}</p>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{a.title}</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">{a.message}</p>
               {a.linkUrl && (
-                <Link href={a.linkUrl} className="text-sm font-bold underline mt-1 inline-block">Learn more</Link>
+                <Link href={a.linkUrl} className="mt-1 inline-block text-sm font-semibold text-primary hover:underline">Learn more</Link>
               )}
             </div>
             {a.isDismissible && (
-              <button onClick={() => dismiss(a.id)} className="shrink-0 p-1 rounded-md hover:bg-black/5 transition-colors" title="Dismiss">
-                <X className="w-4 h-4" />
-              </button>
+              <Button onClick={() => dismiss(a.id)} variant="ghost" size="icon-sm" className="-mt-1 -mr-1 text-muted-foreground" aria-label="Dismiss">
+                <X />
+              </Button>
             )}
           </div>
         );

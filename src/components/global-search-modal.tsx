@@ -62,19 +62,19 @@ export function GlobalSearchModal() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent showCloseButton={false} aria-describedby={undefined} className="sm:max-w-xl p-0 rounded-3xl border-border bg-white overflow-hidden">
+      <DialogContent showCloseButton={false} aria-describedby={undefined} className="top-[12vh] translate-y-0 gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-xl">
         <DialogTitle className="sr-only">Search</DialogTitle>
         <div className="flex items-center px-4 py-4 border-b border-border">
-          <Search className="w-6 h-6 text-muted-foreground mr-4 shrink-0" />
+          <Search className="mr-3 size-5 shrink-0 text-muted-foreground" />
           <Input 
             autoFocus
             value={queryText}
             onChange={handleQueryChange}
             placeholder="Search projects, events, or people..." 
-            className="flex-1 border-0 bg-transparent h-12 text-lg focus-visible:ring-0 shadow-none px-0" 
+            className="flex-1 border-0 bg-transparent text-lg focus-visible:ring-0 shadow-none px-0" 
           />
           {loading && <Loader2 className="w-5 h-5 animate-spin text-muted-foreground mr-2" />}
-          <kbd className="hidden sm:inline-flex items-center gap-1 bg-secondary px-3 py-1 rounded-full text-xs font-bold text-muted-foreground ml-4">
+          <kbd className="hidden sm:inline-flex items-center gap-1 ml-3 rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
             ESC
           </kbd>
         </div>
@@ -85,9 +85,9 @@ export function GlobalSearchModal() {
               <button
                 key={`${r.type}-${r.id}`}
                 onClick={() => handleSelect(r.id, r.type)}
-                className="w-full text-left p-3 hover:bg-secondary rounded-2xl cursor-pointer transition-colors"
+                className="w-full cursor-pointer rounded-xl p-3 text-left transition-colors hover:bg-muted"
               >
-                <p className="font-bold">{r.title}</p>
+                <p className="font-semibold">{r.title}</p>
                 <p className="text-xs text-muted-foreground"><span className="capitalize">{r.type}</span>{r.subtitle ? ` · ${r.subtitle}` : ""}</p>
               </button>
             ))}

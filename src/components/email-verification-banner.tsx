@@ -73,13 +73,13 @@ export function EmailVerificationBanner() {
 
   if (!visible) return null;
   return (
-    <div className="flex flex-wrap items-center gap-3 bg-primary/10 border-b border-primary/20 px-4 md:px-8 py-3 text-sm">
+    <div className="flex flex-wrap items-center gap-3 border-b border-border bg-secondary px-4 py-2.5 text-sm md:px-8">
       <p className="flex-1 min-w-[200px] font-medium">Please confirm your email so you can always recover your account.</p>
-      <Button onClick={resend} disabled={sending} size="sm" variant="outline" className="rounded-xl font-bold border-primary text-primary">
+      <Button onClick={resend} disabled={sending} size="sm" variant="outline">
         {sending ? "Sending..." : "Resend email"}
       </Button>
-      <Button onClick={dismiss} size="icon" variant="ghost" className="rounded-xl h-8 w-8" aria-label="Dismiss">
-        <X className="h-4 w-4" />
+      <Button onClick={dismiss} size="icon-sm" variant="ghost" aria-label="Dismiss">
+        <X />
       </Button>
     </div>
   );
