@@ -16,7 +16,13 @@ const nextConfig = {
   async rewrites() {
     return [{ source: '/@:username', destination: '/u/:username' }];
   },
+  // Uploads are resized on demand to the displayed width and cached (see components/storage-image.tsx).
+  // `unoptimized: false` must stay explicit: Firebase App Hosting's build adapter otherwise turns
+  // optimization off. Upload URLs are immutable (unique file names), so copies are cached for 30 days.
   images: {
+    unoptimized: false,
+    formats: ['image/avif', 'image/webp'],
+    minimumCacheTTL: 60 * 60 * 24 * 30,
     remotePatterns: [
       {
         protocol: 'https',

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ProfileCompletionCard } from "@/components/profile-completion";
@@ -25,13 +25,14 @@ import { getWaitlistPositions } from "@/lib/events";
 import { ImageUpload } from "@/components/image-upload";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
+import { StorageImage } from "@/components/storage-image";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
 
 export default function ProfilePage() {
   const { user, reloadUser } = useAuth();
-  
+
   const [ledProjects, setLedProjects] = useState<GenericDoc[]>([]);
   const [joinedProjects, setJoinedProjects] = useState<GenericDoc[]>([]);
   const [myEvents, setMyEvents] = useState<GenericDoc[]>([]);
@@ -91,9 +92,9 @@ export default function ProfilePage() {
     }
   };
 
-  
+
   // Profile Completion logic
-  const userData = user?.userData || {};
+  const userData = useMemo(() => user?.userData || {}, [user?.userData]);
   // Server-computed (Progressive Onboarding), the same value the 60% Collab gate checks.
   const completionScore: number = userData.profileCompletion ?? 0;
 
@@ -128,7 +129,7 @@ export default function ProfilePage() {
         // Fetch Projects I Lead & Joined
         const membershipsQ = query(collectionGroup(db, 'members'), where('userId', '==', user.uid));
         const membershipsSnap = await getDocs(membershipsQ);
-        
+
         const led: GenericDoc[] = [];
         const joined: GenericDoc[] = [];
 
@@ -147,14 +148,14 @@ export default function ProfilePage() {
           }
         });
         await Promise.all(projectPromises);
-        
+
         setLedProjects(led);
         setJoinedProjects(joined);
 
         // Fetch Events
         const attendeesQ = query(collectionGroup(db, 'attendees'), where('userId', '==', user.uid));
         const attendeesSnap = await getDocs(attendeesQ);
-        
+
         // Upcoming tickets only (not ended, not cancelled), with the attendee status
         const myEventsList: GenericDoc[] = [];
         const eventPromises = attendeesSnap.docs.map(async (docSnap) => {
@@ -224,12 +225,12 @@ export default function ProfilePage() {
       });
       await reloadUser();
       toast.success("Settings saved successfully!");
-    } catch (e: any) {
+    } catch (e) {
       console.error(e);
-      if (e.code === 'auth/requires-recent-login') {
+      if ((e as { code?: string })?.code === 'auth/requires-recent-login') {
         toast.error("Changing password requires a recent login. Please log out and log back in.");
       } else {
-        toast.error("Failed to save settings: " + e.message);
+        toast.error("Failed to save settings: " + (e as Error)?.message);
       }
     } finally {
       setSaving(false);
@@ -249,8 +250,7 @@ export default function ProfilePage() {
       <div className="flex flex-col items-center gap-6 rounded-3xl border border-border bg-card p-6 md:flex-row md:items-start md:p-8">
         <div className="flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/10 md:size-32">
           {heroAvatar ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={heroAvatar} alt="" className="size-full object-cover" />
+            <StorageImage src={heroAvatar} alt="" size={128} priority />
           ) : (
             <span className="text-5xl font-bold text-primary">{displayName.charAt(0).toUpperCase()}</span>
           )}
@@ -320,7 +320,7 @@ export default function ProfilePage() {
             <h2 className="mb-4 text-xl font-bold tracking-tight">Projects I Lead</h2>
             {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : ledProjects.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border p-8 text-center">
-                <p className="text-sm text-muted-foreground">You aren't leading any projects yet.</p>
+                <p className="text-sm text-muted-foreground">You aren&apos;t leading any projects yet.</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -328,12 +328,12 @@ export default function ProfilePage() {
               </div>
             )}
           </section>
-          
+
           <section>
             <h2 className="mb-4 text-xl font-bold tracking-tight">Projects I Joined</h2>
             {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : joinedProjects.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border p-8 text-center">
-                <p className="text-sm text-muted-foreground">You haven't joined any projects yet.</p>
+                <p className="text-sm text-muted-foreground">You haven&apos;t joined any projects yet.</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -354,7 +354,7 @@ export default function ProfilePage() {
                     <div className="w-10 h-10 rounded-full bg-secondary shrink-0"></div>
                     <div>
                       <p className="text-sm font-medium"><span className="font-bold">You</span> posted a <span className="font-bold text-primary">{post.postType || post.type}</span>.</p>
-                      <p className="text-muted-foreground text-sm mt-1">"{post.content || post.title}"</p>
+                      <p className="text-muted-foreground text-sm mt-1">&ldquo;{post.content || post.title}&rdquo;</p>
                       {post.isQuarantined && !post.isDeleted && (
                         <p className="text-xs font-bold text-primary mt-2">Pending safety review. Only you can see this post for now.</p>
                       )}
@@ -423,29 +423,29 @@ export default function ProfilePage() {
 
         {/* Tab D: Settings */}
         <TabsContent value="settings" className="outline-hidden bg-white p-8 rounded-3xl border border-border space-y-8">
-          
+
           <section className="space-y-4">
             <h3 className="font-bold text-xl border-b border-border pb-4">Account & Security</h3>
-            
+
             <div className="flex flex-col md:flex-row gap-8 items-start">
               <div className="space-y-2">
                 <label className="text-sm font-bold">Profile Picture</label>
                 <ImageUpload value={avatarUrl} onChange={setAvatarUrl} aspectRatio="1:1" />
               </div>
-              
+
               <div className="flex-1 space-y-6 w-full">
                 <div className="space-y-2">
                   <label className="text-sm font-bold">Change Password</label>
-                  <Input 
-                    type="password" 
-                    value={newPassword} 
-                    onChange={e=>setNewPassword(e.target.value)} 
-                    placeholder="Enter new password to change..." 
-                    className="rounded-full" 
+                  <Input
+                    type="password"
+                    value={newPassword}
+                    onChange={e=>setNewPassword(e.target.value)}
+                    placeholder="Enter new password to change..."
+                    className="rounded-full"
                   />
-                  <p className="text-xs text-muted-foreground font-medium pl-2">Leave blank if you don't want to change your password. Note: Only applies to email/password logins.</p>
+                  <p className="text-xs text-muted-foreground font-medium pl-2">Leave blank if you don&apos;t want to change your password. Note: Only applies to email/password logins.</p>
                 </div>
-                
+
                 <div className="bg-secondary/30 p-4 rounded-2xl border border-border space-y-3">
                   <h4 className="font-bold text-sm">Notifications</h4>
                   {([
@@ -526,7 +526,7 @@ export default function ProfilePage() {
               </div>
             </div>
           </section>
-          
+
           <section className="space-y-4">
             <h3 className="font-bold text-xl border-b border-border pb-4">Links</h3>
             <p className="text-sm text-muted-foreground">How students reach you after a Collab is accepted. A full link or just your handle.</p>

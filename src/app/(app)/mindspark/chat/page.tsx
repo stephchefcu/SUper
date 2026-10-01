@@ -12,6 +12,8 @@ import { doc, getDoc, updateDoc, collection, query, where, orderBy, onSnapshot, 
 import { httpsCallable } from "firebase/functions";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/app-dialogs";
+import { StorageImage } from "@/components/storage-image";
+import type { AnyDoc } from "@/lib/types";
 
 const SPARKS_PER_DAY = 20;
 const PAGE_SIZE = 30;
@@ -76,7 +78,7 @@ function ChatInterface() {
   const [pageCount, setPageCount] = useState(1);
   const [hasOlder, setHasOlder] = useState(false);
   const [pendingText, setPendingText] = useState<string | null>(null);
-  const [sessions, setSessions] = useState<any[]>([]);
+  const [sessions, setSessions] = useState<AnyDoc[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [animatingId, setAnimatingId] = useState<string | null>(null);
   const [tokens, setTokens] = useState(SPARKS_PER_DAY);
@@ -433,8 +435,7 @@ function ChatInterface() {
                   {msg.projectCards.map(card => (
                     <div key={card.id} className="rounded-2xl border border-border bg-white p-4 flex items-center gap-3">
                       <div className="w-10 h-10 rounded-xl bg-secondary overflow-hidden shrink-0">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        {card.logoUrl && <img src={card.logoUrl} alt="" className="w-full h-full object-cover" />}
+                        {card.logoUrl && <StorageImage src={card.logoUrl} alt="" size={40} />}
                       </div>
                       <div className="min-w-0 flex-1">
                         <Link href={`/projects/${card.id}`} className="font-bold truncate block hover:underline">{card.name}</Link>

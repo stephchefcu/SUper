@@ -15,6 +15,7 @@ import { db } from "@/lib/firebase";
 import { EmptyState } from "@/components/empty-state";
 import { useAuth } from "@/components/auth-provider";
 import { useSettings } from "@/lib/useSettings";
+import { StorageImage } from "@/components/storage-image";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface ProjectDoc { id: string; [key: string]: any }
@@ -144,8 +145,7 @@ function ProjectCard({ project }: { project: ProjectData }) {
       <div className="flex items-start gap-3.5">
         <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary/10 text-lg font-bold text-primary">
           {project.logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={project.logoUrl} alt="" className="size-full object-cover" />
+            <StorageImage src={project.logoUrl} alt="" size={48} />
           ) : (
             project.name?.charAt(0).toUpperCase()
           )}

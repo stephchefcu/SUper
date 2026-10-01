@@ -21,9 +21,9 @@ export default function ForgotPasswordPage() {
     try {
       await sendPasswordResetEmail(auth, email);
       setStatus("success");
-    } catch (error: any) {
+    } catch (error) {
       console.error(error);
-      setErrorMessage(error.message || "Failed to send reset email");
+      setErrorMessage((error as Error)?.message || "Failed to send reset email");
       setStatus("error");
     }
   };

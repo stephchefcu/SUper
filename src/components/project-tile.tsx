@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { StorageImage } from "@/components/storage-image";
 
 // Compact project row (logo, name, role or category) for profile pages.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -7,8 +8,7 @@ export function ProjectTile({ project, subtitle }: { project: { id: string; [key
     <Link href={`/projects/${project.id}`} className="group flex h-full items-center gap-3.5 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-foreground/20 hover:shadow-sm">
       <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary/10 font-bold text-primary">
         {project.logoUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={project.logoUrl} alt="" className="size-full object-cover" />
+          <StorageImage src={project.logoUrl} alt="" size={44} />
         ) : (
           (project.name || "?").charAt(0).toUpperCase()
         )}

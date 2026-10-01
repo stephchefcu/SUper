@@ -3,15 +3,35 @@
 import { useState, useRef } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { ImageIcon, X, Loader2 } from "lucide-react";
+import { ImageIcon, X, Loader2, Plus } from "lucide-react";
 import imageCompression from "browser-image-compression";
 import { auth, storage } from "@/lib/firebase";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
+import { StorageImage } from "@/components/storage-image";
+
+type Aspect = "1:1" | "4:5" | "16:9" | "auto";
+const CSS_ASPECT: Record<Aspect, string> = { "1:1": "1/1", "4:5": "4/5", "16:9": "16/9", auto: "auto" };
+
+// Compresses in the browser, then uploads under uploads/{uid}/ (Storage rules check the owner and
+// re-check type and size, since client compression isn't trusted). Resolves to the download URL.
+async function uploadImage(file: File, { maxSizeMB, maxDimension }: { maxSizeMB: number; maxDimension: number }, onProgress?: (percent: number) => void) {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error("You must be logged in to upload.");
+  const compressed = await imageCompression(file, { maxSizeMB: Math.min(maxSizeMB, 5), maxWidthOrHeight: maxDimension, useWebWorker: true });
+  const fileName = `${Date.now()}_${compressed.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+  const task = uploadBytesResumable(ref(storage, `uploads/${uid}/${fileName}`), compressed);
+  return new Promise<string>((resolve, reject) => {
+    task.on("state_changed",
+      (s) => onProgress?.((s.bytesTransferred / s.totalBytes) * 100),
+      reject,
+      () => getDownloadURL(task.snapshot.ref).then(resolve, reject));
+  });
+}
 
 interface ImageUploadProps {
   value: string;
   onChange: (url: string) => void;
-  aspectRatio?: "1:1" | "16:9" | "auto";
+  aspectRatio?: Aspect;
   maxSizeMB?: number;
 }
 
@@ -22,96 +42,113 @@ export function ImageUpload({ value, onChange, aspectRatio = "auto", maxSizeMB =
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-
     setUploading(true);
     setProgress(0);
-
     try {
-      // 1. Client-Side Compression
-      const options = {
-        maxSizeMB: Math.min(maxSizeMB, 5), // Strict adherence to 5MB max
-        maxWidthOrHeight: aspectRatio === "16:9" ? 1920 : 1024,
-        useWebWorker: true,
-      };
-      
-      const compressedFile = await imageCompression(file, options);
-      
-      // 2. Upload to Firebase Storage, under the uploader's uid so Storage rules can check ownership
-      const uid = auth.currentUser?.uid;
-      if (!uid) throw new Error("You must be logged in to upload.");
-      const fileName = `${Date.now()}_${compressedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      const storageRef = ref(storage, `uploads/${uid}/${fileName}`);
-      
-      const uploadTask = uploadBytesResumable(storageRef, compressedFile);
-
-      uploadTask.on(
-        "state_changed",
-        (snapshot) => {
-          const p = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-          setProgress(p);
-        },
-        (error) => {
-          console.error("Upload failed", error);
-          toast.error("Upload failed. Please try again.");
-          setUploading(false);
-        },
-        async () => {
-          const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
-          onChange(downloadURL);
-          setUploading(false);
-        }
-      );
+      onChange(await uploadImage(file, { maxSizeMB, maxDimension: aspectRatio === "16:9" ? 1920 : 1080 }, setProgress));
     } catch (error) {
-      console.error("Compression/Upload error", error);
-      toast.error("Error processing image.");
+      console.error("Upload failed", error);
+      toast.error("Upload failed. Please try again.");
+    } finally {
       setUploading(false);
     }
   };
 
   if (value) {
     return (
-      <div className="relative group rounded-3xl overflow-hidden border border-border bg-secondary flex items-center justify-center">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={value} alt="Uploaded" className="w-full h-full object-cover" style={{ aspectRatio: aspectRatio === "16:9" ? "16/9" : aspectRatio === "1:1" ? "1/1" : "auto" }} />
-        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-          <Button type="button" variant="destructive" size="icon" onClick={() => onChange("")}>
-            <X className="w-5 h-5" />
-          </Button>
-        </div>
+      <div className="group relative overflow-hidden rounded-2xl border border-border bg-secondary" style={{ aspectRatio: aspectRatio === "auto" ? "16/9" : CSS_ASPECT[aspectRatio] }}>
+        <StorageImage src={value} alt="Uploaded image" sizes="(max-width: 768px) 100vw, 640px" />
+        <Button type="button" variant="secondary" size="icon-sm" onClick={() => onChange("")} aria-label="Remove image" className="absolute top-2 right-2 bg-background/90 shadow-sm">
+          <X />
+        </Button>
       </div>
     );
   }
 
   return (
     <div className="w-full">
-      <input
-        type="file"
-        accept="image/*"
-        ref={fileInputRef}
-        onChange={handleFileChange}
-        className="hidden"
-      />
-      <Button
+      <input type="file" accept="image/*" ref={fileInputRef} onChange={handleFileChange} className="hidden" />
+      <button
         type="button"
-        variant="outline"
-        className={`w-full border-dashed border-2 rounded-3xl flex flex-col gap-2 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors ${aspectRatio === "16:9" ? "h-48" : "h-32"}`}
         onClick={() => fileInputRef.current?.click()}
         disabled={uploading}
+        className={`flex w-full flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-input text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60 ${aspectRatio === "16:9" ? "h-48" : "h-32"}`}
       >
         {uploading ? (
           <>
-            <Loader2 className="w-8 h-8 animate-spin text-primary" />
-            <span className="font-bold">Uploading {Math.round(progress)}%</span>
+            <Loader2 className="size-6 animate-spin text-primary" />
+            <span className="font-medium">Uploading {Math.round(progress)}%</span>
           </>
         ) : (
           <>
-            <ImageIcon className="w-8 h-8" />
-            <span className="font-bold">Click to upload image</span>
-            <span className="text-xs">Max {maxSizeMB}MB</span>
+            <ImageIcon className="size-6" />
+            <span className="font-medium">Upload an image</span>
+            <span className="text-xs">JPG, PNG or WebP, up to {maxSizeMB} MB</span>
           </>
         )}
-      </Button>
+      </button>
+    </div>
+  );
+}
+
+// Up to `max` photos (Moments), shown as a row of tiles with an add tile; uploads run in parallel.
+export function MultiImageUpload({ value, onChange, max = 4, maxSizeMB = 5 }: { value: string[]; onChange: (urls: string[]) => void; max?: number; maxSizeMB?: number }) {
+  const [pending, setPending] = useState(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const latest = useRef(value);
+  latest.current = value;
+
+  const handleFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const room = max - value.length - pending;
+    const files = Array.from(e.target.files || []).slice(0, Math.max(0, room));
+    e.target.value = "";
+    if (!files.length) return;
+    if ((e.target.files?.length || 0) > files.length) toast.info(`You can add up to ${max} photos.`);
+    // Uploads run in parallel; photos are added together, in the order they were picked.
+    setPending((n) => n + files.length);
+    const urls = await Promise.all(files.map(async (file) => {
+      try {
+        return await uploadImage(file, { maxSizeMB, maxDimension: 1440 });
+      } catch (error) {
+        console.error("Upload failed", error);
+        toast.error(`Couldn't upload ${file.name}.`);
+        return null;
+      }
+    }));
+    setPending((n) => n - files.length);
+    onChange([...latest.current, ...urls.filter((u): u is string => !!u)]);
+  };
+
+  const full = value.length + pending >= max;
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-4 gap-2">
+        {value.map((url, i) => (
+          <div key={url} className="relative aspect-4/5 overflow-hidden rounded-xl bg-secondary">
+            <StorageImage src={url} alt={`Photo ${i + 1}`} sizes="120px" />
+            <button type="button" onClick={() => onChange(value.filter((u) => u !== url))} aria-label={`Remove photo ${i + 1}`}
+              className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-background/90 shadow-sm hover:bg-background">
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ))}
+        {Array.from({ length: pending }).map((_, i) => (
+          <div key={`p${i}`} className="flex aspect-4/5 items-center justify-center rounded-xl bg-secondary">
+            <Loader2 className="size-5 animate-spin text-primary" />
+          </div>
+        ))}
+        {!full && (
+          <button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Add photos"
+            className="flex aspect-4/5 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-input text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+            <Plus className="size-5" />
+            Add
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">Up to {max} photos. The first one is the cover.</p>
+      <input type="file" accept="image/*" multiple ref={fileInputRef} onChange={handleFiles} className="hidden" />
     </div>
   );
 }

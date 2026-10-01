@@ -9,18 +9,20 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { MessageSquare, Heart, Clock, MoreHorizontal, ArrowBigUp, ArrowBigDown, PenSquare, Share2, Send, Users, Flag, UserPlus } from "lucide-react";
-import { collection, collectionGroup, query, orderBy, onSnapshot, doc, setDoc, serverTimestamp, limit, startAfter, QueryDocumentSnapshot, getDocs, where, getDoc, writeBatch, documentId } from "firebase/firestore";
+import { type DocumentData, collection, collectionGroup, query, orderBy, onSnapshot, doc, setDoc, serverTimestamp, limit, startAfter, QueryDocumentSnapshot, getDocs, where, getDoc, writeBatch, documentId } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
-import { ImageUpload } from "@/components/image-upload";
+import { MultiImageUpload } from "@/components/image-upload";
+import { MediaCarousel } from "@/components/media-carousel";
+import { StorageImage } from "@/components/storage-image";
 import { loadForYouPool } from "@/lib/for-you";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
-import Image from "next/image";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/app-dialogs";
+import type { AnyDoc } from "@/lib/types";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface PostData { id: string; [key: string]: any }
@@ -36,7 +38,7 @@ export default function CommunityPage() {
   const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);
-  
+
   const observerTarget = useRef<HTMLDivElement>(null);
   const forYouPool = useRef<PostData[] | null>(null);
   const forYouOffset = useRef(0);
@@ -113,6 +115,8 @@ export default function CommunityPage() {
     setPosts([]);
     const t = setTimeout(() => fetchPosts(false), 0);
     return () => clearTimeout(t);
+    // fetchPosts changes with every page (lastDoc); including it would reload page 1 in a loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSort, activeTab, user]);
 
   useEffect(() => {
@@ -136,14 +140,13 @@ export default function CommunityPage() {
 
     const currentVote = post.myVote || 0;
     const batch = writeBatch(db);
-    const postRef = doc(db, "posts", postId);
     const voteRef = doc(db, `posts/${postId}/votes`, user.uid);
-    
+
     if (currentVote === delta) {
       // Removing vote (unlike/un-downvote)
       const newUpvotes = delta === 1 ? -1 : 0;
       const newDownvotes = delta === -1 ? -1 : 0;
-      
+
       setPosts(posts.map(p => p.id === postId ? {
         ...p, upvotes: (p.upvotes || 0) + newUpvotes, downvotes: (p.downvotes || 0) + newDownvotes, myVote: 0
       } : p));
@@ -175,7 +178,7 @@ export default function CommunityPage() {
   };
 
   return (
-    <div className="relative mx-auto max-w-3xl space-y-6">
+    <div className="relative mx-auto max-w-2xl space-y-6">
       <PageHeader
         title="Community"
         description="Moments, Collabs and SUgrams from students and projects."
@@ -251,11 +254,7 @@ function MomentCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="p-4 pb-3"><PostHeader post={post} onFlag={onFlag} /></div>
-      {post.media && post.media.length > 0 && (
-        <div className="relative w-full aspect-4/5 bg-secondary">
-          <Image src={post.media[0].url} alt="Moment" fill className="object-cover" />
-        </div>
-      )}
+      {post.media && post.media.length > 0 && <MediaCarousel media={post.media} />}
       <div className="p-4">
         <PostActions post={post} onVote={onVote} />
         <p className="text-sm font-bold mb-1">{post.upvotes || 0} likes</p>
@@ -265,14 +264,14 @@ function MomentCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
   );
 }
 
-function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: number) => void, onFlag: () => void }) {
+function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => void, onFlag: () => void }) {
   const { user } = useAuth();
   const [pitch, setPitch] = useState("");
   const [applying, setApplying] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
 
   // Review state
-  const [applicants, setApplicants] = useState<any[]>([]);
+  const [applicants, setApplicants] = useState<AnyDoc[]>([]);
   const [reviewOpen, setReviewOpen] = useState(false);
 
   const updatePost = useContext(PostUpdateContext);
@@ -296,7 +295,7 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
 
   const handleApply = async () => {
     if (!user) return toast.error("Log in first");
-    
+
     // Hint only; applyToCollab enforces the 60% gate with the server-computed profileCompletion
     if ((user?.userData?.profileCompletion || 0) < 60) {
       return toast.error("Complete your profile to at least 60% to apply for Collabs!");
@@ -308,8 +307,8 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
       toast.success("Application sent!");
       setModalOpen(false);
       setPitch("");
-    } catch (e: any) {
-      toast.error(e.message);
+    } catch (e) {
+      toast.error((e as Error)?.message);
     } finally {
       setApplying(false);
     }
@@ -320,7 +319,7 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
     const snap = await getDocs(query(collection(db, `posts/${post.id}/applicants`)));
     // Name and avatar come from the public profiles (30 per in-query)
     const ids = snap.docs.map(d => d.id);
-    const profiles = new Map<string, any>();
+    const profiles = new Map<string, DocumentData>();
     for (let i = 0; i < ids.length; i += 30) {
       const ps = await getDocs(query(collection(db, "users"), where(documentId(), "in", ids.slice(i, i + 30))));
       ps.docs.forEach(p => profiles.set(p.id, p.data()));
@@ -335,8 +334,8 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
       await decideFn({ postId: post.id, applicantId, decision });
       toast.success(`Applicant ${decision}!`);
       loadApplicants();
-    } catch (e: any) {
-      toast.error(e.message || "Failed to update applicant.");
+    } catch (e) {
+      toast.error((e as Error)?.message || "Failed to update applicant.");
     }
   };
 
@@ -347,7 +346,7 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
         <h3 className="font-bold text-xl mb-2">{post.title}</h3>
         <p className="text-muted-foreground whitespace-pre-wrap"><MentionText text={post.content} /></p>
       </div>
-      
+
       {post.tags && post.tags.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-6">
           {post.tags.map((tag: string) => (
@@ -355,7 +354,7 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
           ))}
         </div>
       )}
-      
+
       <div className="pt-4 border-t border-border flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className={`flex items-center gap-2 text-sm font-semibold ${status === "Open" && hoursLeft !== null && hoursLeft < 6 ? "text-destructive" : status === "Open" ? "text-foreground" : "text-muted-foreground"}`}>
           <Clock className="w-4 h-4" />
@@ -363,7 +362,7 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
             ? (hoursLeft !== null && hoursLeft < 48 ? `Closes in ${hoursLeft}h` : "Open")
             : `${status}${isAuthor && post.applicantCount ? ` · ${post.applicantCount} applicants to review` : ""}`}
         </div>
-        
+
         {isAuthor ? (
           <div className="flex flex-wrap gap-2">
           {status === "Open" && (
@@ -384,8 +383,7 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
                     <div className="flex items-center gap-3 mb-2">
                       <div className="w-9 h-9 rounded-full bg-background overflow-hidden shrink-0 flex items-center justify-center font-bold text-muted-foreground">
                         {app.profile.avatarUrl
-                          // eslint-disable-next-line @next/next/no-img-element
-                          ? <img src={app.profile.avatarUrl} alt="" className="w-full h-full object-cover" />
+                          ? <StorageImage src={app.profile.avatarUrl} alt="" size={36} />
                           : (app.profile.fullName || "?").charAt(0)}
                       </div>
                       <div>
@@ -393,7 +391,7 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
                         <Link href={`/profile/${app.id}`} className="text-xs font-bold text-primary hover:underline">View Profile</Link>
                       </div>
                     </div>
-                    <p className="text-sm font-medium mb-3">"{app.pitch}"</p>
+                    <p className="text-sm font-medium mb-3">&ldquo;{app.pitch}&rdquo;</p>
                     <div className="flex items-center justify-between">
                       <Badge variant="secondary">{app.status || "Pending"}</Badge>
                       {(!app.status || app.status === 'Pending') && (
@@ -446,7 +444,7 @@ function SUgramCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
       <p className="my-4 whitespace-pre-wrap">
         <MentionText text={post.content} />
       </p>
-      
+
       <div className="flex items-center gap-4 border-t border-border pt-4">
         <div className="flex items-center gap-1 bg-secondary rounded-full p-1">
           <Button variant="ghost" size="icon" onClick={() => onVote(1)} className={`h-8 w-8 rounded-2xl hover:bg-white transition-colors btn-spring ${myVote === 1 ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
@@ -457,7 +455,7 @@ function SUgramCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
             <ArrowBigDown className={`w-5 h-5 ${myVote === -1 ? "fill-primary text-primary" : ""}`} />
           </Button>
         </div>
-        
+
         <SinglePostModal post={post}>
           <Button variant="ghost" className="hover:bg-secondary text-muted-foreground hover:text-foreground">
             <MessageSquare className="w-4 h-4 mr-2" />
@@ -474,7 +472,7 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   const [editOpen, setEditOpen] = useState(false);
   const { user } = useAuth();
   const isAuthor = user?.uid === post.authorId;
-  
+
   const handleFollow = async () => {
     if (!user) return toast.error("Log in first");
     try {
@@ -483,7 +481,7 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
           ? { targetId: post.linkedProjectId, targetType: "project" }
           : { targetId: post.authorId, targetType: "user" });
       toast.success(res.data.following ? `Following ${post.authorName}` : `Unfollowed ${post.authorName}`);
-    } catch(e) {
+    } catch {
       toast.error("Failed to follow");
     }
   };
@@ -491,7 +489,7 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   return (
     <div className="flex items-center gap-3">
       <div className="relative size-10 shrink-0 overflow-hidden rounded-full bg-secondary">
-         {post.authorAvatar && <Image src={post.authorAvatar} alt="avatar" fill className="object-cover" />}
+         {post.authorAvatar && <StorageImage src={post.authorAvatar} alt="" size={40} />}
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -527,13 +525,13 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
               </button>
             ) : (
               <>
-                <button 
+                <button
                   onClick={(e) => { e.stopPropagation(); handleFollow(); setMenuOpen(false); }}
                   className="w-full text-left px-4 py-3 text-sm font-bold hover:bg-secondary transition-colors flex items-center gap-2"
                 >
                   <UserPlus className="w-4 h-4" /> Follow / unfollow {post.authorName}
                 </button>
-                <button 
+                <button
                   onClick={(e) => { e.stopPropagation(); onFlag(); setMenuOpen(false); }}
                   className="w-full text-left px-4 py-3 text-sm font-bold text-destructive hover:bg-destructive/10 transition-colors flex items-center gap-2 border-t border-border"
                 >
@@ -646,7 +644,7 @@ function PostActions({ post, onVote }: { post: PostData, onVote: (d: number) => 
 // Thread Modal
 function SinglePostModal({ post, children, defaultOpen = false }: { post: PostData, children?: React.ReactNode, defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
-  const [comments, setComments] = useState<any[]>([]);
+  const [comments, setComments] = useState<AnyDoc[]>([]);
   const [commentText, setCommentText] = useState("");
   const [replyTo, setReplyTo] = useState<{id: string, name: string} | null>(null);
   const { user } = useAuth();
@@ -657,8 +655,8 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
     const commentsRef = collection(db, `posts/${post.id}/comments`);
     // Everyone sees visible comments; authors also see their own held (quarantined) comments,
     // which the rules only allow through a query scoped to the author.
-    let visible: any[] = [];
-    let ownHeld: any[] = [];
+    let visible: AnyDoc[] = [];
+    let ownHeld: AnyDoc[] = [];
     const publish = () => setComments(
       [...visible, ...ownHeld].sort((a, b) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0)));
 
@@ -667,7 +665,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
       snap => { visible = snap.docs.map(d => ({ id: d.id, ...d.data() })); publish(); });
     const unsubOwn = user ? onSnapshot(
       query(commentsRef, where("authorId", "==", user.uid), where("isQuarantined", "==", true)),
-      snap => { ownHeld = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter((c: any) => !c.isDeleted); publish(); })
+      snap => { ownHeld = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter((c: AnyDoc) => !c.isDeleted); publish(); })
       : () => {};
     return () => { unsubVisible(); unsubOwn(); };
   }, [open, post.id, user]);
@@ -683,8 +681,8 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
       });
       setCommentText("");
       setReplyTo(null);
-    } catch (e: any) {
-      toast.error(e?.message || "Error posting comment.");
+    } catch (e) {
+      toast.error((e as Error)?.message || "Error posting comment.");
     }
   };
 
@@ -698,7 +696,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
 
       // onCommentVote applies the delta to upvotes/downvotes server-side
       await setDoc(voteRef, { userId: user.uid, value: val, createdAt: serverTimestamp() });
-    } catch(e) {
+    } catch {
       toast.error("Failed to vote.");
     }
   };
@@ -713,7 +711,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
     }
   };
 
-  const handleReplyClick = (c: any) => {
+  const handleReplyClick = (c: AnyDoc) => {
     setReplyTo({ id: c.id, name: c.authorName });
     if (inputRef.current) inputRef.current.focus();
   };
@@ -725,7 +723,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
         <DialogHeader className="p-4 border-b border-border flex flex-row items-center justify-between sticky top-0 bg-white/80 backdrop-blur-md z-10">
           <DialogTitle className="text-lg font-bold">Thread</DialogTitle>
         </DialogHeader>
-        
+
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           <div className="bg-secondary/30 p-4 rounded-2xl">
             <PostHeader post={post} onFlag={() => {}} />
@@ -789,16 +787,16 @@ function CreatePostModal() {
   const { user } = useAuth();
   const [postType, setPostType] = useState("Moment");
   const [authorType, setAuthorType] = useState("User");
-  
+
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
-  const [mediaUrl, setMediaUrl] = useState(""); // Temporary state, will push to array on submit
+  const [mediaUrls, setMediaUrls] = useState<string[]>([]);
   const [tagsStr, setTagsStr] = useState("");
   const [expiry, setExpiry] = useState("24h");
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
-  
-  const [ledProjects, setLedProjects] = useState<any[]>([]);
+
+  const [ledProjects, setLedProjects] = useState<AnyDoc[]>([]);
 
   useEffect(() => {
     if (!open || !user) return;
@@ -824,7 +822,7 @@ function CreatePostModal() {
         asProjectId: authorType === "User" ? null : authorType,
         title: postType === "Collab" ? title : "",
         content,
-        media: postType === "Moment" && mediaUrl ? [{ url: mediaUrl, aspectRatio: "1:1" }] : [],
+        media: postType === "Moment" ? mediaUrls.map(url => ({ url, aspectRatio: "4:5" })) : [],
         tags: postType === "Collab" ? tagsStr.split(",").map(t => t.trim()).filter(Boolean) : [],
         expiry: postType === "Collab" ? expiry : null,
       });
@@ -836,9 +834,9 @@ function CreatePostModal() {
       setOpen(false);
       setContent("");
       setTitle("");
-      setMediaUrl("");
-    } catch(e: any) {
-      toast.error("Failed to post: " + e.message);
+      setMediaUrls([]);
+    } catch (e) {
+      toast.error("Failed to post: " + (e as Error)?.message);
     } finally {
       setLoading(false);
     }
@@ -869,7 +867,7 @@ function CreatePostModal() {
                 </SelectContent>
               </Select>
             </div>
-            
+
             <div className="space-y-2">
               <label className="text-sm font-medium">Type</label>
               <Select value={postType} onValueChange={v => v && setPostType(v)}>
@@ -888,7 +886,7 @@ function CreatePostModal() {
           <div className="space-y-4">
             {postType === "Moment" && (
               <>
-                <ImageUpload value={mediaUrl} onChange={setMediaUrl} maxSizeMB={5} aspectRatio="1:1" />
+                <MultiImageUpload value={mediaUrls} onChange={setMediaUrls} max={4} />
                 <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Write a caption..." className="p-4 resize-none border-border" />
               </>
             )}
@@ -918,7 +916,7 @@ function CreatePostModal() {
               <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Start a discussion..." className="p-4 min-h-[150px] resize-none text-lg" />
             )}
           </div>
-          
+
           <div className="flex gap-2 justify-end pt-2">
             <Button variant="ghost" onClick={()=>setOpen(false)}>Cancel</Button>
             <Button disabled={loading} onClick={handlePost}>

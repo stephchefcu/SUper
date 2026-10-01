@@ -1,5 +1,5 @@
 import Link from "next/link";
-import Image from "next/image";
+import { StorageImage } from "@/components/storage-image";
 import { Calendar as CalendarIcon, MapPin, QrCode, Video } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
@@ -46,7 +46,7 @@ export function EventCard({ event, ticketStatus, waitlistPosition, compact = fal
     >
       <div className={`relative w-full overflow-hidden rounded-xl bg-secondary ${compact ? "h-32" : "h-40"}`}>
         {event.coverImageUrl ? (
-          <Image src={event.coverImageUrl} alt="" fill sizes="(max-width: 768px) 100vw, 400px" className="object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+          <StorageImage src={event.coverImageUrl} alt="" sizes="(max-width: 768px) 100vw, 400px" className="transition-transform duration-500 group-hover:scale-[1.03]" />
         ) : (
           <CoverPlaceholder label={event.title} />
         )}
