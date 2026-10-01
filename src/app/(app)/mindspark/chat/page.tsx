@@ -303,7 +303,7 @@ function ChatInterface() {
               ) : (
                 <p className="font-bold text-sm truncate pr-12">{s.sessionTitle}</p>
               )}
-              <p className="text-xs text-muted-foreground truncate">{s.lastMessagePreview || <span className="capitalize">{s.aiPersona}Spark</span>}</p>
+              <p className="text-xs text-muted-foreground truncate">{s.lastMessagePreview || <span>{PERSONA_NAMES[s.aiPersona] || "MindSpark"}</span>}</p>
               <div className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 flex gap-1 transition-opacity">
                 <button onClick={(e) => handleRenameSession(e, s.id, s.sessionTitle)} className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-white rounded-md transition-colors" title="Rename">
                   <Edit2 className="w-3.5 h-3.5" />
@@ -333,7 +333,7 @@ function ChatInterface() {
                 <Sparkles className="w-6 h-6" />
               </div>
               <div>
-                <h2 className="font-black text-xl capitalize leading-none mb-1">{agentType}Spark</h2>
+                <h2 className="font-black text-xl leading-none mb-1">{PERSONA_NAMES[agentType] || "MindSpark"}</h2>
                 <p className="text-xs font-bold text-muted-foreground truncate max-w-[12rem]">
                   {sessions.find(s => s.id === sessionId)?.sessionTitle || "AI Counselor"}
                 </p>
@@ -399,7 +399,7 @@ function ChatInterface() {
               </div>
               <h3 className="text-2xl font-black mb-2">Hello, {user?.displayName?.split(" ")[0] || "there"}!</h3>
               <p className="text-muted-foreground font-medium mb-8">
-                I&apos;m {agentType}Spark.{handoffSessionId ? " I've read your previous conversation, so we can pick up from there." : " Tell me what you're working on or pick a topic below to get started."}
+                I&apos;m {PERSONA_NAMES[agentType] || "MindSpark"}.{handoffSessionId ? " I've read your previous conversation, so we can pick up from there." : " Tell me what you're working on or pick a topic below to get started."}
               </p>
 
               {/* Blank State: Prompt Starters */}
@@ -544,6 +544,8 @@ function ChatInterface() {
     </div>
   );
 }
+
+const PERSONA_NAMES: Record<string, string> = { major: "MajorSpark", activity: "ActivitySpark", uni: "UniSpark" };
 
 export default function MindSparkChatPage() {
   return (

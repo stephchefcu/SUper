@@ -172,9 +172,13 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
     if (!ok) return;
     const app = applications.find(a => a.id === appId);
     setApplications(prev => prev.filter(a => a.id !== appId));
-    if (decision === "Accepted" && !members.some(m => m.id === applicantId)) {
-      setMembers([...members, { id: applicantId, role: "Member", roleTitle: app?.targetRole }]);
+    if (decision === "Accepted") {
+      // New members join with the role title; existing members get the title on their row.
+      setMembers(prev => prev.some(m => m.id === applicantId)
+        ? prev.map(m => m.id === applicantId ? { ...m, roleTitle: app?.targetRole } : m)
+        : [...prev, { id: applicantId, role: "Member", roleTitle: app?.targetRole }]);
     }
+    toast.success(decision === "Accepted" ? "Application accepted." : "Application declined.");
   };
 
   const removeMember = async (memberId: string) => {
@@ -196,7 +200,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
   // Leadership & Archive Cascade: the only Leader hands over by promoting a member and stepping down
   // in one transaction (updateMember transferLeadership).
   const transferLeadership = async (memberId: string) => {
-    const name = usersCache[memberId]?.displayName || "this member";
+    const name = (usersCache[memberId]?.fullName || usersCache[memberId]?.username) || "this member";
     if (!confirm(`Make ${name} the Leader? You will stay on the project as a Member.`)) return;
     if (await callFn("updateMember", { projectId: params.id, memberId, action: "transferLeadership" })) {
       toast.success(`${name} is now the Leader.`);
@@ -380,10 +384,10 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
                   <div className="flex justify-between items-start">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-full bg-secondary overflow-hidden">
-                        {usersCache[app.userId]?.photoURL ? <img src={usersCache[app.userId]?.photoURL} alt="" /> : null}
+                        {usersCache[app.userId]?.avatarUrl ? <img src={usersCache[app.userId]?.avatarUrl} alt="" /> : null}
                       </div>
                       <div>
-                        <p className="font-bold">{usersCache[app.userId]?.displayName || app.userId}</p>
+                        <p className="font-bold">{(usersCache[app.userId]?.fullName || usersCache[app.userId]?.username) || app.userId}</p>
                         <p className="text-xs font-bold text-primary uppercase tracking-wider">{app.targetRole}</p>
                       </div>
                     </div>
@@ -419,9 +423,9 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
                     <tr key={m.id}>
                       <td className="px-6 py-4 font-bold flex items-center gap-3">
                         <div className="w-8 h-8 rounded-full bg-secondary overflow-hidden">
-                          {usersCache[m.id]?.photoURL ? <img src={usersCache[m.id]?.photoURL} alt="" /> : null}
+                          {usersCache[m.id]?.avatarUrl ? <img src={usersCache[m.id]?.avatarUrl} alt="" /> : null}
                         </div>
-                        {usersCache[m.id]?.displayName || m.id}
+                        {(usersCache[m.id]?.fullName || usersCache[m.id]?.username) || m.id}
                       </td>
                       <td className="px-6 py-4 font-medium">{m.role}</td>
                       <td className="px-6 py-4 text-muted-foreground">{m.roleTitle || "-"}</td>

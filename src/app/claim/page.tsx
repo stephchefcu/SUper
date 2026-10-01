@@ -3,14 +3,24 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/components/auth-provider";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
 import { normalizeUsername, usernameError } from "@/lib/username";
 import Link from "next/link";
 
 export default function ClaimUsernamePage() {
-  const { user, reloadUser } = useAuth();
+  const { user, reloadUser, gateState, loading: authLoading } = useAuth();
+  const router = useRouter();
+
+  // Email sign-up claims the username right after creating the account, but the auth listener can
+  // land here first. Anyone who already has a username (or isn't signed in) moves on.
+  useEffect(() => {
+    if (authLoading) return;
+    if (gateState === "unauthenticated") router.replace("/");
+    else if (gateState !== "loading" && gateState !== "needs_username") router.replace("/dashboard");
+  }, [gateState, authLoading, router]);
   const [username, setUsername] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");

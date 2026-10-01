@@ -10,9 +10,12 @@ let cached: Firestore | null | undefined;
 export function adminDb(): Firestore | null {
   if (cached !== undefined) return cached;
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
-  if (!raw) return (cached = null);
+  // On Firebase App Hosting / Cloud Run (K_SERVICE is set) the runtime service account is used.
+  const onGoogleRuntime = !!process.env.K_SERVICE;
+  if (!raw && !onGoogleRuntime) return (cached = null);
   try {
-    const app: App = getApps().find((a) => a.name === "server") ?? initializeApp({ credential: cert(JSON.parse(raw)) }, "server");
+    const app: App = getApps().find((a) => a.name === "server")
+      ?? initializeApp(raw ? { credential: cert(JSON.parse(raw)) } : {}, "server");
     cached = getFirestore(app);
   } catch (e) {
     console.error("FIREBASE_SERVICE_ACCOUNT is not valid service-account JSON", e);

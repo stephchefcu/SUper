@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { MessageSquare, Heart, Clock, MoreHorizontal, ArrowBigUp, ArrowBigDown, Image as ImageIcon, PenSquare, Share2, Send, Loader2, Users, CheckCircle2, Flag, UserPlus } from "lucide-react";
-import { collection, collectionGroup, query, orderBy, onSnapshot, doc, setDoc, serverTimestamp, limit, startAfter, QueryDocumentSnapshot, getDocs, where, getDoc, writeBatch } from "firebase/firestore";
+import { collection, collectionGroup, query, orderBy, onSnapshot, doc, setDoc, serverTimestamp, limit, startAfter, QueryDocumentSnapshot, getDocs, where, getDoc, writeBatch, documentId } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
@@ -312,7 +312,14 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
   const loadApplicants = async () => {
     setReviewOpen(true);
     const snap = await getDocs(query(collection(db, `posts/${post.id}/applicants`)));
-    setApplicants(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    // Name and avatar come from the public profiles (30 per in-query)
+    const ids = snap.docs.map(d => d.id);
+    const profiles = new Map<string, any>();
+    for (let i = 0; i < ids.length; i += 30) {
+      const ps = await getDocs(query(collection(db, "users"), where(documentId(), "in", ids.slice(i, i + 30))));
+      ps.docs.forEach(p => profiles.set(p.id, p.data()));
+    }
+    setApplicants(snap.docs.map(d => ({ id: d.id, ...d.data(), profile: profiles.get(d.id) || {} })));
   };
 
   const handleDecide = async (applicantId: string, decision: 'Accepted' | 'Declined') => {
@@ -368,7 +375,18 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
                 {applicants.length === 0 && <p className="text-muted-foreground">No applicants yet.</p>}
                 {applicants.map(app => (
                   <div key={app.id} className="bg-secondary p-4 rounded-xl">
-                    <Link href={`/profile/${app.id}`} className="font-bold text-primary hover:underline block mb-2">View Profile</Link>
+                    <div className="flex items-center gap-3 mb-2">
+                      <div className="w-9 h-9 rounded-full bg-background overflow-hidden shrink-0 flex items-center justify-center font-bold text-muted-foreground">
+                        {app.profile.avatarUrl
+                          // eslint-disable-next-line @next/next/no-img-element
+                          ? <img src={app.profile.avatarUrl} alt="" className="w-full h-full object-cover" />
+                          : (app.profile.fullName || "?").charAt(0)}
+                      </div>
+                      <div>
+                        <p className="font-bold leading-tight">{app.profile.fullName || app.profile.username || "Student"}</p>
+                        <Link href={`/profile/${app.id}`} className="text-xs font-bold text-primary hover:underline">View Profile</Link>
+                      </div>
+                    </div>
                     <p className="text-sm font-medium mb-3">"{app.pitch}"</p>
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold px-2 py-1 bg-background rounded-full uppercase tracking-wider">{app.status || 'Pending'}</span>

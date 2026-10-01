@@ -1468,7 +1468,7 @@ async function purgeAccount(uid: string, deletePosts: boolean) {
   await deleteAll((await db.collection('safetyAlerts').where('uid', '==', uid).get()).docs);
 
   // Remaining posts and comments render as "Deleted user"; ticked ones are soft-deleted too.
-  const contentUpdate = { authorName: 'Deleted user', authorLeaderOf: null, ...(deletePosts ? { isDeleted: true } : {}) };
+  const contentUpdate = { authorName: 'Deleted user', authorAvatar: null, authorLeaderOf: null, ...(deletePosts ? { isDeleted: true } : {}) };
   const posts = (await db.collection('posts').where('authorId', '==', uid).get()).docs
     .filter((p) => p.data().authorType !== 'Project'); // project-authored posts belong to the project
   const comments = (await db.collectionGroup('comments').where('authorId', '==', uid).get()).docs;
@@ -2803,6 +2803,7 @@ export const createPost = functions.https.onCall(reported('createPost', async (d
   const profile = (await db.collection('users').doc(uid).get()).data() || {};
   let authorType = 'User';
   let authorName = profile.fullName || profile.username || 'Student';
+  let authorAvatar: string | null = profile.avatarUrl || null;
   let linkedProjectId: string | null = null;
   if (asProjectId) {
     await requireLeader(asProjectId, uid);
@@ -2812,6 +2813,7 @@ export const createPost = functions.https.onCall(reported('createPost', async (d
     }
     authorType = 'Project';
     authorName = project.name;
+    authorAvatar = project.logoUrl || null;
     linkedProjectId = asProjectId;
   }
 
@@ -2833,6 +2835,7 @@ export const createPost = functions.https.onCall(reported('createPost', async (d
     authorId: uid,
     authorType,
     authorName,
+    authorAvatar, // denormalized like authorName (shown in the feed header)
     authorLeaderOf: authorType === 'User' ? await ledProjectName(uid) : null,
     linkedProjectId,
     linkedReportId: linkedReportId || null,
@@ -3367,8 +3370,12 @@ export const editEvent = functions.https.onCall(reported('editEvent', async (dat
   const virtual = input.locationType === 'Virtual';
   const reviewedKeys = [...EVENT_REVIEWED_FIELDS, ...(virtual ? ['locationType', 'location'] : [])];
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  // The rich-text editor re-wraps unchanged text (e.g. in <p>), so descriptions compare by their text.
+  const unchanged = (k: string, v: unknown) => k === 'description'
+    ? searchText(v, 1e6) === searchText(event[k], 1e6)
+    : same(v, event[k]);
   const reviewed = Object.fromEntries(Object.entries(fields)
-    .filter(([k, v]) => reviewedKeys.includes(k) && !same(v, event[k])));
+    .filter(([k, v]) => reviewedKeys.includes(k) && !unchanged(k, v)));
   const instant = Object.fromEntries(Object.entries(fields).filter(([k]) => !reviewedKeys.includes(k)));
 
   await applyInstantEventEdit(eventRef, instant, input.capacity);

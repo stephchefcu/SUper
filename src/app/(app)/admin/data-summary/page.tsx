@@ -63,7 +63,7 @@ export default function DataSummaryPage() {
           <div className="max-h-64 overflow-y-auto space-y-2">
             {dataSnapshot.users.map((u: any) => (
               <div key={u.id} className="p-3 bg-secondary/50 rounded-lg text-sm">
-                <span className="font-bold">{u.displayName || "No Name"}</span> (@{u.username})<br/>
+                <span className="font-bold">{u.fullName || u.username || "No Name"}</span> (@{u.username})<br/>
                 <span className="text-xs text-muted-foreground">Role: {u.role} | Email: {u.email}</span>
               </div>
             ))}
