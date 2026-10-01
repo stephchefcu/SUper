@@ -32,6 +32,11 @@ if (Sentry) {
   });
 }
 
+// Local full-stack runs (npm run dev:emulators): a browser on localhost can't get an App Check token,
+// so functions/.env.local may switch the check off. Only ever inside the emulator.
+const emulatorSkipsAppCheck = process.env.FUNCTIONS_EMULATOR === 'true'
+  && process.env.EMULATOR_ALLOW_MISSING_APP_CHECK === 'true';
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function reported<T extends (...args: any[]) => any>(name: string, handler: T): T {
   if (!Sentry) return handler;
@@ -2168,7 +2173,7 @@ async function requireActiveCaller(
   context: functions.https.CallableContext,
   { allowPendingDeletion = false } = {},
 ): Promise<string> {
-  if (!context.app) {
+  if (!context.app && !emulatorSkipsAppCheck) {
     throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
   }
   if (!context.auth) {
@@ -3499,7 +3504,7 @@ export const updateProfile = functions.https.onCall(reported('updateProfile', as
 // =====================================================================================
 
 function requireSuperAdmin(context: functions.https.CallableContext): string {
-  if (!context.app) {
+  if (!context.app && !emulatorSkipsAppCheck) {
     throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
   }
   if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Must be logged in.');

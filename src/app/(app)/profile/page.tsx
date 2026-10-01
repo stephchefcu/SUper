@@ -46,7 +46,8 @@ export default function ProfilePage() {
   const [dreamUni, setDreamUni] = useState("");
   const [skillsStr, setSkillsStr] = useState("");
   const [languagesStr, setLanguagesStr] = useState("");
-  const [linkedin, setLinkedin] = useState("");
+  // Structured social links (the only place contact handles are allowed; no DMs in SUper)
+  const [links, setLinks] = useState({ linkedin: "", github: "", instagram: "", telegram: "" });
   const [avatarUrl, setAvatarUrl] = useState("");
   // notificationPrefs in /private/account; the server skips a notification type that is turned off
   const [notificationPrefs, setNotificationPrefs] = useState({ eventReminders: true, applicationUpdates: true, collabRequests: true, mentions: true });
@@ -90,12 +91,8 @@ export default function ProfilePage() {
   
   // Profile Completion logic
   const userData = user?.userData || {};
-  let completionScore = 0;
-  if (user?.photoURL) completionScore += 20;
-  if (userData.intendedMajor) completionScore += 20;
-  if (userData.skills && userData.skills.length > 0) completionScore += 20;
-  if (userData.bio) completionScore += 20;
-  if (userData.externalLinks?.linkedin) completionScore += 20;
+  // Server-computed (Progressive Onboarding), the same value the 60% Collab gate checks.
+  const completionScore: number = userData.profileCompletion ?? 0;
 
   useEffect(() => {
     if (user && userData) {
@@ -105,7 +102,12 @@ export default function ProfilePage() {
       setDreamUni(userData.dreamUniversity || "");
       setSkillsStr((userData.skills || []).join(", "));
       setLanguagesStr((userData.languages || []).join(", "));
-      setLinkedin(userData.externalLinks?.linkedin || "");
+      setLinks({
+        linkedin: userData.externalLinks?.linkedin || "",
+        github: userData.externalLinks?.github || "",
+        instagram: userData.externalLinks?.instagram || "",
+        telegram: userData.externalLinks?.telegram || "",
+      });
       setAvatarUrl(user.photoURL || "");
       setNotificationPrefs({
         eventReminders: userData.notificationPrefs?.eventReminders ?? true,
@@ -209,12 +211,7 @@ export default function ProfilePage() {
         dreamUniversity: dreamUni === "none" ? "" : dreamUni,
         skills: skillsStr.split(",").map(s => s.trim()).filter(Boolean),
         languages: languagesStr.split(",").map(s => s.trim()).filter(Boolean),
-        externalLinks: {
-          github: userData?.externalLinks?.github || "",
-          instagram: userData?.externalLinks?.instagram || "",
-          telegram: userData?.externalLinks?.telegram || "",
-          linkedin
-        }
+        externalLinks: links
       });
       // Notification preferences live on the owner-only private doc
       await updateDoc(doc(db, `users/${user.uid}/private/account`), {
@@ -312,7 +309,7 @@ export default function ProfilePage() {
                  <Button variant="outline" size="sm" className="rounded-2xl font-bold btn-spring"><ExternalLink className="w-4 h-4 mr-2"/> LinkedIn</Button>
                </Link>
             )}
-            <Button variant="outline" size="sm" className="rounded-2xl font-bold btn-spring" onClick={() => { navigator.clipboard.writeText(window.location.origin); toast.success("Profile link copied!"); }}><Share2 className="w-4 h-4 mr-2" /> Share Profile</Button>
+            <Button variant="outline" size="sm" className="rounded-2xl font-bold btn-spring" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/@${user.username}`); toast.success("Profile link copied!"); }}><Share2 className="w-4 h-4 mr-2" /> Share Profile</Button>
             <Button size="sm" className="rounded-2xl font-bold btn-spring bg-foreground text-background" onClick={() => {
               const tabsTrigger = document.querySelector('[value="settings"]') as HTMLElement;
               if (tabsTrigger) tabsTrigger.click();
@@ -555,9 +552,19 @@ export default function ProfilePage() {
           
           <section className="space-y-4">
             <h3 className="font-bold text-xl border-b border-border pb-4">Links</h3>
-            <div className="space-y-2 max-w-md">
-                <label className="text-sm font-bold">LinkedIn URL</label>
-                <Input value={linkedin} onChange={e=>setLinkedin(e.target.value)} placeholder="https://linkedin.com/in/..." className="rounded-2xl h-12 px-6" />
+            <p className="text-sm text-muted-foreground">How students reach you after a Collab is accepted. A full link or just your handle.</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {([
+                ["telegram", "Telegram", "@username"],
+                ["instagram", "Instagram", "@username"],
+                ["linkedin", "LinkedIn", "https://linkedin.com/in/..."],
+                ["github", "GitHub", "username"],
+              ] as const).map(([key, label, placeholder]) => (
+                <div key={key} className="space-y-2">
+                  <label className="text-sm font-bold">{label}</label>
+                  <Input value={links[key]} onChange={e => setLinks(l => ({ ...l, [key]: e.target.value }))} placeholder={placeholder} className="rounded-2xl h-12 px-6" />
+                </div>
+              ))}
             </div>
           </section>
 

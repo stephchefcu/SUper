@@ -1,0 +1,31 @@
+"use client";
+
+// Renders the rich-text HTML that the editor stores for project and event descriptions.
+// Everything goes through DOMPurify first, so student-written HTML can't run scripts or inject
+// event handlers. On the server (no DOM) it renders plain text until the browser takes over.
+import DOMPurify from "dompurify";
+import { useEffect, useState } from "react";
+
+const ALLOWED_TAGS = ["p", "br", "strong", "b", "em", "i", "u", "s", "a", "ul", "ol", "li", "h1", "h2", "h3", "blockquote", "code", "pre"];
+
+function toPlainText(html: string) {
+  return html.replace(/<(br|\/p|\/li|\/h[1-3])\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
+}
+
+export function RichText({ html, className = "" }: { html?: string; className?: string }) {
+  const value = String(html || "");
+  const [clean, setClean] = useState<string | null>(null);
+
+  useEffect(() => {
+    const sanitized = DOMPurify.sanitize(value, { ALLOWED_TAGS, ALLOWED_ATTR: ["href", "target", "rel"] });
+    // Links open in a new tab and can't reach back into the app.
+    const container = document.createElement("div");
+    container.innerHTML = sanitized;
+    container.querySelectorAll("a").forEach((a) => { a.setAttribute("target", "_blank"); a.setAttribute("rel", "noopener noreferrer nofollow"); });
+    setClean(container.innerHTML);
+  }, [value]);
+
+  const style = `leading-relaxed space-y-3 [&_a]:text-primary [&_a]:underline [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:text-xl [&_h2]:font-bold [&_h3]:font-bold ${className}`;
+  if (clean === null) return <div className={`${style} whitespace-pre-wrap`}>{toPlainText(value)}</div>;
+  return <div className={style} dangerouslySetInnerHTML={{ __html: clean }} />;
+}

@@ -11,6 +11,7 @@ import { doc, onSnapshot, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
+import { RichText } from "@/components/rich-text";
 import { joinEvent, leaveEvent, checkInTicket, getWaitlistPositions } from "@/lib/events";
 import { QRCodeSVG } from "qrcode.react";
 
@@ -271,9 +272,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
       <div className="bg-white p-8 rounded-3xl border border-border space-y-8">
         <section>
           <h2 className="text-2xl font-bold mb-4">About this Event</h2>
-          <p className="text-muted-foreground leading-relaxed whitespace-pre-line">
-            {event.description}
-          </p>
+          <RichText html={event.description} className="text-muted-foreground" />
         </section>
 
         <section className="pt-8 border-t border-border">
@@ -347,7 +346,10 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
                   {ticketStatus === "CheckedIn" ? (
                     <p className="text-sm text-green-600 font-bold bg-green-100 px-4 py-2 rounded-full">Checked In</p>
                   ) : (
-                    <p className="text-sm text-primary font-bold bg-primary/10 px-4 py-2 rounded-full">Show this code at the door.</p>
+                    <>
+                      <p className="text-sm text-primary font-bold bg-primary/10 px-4 py-2 rounded-full">Show this code at the door.</p>
+                      <p className="text-xs text-muted-foreground font-mono break-all">Code: {ticketId}</p>
+                    </>
                   )}
                 </div>
               </DialogContent>
@@ -427,6 +429,12 @@ function QrScannerView({
 }) {
   const scannerRef = useRef<HTMLDivElement>(null);
   const processingRef = useRef(false);
+  const [manualCode, setManualCode] = useState("");
+  // The parent passes a new callback on every render; keeping it in a ref stops the camera from
+  // restarting each time the event updates (e.g. right after a check-in).
+  const onResultRef = useRef(onResult);
+  onResultRef.current = onResult;
+  const report = (r: { success: boolean; message: string }) => onResultRef.current(r);
 
   const handleScanSuccess = useCallback(async (decodedText: string) => {
     if (processingRef.current) return;
@@ -435,7 +443,7 @@ function QrScannerView({
     try {
       const ticketId = decodedText.trim();
       if (!ticketId) {
-        onResult({ success: false, message: "Invalid QR code for this event." });
+        report({ success: false, message: "Invalid QR code for this event." });
         processingRef.current = false;
         return;
       }
@@ -444,25 +452,26 @@ function QrScannerView({
       const response = await checkInTicket(eventId, ticketId);
 
       if (response.result === "checkedIn") {
-        onResult({ success: true, message: `${response.name} checked in successfully!` });
+        report({ success: true, message: `${response.name} checked in successfully!` });
       } else if (response.result === "duplicate") {
         const time = response.checkedInAt
           ? new Date(response.checkedInAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
           : "";
-        onResult({ success: false, message: `${response.name} is already checked in${time ? ` at ${time}` : ""}.` });
+        report({ success: false, message: `${response.name} is already checked in${time ? ` at ${time}` : ""}.` });
       } else {
-        onResult({ success: false, message: response.message || "Invalid ticket for this event." });
+        report({ success: false, message: response.message || "Invalid ticket for this event." });
       }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
-      onResult({ success: false, message: e?.message || "Check-in failed." });
+      report({ success: false, message: e?.message || "Check-in failed." });
     }
 
     // Allow next scan after a brief delay
     setTimeout(() => {
       processingRef.current = false;
     }, 2000);
-  }, [eventId, onResult]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventId]);
 
   useEffect(() => {
     let scanner: import("html5-qrcode").Html5Qrcode | null = null;
@@ -486,7 +495,7 @@ function QrScannerView({
         );
       } catch (err) {
         console.error("Camera access failed:", err);
-        onResult({ success: false, message: "Camera access denied. Please allow camera permissions." });
+        report({ success: false, message: "Camera unavailable. Enter the ticket code below instead." });
       }
     };
 
@@ -497,7 +506,7 @@ function QrScannerView({
         scanner.stop().catch(() => {});
       }
     };
-  }, [handleScanSuccess, onResult]);
+  }, [handleScanSuccess]);
 
   return (
     <div className="relative overflow-hidden rounded-2xl">
@@ -505,6 +514,19 @@ function QrScannerView({
       <p className="text-center text-sm text-muted-foreground mt-3 font-medium">
         Point the camera at an attendee&apos;s QR code
       </p>
+      {/* Fallback when the camera is denied or fails: the code printed under the attendee's QR */}
+      <form
+        onSubmit={(e) => { e.preventDefault(); if (manualCode.trim()) { handleScanSuccess(manualCode.trim()); setManualCode(""); } }}
+        className="flex gap-2 mt-4"
+      >
+        <input
+          value={manualCode}
+          onChange={(e) => setManualCode(e.target.value)}
+          placeholder="Enter code manually"
+          className="flex-1 h-11 rounded-xl border border-border px-3 font-mono text-sm"
+        />
+        <Button type="submit" disabled={!manualCode.trim()} className="h-11 rounded-xl font-bold">Check in</Button>
+      </form>
     </div>
   );
 }

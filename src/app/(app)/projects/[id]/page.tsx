@@ -8,7 +8,20 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { db, functions } from "@/lib/firebase";
 import { httpsCallable } from "firebase/functions";
-import { doc, getDoc, collection, query, where, getDocs, orderBy, limit, onSnapshot } from "firebase/firestore";
+import { doc, getDoc, collection, query, where, getDocs, orderBy, limit, onSnapshot, documentId } from "firebase/firestore";
+import { RichText } from "@/components/rich-text";
+
+// "Telegram", "Instagram", ... for a social link button
+function socialLabel(link: string) {
+  let host = "";
+  try { host = new URL(link).hostname.replace(/^www\./, ""); } catch { /* not a URL */ }
+  if (/(^|\.)t\.me$|telegram/.test(host)) return "Telegram";
+  if (/instagram/.test(host)) return "Instagram";
+  if (/discord/.test(host)) return "Discord";
+  if (/linkedin/.test(host)) return "LinkedIn";
+  if (/github/.test(host)) return "GitHub";
+  return host || "Website";
+}
 import { useAuth } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 
@@ -28,7 +41,7 @@ interface GenericDoc { id: string; [key: string]: any }
 export default function ProjectDetailsPage({ params }: { params: { id: string } }) {
   const { user } = useAuth();
   const router = useRouter();
-  
+
   const [project, setProject] = useState<GenericDoc | null>(null);
   const [userRole, setUserRole] = useState<"none" | "Member" | "Leader">("none");
   const [leaders, setLeaders] = useState<GenericDoc[]>([]);
@@ -41,6 +54,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
   const [applying, setApplying] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [events, setEvents] = useState<any[]>([]);
+  const [myRoleTitle, setMyRoleTitle] = useState("");
 
   useEffect(() => {
     async function fetchProject() {
@@ -51,16 +65,20 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
           setProject({ id: pSnap.id, ...pSnap.data() });
         }
 
-        // Fetch leaders
-        const memQ = query(collection(db, `projects/${params.id}/members`), where("role", "==", "Leader"));
-        const memSnap = await getDocs(memQ);
-        const leaderIds = memSnap.docs.map(d => d.id);
-        
-        if (leaderIds.length > 0) {
-          const lQ = query(collection(db, "users"), where("__name__", "in", leaderIds.slice(0,10)));
-          const lSnap = await getDocs(lQ);
-          setLeaders(lSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+        // Team: Leaders first, then members with a role title, then everyone else (roster is public)
+        const memSnap = await getDocs(query(collection(db, `projects/${params.id}/members`), limit(60)));
+        const members = memSnap.docs.map(d => ({ id: d.id, ...d.data() } as GenericDoc));
+        const profiles = new Map<string, GenericDoc>();
+        for (let i = 0; i < members.length; i += 30) {
+          const ids = members.slice(i, i + 30).map(m => m.id);
+          const snap = await getDocs(query(collection(db, "users"), where(documentId(), "in", ids)));
+          snap.docs.forEach(d => profiles.set(d.id, { id: d.id, ...d.data() }));
         }
+        const rank = (m: GenericDoc) => (m.role === "Leader" ? 0 : m.roleTitle ? 1 : 2);
+        setLeaders(members
+          .map(m => ({ ...profiles.get(m.id), ...m }))
+          .filter(m => !m.isDeleted && !m.isSuspended)
+          .sort((a, b) => rank(a) - rank(b)));
 
         // Check user role
         if (user) {
@@ -68,6 +86,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
           const uMemSnap = await getDoc(uMemRef);
           if (uMemSnap.exists()) {
             setUserRole(uMemSnap.data().role === "Leader" ? "Leader" : "Member");
+            setMyRoleTitle(uMemSnap.data().roleTitle || "");
           }
           const followSnap = await getDoc(doc(db, "users", user.uid, "following", `project_${params.id}`));
           setFollowing(followSnap.exists());
@@ -82,7 +101,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
 
     // Fetch Events
     const eventsQuery = query(
-      collection(db, "events"), 
+      collection(db, "events"),
       where("projectId", "==", params.id),
       orderBy("startDateTime", "asc"),
       limit(5)
@@ -169,7 +188,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
             project.name?.charAt(0).toUpperCase()
           )}
         </div>
-        
+
         <div className="flex-1 space-y-4">
           <div>
             <Badge variant="secondary" className="bg-secondary text-muted-foreground mb-3 font-bold uppercase tracking-wider">
@@ -177,7 +196,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
             </Badge>
             <h1 className="text-4xl md:text-5xl font-black tracking-tight">{project.name}</h1>
           </div>
-          
+
           <div className="flex items-center justify-center md:justify-start gap-2 text-muted-foreground font-medium">
             <Users className="w-5 h-5" />
             <span>{project.memberCount || "New"} Members</span>
@@ -197,7 +216,13 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
                 <Button onClick={handleJoin} className="rounded-2xl h-12 px-8 font-bold bg-foreground text-background hover:bg-foreground/90 btn-spring">
                   Join Project
                 </Button>
-                {project.isRecruiting && (
+              </>
+            )}
+
+            {/* A titled role (roleTitle) is what distinguishes applying from a plain Join */}
+            {userRole !== "Leader" && !myRoleTitle && project.approvalStatus === "Approved" && (
+              <>
+                {project.isRecruiting && (project.openRoles || []).length > 0 && (
                   <Dialog open={modalOpen} onOpenChange={setModalOpen}>
                     <DialogTrigger render={<Button variant="outline" className="rounded-2xl h-12 px-8 font-bold text-primary border-primary hover:bg-primary/5 btn-spring">
                         Apply for a Role
@@ -222,7 +247,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
                         </div>
                         <div className="space-y-2">
                           <label className="text-sm font-bold">The Pitch *</label>
-                          <Textarea 
+                          <Textarea
                             value={pitch}
                             onChange={e => setPitch(e.target.value)}
                             maxLength={500}
@@ -282,7 +307,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
 
       {/* 3. Content Area */}
       <div className="bg-white p-8 rounded-[40px] border border-border space-y-12">
-        
+
         {/* Recruitment Banner */}
         {project.isRecruiting && project.openRoles && project.openRoles.length > 0 && (
           <div className="bg-primary/5 border border-primary/20 rounded-3xl p-6">
@@ -297,16 +322,14 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
 
         <section>
           <h2 className="text-2xl font-black mb-4">About the Project</h2>
-          <p className="text-foreground/80 leading-relaxed max-w-3xl whitespace-pre-wrap">
-            {project.description}
-          </p>
+          <RichText html={project.description} className="text-foreground/80 max-w-3xl" />
 
           {project.socialLinks && project.socialLinks.length > 0 && (
             <div className="flex flex-wrap gap-3 mt-6">
               {project.socialLinks.map((link: string) => (
                 <a key={link} href={link} target="_blank" rel="noreferrer" className="flex items-center gap-2 px-5 py-2.5 rounded-2xl border border-border bg-secondary/30 hover:bg-secondary font-bold text-sm transition-colors">
                   <Globe className="w-4 h-4" />
-                  Website / Social
+                  {socialLabel(link)}
                 </a>
               ))}
             </div>
@@ -318,7 +341,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
           <section>
             <h2 className="text-2xl font-black mb-4">Upcoming Events</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {events.map(ev => (
+              {events.filter(ev => ev.status !== "Cancelled" && (ev.approvalStatus === "Approved" || userRole === "Leader")).map(ev => (
                 <Link key={ev.id} href={`/events/${ev.id}`}>
                   <div className="group border border-border rounded-[24px] overflow-hidden hover:shadow-md transition-all btn-spring bg-secondary/20 h-full flex flex-col">
                     {ev.coverImageUrl ? (
@@ -330,6 +353,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
                     )}
                     <div className="p-4 flex-1 flex flex-col">
                       <h3 className="font-bold text-lg leading-tight mb-2 line-clamp-1 group-hover:text-primary transition-colors">{ev.title}</h3>
+                      {ev.approvalStatus !== "Approved" && <Badge variant="outline" className="w-fit mb-2 text-xs">{ev.approvalStatus}</Badge>}
                       <div className="mt-auto space-y-1.5 text-xs font-bold text-muted-foreground">
                         <div className="flex items-center gap-1.5">
                           <CalendarIcon className="w-3.5 h-3.5" />
@@ -345,27 +369,27 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
         )}
 
         <section>
-          <h2 className="text-2xl font-black mb-6">Team Leaders</h2>
+          <h2 className="text-2xl font-black mb-6">Team</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {leaders.length === 0 ? (
-              <p className="text-muted-foreground font-medium italic">No leaders found.</p>
-            ) : leaders.map((leader) => (
-              <div key={leader.id} className="flex items-center gap-4 p-4 rounded-2xl border border-border bg-background">
+              <p className="text-muted-foreground font-medium italic">No members yet.</p>
+            ) : leaders.map((m) => (
+              <Link key={m.id} href={`/profile/${m.id}`} className="flex items-center gap-4 p-4 rounded-2xl border border-border bg-background hover:border-primary transition-colors">
                 <div className="w-12 h-12 rounded-full bg-secondary overflow-hidden shrink-0">
-                  {leader.photoURL ? (
+                  {m.avatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={leader.photoURL} alt={leader.displayName} className="w-full h-full object-cover" />
+                    <img src={m.avatarUrl} alt="" className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center bg-primary/10 text-primary font-bold">
-                       {leader.displayName?.charAt(0)}
+                      {(m.fullName || m.username || "?").charAt(0)}
                     </div>
                   )}
                 </div>
                 <div>
-                  <p className="font-bold">{leader.displayName}</p>
-                  <p className="text-xs font-bold text-primary">Project Admin</p>
+                  <p className="font-bold">{m.fullName || m.username || "Student"}</p>
+                  <p className="text-xs font-bold text-primary">{m.role === "Leader" ? "Leader" : m.roleTitle || "Member"}</p>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         </section>

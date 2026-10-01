@@ -37,7 +37,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const [location, setLocation] = useState("");
   const [description, setDescription] = useState("");
   const [capacity, setCapacity] = useState("");
-  const [tagsStr, setTagsStr] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const { settings } = useSettings();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -73,7 +73,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
       setLocation(e.location || "");
       setDescription(e.description || "");
       setCapacity(e.capacity ? String(e.capacity) : "");
-      setTagsStr((e.tags || []).join(", "));
+      setTags(e.tags || []);
     }).catch(console.error);
   }, [editEventId]);
 
@@ -100,7 +100,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
         location,
         description,
         capacity: capacity ? parseInt(capacity) : null,
-        tags: tagsStr.split(",").map(t => t.trim()).filter(Boolean),
+        tags,
       };
       if (editEventId) {
         const res = await httpsCallable<object, { result: string }>(functions, "editEvent")({ eventId: editEventId, ...fields });
@@ -180,8 +180,9 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                     <SelectValue placeholder="Select a category" />
                   </SelectTrigger>
                   <SelectContent>
-                    {settings.eventTags.map(tag => (
-                      <SelectItem key={tag} value={tag.toLowerCase()}>{tag}</SelectItem>
+                    {/* Project Categories list; an older (retired) value on an edited event stays selectable */}
+                    {[...settings.projectCategories, ...(category && !settings.projectCategories.includes(category) ? [category] : [])].map(c => (
+                      <SelectItem key={c} value={c}>{c}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -267,8 +268,23 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
               <Input value={capacity} onChange={e => setCapacity(e.target.value)} type="number" placeholder="Leave empty for unlimited" min={1} className="rounded-2xl h-12 px-6 bg-background" />
             </div>
             <div>
-              <label className="text-sm font-bold mb-2 block">Tags (Comma Separated)</label>
-              <Input value={tagsStr} onChange={e => setTagsStr(e.target.value)} placeholder="e.g. tech, workshop, social" className="rounded-2xl h-12 px-6 bg-background" />
+              <label className="text-sm font-bold mb-2 block">Tags</label>
+              {/* Event Tags list (System Settings); up to 10 */}
+              <div className="flex flex-wrap gap-2">
+                {[...settings.eventTags, ...tags.filter(t => !settings.eventTags.includes(t))].map(tag => {
+                  const on = tags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setTags(prev => on ? prev.filter(t => t !== tag) : prev.length < 10 ? [...prev, tag] : prev)}
+                      className={`px-3 py-1.5 rounded-xl border text-sm font-semibold transition-colors ${on ? "bg-primary text-primary-foreground border-primary" : "bg-background border-border text-muted-foreground hover:text-foreground"}`}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </section>

@@ -8,7 +8,7 @@ import { Plus, Calendar as CalendarIcon, MapPin, QrCode } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { useState, useEffect } from "react";
-import { collection, query, orderBy, onSnapshot, limit, where, collectionGroup, getDocs, getDoc, doc } from "firebase/firestore";
+import { collection, query, orderBy, onSnapshot, limit, where, collectionGroup, getDocs, getDoc, doc, Timestamp } from "firebase/firestore";
 import { getWaitlistPositions } from "@/lib/events";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
@@ -31,15 +31,18 @@ export default function EventsPage() {
   const { settings } = useSettings();
 
   useEffect(() => {
+    // Approved events that haven't ended yet, soonest first (cancelled ones are dropped below).
     const q = query(
       collection(db, "events"),
       where("approvalStatus", "==", "Approved"),
+      where("endDateTime", ">=", Timestamp.now()),
+      orderBy("endDateTime", "asc"),
       limit(50)
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const data: any[] = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      const data: any[] = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })).filter((e: any) => e.status !== "Cancelled");
       data.sort((a, b) => {
         const da = a.startDateTime?.toDate ? a.startDateTime.toDate() : new Date();
         const dbTime = b.startDateTime?.toDate ? b.startDateTime.toDate() : new Date();
@@ -141,8 +144,8 @@ export default function EventsPage() {
             </select>
             <select value={category} onChange={e=>setCategory(e.target.value)} className="h-12 w-full sm:w-40 rounded-2xl border border-border px-4 bg-white text-sm font-medium outline-none focus:ring-2 focus:ring-primary/50">
               <option value="">Any Category</option>
-              {settings.eventTags.map(tag => (
-                <option key={tag} value={tag.toLowerCase()}>{tag}</option>
+              {settings.projectCategories.map(c => (
+                <option key={c} value={c}>{c}</option>
               ))}
             </select>
           </div>
@@ -223,7 +226,7 @@ function EventCard({ event, ticketStatus, waitlistPosition }: { event: any, tick
           </h3>
           <div className="flex items-center gap-1.5 text-muted-foreground text-sm font-medium">
             <MapPin className="w-4 h-4 shrink-0" />
-            <span className="truncate">{event.location}</span>
+            <span className="truncate">{event.locationType === "Virtual" ? "Online event" : event.location}</span>
           </div>
         </div>
 

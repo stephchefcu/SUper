@@ -5,7 +5,7 @@ import { Folder, Sparkles, Gamepad2, ArrowRight, Calendar } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/components/auth-provider";
 import { useState, useEffect } from "react";
-import { collection, query, orderBy, limit, getDocs } from "firebase/firestore";
+import { collection, query, orderBy, limit, getDocs, where, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
 export default function DashboardPage() {
@@ -17,13 +17,18 @@ export default function DashboardPage() {
   useEffect(() => {
     async function fetchTopEvents() {
       try {
+        // Next 5 approved events that haven't started (cancelled ones are skipped).
         const q = query(
           collection(db, "events"),
+          where("approvalStatus", "==", "Approved"),
+          where("startDateTime", ">=", Timestamp.now()),
           orderBy("startDateTime", "asc"),
-          limit(5)
+          limit(8)
         );
         const snap = await getDocs(q);
-        setEvents(snap.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+        setEvents(snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          .filter((e: any) => e.status !== "Cancelled").slice(0, 5));
       } catch (err) {
         console.error(err);
       } finally {
@@ -36,12 +41,8 @@ export default function DashboardPage() {
   const firstName = user?.displayName?.split(" ")[0] || user?.username || "Guest";
 
   const userData = user?.userData || {};
-  let completionScore = 0;
-  if (user?.photoURL) completionScore += 20;
-  if (userData.intendedMajor) completionScore += 20;
-  if (userData.skills && userData.skills.length > 0) completionScore += 20;
-  if (userData.bio) completionScore += 20;
-  if (userData.externalLinks?.linkedin) completionScore += 20;
+  // Server-computed (Progressive Onboarding), the same value the 60% Collab gate checks.
+  const completionScore: number = userData.profileCompletion ?? 0;
 
   return (
     <div className="space-y-8 max-w-6xl mx-auto">

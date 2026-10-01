@@ -14,6 +14,7 @@ import {
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { useAuth } from "@/components/auth-provider";
+import { RichText } from "@/components/rich-text";
 import { useRouter } from "next/navigation";
 import { LegalMarkdown } from "@/components/legal-document";
 
@@ -361,8 +362,8 @@ function DetailRow({ label, value, html }: { label: string; value?: string; html
     <div>
       <h3 className="font-bold mb-1">{label}</h3>
       {html
-        // Descriptions come from the rich-text editor; render as text so no markup from students is executed
-        ? <p className="text-muted-foreground whitespace-pre-wrap">{value.replace(/<[^>]+>/g, " ").replace(/\s{2,}/g, " ").trim()}</p>
+        // Descriptions come from the rich-text editor; RichText sanitizes them before rendering
+        ? <RichText html={value} className="text-muted-foreground" />
         : <p className="text-muted-foreground whitespace-pre-wrap">{value}</p>}
     </div>
   );

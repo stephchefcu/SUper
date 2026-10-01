@@ -228,6 +228,7 @@ export default function CommunityPage() {
       </div>
 
       <CreatePostModal />
+      <DeepLinkedPost />
     </div>
   );
 }
@@ -252,7 +253,7 @@ function MomentCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
       <div className="p-4">
         <PostActions post={post} onVote={onVote} />
         <p className="text-sm font-bold mb-1">{post.upvotes || 0} likes</p>
-        <p className="text-sm"><span className="font-bold mr-2">{post.authorName}</span>{post.content}</p>
+        <p className="text-sm"><span className="font-bold mr-2">{post.authorName}</span><MentionText text={post.content} /></p>
       </div>
     </div>
   );
@@ -331,7 +332,7 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
       <PostHeader post={post} onFlag={onFlag} />
       <div className="mt-4 mb-6">
         <h3 className="font-black text-xl mb-2">{post.title}</h3>
-        <p className="text-muted-foreground whitespace-pre-wrap">{post.content}</p>
+        <p className="text-muted-foreground whitespace-pre-wrap"><MentionText text={post.content} /></p>
       </div>
       
       {post.tags && post.tags.length > 0 && (
@@ -419,7 +420,7 @@ function SUgramCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
     <div className="bg-white border border-border rounded-[2rem] p-5">
       <PostHeader post={post} onFlag={onFlag} />
       <p className="text-lg font-medium whitespace-pre-wrap my-4">
-        {post.content}
+        <MentionText text={post.content} />
       </p>
       
       <div className="flex items-center gap-4 border-t border-border pt-4">
@@ -524,6 +525,35 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   );
 }
 
+// Notification links (mentions, Collab requests) point at /community?post={id}: open that post.
+function DeepLinkedPost() {
+  const [post, setPost] = useState<PostData | null>(null);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("post");
+    if (!id) return;
+    getDoc(doc(db, "posts", id))
+      .then(snap => { if (snap.exists() && !snap.data().isDeleted) setPost({ id: snap.id, ...snap.data() }); })
+      .catch(() => toast.error("That post is not available."));
+  }, []);
+  return post ? <SinglePostModal key={post.id} post={post} defaultOpen /> : null;
+}
+
+// @handle -> link to the vanity profile URL (Flow: @Mentions, 4. Rich Text Rendering). Same charset as
+// usernames; trailing dots are punctuation, not part of the handle.
+function MentionText({ text }: { text?: string }) {
+  const parts = String(text || "").split(/(@[a-zA-Z0-9_.]{3,20})/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        const handle = part.startsWith("@") ? part.slice(1).replace(/\.+$/, "") : "";
+        if (handle.length < 3) return <span key={i}>{part}</span>;
+        const rest = part.slice(1 + handle.length);
+        return <span key={i}><Link href={`/@${handle.toLowerCase()}`} className="text-primary font-semibold hover:underline">@{handle}</Link>{rest}</span>;
+      })}
+    </>
+  );
+}
+
 // Edits run through editPost (screened like new posts; media and type stay as published).
 function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: boolean, onOpenChange: (o: boolean) => void }) {
   const updatePost = useContext(PostUpdateContext);
@@ -590,8 +620,8 @@ function PostActions({ post, onVote }: { post: PostData, onVote: (d: number) => 
 }
 
 // Thread Modal
-function SinglePostModal({ post, children }: { post: PostData, children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
+function SinglePostModal({ post, children, defaultOpen = false }: { post: PostData, children?: React.ReactNode, defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   const [comments, setComments] = useState<any[]>([]);
   const [commentText, setCommentText] = useState("");
   const [replyTo, setReplyTo] = useState<{id: string, name: string} | null>(null);
@@ -666,7 +696,7 @@ function SinglePostModal({ post, children }: { post: PostData, children: React.R
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={children as React.ReactElement} />
+      {children && <DialogTrigger render={children as React.ReactElement} />}
       <DialogContent className="sm:max-w-xl rounded-[2rem] border-border bg-white p-0 overflow-hidden flex flex-col max-h-[85vh]">
         <DialogHeader className="p-4 border-b border-border flex flex-row items-center justify-between sticky top-0 bg-white/80 backdrop-blur-md z-10">
           <DialogTitle className="text-lg font-bold">Thread</DialogTitle>
@@ -675,7 +705,7 @@ function SinglePostModal({ post, children }: { post: PostData, children: React.R
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           <div className="bg-secondary/30 p-4 rounded-2xl">
             <PostHeader post={post} onFlag={() => {}} />
-            <p className="mt-4 px-4 font-medium whitespace-pre-wrap">{post.content}</p>
+            <p className="mt-4 px-4 font-medium whitespace-pre-wrap"><MentionText text={post.content} /></p>
           </div>
 
           <div className="space-y-4">
@@ -691,7 +721,7 @@ function SinglePostModal({ post, children }: { post: PostData, children: React.R
                     {c.parentName && (
                       <span className="text-xs font-bold text-primary mr-1">@{c.parentName}</span>
                     )}
-                    <span className="text-sm break-words">{c.content}</span>
+                    <span className="text-sm break-words"><MentionText text={c.content} /></span>
                     {c.isQuarantined && (
                       <span className="block text-xs font-bold text-primary mt-1">Pending safety review. Only you can see this.</span>
                     )}
@@ -803,7 +833,7 @@ function CreatePostModal() {
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Post As</label>
-              <Select value={authorType} onValueChange={v => v && setAuthorType(v)}>
+              <Select value={authorType} onValueChange={v => v && setAuthorType(v)} items={{ User: "Personal Account", ...Object.fromEntries(ledProjects.map(p => [p.id, p.name])) }}>
                 <SelectTrigger className="rounded-2xl h-12 px-4 font-bold bg-secondary border-0">
                   <SelectValue />
                 </SelectTrigger>
@@ -845,7 +875,7 @@ function CreatePostModal() {
                 <Input value={tagsStr} onChange={e=>setTagsStr(e.target.value)} placeholder="Required Skills (comma separated)" className="rounded-2xl h-12 px-6" />
                 <div className="flex items-center gap-4">
                   <label className="text-sm font-bold w-24">Expires in:</label>
-                  <Select value={expiry} onValueChange={v => v && setExpiry(v)}>
+                  <Select value={expiry} onValueChange={v => v && setExpiry(v)} items={{ "24h": "24 Hours", "48h": "48 Hours", "1w": "1 Week" }}>
                     <SelectTrigger className="rounded-2xl h-10 px-4 font-bold border border-border">
                       <SelectValue />
                     </SelectTrigger>
