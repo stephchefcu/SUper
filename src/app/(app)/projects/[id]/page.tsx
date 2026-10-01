@@ -60,43 +60,38 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
   const [myRoleTitle, setMyRoleTitle] = useState("");
 
   useEffect(() => {
+    // Everything the page needs to render is read in one parallel round trip; the team roster
+    // (members, then their profiles) fills in afterwards without holding the page.
     async function fetchProject() {
       try {
-        const pRef = doc(db, "projects", params.id);
-        const pSnap = await getDoc(pRef);
-        if (pSnap.exists()) {
-          setProject({ id: pSnap.id, ...pSnap.data() });
+        const [pSnap, memSnap, uMemSnap, followSnap] = await Promise.all([
+          getDoc(doc(db, "projects", params.id)),
+          getDocs(query(collection(db, `projects/${params.id}/members`), limit(60))),
+          user ? getDoc(doc(db, `projects/${params.id}/members`, user.uid)) : Promise.resolve(null),
+          user ? getDoc(doc(db, "users", user.uid, "following", `project_${params.id}`)) : Promise.resolve(null),
+        ]);
+        if (pSnap.exists()) setProject({ id: pSnap.id, ...pSnap.data() });
+        if (uMemSnap?.exists()) {
+          setUserRole(uMemSnap.data().role === "Leader" ? "Leader" : "Member");
+          setMyRoleTitle(uMemSnap.data().roleTitle || "");
         }
+        setFollowing(!!followSnap?.exists());
+        setLoading(false);
 
         // Team: Leaders first, then members with a role title, then everyone else (roster is public)
-        const memSnap = await getDocs(query(collection(db, `projects/${params.id}/members`), limit(60)));
         const members = memSnap.docs.map(d => ({ id: d.id, ...d.data() } as GenericDoc));
+        const chunks: string[][] = [];
+        for (let i = 0; i < members.length; i += 30) chunks.push(members.slice(i, i + 30).map(m => m.id));
+        const snaps = await Promise.all(chunks.map(ids => getDocs(query(collection(db, "users"), where(documentId(), "in", ids)))));
         const profiles = new Map<string, GenericDoc>();
-        for (let i = 0; i < members.length; i += 30) {
-          const ids = members.slice(i, i + 30).map(m => m.id);
-          const snap = await getDocs(query(collection(db, "users"), where(documentId(), "in", ids)));
-          snap.docs.forEach(d => profiles.set(d.id, { id: d.id, ...d.data() }));
-        }
+        snaps.forEach(snap => snap.docs.forEach(d => profiles.set(d.id, { id: d.id, ...d.data() })));
         const rank = (m: GenericDoc) => (m.role === "Leader" ? 0 : m.roleTitle ? 1 : 2);
         setLeaders(members
           .map(m => ({ ...profiles.get(m.id), ...m }))
           .filter(m => !m.isDeleted && !m.isSuspended)
           .sort((a, b) => rank(a) - rank(b)));
-
-        // Check user role
-        if (user) {
-          const uMemRef = doc(db, `projects/${params.id}/members`, user.uid);
-          const uMemSnap = await getDoc(uMemRef);
-          if (uMemSnap.exists()) {
-            setUserRole(uMemSnap.data().role === "Leader" ? "Leader" : "Member");
-            setMyRoleTitle(uMemSnap.data().roleTitle || "");
-          }
-          const followSnap = await getDoc(doc(db, "users", user.uid, "following", `project_${params.id}`));
-          setFollowing(followSnap.exists());
-        }
       } catch (err) {
         console.error(err);
-      } finally {
         setLoading(false);
       }
     }

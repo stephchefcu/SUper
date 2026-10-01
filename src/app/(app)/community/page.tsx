@@ -78,29 +78,24 @@ export default function CommunityPage() {
         pageFull = snap.docs.length === 20;
       }
 
-      // Resolve user votes (No N+1 array reads; scalable concurrent fetch)
-      let userVotes: Record<string, number> = {};
-      if (user && newPosts.length > 0) {
-        const votePromises = newPosts.map(async (p) => {
-           const vSnap = await getDoc(doc(db, `posts/${p.id}/votes`, user.uid));
-           return { id: p.id, vote: vSnap.exists() ? vSnap.data().value : 0 };
-        });
-        const voteResults = await Promise.all(votePromises);
-        userVotes = voteResults.reduce((acc, curr) => ({ ...acc, [curr.id]: curr.vote }), {});
-      }
-
-      const newPostsWithVotes = newPosts.map(p => ({
-        ...p,
-        myVote: userVotes[p.id] || 0
-      }));
-
-      setHasMore(pageFull);
-
+      // Posts show right away; the student's own votes (one read per post, in parallel) fill in after.
+      const withoutVotes = newPosts.map(p => ({ ...p, myVote: 0 }));
       if (isNextPage) {
         // Scores shift between page loads, so the same post can come back: de-duplicate by id.
-        setPosts(prev => [...prev, ...newPostsWithVotes.filter(p => !prev.some(x => x.id === p.id))]);
+        setPosts(prev => [...prev, ...withoutVotes.filter(p => !prev.some(x => x.id === p.id))]);
       } else {
-        setPosts(newPostsWithVotes);
+        setPosts(withoutVotes);
+      }
+      setHasMore(pageFull);
+      setLoading(false);
+
+      if (user && newPosts.length > 0) {
+        const votes = await Promise.all(newPosts.map(async (p) => {
+          const vSnap = await getDoc(doc(db, `posts/${p.id}/votes`, user.uid));
+          return [p.id, vSnap.exists() ? vSnap.data().value : 0] as const;
+        }));
+        const byId = new Map(votes.filter(([, v]) => v));
+        if (byId.size) setPosts(prev => prev.map(p => byId.has(p.id) ? { ...p, myVote: byId.get(p.id) } : p));
       }
     } catch (err) {
       console.error(err);
