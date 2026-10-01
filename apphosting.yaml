@@ -40,3 +40,14 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  # Sentry error tracking (the DSN is public by design: it ships in the browser bundle).
+  - variable: NEXT_PUBLIC_SENTRY_DSN
+    value: "https://86330e1e32dac6f52bfed60896db96fb@o4511692158861312.ingest.de.sentry.io/4512181844246608"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_SENTRY_ENVIRONMENT
+    value: "test"
+    availability:
+      - BUILD
+      - RUNTIME
