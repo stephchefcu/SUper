@@ -17,6 +17,7 @@ import { useSettings } from "@/lib/useSettings";
 import { confirmAction } from "@/components/app-dialogs";
 import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
 import { StorageImage } from "@/components/storage-image";
+import { ReviewStatus } from "@/components/review-status";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -117,10 +118,10 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
   }, [params.id, user, router]);
 
   // Every write on this page goes through a callable; clients cannot write project or member docs.
-  const callFn = async (name: string, payload: Record<string, unknown>) => {
+  const callFn = async (name: string, payload: Record<string, unknown>): Promise<false | { result?: string }> => {
     try {
-      await httpsCallable(functions, name)(payload);
-      return true;
+      const res = await httpsCallable<Record<string, unknown>, { result?: string }>(functions, name)(payload);
+      return res.data || {};
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
       toast.error(e?.message || "Something went wrong.");
@@ -138,9 +139,12 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
       socialLinks: socialLinks.filter(l => l.trim() !== ""),
     });
     if (!ok) return;
-    if (project?.approvalStatus === "Approved") {
+    if (ok.result === "pendingReview") {
       setHasPendingEdit(true);
       toast.success("Changes submitted for review. The live page stays unchanged until approved.");
+    } else if (ok.result === "resubmitted") {
+      setProject(prev => prev ? { ...prev, approvalStatus: "Pending", rejectionReason: undefined, changesRequested: undefined } : prev);
+      toast.success("Resubmitted for review.");
     } else {
       toast.success("Project updated.");
     }
@@ -273,6 +277,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
           
           <TabsContent value="general" className="mt-0 outline-hidden space-y-6">
             <h2 className="text-2xl font-bold border-b border-border pb-4">General Details</h2>
+            <div className="max-w-2xl"><ReviewStatus status={project.approvalStatus} rejectionReason={project.rejectionReason} changesNote={project.changesRequested?.note} /></div>
             {hasPendingEdit && (
               <div className="max-w-2xl rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm font-medium">
                 Changes pending review. The live project page stays unchanged until an admin approves them.

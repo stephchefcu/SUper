@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LayoutDashboard, Calendar, Folder, Users, Gamepad2, Sparkles, User, ShieldAlert, LogOut, Menu, X, Search, ChevronLeft, ChevronRight, Clock, RotateCcw, Mail } from "lucide-react";
+import { LayoutDashboard, Calendar, Folder, Users, Gamepad2, Sparkles, User, ShieldAlert, LogOut, Menu, X, Search, PanelLeftClose, PanelLeftOpen, Clock, RotateCcw, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { FeedbackButton } from "@/components/feedback-button";
@@ -186,20 +186,24 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const role = user.role || "Student";
 
-  const SidebarContent = ({ isCollapsed = false }: { isCollapsed?: boolean }) => (
+  // Collapsing only animates the width: every row keeps its icon in the same place and the labels
+  // fade, so nothing jumps. Collapsed, the expand button takes the logo's place at the top.
+  const SidebarContent = ({ isCollapsed = false, canToggle = true }: { isCollapsed?: boolean; canToggle?: boolean }) => (
     <>
-      <div className={`h-16 flex items-center ${isCollapsed ? 'justify-center' : 'px-6 justify-between'} border-b border-border shrink-0`}>
-        <Link href="/dashboard" className="text-2xl font-black tracking-tight">
-          <span className="text-primary">SU</span>{!isCollapsed && "per"}
+      <div className="relative flex h-16 shrink-0 items-center border-b border-border px-3">
+        <Link href="/dashboard" aria-label="SUper home"
+          className={`px-2.5 text-2xl font-black tracking-tight whitespace-nowrap transition-opacity duration-200 ${isCollapsed && canToggle ? "pointer-events-none opacity-0" : "opacity-100"}`}>
+          <span className="text-primary">SU</span><span className={`transition-opacity duration-200 ${isCollapsed ? "opacity-0" : "opacity-100"}`}>per</span>
         </Link>
-        {!isCollapsed && (
-          <Button variant="ghost" size="icon" onClick={toggleSidebar} className="hidden lg:flex text-muted-foreground hover:text-foreground">
-            <ChevronLeft className="h-5 w-5" />
+        {canToggle && (
+          <Button variant="ghost" size="icon" onClick={toggleSidebar} aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className={`absolute top-1/2 -translate-y-1/2 text-muted-foreground transition-[left,right] duration-300 hover:text-foreground ${isCollapsed ? "left-4" : "right-3"}`}>
+            {isCollapsed ? <PanelLeftOpen className="size-5" /> : <PanelLeftClose className="size-5" />}
           </Button>
         )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
+      <nav className="flex-1 space-y-1 overflow-x-hidden overflow-y-auto px-3 py-4">
         <NavItem isCollapsed={isCollapsed} href="/dashboard" icon={<LayoutDashboard size={20} />} label="Dashboard" pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/events" icon={<Calendar size={20} />} label="Events" pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/projects" icon={<Folder size={20} />} label="SU Projects" pathname={pathname} />
@@ -209,30 +213,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <NavItem isCollapsed={isCollapsed} href="/profile" icon={<User size={20} />} label="Profile" pathname={pathname} />
       </nav>
 
-      <div className="p-4 border-t border-border space-y-2 shrink-0 flex flex-col items-center">
+      <div className="shrink-0 space-y-1 overflow-hidden border-t border-border px-3 py-3">
         {role === "SuperAdmin" && (
-          <Link href="/admin" className="w-full">
-            <Button variant="ghost" className={`w-full ${isCollapsed ? 'justify-center px-0' : 'justify-start'} ${pathname.startsWith("/admin") ? "text-foreground bg-secondary" : "text-muted-foreground hover:text-foreground"}`}>
-              <ShieldAlert className={`${isCollapsed ? '' : 'mr-2'} h-5 w-5`} />
-              {!isCollapsed && "Admin Portal"}
-            </Button>
-          </Link>
+          <NavItem isCollapsed={isCollapsed} href="/admin" icon={<ShieldAlert size={20} />} label="Admin" pathname={pathname} />
         )}
-        <Button onClick={logOut} variant="ghost" className={`w-full ${isCollapsed ? 'justify-center px-0' : 'justify-start'} text-destructive hover:text-destructive hover:bg-destructive/10`}>
-          <LogOut className={`${isCollapsed ? '' : 'mr-2'} h-5 w-5`} />
-          {!isCollapsed && "Log Out"}
-        </Button>
-        {!isCollapsed && (
-          <div className="flex gap-3 pt-1 text-xs text-muted-foreground">
-            <Link href="/terms" className="hover:text-foreground">Terms</Link>
-            <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
-          </div>
-        )}
-        {isCollapsed && (
-          <Button variant="ghost" size="icon" onClick={toggleSidebar} className="hidden lg:flex mt-2 text-muted-foreground hover:text-foreground">
-            <ChevronRight className="h-5 w-5" />
-          </Button>
-        )}
+        <button onClick={logOut} title={isCollapsed ? "Log out" : undefined}
+          className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+          <LogOut size={20} className="shrink-0" />
+          <span className={`transition-opacity duration-200 ${isCollapsed ? "opacity-0" : "opacity-100"}`}>Log out</span>
+        </button>
+        <div className={`flex gap-3 px-3.5 pt-1 text-xs whitespace-nowrap text-muted-foreground transition-opacity duration-200 ${isCollapsed ? "pointer-events-none opacity-0" : "opacity-100"}`}>
+          <Link href="/terms" className="hover:text-foreground">Terms</Link>
+          <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
+        </div>
       </div>
     </>
   );
@@ -240,8 +233,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-screen bg-background overflow-hidden relative">
       {/* Desktop Sidebar */}
-      <aside className={`${sidebarCollapsed || isTablet ? 'w-20' : 'w-64'} transition-all duration-300 border-r border-border bg-white flex-col hidden md:flex`}>
-        <SidebarContent isCollapsed={sidebarCollapsed || isTablet} />
+      <aside className={`${sidebarCollapsed || isTablet ? "w-[72px]" : "w-64"} hidden shrink-0 flex-col overflow-hidden border-r border-border bg-background transition-[width] duration-300 ease-out md:flex`}>
+        <SidebarContent isCollapsed={sidebarCollapsed || isTablet} canToggle={!isTablet} />
       </aside>
 
       {/* Mobile [ More ] sheet: the pages that don't fit in the bottom tab bar */}
@@ -286,10 +279,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               onClick={() => document.dispatchEvent(new CustomEvent("open-search"))}
             >
               <Search className="w-4 h-4" />
-              <span>Search...</span>
-              <kbd className="ml-auto pointer-events-none inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground opacity-100">
-                <span className="text-xs">⌘</span>K
-              </kbd>
+              <span>Search</span>
             </Button>
             {/* Mobile Search Icon */}
             <Button 
@@ -347,11 +337,10 @@ function MobileNavItem({ href, icon, label, pathname }: { href: string; icon: Re
 function NavItem({ href, icon, label, pathname, isCollapsed }: { href: string; icon: React.ReactNode; label: string; pathname: string; isCollapsed?: boolean }) {
   const isActive = pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
   return (
-    <Link href={href} title={isCollapsed ? label : undefined}>
-      <span className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'} px-3 py-2.5 rounded-2xl text-sm font-semibold transition-colors btn-spring ${isActive ? "text-foreground bg-secondary shadow-xs" : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"}`}>
-        {icon}
-        {!isCollapsed && label}
-      </span>
+    <Link href={href} title={isCollapsed ? label : undefined} aria-current={isActive ? "page" : undefined}
+      className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors ${isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+      <span className="shrink-0">{icon}</span>
+      <span className={`transition-opacity duration-200 ${isCollapsed ? "opacity-0" : "opacity-100"}`}>{label}</span>
     </Link>
   );
 }

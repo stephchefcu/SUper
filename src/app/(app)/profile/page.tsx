@@ -26,6 +26,7 @@ import { ImageUpload } from "@/components/image-upload";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { StorageImage } from "@/components/storage-image";
+import { stripMarkdown } from "@/components/chat-markdown";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -300,16 +301,16 @@ export default function ProfilePage() {
       {/* 2. Tab Navigation Area */}
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="w-full gap-6">
         <TabsList className="flex h-auto! w-full snap-x justify-start gap-2 overflow-x-auto bg-transparent p-0 no-scrollbar">
-          <TabsTrigger value="overview" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
+          <TabsTrigger value="overview" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
             Overview
           </TabsTrigger>
-          <TabsTrigger value="tickets" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
+          <TabsTrigger value="tickets" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
             <QrCode /> My Tickets
           </TabsTrigger>
-          <TabsTrigger value="vault" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
+          <TabsTrigger value="vault" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
             <Bookmark /> Private Vault
           </TabsTrigger>
-          <TabsTrigger value="settings" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
+          <TabsTrigger value="settings" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
             <Settings /> Settings
           </TabsTrigger>
         </TabsList>
@@ -408,10 +409,10 @@ export default function ProfilePage() {
               {reports.map(r => (
                 <div key={r.id} className="bg-white p-6 rounded-3xl border border-border space-y-3 shadow-xs hover:border-primary transition-colors cursor-pointer btn-spring">
                   <div className="flex justify-between items-start">
-                    <h4 className="font-bold text-lg leading-tight pr-4">{r.generatedTitle || "MindSpark Report"}</h4>
+                    <h4 className="font-bold text-lg leading-tight pr-4">{stripMarkdown(r.generatedTitle || "MindSpark Report")}</h4>
                     <span className="text-xs font-bold text-primary bg-primary/10 px-2 py-1 rounded-md capitalize shrink-0">{r.aiPersona}Spark</span>
                   </div>
-                  <p className="text-sm font-medium text-muted-foreground line-clamp-3">{r.theVerdict}</p>
+                  <p className="text-sm font-medium text-muted-foreground line-clamp-3">{stripMarkdown(r.theVerdict)}</p>
                   <p className="text-xs font-bold text-muted-foreground mt-2">
                     {r.createdAt?.toDate ? r.createdAt.toDate().toLocaleDateString() : "Just now"}
                   </p>
@@ -604,7 +605,7 @@ export default function ProfilePage() {
                   </div>
                 )}
                 <label className="flex items-center gap-3 text-sm font-medium cursor-pointer">
-                  <input type="checkbox" checked={deletePosts} onChange={e => setDeletePosts(e.target.checked)} className="h-4 w-4 accent-[#8A0029]" />
+                  <input type="checkbox" checked={deletePosts} onChange={e => setDeletePosts(e.target.checked)} className="h-4 w-4 accent-primary" />
                   Also delete my posts and comments
                 </label>
               </div>

@@ -495,6 +495,81 @@ describe("admin callables", () => {
     assert.equal(audit.size, 1);
   });
 
+  test("an event is only approved under a live project and before it starts", async () => {
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    const leader = id("leader");
+    await createTestUser(leader);
+
+    const archivedProject = await makeProject(leader, { approvalStatus: "Archived" });
+    const orphan = await makeEvent(archivedProject, { approvalStatus: "Pending" });
+    const res1 = await call("adminDecideSubmission", { kind: "event", id: orphan, decision: "approve" }, { token: adminToken });
+    assert.equal(res1.error?.status, "FAILED_PRECONDITION");
+    assert.equal((await eventDoc(orphan)).approvalStatus, "Pending");
+
+    const liveProject = await makeProject(leader);
+    const started = await makeEvent(liveProject, { approvalStatus: "Pending", startDateTime: Timestamp.fromMillis(Date.now() - HOUR) });
+    const res2 = await call("adminDecideSubmission", { kind: "event", id: started, decision: "approve" }, { token: adminToken });
+    assert.equal(res2.error?.status, "FAILED_PRECONDITION");
+
+    const ok = await makeEvent(liveProject, { approvalStatus: "Pending" });
+    const res3 = await call("adminDecideSubmission", { kind: "event", id: ok, decision: "approve" }, { token: adminToken });
+    assert.ok(res3.data, JSON.stringify(res3.error));
+    assert.equal((await eventDoc(ok)).approvalStatus, "Approved");
+  });
+
+  test("two admins deciding the same submission at once: exactly one decision lands", async () => {
+    const [a1, a2] = await Promise.all([
+      createTestUser(id("admin"), { claims: { role: "SuperAdmin" } }),
+      createTestUser(id("admin"), { claims: { role: "SuperAdmin" } }),
+    ]);
+    const leader = id("leader");
+    await createTestUser(leader);
+    const projectId = await makeProject(leader, { approvalStatus: "Pending" });
+    const results = await Promise.all([
+      call("adminDecideSubmission", { kind: "project", id: projectId, decision: "approve" }, { token: a1 }),
+      call("adminDecideSubmission", { kind: "project", id: projectId, decision: "reject", note: "Not a fit" }, { token: a2 }),
+    ]);
+    assert.equal(results.filter((r) => r.data).length, 1, JSON.stringify(results));
+    const audit = await db.collection("auditLog").where("targetId", "==", projectId).get();
+    assert.equal(audit.size, 1);
+  });
+
+  test("rejecting needs a reason; resubmitting a rejected project clears it and returns to the queue", async () => {
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    const leader = id("leader");
+    const leaderToken = await createTestUser(leader);
+    const projectId = await makeProject(leader, { approvalStatus: "Pending", name: "Chess Club", category: "Games" });
+
+    const noReason = await call("adminDecideSubmission", { kind: "project", id: projectId, decision: "reject" }, { token: adminToken });
+    assert.equal(noReason.error?.status, "INVALID_ARGUMENT");
+
+    const rejected = await call("adminDecideSubmission", { kind: "project", id: projectId, decision: "reject", note: "Add a description" }, { token: adminToken });
+    assert.ok(rejected.data, JSON.stringify(rejected.error));
+    assert.equal((await db.doc(`projects/${projectId}`).get()).data().rejectionReason, "Add a description");
+    const notes = await db.collection("notifications").where("receiverId", "==", leader).where("type", "==", "ProjectRejected").get();
+    assert.equal(notes.size, 1);
+
+    const resubmit = await withCleanClassifier(() => call("editProject", {
+      projectId, name: "Chess Club", category: "Games", description: "Weekly games and a spring tournament.", socialLinks: [],
+    }, { token: leaderToken }));
+    assert.equal(resubmit.data?.result, "resubmitted", JSON.stringify(resubmit.error));
+    const after = (await db.doc(`projects/${projectId}`).get()).data();
+    assert.equal(after.approvalStatus, "Pending");
+    assert.equal(after.rejectionReason, undefined);
+  });
+
+  test("an edit can't be approved once its event was cancelled", async () => {
+    const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { status: "Cancelled" });
+    await db.doc(`events/${eventId}/private/pendingEdit`).set({ type: "eventEdit", eventId, fields: { title: "New title" } });
+    const res = await call("adminDecideSubmission", { kind: "eventEdit", id: eventId, decision: "approve" }, { token: admin });
+    assert.equal(res.error?.status, "FAILED_PRECONDITION");
+    const reject = await call("adminDecideSubmission", { kind: "eventEdit", id: eventId, decision: "reject", note: "Event was cancelled" }, { token: admin });
+    assert.ok(reject.data, JSON.stringify(reject.error));
+  });
+
   test("suspendUser: claim set, registration cancelled with waitlist promoted, sole-led project archived", async () => {
     const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
     const bad = id("bad");

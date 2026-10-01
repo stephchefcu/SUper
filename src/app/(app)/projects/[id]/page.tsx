@@ -2,6 +2,7 @@
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BackLink, PageMessage } from "@/components/page-header";
+import { ReviewStatus } from "@/components/review-status";
 import { EventCard } from "@/components/event-card";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -175,6 +176,11 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
     <div className="mx-auto max-w-4xl space-y-6 pb-16">
       <BackLink href="/projects" label="Projects" />
 
+      {userRole === "Leader" && (
+        <ReviewStatus status={project.approvalStatus} rejectionReason={project.rejectionReason}
+          changesNote={project.changesRequested?.note} editHref={`/projects/${params.id}/manage`} />
+      )}
+
       {/* 1. Hero */}
       <div className="flex flex-col items-center gap-6 rounded-3xl border border-border bg-card p-6 text-center md:flex-row md:items-start md:p-8 md:text-left">
         <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-primary/10 text-4xl font-bold text-primary md:size-28">
@@ -205,7 +211,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
 
           {/* 2. Smart Action Bar */}
           <div className="flex flex-wrap items-center justify-center gap-2 border-t border-border pt-4 md:justify-start">
-            {userRole === "none" && (
+            {userRole === "none" && project.approvalStatus === "Approved" && (
               <Button onClick={handleJoin}>Join project</Button>
             )}
 

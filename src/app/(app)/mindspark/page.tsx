@@ -1,12 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Compass, Target, GraduationCap, ArrowRight, Zap, MessageSquare } from "lucide-react";
+import { Compass, Target, GraduationCap, ArrowRight, Zap } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
-import { db } from "@/lib/firebase";
-import { collection, query, where, orderBy, onSnapshot } from "firebase/firestore";
 
 // Mirrors the server's lazy daily reset (functions: spendSparks, Asia/Tashkent day).
 const SPARKS_PER_DAY = 20;
@@ -23,23 +20,11 @@ export default function MindSparkHubPage() {
   const account = user?.userData || {};
   const resetToday = tashkentDay(account.lastTokenReset?.toMillis?.() ?? 0) === tashkentDay(Date.now());
   const sparks: number = resetToday ? (account.dailyAiTokens ?? SPARKS_PER_DAY) : SPARKS_PER_DAY;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [sessions, setSessions] = useState<any[]>([]);
-
-  useEffect(() => {
-    if (!user) return;
-    const q = query(collection(db, "mindspark_sessions"), where("userId", "==", user.uid), orderBy("updatedAt", "desc"));
-    const unsub = onSnapshot(q, (snap) => {
-      setSessions(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
-    return () => unsub();
-  }, [user]);
-
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       <PageHeader
         title="MindSpark"
-        description="AI counselors that know your profile. Ask about majors, activities and universities."
+        description="AI counselors that know your profile. Each one keeps its own conversations."
         actions={
           <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-sm" title="Each message uses Sparks. They refill every day.">
             <Zap className="size-4 text-primary" />
@@ -62,31 +47,6 @@ export default function MindSparkHubPage() {
         ))}
       </div>
 
-      <section className="space-y-3">
-        <h2 className="text-xl font-bold tracking-tight">Your sessions</h2>
-        {sessions.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-            Conversations you start are saved here.
-          </p>
-        ) : (
-          <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-            {sessions.map((session) => (
-              <Link key={session.id} href={`/mindspark/chat?agent=${session.aiPersona}&session=${session.id}`} className="flex items-center gap-3 p-4 transition-colors hover:bg-muted/50">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground">
-                  <MessageSquare className="size-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{session.sessionTitle}</p>
-                  <p className="text-sm text-muted-foreground capitalize">
-                    {session.aiPersona}Spark · {session.updatedAt?.toDate ? session.updatedAt.toDate().toLocaleDateString() : "Just now"}
-                  </p>
-                </div>
-                <ArrowRight className="size-4 text-muted-foreground" />
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
     </div>
   );
 }

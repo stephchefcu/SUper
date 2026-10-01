@@ -1899,6 +1899,7 @@ export const generateMindsparkReport = functions
         config: {
           systemInstruction:
             'Turn this counseling conversation into a short action plan for the student. Write in the language the student used. ' +
+            'Every field is plain text: no Markdown, asterisks, bullets or numbering inside the strings. ' +
             'topicTags: choose up to 5 tags that describe the conversation, ONLY from this list (copy exactly): ' +
             JSON.stringify(allowedTags.slice(0, 300)) + '. Never include contact details or anything unsafe.' + MINDSPARK_GUARDRAILS,
           responseMimeType: 'application/json',
@@ -1919,11 +1920,13 @@ export const generateMindsparkReport = functions
         },
       });
       const report = JSON.parse(response.text || '');
+      // Plain text only: drop any Markdown emphasis or list markers the model adds anyway.
+      const plain = (t: string) => t.replace(/\*\*|__/g, '').replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim();
       const asStrings = (v: unknown, max: number, len: number) =>
-        (Array.isArray(v) ? v : []).filter((s) => typeof s === 'string').slice(0, max).map((s: string) => s.slice(0, len));
+        (Array.isArray(v) ? v : []).filter((s) => typeof s === 'string').slice(0, max).map((s: string) => plain(s).slice(0, len));
       const doc = {
-        generatedTitle: String(report.title || 'MindSpark Report').slice(0, 120),
-        theVerdict: String(report.theVerdict || '').slice(0, 1000),
+        generatedTitle: plain(String(report.title || 'MindSpark Report')).slice(0, 120),
+        theVerdict: plain(String(report.theVerdict || '')).slice(0, 1000),
         reasoningBullets: asStrings(report.reasoningBullets, 3, 400),
         nextSteps: asStrings(report.nextSteps, 5, 400),
         topicTags: [...new Set(asStrings(report.topicTags, 10, 100).filter((t) => allowedSet.has(t)))].slice(0, 5),
@@ -3102,8 +3105,11 @@ export const editProject = functions.https.onCall(reported('editProject', async 
     return { result: 'updated' };
   }
   if (status === 'Rejected') {
-    // Edit & Resubmit
-    await projectRef.update({ ...fields, approvalStatus: 'Pending', updatedAt: FieldValue.serverTimestamp() });
+    // Edit & Resubmit: back in the queue, without the old decision
+    await projectRef.update({
+      ...fields, approvalStatus: 'Pending', rejectionReason: FieldValue.delete(), changesRequested: FieldValue.delete(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
     return { result: 'resubmitted' };
   }
   if (status === 'Approved') {
@@ -3242,7 +3248,8 @@ export const editEvent = functions.https.onCall(reported('editEvent', async (dat
   }
   if (event.approvalStatus === 'Rejected') {
     await eventRef.update({
-      ...fields, approvalStatus: 'Pending', rejectionReason: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp(),
+      ...fields, approvalStatus: 'Pending', rejectionReason: FieldValue.delete(), changesRequested: FieldValue.delete(),
+      updatedAt: FieldValue.serverTimestamp(),
     });
     return { result: 'resubmitted' };
   }
@@ -3455,6 +3462,11 @@ export const adminDecideSubmission = functions.https.onCall(reported('adminDecid
     const edit = editSnap.data();
     const live = liveSnap.data();
     if (!edit || !live) throw new functions.https.HttpsError('not-found', 'This edit was already handled.');
+    // An edit can only go live on a project / event that is itself still live.
+    if (decision === 'approve' && (live.approvalStatus !== 'Approved' || (isEvent && live.status === 'Cancelled'))) {
+      throw new functions.https.HttpsError('failed-precondition',
+        `This ${isEvent ? 'event' : 'project'} is no longer live (${isEvent && live.status === 'Cancelled' ? 'cancelled' : String(live.approvalStatus).toLowerCase()}). Reject the edit instead.`);
+    }
     const batch = db.batch();
     // A changed virtual link reaches attendees through onEventUpdate's EventUpdate.
     if (decision === 'approve') batch.update(liveRef, { ...edit.fields, updatedAt: FieldValue.serverTimestamp() });
@@ -3476,19 +3488,36 @@ export const adminDecideSubmission = functions.https.onCall(reported('adminDecid
   }
 
   const ref = db.collection(kind === 'project' ? 'projects' : 'events').doc(id);
-  const item = (await ref.get()).data();
-  if (!item) throw new functions.https.HttpsError('not-found', 'Submission not found.');
-  if (item.approvalStatus !== 'Pending') throw new functions.https.HttpsError('failed-precondition', 'This submission was already decided.');
+  // One transaction: two admins deciding the same submission at once can't both succeed.
+  const item = await db.runTransaction(async (t) => {
+    const current = (await t.get(ref)).data();
+    if (!current) throw new functions.https.HttpsError('not-found', 'Submission not found.');
+    if (current.approvalStatus !== 'Pending') {
+      throw new functions.https.HttpsError('failed-precondition', 'This submission was already decided.');
+    }
+    if (kind === 'event' && decision === 'approve') {
+      // An event goes live only under a live project, and only before it starts.
+      const project = (await t.get(db.collection('projects').doc(current.projectId))).data();
+      if (project?.approvalStatus !== 'Approved') {
+        throw new functions.https.HttpsError('failed-precondition',
+          `Its project isn't live (${String(project?.approvalStatus || 'missing').toLowerCase()}). Reject the event instead.`);
+      }
+      if ((current.startDateTime?.toMillis?.() ?? 0) <= Date.now()) {
+        throw new functions.https.HttpsError('failed-precondition', 'This event has already started. Reject it instead.');
+      }
+    }
 
-  if (decision === 'approve') {
-    await ref.update({ approvalStatus: 'Approved', approvedAt: FieldValue.serverTimestamp(), approvedBy: adminId, changesRequested: FieldValue.delete() });
-  } else if (decision === 'reject') {
-    // Soft delete: rejected items are kept for history, never hard-deleted.
-    await ref.update({ approvalStatus: 'Rejected', rejectionReason: note, rejectedAt: FieldValue.serverTimestamp() });
-  } else {
-    // Stays Pending; the creator edits it and it keeps its place in the queue with an "Updated" badge.
-    await ref.update({ changesRequested: { note, at: FieldValue.serverTimestamp() } });
-  }
+    if (decision === 'approve') {
+      t.update(ref, { approvalStatus: 'Approved', approvedAt: FieldValue.serverTimestamp(), approvedBy: adminId, changesRequested: FieldValue.delete() });
+    } else if (decision === 'reject') {
+      // Soft delete: rejected items are kept for history, never hard-deleted.
+      t.update(ref, { approvalStatus: 'Rejected', rejectionReason: note, rejectedAt: FieldValue.serverTimestamp(), changesRequested: FieldValue.delete() });
+    } else {
+      // Stays Pending; the creator edits it and it keeps its place in the queue with an "Updated" badge.
+      t.update(ref, { changesRequested: { note, at: FieldValue.serverTimestamp() } });
+    }
+    return current;
+  });
 
   const name = item.name || item.title || 'your submission';
   const receivers = kind === 'project'

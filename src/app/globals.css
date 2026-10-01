@@ -14,7 +14,7 @@
   --popover: #FFFFFF;
   --popover-foreground: #0A0A0A;
 
-  --primary: #8A0029;
+  --primary: #9B111E;
   --primary-foreground: #FFFFFF;
 
   --secondary: #F4F4F5;
@@ -34,7 +34,7 @@
 
   --border: #E5E7EB;
   --input: #D4D7DD;
-  --ring: #8A0029;
+  --ring: #9B111E;
 
   --radius: 0.625rem;
 }
