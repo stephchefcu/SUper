@@ -76,52 +76,73 @@ export function SnakeGame({ onGameOver }: { onGameOver: (score: number) => void 
   );
 }
 
+// Reflex Tester: best of 5 rounds. Clicking before green, or a reaction under 100 ms (a false start
+// or a spoof), restarts that round. Score = 1000 - average reaction time. The server also checks that
+// the five rounds took a realistic amount of time.
+const REFLEX_ROUNDS = 5;
+const MIN_HUMAN_REACTION_MS = 100;
+
 export function ReflexGame({ onGameOver }: { onGameOver: (score: number) => void }) {
-  const [state, setState] = useState<"waiting" | "ready" | "done">("waiting");
-  const [startTime, setStartTime] = useState(0);
-  const [resultMs, setResultMs] = useState(0);
-  
+  const [state, setState] = useState<"waiting" | "ready" | "result" | "done">("waiting");
+  const [times, setTimes] = useState<number[]>([]);
+  const [message, setMessage] = useState("");
+  const readyAt = useRef(0);
+
   useEffect(() => {
-    if (state === "waiting") {
-      const delay = Math.random() * 3000 + 2000; // 2s - 5s
-      const timer = setTimeout(() => {
-        setState("ready");
-        setStartTime(Date.now());
-      }, delay);
-      return () => clearTimeout(timer);
-    }
-  }, [state]);
-  
+    if (state !== "waiting") return;
+    const timer = setTimeout(() => {
+      readyAt.current = performance.now();
+      setState("ready");
+    }, Math.random() * 3000 + 2000); // 2-5 s
+    return () => clearTimeout(timer);
+  }, [state, times.length]);
+
   const handleClick = () => {
     if (state === "waiting") {
-      alert("Too early!");
+      setMessage("Too early! This round starts again.");
+      setState("result");
+      setTimeout(() => setState("waiting"), 1000);
+      return;
+    }
+    if (state !== "ready") return;
+    const ms = Math.round(performance.now() - readyAt.current);
+    if (ms < MIN_HUMAN_REACTION_MS) {
+      setMessage("False start. This round starts again.");
+      setState("result");
+      setTimeout(() => setState("waiting"), 1000);
+      return;
+    }
+    const next = [...times, ms];
+    setTimes(next);
+    setMessage(`${ms} ms`);
+    if (next.length >= REFLEX_ROUNDS) {
+      const avg = Math.round(next.reduce((sum, t) => sum + t, 0) / next.length);
+      setMessage(`Average: ${avg} ms`);
       setState("done");
-      setResultMs(9999);
-      onGameOver(0);
-    } else if (state === "ready") {
-      const ms = Date.now() - startTime;
-      setState("done");
-      setResultMs(ms);
-      const score = Math.max(0, 1000 - ms);
-      onGameOver(score);
+      onGameOver(Math.max(0, 1000 - avg));
+    } else {
+      setState("result");
+      setTimeout(() => setState("waiting"), 1000);
     }
   };
-  
+
   return (
     <div className="flex flex-col items-center">
-      <div className="text-xl font-bold mb-4 text-primary">Wait for green...</div>
-      <div 
+      <div className="text-xl font-bold mb-4 text-primary">Round {Math.min(times.length + 1, REFLEX_ROUNDS)} of {REFLEX_ROUNDS}</div>
+      <div
         onClick={handleClick}
-        className={`w-full max-w-sm h-64 rounded-3xl flex items-center justify-center cursor-pointer transition-colors shadow-sm border border-border ` + (state === "ready" ? "bg-green-500" : state === "done" ? "bg-secondary" : "bg-red-500")}
+        className={`w-full max-w-sm h-64 rounded-3xl flex items-center justify-center cursor-pointer transition-colors shadow-sm border border-border select-none ${state === "ready" ? "bg-green-500" : state === "waiting" ? "bg-red-500" : "bg-secondary"}`}
       >
-        {state === "waiting" && <span className="text-3xl font-black text-white text-center p-4">Wait for Green...</span>}
-        {state === "ready" && <span className="text-4xl font-black text-white text-center p-4">CLICK NOW!</span>}
-        {state === "done" && <span className="text-3xl font-black text-foreground text-center p-4">{resultMs < 9999 ? `${resultMs} ms` : "Failed!"}</span>}
+        <span className={`text-3xl font-black text-center p-4 ${state === "waiting" || state === "ready" ? "text-white" : "text-foreground"}`}>
+          {state === "waiting" ? "Wait for green..." : state === "ready" ? "CLICK NOW!" : message}
+        </span>
       </div>
+      {times.length > 0 && (
+        <p className="mt-4 text-sm text-muted-foreground font-medium">{times.map(t => `${t} ms`).join("  ·  ")}</p>
+      )}
     </div>
   );
 }
-
 
 export function BrainMatchGame({ onGameOver }: { onGameOver: (score: number) => void }) {
   const [cards, setCards] = useState<{id: number, val: string, flipped: boolean, matched: boolean}[]>([]);

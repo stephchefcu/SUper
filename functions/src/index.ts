@@ -332,7 +332,7 @@ const GAME_LIMITS: Record<string, GameLimits> = {
   pixelsprint: { minDuration: 1.5, maxScorePerSecond: 80, maxScore: 1000000 }, // 100 per obstacle, ~1.8s apart
   grid2048: { minDuration: 2, maxScorePerSecond: 300, maxScore: 4000000 },
   brainmatch: { minDuration: 5, maxScorePerSecond: 600, maxScore: 3000 },     // 8 pairs, 3000 minus time and misses
-  reflextester: { minDuration: 2, maxScorePerSecond: 450, maxScore: 900 },    // 1000 - ms; under 100 ms is a false start
+  reflextester: { minDuration: 10, maxScorePerSecond: 100, maxScore: 900 },  // best of 5 (2-5 s waits); 1000 - avg ms; < 100 ms is a false start
   wordsprint: { minDuration: 4, maxScorePerSecond: 500, maxScore: 2000 },     // 10 x WPM; 200 WPM ceiling
 };
 const GAME_SESSION_MAX_AGE_MS = 30 * MINUTE;
@@ -814,7 +814,7 @@ export const decideCollabApplicant = functions.https.onCall(reported('decideColl
   // Status change and notification commit together. Deciding one applicant never closes the
   // Collab: the author closes it (or it expires), and Pending applicants can be decided afterwards.
   await db.runTransaction(async (t) => {
-    const [postSnap, appSnap] = await Promise.all([t.get(postRef), t.get(applicantRef)]);
+    const [postSnap, appSnap, applicantAccount] = await Promise.all([t.get(postRef), t.get(applicantRef), t.get(accountRef(applicantId))]);
     const post = postSnap.data();
     if (!post || post.postType !== 'Collab') throw new functions.https.HttpsError('not-found', 'Collab not found.');
     if (post.authorId !== uid) {
@@ -826,7 +826,7 @@ export const decideCollabApplicant = functions.https.onCall(reported('decideColl
     t.update(applicantRef, { status: decision, decidedAt: FieldValue.serverTimestamp() });
 
     // SUper has no DMs: an accepted applicant reaches the author through the profile's social links.
-    t.set(db.collection('notifications').doc(), notificationDoc(decision === 'Accepted'
+    if (prefAllows(applicantAccount, 'applicationUpdates')) t.set(db.collection('notifications').doc(), notificationDoc(decision === 'Accepted'
       ? {
         receiverId: applicantId,
         senderId: uid,
@@ -912,6 +912,7 @@ export const onApplicantCreate = functions.firestore
   .onCreate(reported('onApplicantCreate', async (snap, context) => {
     const post = (await db.collection('posts').doc(context.params.postId).get()).data();
     if (!post) return null;
+    if (!prefAllows(await accountRef(post.authorId).get(), 'collabRequests')) return null;
     // The pitch is not copied into the notification.
     await db.collection('notifications').add(notificationDoc({
       receiverId: post.authorId,
@@ -1592,8 +1593,10 @@ async function runArchiveCascade(projectId: string) {
 
   // Pending role applications are Declined.
   const appsSnap = await db.collection(`projects/${projectId}/applicants`).where('status', '==', 'Pending').get();
-  for (const appDoc of appsSnap.docs) {
+  const applicantAccounts = appsSnap.empty ? [] : await db.getAll(...appsSnap.docs.map((a) => accountRef(a.data().userId || a.id)));
+  for (const [i, appDoc] of appsSnap.docs.entries()) {
     ops.push((b) => b.update(appDoc.ref, { status: 'Declined', decidedAt: FieldValue.serverTimestamp() }));
+    if (!prefAllows(applicantAccounts[i], 'applicationUpdates')) continue;
     ops.push((b) => b.set(db.collection('notifications').doc(), notificationDoc({
       receiverId: appDoc.data().userId || appDoc.id,
       senderId: projectId,
@@ -2209,6 +2212,12 @@ function requireBoolean(value: unknown, field: string): boolean {
   }
   return value;
 }
+
+// Notification preferences (/private/account notificationPrefs): a type that is turned off is not sent.
+type NotificationPref = 'eventReminders' | 'applicationUpdates' | 'collabRequests' | 'mentions';
+const accountRef = (uid: string) => db.doc(`users/${uid}/private/account`);
+const prefAllows = (account: FirebaseFirestore.DocumentSnapshot | undefined, pref: NotificationPref) =>
+  account?.data()?.notificationPrefs?.[pref] !== false;
 
 // Standard notification shape (Notification Data Schema): server-created, 90-day TTL via expireAt.
 function notificationDoc(fields: { receiverId: string; senderId: string; type: string; message: string; linkUrl?: string }) {
@@ -3058,8 +3067,8 @@ export const decideRoleApplication = functions.https.onCall(reported('decideRole
   const memberRef = projectRef.collection('members').doc(applicantId);
 
   await db.runTransaction(async (t) => {
-    const [projectSnap, applicationSnap, memberSnap] = await Promise.all([
-      t.get(projectRef), t.get(applicationRef), t.get(memberRef),
+    const [projectSnap, applicationSnap, memberSnap, applicantAccount] = await Promise.all([
+      t.get(projectRef), t.get(applicationRef), t.get(memberRef), t.get(accountRef(applicantId)),
     ]);
     const application = applicationSnap.data();
     if (!application || application.status !== 'Pending') {
@@ -3082,7 +3091,7 @@ export const decideRoleApplication = functions.https.onCall(reported('decideRole
         });
       }
     }
-    t.set(db.collection('notifications').doc(), notificationDoc({
+    if (prefAllows(applicantAccount, 'applicationUpdates')) t.set(db.collection('notifications').doc(), notificationDoc({
       receiverId: applicantId,
       senderId: projectId,
       type: decision === 'Accepted' ? 'ApplicationAccepted' : 'ApplicationDeclined',

@@ -323,7 +323,9 @@ describe("submitScore (submitGameScore)", () => {
     // Brain Match cannot be finished in under 5 seconds.
     assert.equal((await submit(token, "brainmatch", 2900, await play(u, token, "brainmatch", 2))).error?.status, "PERMISSION_DENIED");
     // A realistic score passes.
-    assert.ok((await submit(token, "reflextester", 750, await play(u, token, "reflextester", 5))).data);
+    // Five rounds with 2-5 s waits can't be done in under 10 seconds.
+    assert.equal((await submit(token, "reflextester", 750, await play(u, token, "reflextester", 5))).error?.status, "PERMISSION_DENIED");
+    assert.ok((await submit(token, "reflextester", 750, await play(u, token, "reflextester", 15))).data);
     const best = (await db.doc(`users/${u}`).get()).data().gameScores;
     assert.deepEqual(best, { reflextester: 750 });
   });
@@ -960,6 +962,33 @@ describe("@mentions (Flow: @Mentions Resolution & Notifications)", () => {
     assert.equal((await notificationsOf(quiet, "Mention")).length, 0, "mentions turned off (trailing dot trimmed)");
     assert.equal((await notificationsOf(gone, "Mention")).length, 0, "suspended users are skipped");
     assert.equal((await notificationsOf(author, "Mention")).length, 0, "no self-mention");
+  });
+});
+
+describe("notification preferences (User Data Schema: notificationPrefs)", () => {
+  test("application updates and Collab requests that are turned off are not sent", async () => {
+    const author = id("a");
+    const authorToken = await createTestUser(author, { account: { notificationPrefs: { collabRequests: false } } });
+    const quiet = id("s");
+    await createTestUser(quiet, { account: { notificationPrefs: { applicationUpdates: false } } });
+    const loud = id("s");
+    await createTestUser(loud);
+    const postId = id("collab");
+    await db.doc(`posts/${postId}`).set({
+      authorId: author, authorType: "User", postType: "Collab", title: "t", content: "c", collabStatus: "Open",
+      expiresAt: Timestamp.fromMillis(Date.now() + 24 * HOUR), isDeleted: false, isQuarantined: false,
+    });
+    for (const u of [quiet, loud]) {
+      await db.doc(`posts/${postId}/applicants/${u}`).set({ userId: u, pitch: "p", status: "Pending", createdAt: Timestamp.now() });
+    }
+    await call("decideCollabApplicant", { postId, applicantId: quiet, decision: "Declined" }, { token: authorToken });
+    await call("decideCollabApplicant", { postId, applicantId: loud, decision: "Declined" }, { token: authorToken });
+
+    assert.equal((await notificationsOf(quiet, "CollabDeclined")).length, 0, "applicationUpdates off");
+    assert.equal((await notificationsOf(loud, "CollabDeclined")).length, 1);
+    // The applicant docs fired onApplicantCreate; the author turned Collab requests off.
+    await new Promise((r) => setTimeout(r, 3000));
+    assert.equal((await notificationsOf(author, "CollabRequest")).length, 0, "collabRequests off");
   });
 });
 
