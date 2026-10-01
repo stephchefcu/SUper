@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Send, Sparkles, Zap, RefreshCw, Plus, Trash2, Edit2, LayoutDashboard, Flag, Phone, X } from "lucide-react";
+import { ArrowLeft, Send, Sparkles, Zap, RefreshCw, Plus, Trash2, Edit2, LayoutDashboard, Flag, Phone, X, FileText } from "lucide-react";
 import Link from "next/link";
 import { useState, Suspense, useEffect, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -280,17 +280,17 @@ function ChatInterface() {
     <div className="flex h-[calc(100vh-8rem)] gap-6 pb-6 w-full max-w-7xl mx-auto">
 
       {/* 1. Left Sidebar (History) */}
-      <div className="w-64 bg-white rounded-3xl border border-border hidden md:flex flex-col overflow-hidden shrink-0">
-        <div className="p-6 border-b border-border shrink-0">
-          <Button onClick={handleNewChat} className="w-full bg-foreground text-background hover:bg-foreground/90">
-            <Plus className="w-4 h-4 mr-2" /> New Chat
+      <div className="hidden w-64 shrink-0 flex-col overflow-hidden rounded-2xl border border-border bg-card md:flex">
+        <div className="shrink-0 border-b border-border p-4">
+          <Button onClick={handleNewChat} className="w-full">
+            <Plus data-icon="inline-start" /> New chat
           </Button>
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
-          <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-4 px-2">Recent Sessions</p>
-          {sessions.length === 0 && <p className="text-sm text-muted-foreground px-2">No history.</p>}
+          <p className="mb-2 px-2 text-xs font-semibold text-muted-foreground">Recent sessions</p>
+          {sessions.length === 0 && <p className="px-2 text-sm text-muted-foreground">No sessions yet.</p>}
           {sessions.map(s => (
-            <div key={s.id} onClick={() => router.push(`/mindspark/chat?agent=${s.aiPersona}&session=${s.id}`)} className={`group relative p-3 rounded-2xl cursor-pointer transition-colors ${sessionId === s.id ? "bg-secondary" : "hover:bg-secondary/50"}`}>
+            <div key={s.id} onClick={() => router.push(`/mindspark/chat?agent=${s.aiPersona}&session=${s.id}`)} className={`group relative cursor-pointer rounded-xl p-3 transition-colors ${sessionId === s.id ? "bg-muted" : "hover:bg-muted/60"}`}>
               {editingSessionId === s.id ? (
                 <input
                   autoFocus
@@ -302,7 +302,7 @@ function ChatInterface() {
                   onClick={e => e.stopPropagation()}
                 />
               ) : (
-                <p className="font-bold text-sm truncate pr-12">{s.sessionTitle}</p>
+                <p className="truncate pr-12 text-sm font-semibold">{s.sessionTitle}</p>
               )}
               <p className="text-xs text-muted-foreground truncate">{s.lastMessagePreview || <span>{PERSONA_NAMES[s.aiPersona] || "MindSpark"}</span>}</p>
               <div className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 flex gap-1 transition-opacity">
@@ -319,38 +319,39 @@ function ChatInterface() {
       </div>
 
       {/* 2. Main Chat Area */}
-      <div className="flex-1 flex flex-col bg-white rounded-3xl border border-border overflow-hidden relative min-w-0">
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card">
 
         {/* Chat Header */}
-        <div className="h-20 border-b border-border px-6 flex items-center justify-between bg-white z-10 shrink-0">
-          <div className="flex items-center gap-4">
+        <div className="z-10 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border px-4 md:px-5">
+          <div className="flex min-w-0 items-center gap-3">
             <Link href="/mindspark">
-              <Button variant="ghost" size="icon" className="-ml-2 text-muted-foreground md:hidden">
-                <ArrowLeft className="w-5 h-5" />
+              <Button variant="ghost" size="icon-sm" className="-ml-1 text-muted-foreground md:hidden" aria-label="Back to MindSpark">
+                <ArrowLeft />
               </Button>
             </Link>
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-                <Sparkles className="w-6 h-6" />
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Sparkles className="size-5" />
               </div>
-              <div>
-                <h2 className="font-bold text-xl leading-none mb-1">{PERSONA_NAMES[agentType] || "MindSpark"}</h2>
-                <p className="text-xs font-bold text-muted-foreground truncate max-w-48">
+              <div className="min-w-0">
+                <h2 className="text-base leading-tight font-bold">{PERSONA_NAMES[agentType] || "MindSpark"}</h2>
+                <p className="max-w-48 truncate text-xs text-muted-foreground">
                   {sessions.find(s => s.id === sessionId)?.sessionTitle || "AI Counselor"}
                 </p>
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <Button onClick={generateReport} disabled={generatingReport || !sessionId} variant="outline" className="hidden sm:flex border-primary text-primary hover:bg-primary/10">
-              {generatingReport ? "Generating..." : "Generate Report (2 Sparks)"}
+          <div className="flex shrink-0 items-center gap-2">
+            <Button onClick={generateReport} disabled={generatingReport || !sessionId} variant="outline" size="sm" className="hidden lg:inline-flex" title="Turns this conversation into a saved report. Uses 2 Sparks.">
+              <FileText data-icon="inline-start" /> {generatingReport ? "Generating…" : "Make report"}
             </Button>
-            <Button onClick={switchCounselor} variant="outline" className="hidden sm:flex border-border bg-white text-foreground hover:bg-secondary">
-              Switch Counselor
+            <Button onClick={switchCounselor} variant="ghost" size="sm" className="hidden lg:inline-flex">
+              Switch counselor
             </Button>
-            <div className="flex items-center gap-1.5 bg-secondary px-4 py-2 rounded-2xl border border-border/50">
-              <Zap className="w-4 h-4 text-primary" />
-              <span className="text-sm font-bold">{tokens} / {SPARKS_PER_DAY} Sparks</span>
+            <div className="flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1.5 text-sm" title={`${tokens} of ${SPARKS_PER_DAY} Sparks left today`}>
+              <Zap className="size-4 text-primary" />
+              <span className="font-semibold">{tokens}</span>
+              <span className="hidden text-muted-foreground sm:inline">Sparks</span>
             </div>
           </div>
         </div>
@@ -418,7 +419,7 @@ function ChatInterface() {
             <div key={msg.id} className={`flex flex-col ${msg.sender === "User" ? "items-end" : "items-start"}`}>
               <div className={`max-w-[80%] rounded-3xl px-6 py-4 shadow-xs ${
                 msg.sender === "User"
-                  ? "bg-foreground text-background rounded-br-sm"
+                  ? "bg-primary text-primary-foreground rounded-br-sm"
                   : "bg-secondary text-foreground rounded-bl-sm border border-border/50"
               }`}>
                 <p className="font-medium leading-relaxed whitespace-pre-wrap">
@@ -455,7 +456,7 @@ function ChatInterface() {
 
           {pendingText && (
             <div className="flex justify-end">
-              <div className="max-w-[80%] rounded-3xl rounded-br-sm px-6 py-4 shadow-xs bg-foreground text-background opacity-70">
+              <div className="max-w-[80%] rounded-3xl rounded-br-sm px-6 py-4 bg-primary text-primary-foreground opacity-70">
                 <p className="font-medium leading-relaxed whitespace-pre-wrap">{pendingText}</p>
               </div>
             </div>

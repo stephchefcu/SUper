@@ -2,6 +2,7 @@
 
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
+import { ProfileCompletionCard } from "@/components/profile-completion";
 import { EventCard } from "@/components/event-card";
 import { Folder, Sparkles, Gamepad2, ArrowRight, Calendar } from "lucide-react";
 import Link from "next/link";
@@ -50,22 +51,7 @@ export default function DashboardPage() {
     <div className="mx-auto max-w-6xl space-y-10">
       <PageHeader title={`Welcome, ${firstName}`} description="Here's what's happening on SUper." />
 
-      {completionScore < 100 && (
-        <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-center">
-          <div className="flex-1 space-y-2.5">
-            <div className="flex items-baseline justify-between gap-4">
-              <p className="font-semibold">Your profile is {completionScore}% complete</p>
-              <span className="text-sm text-muted-foreground">{completionScore >= 60 ? "Collabs unlocked" : "60% unlocks Collabs"}</span>
-            </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
-              <div className="h-full rounded-full bg-primary transition-all duration-700" style={{ width: `${completionScore}%` }} />
-            </div>
-          </div>
-          <Link href="/profile" className={buttonVariants({ variant: "outline", className: "shrink-0" })}>
-            Complete profile
-          </Link>
-        </div>
-      )}
+      <ProfileCompletionCard score={completionScore} href="/profile" />
 
       <section className="space-y-4">
         <h2 className="text-xl font-bold tracking-tight">Explore</h2>

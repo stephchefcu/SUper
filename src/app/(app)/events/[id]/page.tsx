@@ -185,7 +185,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
 
   const dateObj = event.startDateTime?.toDate ? event.startDateTime.toDate() : new Date();
   const dateStr = dateObj.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-  const timeStr = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const timeStr = dateObj.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
   return (
     <div className="relative mx-auto max-w-5xl space-y-6">
@@ -435,7 +435,7 @@ function QrScannerView({
         report({ success: true, message: `${response.name} checked in successfully!` });
       } else if (response.result === "duplicate") {
         const time = response.checkedInAt
-          ? new Date(response.checkedInAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          ? new Date(response.checkedInAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
           : "";
         report({ success: false, message: `${response.name} is already checked in${time ? ` at ${time}` : ""}.` });
       } else {

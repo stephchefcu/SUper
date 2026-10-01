@@ -249,8 +249,8 @@ function FeedPost({ post, onVote, onFlag }: { post: PostData, onVote: (d: number
 
 function MomentCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: number) => void, onFlag: () => void }) {
   return (
-    <div className="bg-white border border-border rounded-2xl overflow-hidden">
-      <PostHeader post={post} onFlag={onFlag} />
+    <div className="overflow-hidden rounded-2xl border border-border bg-card">
+      <div className="p-4 pb-3"><PostHeader post={post} onFlag={onFlag} /></div>
       {post.media && post.media.length > 0 && (
         <div className="relative w-full aspect-4/5 bg-secondary">
           <Image src={post.media[0].url} alt="Moment" fill className="object-cover" />
@@ -341,7 +341,7 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
   };
 
   return (
-    <div className="bg-white border border-border rounded-2xl p-5">
+    <div className="rounded-2xl border border-border bg-card p-5">
       <PostHeader post={post} onFlag={onFlag} />
       <div className="mt-4 mb-6">
         <h3 className="font-bold text-xl mb-2">{post.title}</h3>
@@ -357,11 +357,11 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
       )}
       
       <div className="pt-4 border-t border-border flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className={`flex items-center gap-2 text-sm font-bold ${status === "Open" ? "text-destructive" : "text-muted-foreground"}`}>
+        <div className={`flex items-center gap-2 text-sm font-semibold ${status === "Open" && hoursLeft !== null && hoursLeft < 6 ? "text-destructive" : status === "Open" ? "text-foreground" : "text-muted-foreground"}`}>
           <Clock className="w-4 h-4" />
           {status === "Open"
             ? (hoursLeft !== null && hoursLeft < 48 ? `Closes in ${hoursLeft}h` : "Open")
-            : `${status}${isAuthor && post.applicantCount ? ` - ${post.applicantCount} applicants to review` : ""}`}
+            : `${status}${isAuthor && post.applicantCount ? ` · ${post.applicantCount} applicants to review` : ""}`}
         </div>
         
         {isAuthor ? (
@@ -370,7 +370,7 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
             <Button variant="outline" onClick={handleClose}>Close Collab</Button>
           )}
           <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
-            <DialogTrigger render={<Button onClick={loadApplicants} className="bg-foreground text-background hover:bg-foreground/90">
+            <DialogTrigger render={<Button onClick={loadApplicants}>
                 <Users className="w-4 h-4 mr-2" /> Review Applicants
               </Button>} />
             <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white max-h-[80vh] overflow-y-auto">
@@ -395,7 +395,7 @@ function CollabCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
                     </div>
                     <p className="text-sm font-medium mb-3">"{app.pitch}"</p>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold px-2 py-1 bg-background rounded-full uppercase tracking-wider">{app.status || 'Pending'}</span>
+                      <Badge variant="secondary">{app.status || "Pending"}</Badge>
                       {(!app.status || app.status === 'Pending') && (
                         <div className="space-x-2">
                           <Button size="sm" variant="outline" onClick={() => handleDecide(app.id, 'Declined')} className="text-destructive">Decline</Button>
@@ -441,9 +441,9 @@ function SUgramCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
   const netScore = (post.upvotes || 0) - (post.downvotes || 0);
 
   return (
-    <div className="bg-white border border-border rounded-2xl p-5">
+    <div className="rounded-2xl border border-border bg-card p-5">
       <PostHeader post={post} onFlag={onFlag} />
-      <p className="text-lg font-medium whitespace-pre-wrap my-4">
+      <p className="my-4 whitespace-pre-wrap">
         <MentionText text={post.content} />
       </p>
       
@@ -489,25 +489,25 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   };
 
   return (
-    <div className="flex items-center gap-3 p-4 pb-0">
-      <div className="w-10 h-10 rounded-full bg-secondary border border-border overflow-hidden shrink-0 relative">
+    <div className="flex items-center gap-3">
+      <div className="relative size-10 shrink-0 overflow-hidden rounded-full bg-secondary">
          {post.authorAvatar && <Image src={post.authorAvatar} alt="avatar" fill className="object-cover" />}
       </div>
-      <div>
-        <div className="flex items-center gap-2">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {post.authorType === "User" && post.authorName !== "Deleted user" ? (
             <Link href={`/profile/${post.authorId}`} className="font-bold text-sm leading-tight hover:underline">{post.authorName}</Link>
           ) : (
             <p className="font-bold text-sm leading-tight">{post.authorName}</p>
           )}
           {post.authorType === "Project" && (
-            <Badge className="h-5 px-1.5 text-[10px] bg-primary/10 text-primary border-0 rounded">Verified Project</Badge>
+            <Badge className="h-5 bg-primary/10 px-2 text-[11px] text-primary">Verified project</Badge>
           )}
           {post.authorType === "User" && post.authorLeaderOf && (
-            <Badge className="h-5 px-1.5 text-[10px] bg-secondary text-muted-foreground border-0 rounded">Leader: {post.authorLeaderOf}</Badge>
+            <Badge variant="secondary" className="h-5 px-2 text-[11px] text-muted-foreground">Leads {post.authorLeaderOf}</Badge>
           )}
         </div>
-        <p className="text-xs text-muted-foreground font-bold uppercase tracking-wider mt-0.5">{post.postType}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{post.postType}</p>
         {post.isQuarantined && (
           <p className="text-xs font-bold text-primary mt-1">Post pending safety review. Only you can see it for now.</p>
         )}
@@ -846,7 +846,7 @@ function CreatePostModal() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button size="icon" className="fixed bottom-24 right-6 md:bottom-8 md:right-8 w-14 h-14 rounded-2xl bg-primary text-primary-foreground hover:bg-primary/90 z-30 shadow-xl">
+      <DialogTrigger render={<Button size="icon-lg" aria-label="Create post" className="fixed right-5 bottom-24 z-30 size-14 rounded-2xl shadow-lg md:right-8 md:bottom-8">
           <PenSquare className="w-6 h-6" />
         </Button>} />
       <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white overflow-hidden">
@@ -856,7 +856,7 @@ function CreatePostModal() {
         <div className="p-6 space-y-6">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Post As</label>
+              <label className="text-sm font-medium">Post as</label>
               <Select value={authorType} onValueChange={v => v && setAuthorType(v)} items={{ User: "Personal Account", ...Object.fromEntries(ledProjects.map(p => [p.id, p.name])) }}>
                 <SelectTrigger className="font-bold bg-secondary border-0">
                   <SelectValue />
@@ -871,7 +871,7 @@ function CreatePostModal() {
             </div>
             
             <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Post Type</label>
+              <label className="text-sm font-medium">Type</label>
               <Select value={postType} onValueChange={v => v && setPostType(v)}>
                 <SelectTrigger className="font-bold bg-secondary border-0">
                   <SelectValue />

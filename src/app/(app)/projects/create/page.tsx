@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -190,15 +190,11 @@ export default function CreateProjectPage() {
           </div>
         </section>
 
-        {/* Sticky Footer Controls */}
-        <div className="fixed bottom-0 left-0 md:left-64 right-0 p-4 bg-white border-t border-border flex justify-end gap-4 z-10">
-          <Link href="/projects">
-            <Button type="button" variant="outline">
-              Cancel
-            </Button>
-          </Link>
+        {/* Actions: stick to the bottom of the content column, above the mobile tab bar */}
+        <div className="sticky bottom-20 z-20 flex justify-end gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
+          <Link href="/projects" className={buttonVariants({ variant: "ghost" })}>Cancel</Link>
           <Button disabled={loading} type="submit">
-            {loading ? "Submitting..." : "Submit Application"}
+            {loading ? "Submitting…" : "Submit for review"}
           </Button>
         </div>
       </form>

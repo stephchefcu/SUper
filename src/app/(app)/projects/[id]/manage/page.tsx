@@ -59,7 +59,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
         const uMemRef = doc(db, `projects/${params.id}/members`, user.uid);
         const uMemSnap = await getDoc(uMemRef);
         if (!uMemSnap.exists() || uMemSnap.data().role !== "Leader") {
-          toast.error("Unauthorized");
+          toast.error("Only project leaders can open project settings.");
           router.push(`/projects/${params.id}`);
           return;
         }
@@ -378,7 +378,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
                       </div>
                       <div>
                         <p className="font-bold">{(usersCache[app.userId]?.fullName || usersCache[app.userId]?.username) || app.userId}</p>
-                        <p className="text-xs font-bold text-primary uppercase tracking-wider">{app.targetRole}</p>
+                        <p className="text-sm font-medium text-primary">{app.targetRole}</p>
                       </div>
                     </div>
                   </div>

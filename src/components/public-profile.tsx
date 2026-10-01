@@ -8,11 +8,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query, where } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
-import { Globe, ExternalLink, UserPlus, UserCheck, Activity } from "lucide-react";
+import { GraduationCap, ExternalLink, UserPlus, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { PageMessage } from "@/components/page-header";
+import { ProjectTile, EmptyNote } from "@/components/project-tile";
 import { Badge } from "@/components/ui/badge";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -99,12 +101,12 @@ export function PublicProfile({ uid }: { uid: string }) {
     }
   };
 
-  if (status === "loading") return <div className="text-center py-24 font-bold text-muted-foreground">Loading...</div>;
+  if (status === "loading") return <PageMessage>Loading profile…</PageMessage>;
   if (status === "unavailable" || !profile) {
     return (
-      <div className="max-w-md mx-auto text-center py-24 space-y-4">
+      <div className="mx-auto max-w-md space-y-4 py-24 text-center">
         <h1 className="text-2xl font-bold">This account is unavailable</h1>
-        <Link href="/community"><Button variant="outline">Back to Community</Button></Link>
+        <Link href="/community" className={buttonVariants({ variant: "outline" })}>Back to Community</Link>
       </div>
     );
   }
@@ -112,47 +114,47 @@ export function PublicProfile({ uid }: { uid: string }) {
   const links = Object.entries((profile.externalLinks || {}) as Record<string, string>).filter(([k, v]) => v && LINK_BASES[k]);
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 pb-24">
-      <div className="bg-white rounded-3xl border border-border p-6 md:p-10 flex flex-col md:flex-row gap-8 items-center md:items-start">
-        <div className="w-32 h-32 md:w-40 md:h-40 rounded-full bg-secondary border-4 border-white shrink-0 flex items-center justify-center overflow-hidden">
+    <div className="mx-auto max-w-4xl space-y-8">
+      <div className="flex flex-col items-center gap-6 rounded-3xl border border-border bg-card p-6 md:flex-row md:items-start md:p-8">
+        <div className="flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/10 md:size-32">
           {profile.avatarUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={profile.avatarUrl} alt="" className="w-full h-full object-cover" />
           ) : (
-            <span className="text-6xl font-bold text-muted-foreground">{(profile.fullName || profile.username || "?").charAt(0).toUpperCase()}</span>
+            <span className="text-5xl font-bold text-primary">{(profile.fullName || profile.username || "?").charAt(0).toUpperCase()}</span>
           )}
         </div>
 
-        <div className="flex-1 text-center md:text-left w-full space-y-4">
+        <div className="w-full min-w-0 flex-1 space-y-4 text-center md:text-left">
           <div>
-            <h1 className="text-3xl md:text-4xl font-bold tracking-tight flex flex-wrap items-center justify-center md:justify-start gap-2">
-              {profile.fullName || profile.username}
-              <Badge className={`border-0 rounded-2xl text-xs font-bold px-2 py-0.5 ${profile.isAvailableForProjects !== false ? "bg-green-500/10 text-green-600" : "bg-secondary text-muted-foreground"}`}>
+            <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
+              <h1 className="text-3xl font-bold tracking-tight md:text-4xl">{profile.fullName || profile.username}</h1>
+              <Badge className={profile.isAvailableForProjects !== false ? "bg-success/10 text-success" : "bg-secondary text-muted-foreground"}>
                 {profile.isAvailableForProjects !== false ? "Open to projects" : "Busy"}
               </Badge>
-            </h1>
-            {profile.username && <p className="text-muted-foreground font-bold text-lg mt-1">@{profile.username}</p>}
-            <p className="text-sm text-muted-foreground font-medium mt-1">
+            </div>
+            {profile.username && <p className="mt-1 text-muted-foreground">@{profile.username}</p>}
+            <p className="mt-1 text-sm text-muted-foreground">
               {profile.followersCount || 0} followers · {profile.followingCount || 0} following
             </p>
           </div>
 
-          {profile.bio && <p className="text-foreground/80 font-medium max-w-xl text-left">{profile.bio}</p>}
+          {profile.bio && <p className="max-w-xl text-foreground/80">{profile.bio}</p>}
 
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
-            {profile.intendedMajor && <Badge variant="secondary" className="border-0 font-medium"><Globe className="w-3 h-3 mr-1" /> {profile.intendedMajor}</Badge>}
-            {profile.dreamUniversity && <Badge variant="secondary" className="border-0 font-medium">Dream: {profile.dreamUniversity}</Badge>}
-            {profile.skills?.map((s: string) => <Badge key={s} variant="outline" className="border-border font-medium">{s}</Badge>)}
-            {profile.languages?.map((s: string) => <Badge key={s} variant="outline" className="border-border font-medium text-primary">{s}</Badge>)}
+            {profile.intendedMajor && <Badge variant="secondary"><GraduationCap data-icon="inline-start" /> {profile.intendedMajor}</Badge>}
+            {profile.dreamUniversity && <Badge variant="secondary">Dream: {profile.dreamUniversity}</Badge>}
+            {profile.skills?.map((s: string) => <Badge key={s} variant="outline">{s}</Badge>)}
+            {profile.languages?.map((s: string) => <Badge key={s} variant="outline">{s}</Badge>)}
           </div>
 
-          <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-2">
-            <Button onClick={toggleFollow} disabled={followBusy} size="sm" className={`rounded-2xl font-bold btn-spring ${following ? "bg-secondary text-foreground hover:bg-secondary/80" : "bg-foreground text-background"}`}>
-              {following ? <><UserCheck className="w-4 h-4 mr-2" /> Following</> : <><UserPlus className="w-4 h-4 mr-2" /> Follow</>}
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1 md:justify-start">
+            <Button onClick={toggleFollow} disabled={followBusy} size="sm" variant={following ? "secondary" : "default"}>
+              {following ? <><UserCheck data-icon="inline-start" /> Following</> : <><UserPlus data-icon="inline-start" /> Follow</>}
             </Button>
             {links.map(([kind, value]) => (
-              <a key={kind} href={linkHref(kind, value)} target="_blank" rel="noopener noreferrer">
-                <Button variant="outline" size="sm" className="capitalize"><ExternalLink className="w-4 h-4 mr-2" /> {kind}</Button>
+              <a key={kind} href={linkHref(kind, value)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "ghost", size: "sm", className: "capitalize" })}>
+                <ExternalLink data-icon="inline-start" /> {kind}
               </a>
             ))}
           </div>
@@ -163,16 +165,14 @@ export function PublicProfile({ uid }: { uid: string }) {
       <ProjectSection title="Projects they joined" projects={joined} empty="Hasn't joined any projects yet." />
 
       <section>
-        <h2 className="text-xl font-bold mb-4 flex items-center"><Activity className="w-5 h-5 mr-2" /> Recent Moments</h2>
+        <h2 className="mb-4 text-xl font-bold tracking-tight">Recent Moments</h2>
         {moments.length === 0 ? (
-          <div className="bg-white border border-border rounded-3xl p-8 text-center">
-            <p className="text-muted-foreground font-bold">No Moments yet.</p>
-          </div>
+          <EmptyNote>No Moments yet.</EmptyNote>
         ) : (
           <div className="space-y-4">
             {moments.map(m => (
-              <div key={m.id} className="bg-white border border-border p-4 rounded-3xl">
-                <p className="text-sm font-medium">{m.content}</p>
+              <div key={m.id} className="rounded-2xl border border-border bg-card p-4">
+                <p className="text-sm">{m.content}</p>
                 {m.media?.[0]?.url && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={m.media[0].url} alt={m.media[0].altText || ""} loading="lazy" className="mt-3 rounded-2xl max-h-80 object-cover" />
@@ -189,29 +189,12 @@ export function PublicProfile({ uid }: { uid: string }) {
 function ProjectSection({ title, projects, empty }: { title: string; projects: Doc[]; empty: string }) {
   return (
     <section>
-      <h2 className="text-xl font-bold mb-4">{title}</h2>
+      <h2 className="mb-4 text-xl font-bold tracking-tight">{title}</h2>
       {projects.length === 0 ? (
-        <div className="bg-white border border-border rounded-3xl p-8 text-center">
-          <p className="text-muted-foreground font-bold">{empty}</p>
-        </div>
+        <EmptyNote>{empty}</EmptyNote>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {projects.map(p => (
-            <Link key={p.id} href={`/projects/${p.id}`}>
-              <div className="bg-white p-6 rounded-3xl border border-border hover:border-primary transition-colors h-full flex items-center gap-4">
-                <div className="w-12 h-12 rounded-2xl bg-secondary shrink-0 overflow-hidden">
-                  {p.logoUrl && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={p.logoUrl} alt="" className="w-full h-full object-cover" />
-                  )}
-                </div>
-                <div>
-                  <h3 className="font-bold">{p.name}</h3>
-                  <p className="text-xs font-bold text-muted-foreground uppercase">{p.roleTitle || p.category}</p>
-                </div>
-              </div>
-            </Link>
-          ))}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {projects.map(p => <ProjectTile key={p.id} project={p} subtitle={p.roleTitle} />)}
         </div>
       )}
     </section>

@@ -132,7 +132,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const deletionDate = user?.deletionScheduledFor;
     return (
       <div className="flex h-screen flex-col items-center justify-center bg-background p-4 text-center">
-        <Clock className="w-16 h-16 text-amber-500 mb-4" />
+        <Clock className="w-16 h-16 text-warning mb-4" />
         <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-2">Account Pending Deletion</h1>
         <p className="text-muted-foreground max-w-md">
           Your account is scheduled for permanent deletion

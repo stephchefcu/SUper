@@ -33,7 +33,7 @@
   --warning: #B45309;
 
   --border: #E5E7EB;
-  --input: #E5E7EB;
+  --input: #D4D7DD;
   --ring: #8A0029;
 
   --radius: 0.625rem;
@@ -77,6 +77,12 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  /* Native checkboxes, radios and range sliders in the brand color */
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"] {
+    accent-color: var(--primary);
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {

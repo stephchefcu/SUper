@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
@@ -281,14 +281,10 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
           </div>
         </section>
 
-        <div className="fixed bottom-0 left-0 md:left-64 right-0 p-4 bg-white border-t border-border flex justify-end gap-4 z-10">
-          <Link href={editEventId ? `/events/${editEventId}` : "/events"}>
-            <Button type="button" variant="outline">
-              Cancel
-            </Button>
-          </Link>
+        <div className="sticky bottom-20 z-20 flex justify-end gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
+          <Link href={editEventId ? `/events/${editEventId}` : "/events"} className={buttonVariants({ variant: "ghost" })}>Cancel</Link>
           <Button disabled={loading} type="submit">
-            {loading ? "Saving..." : !editEventId ? "Create Event" : editing?.approvalStatus === "Rejected" ? "Resubmit for Approval" : "Save Changes"}
+            {loading ? "Saving…" : !editEventId ? "Submit for review" : editing?.approvalStatus === "Rejected" ? "Resubmit for review" : "Save changes"}
           </Button>
         </div>
       </form>

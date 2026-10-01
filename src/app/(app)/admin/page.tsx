@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
+import { PageHeader, PageMessage } from "@/components/page-header";
+import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -43,7 +45,7 @@ const fmtDate = (v: unknown) => {
 };
 
 const TAB_CLASS = (active: boolean) =>
-  `w-full flex items-center justify-start px-6 py-4 rounded-2xl font-bold border transition-all ${active ? "bg-foreground text-background border-border" : "border-transparent hover:bg-secondary"}`;
+  `flex h-10 shrink-0 items-center gap-3 rounded-xl px-3.5 text-sm font-semibold whitespace-nowrap transition-colors lg:w-full ${active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"}`;
 
 export default function AdminDashboardPage() {
   const { user, loading: authLoading } = useAuth();
@@ -77,47 +79,33 @@ export default function AdminDashboardPage() {
     if (isAdmin) refreshBadges();
   }, [isAdmin, refreshBadges]);
 
-  if (authLoading || !isAdmin) return <div className="p-24 text-center font-bold text-muted-foreground">Verifying admin access...</div>;
+  if (authLoading || !isAdmin) return <PageMessage>Checking admin access…</PageMessage>;
 
   const tabs = [
-    { id: "approvals", label: "Approvals Inbox", icon: ShieldCheck, badge: pendingCount },
-    { id: "users", label: "User Directory & Moderation", icon: Users, badge: openAlerts },
-    { id: "feedback", label: "Feedback Inbox", icon: MessageSquare, badge: 0 },
-    { id: "settings", label: "System Settings", icon: SettingsIcon, badge: 0 },
-    { id: "broadcast", label: "Broadcast Center", icon: Megaphone, badge: 0 },
+    { id: "approvals", label: "Approvals", icon: ShieldCheck, badge: pendingCount },
+    { id: "users", label: "Users & safety", icon: Users, badge: openAlerts },
+    { id: "feedback", label: "Feedback", icon: MessageSquare, badge: 0 },
+    { id: "settings", label: "Settings", icon: SettingsIcon, badge: 0 },
+    { id: "broadcast", label: "Broadcasts", icon: Megaphone, badge: 0 },
   ];
 
   return (
-    <div className="max-w-[1400px] mx-auto pb-24">
-      <div className="flex items-center gap-3 mb-8 px-4">
-        <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-          <ShieldCheck className="w-6 h-6" />
-        </div>
-        <div>
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight leading-none">Admin Portal</h1>
-          <p className="text-sm font-bold text-muted-foreground mt-1">Every action here is recorded in the audit log.</p>
-        </div>
-      </div>
+    <div className="mx-auto max-w-7xl space-y-6">
+      <PageHeader title="Admin" description="Every action here is recorded in the audit log." />
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 px-4">
-        {/* Sidebar */}
-        <div className="lg:col-span-1 space-y-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[13rem_1fr]">
+        <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 no-scrollbar lg:mx-0 lg:flex-col lg:px-0" aria-label="Admin sections">
           {tabs.map(t => (
-            <button key={t.id} onClick={() => setActiveTab(t.id)} className={TAB_CLASS(activeTab === t.id)}>
-              <t.icon className="w-5 h-5 mr-3 shrink-0" />
-              <span className="text-left">{t.label}</span>
-              {t.badge > 0 && <span className="ml-auto bg-primary text-primary-foreground text-xs px-2 py-0.5 rounded-xl">{t.badge}</span>}
+            <button key={t.id} onClick={() => setActiveTab(t.id)} className={TAB_CLASS(activeTab === t.id)} aria-current={activeTab === t.id ? "page" : undefined}>
+              <t.icon className="size-4 shrink-0" />
+              {t.label}
+              {t.badge > 0 && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">{t.badge}</span>}
             </button>
           ))}
-          <div className="pt-8">
-            <Button onClick={() => router.push("/dashboard")} variant="ghost" className="w-full justify-start text-muted-foreground hover:bg-secondary">
-              {"<-"} Return to Student App
-            </Button>
-          </div>
-        </div>
+        </nav>
 
         {/* Content */}
-        <div className="lg:col-span-3 bg-white rounded-3xl border border-border min-h-[70vh] overflow-hidden">
+        <div className="min-h-[70vh] min-w-0 overflow-hidden rounded-2xl border border-border bg-card">
           {activeTab === "approvals" && <ApprovalsView onChange={refreshBadges} />}
           {activeTab === "users" && <UsersAndModerationView onChange={refreshBadges} />}
           {activeTab === "feedback" && <FeedbackInboxView />}
@@ -219,20 +207,18 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
 
   return (
     <div className="flex flex-col md:flex-row h-full min-h-[70vh] md:divide-x divide-border">
-      <div className="md:w-1/3 flex flex-col bg-secondary/10">
-        <div className="p-4 border-b border-border bg-white flex gap-2">
-          {(["projects", "events"] as const).map(t => (
-            <Button key={t} onClick={() => setTab(t)} variant={tab === t ? "default" : "secondary"} className="flex-1 capitalize">{t}</Button>
-          ))}
+      <div className="flex flex-col md:w-80 md:shrink-0">
+        <div className="border-b border-border p-3">
+          <Segmented value={tab} onChange={setTab} options={[{ value: "projects", label: "Projects" }, { value: "events", label: "Events" }]} />
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[70vh]">
-          {loading && items.length === 0 && <p className="text-center font-bold text-muted-foreground p-4">Loading...</p>}
-          {!loading && items.length === 0 && <p className="text-center font-bold text-muted-foreground p-4">Queue is empty!</p>}
+          {loading && items.length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">Loading…</p>}
+          {!loading && items.length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">Nothing waiting for review.</p>}
           {items.map(item => (
             <button
               key={`${item.kind}-${item.id}`}
               onClick={() => setSelected(item)}
-              className={`w-full text-left p-4 rounded-2xl border transition-all ${selected?.id === item.id && selected?.kind === item.kind ? "bg-primary/10 border-primary" : "bg-white border-border hover:border-primary/50"}`}
+              className={`w-full rounded-xl border p-3.5 text-left transition-colors ${selected?.id === item.id && selected?.kind === item.kind ? "border-primary/40 bg-primary/5" : "border-border bg-card hover:border-foreground/20"}`}
             >
               <div className="flex items-center gap-2 mb-1">
                 <Badge variant="outline" className="text-[10px] font-bold">{isEdit(item) ? "Edit" : "New"}</Badge>
@@ -253,7 +239,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
           <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
             <ShieldCheck className="w-16 h-16 text-muted-foreground/20 mb-4" />
             <h3 className="text-xl font-bold">Select an item from the queue</h3>
-            <p className="text-muted-foreground font-medium">Read the Admin Pitch carefully before approving.</p>
+            <p className="text-sm text-muted-foreground">Read the Admin Pitch carefully before approving.</p>
           </div>
         ) : (
           <>
@@ -269,7 +255,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
               {selected.kind === "project" && (
                 <>
                   <div className="bg-secondary/30 p-6 rounded-3xl border border-border">
-                    <h3 className="font-bold text-xs uppercase tracking-wider text-muted-foreground mb-2">Admin Pitch (private)</h3>
+                    <h3 className="mb-2 text-sm font-semibold text-muted-foreground">Admin pitch (private)</h3>
                     <p className="font-medium whitespace-pre-wrap">{detail?.pitch || "Loading..."}</p>
                   </div>
                   <DetailRow label="Category" value={selected.category} />
@@ -383,9 +369,12 @@ function UsersAndModerationView({ onChange }: { onChange: () => void }) {
   ] as const;
   return (
     <div className="flex flex-col h-full">
-      <div className="p-4 border-b border-border flex flex-wrap gap-2">
+      <div className="flex gap-2 overflow-x-auto border-b border-border p-3 no-scrollbar">
         {subs.map(s => (
-          <Button key={s.id} onClick={() => setSub(s.id)} variant={sub === s.id ? "default" : "secondary"}>{s.label}</Button>
+          <button key={s.id} type="button" onClick={() => setSub(s.id)} aria-pressed={sub === s.id}
+            className={`shrink-0 h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${sub === s.id ? "border-foreground bg-foreground text-background" : "border-border hover:bg-muted"}`}>
+            {s.label}
+          </button>
         ))}
       </div>
       {sub === "users" && <UserDirectory />}
@@ -490,10 +479,7 @@ function UserDirectory() {
             className="pl-12"
           />
         </div>
-        <select value={searchMode} onChange={e => setSearchMode(e.target.value as "name" | "email")} className="h-12 rounded-2xl border border-border px-4 bg-white font-bold text-sm">
-          <option value="name">Name</option>
-          <option value="email">Email</option>
-        </select>
+        <Segmented value={searchMode} onChange={setSearchMode} className="shrink-0" options={[{ value: "name", label: "Name" }, { value: "email", label: "Email" }]} />
         <Button onClick={runSearch}>Search</Button>
       </div>
 
@@ -502,7 +488,7 @@ function UserDirectory() {
           <thead className="bg-secondary/50">
             <tr>
               {["User", "Email", "Role", "Created", "Status"].map(h => (
-                <th key={h} className="px-4 py-3 font-bold text-xs uppercase tracking-wider text-muted-foreground">{h}</th>
+                <th key={h} className="px-4 py-3 text-xs font-semibold text-muted-foreground">{h}</th>
               ))}
             </tr>
           </thead>
@@ -530,7 +516,7 @@ function UserDirectory() {
                   {u.isSuspended
                     ? <Badge variant="outline" className="bg-destructive/10 text-destructive border-0 font-bold">Suspended</Badge>
                     : u.isDeleted ? <Badge variant="outline" className="font-bold">Deleted</Badge>
-                    : <Badge variant="outline" className="bg-green-500/10 text-green-700 border-0 font-bold">Active</Badge>}
+                    : <Badge variant="outline" className="bg-success/10 text-success border-0 font-bold">Active</Badge>}
                 </td>
               </tr>
             ))}
@@ -736,11 +722,7 @@ function SafetyAlertsView({ onChange }: { onChange: () => void }) {
       <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm font-medium">
         Follow the school&apos;s safeguarding procedure. Only the flagged message is shown, never the rest of the chat.
       </div>
-      <div className="flex gap-2">
-        {(["Open", "Reviewed"] as const).map(s => (
-          <Button key={s} onClick={() => setStatus(s)} variant={status === s ? "default" : "secondary"}>{s}</Button>
-        ))}
-      </div>
+      <Segmented value={status} onChange={setStatus} className="w-fit" options={[{ value: "Open", label: "Open" }, { value: "Reviewed", label: "Reviewed" }]} />
       {loading ? <p className="text-center font-bold text-muted-foreground">Loading...</p>
         : alerts.length === 0 ? <p className="text-center font-bold text-muted-foreground py-8">No {status.toLowerCase()} alerts.</p>
         : (
@@ -768,7 +750,7 @@ function SafetyAlertsView({ onChange }: { onChange: () => void }) {
               <button onClick={() => setOpened(null)} className="p-1 text-muted-foreground"><X className="w-4 h-4" /></button>
             </div>
             <div className="bg-secondary/40 rounded-2xl p-4">
-              <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1">Flagged message</p>
+              <p className="mb-1 text-sm font-semibold text-muted-foreground">Flagged message</p>
               <p className="font-medium whitespace-pre-wrap">{opened.messageText}</p>
             </div>
             {opened.status === "Open" ? (
@@ -825,11 +807,9 @@ function FeedbackInboxView() {
 
   return (
     <div className="flex flex-col md:flex-row min-h-[70vh] md:divide-x divide-border">
-      <div className="md:w-1/3 flex flex-col bg-secondary/10">
-        <div className="p-4 border-b border-border bg-white flex gap-2">
-          {(["Open", "Resolved"] as const).map(f => (
-            <Button key={f} onClick={() => setFilter(f)} variant={filter === f ? "default" : "secondary"} className="flex-1">{f}</Button>
-          ))}
+      <div className="flex flex-col md:w-80 md:shrink-0">
+        <div className="border-b border-border p-3">
+          <Segmented value={filter} onChange={setFilter} options={[{ value: "Open", label: "Open" }, { value: "Resolved", label: "Resolved" }]} />
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[70vh]">
           {tickets.length === 0 && <p className="text-center font-bold text-muted-foreground p-4">Queue is empty!</p>}
@@ -913,12 +893,15 @@ function SystemSettingsView() {
   return (
     <div className="p-6 space-y-6">
       <div>
-        <h2 className="text-2xl font-bold">System Settings</h2>
-        <p className="text-muted-foreground font-medium">Change the app&apos;s lists and safety settings without a release.</p>
+        <h2 className="text-xl font-bold tracking-tight">System Settings</h2>
+        <p className="text-sm text-muted-foreground">Change the app&apos;s lists and safety settings without a release.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {tabs.map(t => (
-          <Button key={t.id} onClick={() => setTab(t.id)} variant={tab === t.id ? "default" : "secondary"}>{t.label}</Button>
+          <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-pressed={tab === t.id}
+            className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${tab === t.id ? "border-foreground bg-foreground text-background" : "border-border hover:bg-muted"}`}>
+            {t.label}
+          </button>
         ))}
       </div>
       {TAXONOMY_TABS.some(t => t.id === tab) && <TaxonomyEditor list={tab} />}
@@ -953,32 +936,32 @@ function TaxonomyEditor({ list }: { list: string }) {
   return (
     <div className="space-y-4">
       <div className="flex gap-3">
-        <Input value={newItem} onChange={e => setNewItem(e.target.value)} maxLength={100} placeholder="New item..." />
+        <Input value={newItem} onChange={e => setNewItem(e.target.value)} maxLength={100} placeholder="Add an item" aria-label="New item" />
         <Button onClick={() => change("add", newItem.trim())} disabled={!newItem.trim()} className="shrink-0">
-          <Plus className="w-4 h-4 mr-1" /> Add New Item
+          <Plus data-icon="inline-start" /> Add
         </Button>
       </div>
-      <p className="text-xs font-medium text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Retiring hides an item from every dropdown and filter. Existing projects, events and profiles keep showing it. Items are never deleted.
       </p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-border md:grid-cols-2 [&>*]:border-b [&>*]:border-border">
         {active.map(item => (
-          <div key={item} className="flex items-center justify-between p-3 bg-white border border-border rounded-2xl">
-            <span className="font-bold text-sm truncate pr-2">{item}</span>
-            <Button onClick={() => change("retire", item)} variant="ghost" size="sm" className="text-muted-foreground shrink-0">
-              <Archive className="w-4 h-4 mr-1" /> Retire
+          <div key={item} className="flex items-center justify-between gap-3 py-1.5 pr-1.5 pl-4">
+            <span className="min-w-0 text-sm font-medium">{item}</span>
+            <Button onClick={() => change("retire", item)} variant="ghost" size="sm" className="shrink-0 text-muted-foreground">
+              <Archive data-icon="inline-start" /> Retire
             </Button>
           </div>
         ))}
         {retired.map(item => (
-          <div key={item} className="flex items-center justify-between p-3 bg-secondary/40 border border-border rounded-2xl">
-            <span className="text-sm truncate pr-2 text-muted-foreground line-through">{item}</span>
+          <div key={item} className="flex items-center justify-between gap-3 bg-muted/40 py-1.5 pr-1.5 pl-4">
+            <span className="min-w-0 text-sm text-muted-foreground line-through">{item}</span>
             <Button onClick={() => change("reactivate", item)} variant="ghost" size="sm" className="shrink-0">
-              <RotateCcw className="w-4 h-4 mr-1" /> Reactivate
+              <RotateCcw data-icon="inline-start" /> Reactivate
             </Button>
           </div>
         ))}
-        {active.length + retired.length === 0 && <p className="text-muted-foreground font-medium">No items yet.</p>}
+        {active.length + retired.length === 0 && <p className="p-4 text-sm text-muted-foreground">No items yet.</p>}
       </div>
     </div>
   );
@@ -1221,7 +1204,7 @@ function BroadcastCenterView() {
 
   const TopList = ({ label, rows }: { label: string; rows: [string, number][] }) => (
     <div className="bg-white p-6 rounded-3xl border border-border">
-      <h3 className="font-bold text-sm uppercase tracking-wider text-muted-foreground mb-4">{label}</h3>
+      <h3 className="mb-4 text-sm font-semibold text-muted-foreground">{label}</h3>
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">Not enough reports this week yet (each tag needs at least {PRIVACY_THRESHOLD}).</p>
       ) : (
@@ -1241,14 +1224,10 @@ function BroadcastCenterView() {
     <div className="flex flex-col xl:flex-row xl:divide-x divide-border">
       <div className="xl:w-1/2 p-8 space-y-5">
         <div>
-          <h2 className="text-2xl font-bold mb-1">Global Broadcasts</h2>
+          <h2 className="mb-1 text-xl font-bold tracking-tight">Global Broadcasts</h2>
           <p className="text-muted-foreground font-medium text-sm">One announcement document that every app reads on startup.</p>
         </div>
-        <div className="flex gap-2">
-          {["FeatureUpdate", "Maintenance", "Alert"].map(t => (
-            <Button key={t} onClick={() => setType(t)} variant={type === t ? "default" : "outline"}>{t}</Button>
-          ))}
-        </div>
+        <Segmented value={type} onChange={setType} options={[{ value: "FeatureUpdate", label: "Update" }, { value: "Maintenance", label: "Maintenance" }, { value: "Alert", label: "Alert" }]} />
         <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={120} placeholder="Headline" />
         <Textarea value={message} onChange={e => setMessage(e.target.value)} maxLength={2000} placeholder="Write your announcement..." className="min-h-[120px]" />
         <Input value={linkUrl} onChange={e => setLinkUrl(e.target.value)} maxLength={500} placeholder="Optional link (e.g. /events)" />
@@ -1281,7 +1260,7 @@ function BroadcastCenterView() {
 
       <div className="xl:w-1/2 p-8 space-y-6 bg-secondary/10">
         <div>
-          <h2 className="text-2xl font-bold mb-1">MindSpark Trends</h2>
+          <h2 className="mb-1 text-xl font-bold tracking-tight">MindSpark Trends</h2>
           <p className="text-muted-foreground font-medium text-sm">
             Week {week}. Built only from topic tags on saved reports. No chat content, and no student can be identified.
           </p>

@@ -2,14 +2,16 @@
 
 import { useState, useEffect } from "react";
 import { useAuth } from "@/components/auth-provider";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { ProfileCompletionCard } from "@/components/profile-completion";
+import { ProjectTile } from "@/components/project-tile";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { useSettings } from "@/lib/useSettings";
-import { Shield, Globe, Share2, Settings, Bookmark, QrCode, FileText, ExternalLink, Activity } from "lucide-react";
+import { Shield, GraduationCap, Share2, Settings, Bookmark, QrCode, FileText, ExternalLink, Activity } from "lucide-react";
 import Link from "next/link";
 import { db, auth } from "@/lib/firebase";
 import { updatePassword, updateProfile, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider, GoogleAuthProvider } from "firebase/auth";
@@ -49,6 +51,7 @@ export default function ProfilePage() {
   // Structured social links (the only place contact handles are allowed; no DMs in SUper)
   const [links, setLinks] = useState({ linkedin: "", github: "", instagram: "", telegram: "" });
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [tab, setTab] = useState("overview");
   // notificationPrefs in /private/account; the server skips a notification type that is turned off
   const [notificationPrefs, setNotificationPrefs] = useState({ eventReminders: true, applicationUpdates: true, collabRequests: true, mentions: true });
   const [newPassword, setNewPassword] = useState("");
@@ -235,131 +238,105 @@ export default function ProfilePage() {
 
   if (!user) return <div className="text-center py-24 font-bold">Please log in.</div>;
 
-  return (
-    <div className="max-w-4xl mx-auto space-y-6 pb-24">
-      {/* Profile Completion Bar */}
-      {completionScore < 100 && (
-        <div className="bg-primary/10 border border-primary/20 p-4 rounded-3xl flex flex-col md:flex-row items-center gap-4 justify-between">
-          <div className="flex-1 w-full space-y-2">
-            <div className="flex justify-between text-sm font-bold text-primary">
-              <span>Profile Completion</span>
-              <span>{completionScore}%</span>
-            </div>
-            <div className="w-full h-3 bg-primary/20 rounded-full overflow-hidden">
-              <div className="h-full bg-primary transition-all duration-1000" style={{ width: `${completionScore}%` }} />
-            </div>
-            <p className="text-xs text-muted-foreground font-medium">Complete your profile to unlock Collab Applications!</p>
-          </div>
-          <Button variant="outline" className="shrink-0 text-primary border-primary hover:bg-primary/10" onClick={() => {
-            const tabsTrigger = document.querySelector('[value="settings"]') as HTMLElement;
-            if (tabsTrigger) tabsTrigger.click();
-          }}>
-            Complete Profile
-          </Button>
-        </div>
-      )}
+  const heroAvatar = userData.avatarUrl || user.photoURL;
+  const isAdmin = userData.role === "SuperAdmin" || user.role === "SuperAdmin";
 
-      {/* 1. Profile Hero Section */}
-      <div className="bg-white rounded-3xl border border-border p-6 md:p-10 flex flex-col md:flex-row gap-8 items-center md:items-start relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3" />
-        
-        {/* Avatar */}
-        <div className="w-32 h-32 md:w-40 md:h-40 rounded-full bg-secondary border-4 border-white shrink-0 flex items-center justify-center relative z-10 overflow-hidden">
-          {user.photoURL ? (
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      <ProfileCompletionCard score={completionScore} onAction={() => setTab("settings")} />
+
+      {/* 1. Profile hero */}
+      <div className="flex flex-col items-center gap-6 rounded-3xl border border-border bg-card p-6 md:flex-row md:items-start md:p-8">
+        <div className="flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/10 md:size-32">
+          {heroAvatar ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={user.photoURL} alt="Avatar" className="w-full h-full object-cover" />
+            <img src={heroAvatar} alt="" className="size-full object-cover" />
           ) : (
-            <span className="text-6xl font-bold text-muted-foreground">{displayName.charAt(0).toUpperCase()}</span>
+            <span className="text-5xl font-bold text-primary">{displayName.charAt(0).toUpperCase()}</span>
           )}
-          {userData.role === 'admin' || userData.role === 'SuperAdmin' ? (
-            <div className="absolute -bottom-2 -right-2 bg-foreground text-background p-2 rounded-full z-20">
-              <Shield className="w-6 h-6" />
+        </div>
+
+        <div className="w-full min-w-0 flex-1 space-y-4 text-center md:text-left">
+          <div>
+            <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
+              <h1 className="text-3xl font-bold tracking-tight md:text-4xl">{displayName}</h1>
+              {isAdmin && <Badge variant="secondary"><Shield data-icon="inline-start" /> Admin</Badge>}
+              {userData.isAvailableForProjects !== false && <Badge className="bg-success/10 text-success">Open to projects</Badge>}
+            </div>
+            <p className="mt-1 text-muted-foreground">@{user.username}</p>
+          </div>
+
+          {userData.bio ? (
+            <p className="max-w-xl text-foreground/80 md:text-left">{userData.bio}</p>
+          ) : (
+            <button type="button" onClick={() => setTab("settings")} className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+              Add a short bio so others know what you&apos;re into.
+            </button>
+          )}
+
+          {(userData.intendedMajor || userData.dreamUniversity || userData.skills?.length || userData.languages?.length) ? (
+            <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
+              {userData.intendedMajor && <Badge variant="secondary"><GraduationCap data-icon="inline-start" /> {userData.intendedMajor}</Badge>}
+              {userData.dreamUniversity && <Badge variant="secondary">Dream: {userData.dreamUniversity}</Badge>}
+              {userData.skills?.map((s: string) => <Badge key={s} variant="outline">{s}</Badge>)}
+              {userData.languages?.map((s: string) => <Badge key={s} variant="outline">{s}</Badge>)}
             </div>
           ) : null}
-        </div>
 
-        {/* Info */}
-        <div className="flex-1 text-center md:text-left z-10 w-full space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <h1 className="text-3xl md:text-4xl font-bold tracking-tight flex items-center justify-center md:justify-start gap-2">
-                {displayName}
-                {userData.isAvailableForProjects !== false && (
-                  <Badge className="bg-green-500/10 text-green-600 hover:bg-green-500/20 border-0 rounded-2xl text-xs font-bold px-2 py-0.5">Available for Projects</Badge>
-                )}
-              </h1>
-              <p className="text-muted-foreground font-bold text-lg mt-1">@{user.username}</p>
-            </div>
-          </div>
-
-          <p className="text-foreground/80 font-medium max-w-xl text-left">
-            {userData.bio || "Passionate student builder. I haven't written a bio yet, but I'm probably working on something cool."}
-          </p>
-
-          <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
-            {userData.intendedMajor && <Badge variant="secondary" className="bg-secondary hover:bg-secondary border-0 font-medium"><Globe className="w-3 h-3 mr-1"/> {userData.intendedMajor}</Badge>}
-            {userData.dreamUniversity && <Badge variant="secondary" className="bg-secondary hover:bg-secondary border-0 font-medium">Dream: {userData.dreamUniversity}</Badge>}
-            {userData.skills?.map((s: string) => <Badge key={s} variant="outline" className="border-border font-medium">{s}</Badge>)}
-            {userData.languages?.map((s: string) => <Badge key={s} variant="outline" className="border-border font-medium text-primary">{s}</Badge>)}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-2">
-            {userData.externalLinks?.linkedin && (
-               <Link href={userData.externalLinks.linkedin} target="_blank">
-                 <Button variant="outline" size="sm"><ExternalLink className="w-4 h-4 mr-2"/> LinkedIn</Button>
-               </Link>
-            )}
-            <Button variant="outline" size="sm" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/@${user.username}`); toast.success("Profile link copied!"); }}><Share2 className="w-4 h-4 mr-2" /> Share Profile</Button>
-            <Button size="sm" className="bg-foreground text-background" onClick={() => {
-              const tabsTrigger = document.querySelector('[value="settings"]') as HTMLElement;
-              if (tabsTrigger) tabsTrigger.click();
-            }}>
-              Edit Profile
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1 md:justify-start">
+            <Button size="sm" onClick={() => setTab("settings")}>Edit profile</Button>
+            <Button variant="outline" size="sm" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/@${user.username}`); toast.success("Profile link copied"); }}>
+              <Share2 data-icon="inline-start" /> Share
             </Button>
+            {Object.entries(userData.externalLinks || {}).filter(([, url]) => !!url).map(([key, url]) => (
+              <a key={key} href={String(url)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                <ExternalLink data-icon="inline-start" /> {LINK_LABELS[key] || key}
+              </a>
+            ))}
           </div>
         </div>
       </div>
 
       {/* 2. Tab Navigation Area */}
-      <Tabs defaultValue="overview" className="w-full">
-        <TabsList className="mb-6 flex h-auto! w-full snap-x justify-start gap-2 overflow-x-auto bg-transparent p-0 no-scrollbar">
+      <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="w-full gap-6">
+        <TabsList className="flex h-auto! w-full snap-x justify-start gap-2 overflow-x-auto bg-transparent p-0 no-scrollbar">
           <TabsTrigger value="overview" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
             Overview
           </TabsTrigger>
           <TabsTrigger value="tickets" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
-            <QrCode className="w-4 h-4 mr-2" /> My Tickets
+            <QrCode /> My Tickets
           </TabsTrigger>
           <TabsTrigger value="vault" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
-            <Bookmark className="w-4 h-4 mr-2" /> Private Vault
+            <Bookmark /> Private Vault
           </TabsTrigger>
           <TabsTrigger value="settings" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
-            <Settings className="w-4 h-4 mr-2" /> Settings
+            <Settings /> Settings
           </TabsTrigger>
         </TabsList>
 
         {/* Tab A: Overview */}
         <TabsContent value="overview" className="space-y-8 outline-hidden">
           <section>
-            <h2 className="text-xl font-bold mb-4">Projects I Lead</h2>
-            {loading ? <p className="text-muted-foreground font-bold">Loading...</p> : ledProjects.length === 0 ? (
-              <div className="bg-white border border-border rounded-3xl p-8 text-center">
-                <p className="text-muted-foreground font-bold">You aren't leading any projects yet.</p>
+            <h2 className="mb-4 text-xl font-bold tracking-tight">Projects I Lead</h2>
+            {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : ledProjects.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-border p-8 text-center">
+                <p className="text-sm text-muted-foreground">You aren't leading any projects yet.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {ledProjects.map(p => <ProjectCard key={p.id} p={p} />)}
               </div>
             )}
           </section>
           
           <section>
-            <h2 className="text-xl font-bold mb-4">Projects I Joined</h2>
-            {loading ? <p className="text-muted-foreground font-bold">Loading...</p> : joinedProjects.length === 0 ? (
-              <div className="bg-white border border-border rounded-3xl p-8 text-center">
-                <p className="text-muted-foreground font-bold">You haven't joined any projects yet.</p>
+            <h2 className="mb-4 text-xl font-bold tracking-tight">Projects I Joined</h2>
+            {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : joinedProjects.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-border p-8 text-center">
+                <p className="text-sm text-muted-foreground">You haven't joined any projects yet.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {joinedProjects.map(p => <ProjectCard key={p.id} p={p} />)}
               </div>
             )}
@@ -368,7 +345,7 @@ export default function ProfilePage() {
           <section>
             <h2 className="text-xl font-bold mb-4 flex items-center"><Activity className="w-5 h-5 mr-2" /> Activity Feed</h2>
             <div className="space-y-4">
-               {loading ? <p className="text-muted-foreground font-bold">Loading...</p> : activityFeed.length === 0 ? (
+               {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : activityFeed.length === 0 ? (
                 <div className="bg-white border border-border rounded-3xl p-8 text-center">
                   <p className="text-muted-foreground font-bold">No recent activity.</p>
                 </div>
@@ -393,7 +370,7 @@ export default function ProfilePage() {
 
         {/* Tab B: My Tickets */}
         <TabsContent value="tickets" className="outline-hidden space-y-4">
-          {loading ? <p className="text-muted-foreground font-bold">Loading...</p> : myEvents.length === 0 ? (
+          {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : myEvents.length === 0 ? (
             <div className="bg-white border border-border rounded-3xl p-8 text-center">
               <p className="text-muted-foreground font-bold">You have no upcoming tickets.</p>
             </div>
@@ -409,7 +386,7 @@ export default function ProfilePage() {
                   <p className="text-muted-foreground font-medium mt-1">{e.location}</p>
                 </div>
                 <Link href={`/events/${e.id}`}>
-                  <Button className="w-full md:w-auto bg-foreground text-background hover:bg-foreground/90 shrink-0">
+                  <Button className="w-full shrink-0 md:w-auto">
                     <QrCode className="w-5 h-5 mr-2" /> {e.attendeeStatus === "Waitlisted" ? "View Event" : "View Ticket"}
                   </Button>
                 </Link>
@@ -427,7 +404,7 @@ export default function ProfilePage() {
                <p className="text-muted-foreground mt-2 max-w-md mx-auto">Saved MindSpark AI Reports and bookmarked Collabs will appear here.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {reports.map(r => (
                 <div key={r.id} className="bg-white p-6 rounded-3xl border border-border space-y-3 shadow-xs hover:border-primary transition-colors cursor-pointer btn-spring">
                   <div className="flex justify-between items-start">
@@ -492,7 +469,7 @@ export default function ProfilePage() {
 
           <section className="space-y-4">
             <h3 className="font-bold text-xl border-b border-border pb-4">Personal Details</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div className="space-y-2">
                 <label className="text-sm font-bold">Display Name</label>
                 <Input value={displayName} onChange={e=>setDisplayName(e.target.value)} />
@@ -510,7 +487,7 @@ export default function ProfilePage() {
 
           <section className="space-y-4">
             <h3 className="font-bold text-xl border-b border-border pb-4">Academics & Skills</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div className="space-y-2">
                 <label className="text-sm font-bold">Intended Major</label>
                 <Select value={intendedMajor} onValueChange={val => setIntendedMajor(val ?? "")}>
@@ -553,7 +530,7 @@ export default function ProfilePage() {
           <section className="space-y-4">
             <h3 className="font-bold text-xl border-b border-border pb-4">Links</h3>
             <p className="text-sm text-muted-foreground">How students reach you after a Collab is accepted. A full link or just your handle.</p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {([
                 ["telegram", "Telegram", "@username"],
                 ["instagram", "Instagram", "@username"],
@@ -650,20 +627,7 @@ export default function ProfilePage() {
 }
 
 function ProjectCard({ p }: { p: GenericDoc }) {
-  return (
-    <Link href={`/projects/${p.id}`}>
-      <div className="bg-white p-6 rounded-3xl border border-border hover:border-primary transition-colors btn-spring h-full flex items-center gap-4 cursor-pointer">
-        <div className="w-12 h-12 rounded-2xl bg-secondary shrink-0 overflow-hidden">
-          {p.logoUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={p.logoUrl} alt={p.name} className="w-full h-full object-cover" />
-          )}
-        </div>
-        <div>
-          <h3 className="font-bold">{p.name}</h3>
-          <p className="text-xs font-bold text-muted-foreground uppercase">{p.category}</p>
-        </div>
-      </div>
-    </Link>
-  );
+  return <ProjectTile project={p} />;
 }
+
+const LINK_LABELS: Record<string, string> = { linkedin: "LinkedIn", github: "GitHub", instagram: "Instagram", telegram: "Telegram" };

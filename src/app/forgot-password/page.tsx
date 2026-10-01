@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AuthShell, Field } from "@/components/auth-shell";
 import { auth } from "@/lib/firebase";
 import { sendPasswordResetEmail } from "firebase/auth";
 
@@ -28,56 +29,26 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4">
-      <div className="w-full max-w-md space-y-8">
-        <div className="text-center space-y-2">
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight">
-            <span className="text-primary">SU</span>
-            <span>per</span>
-          </h1>
-          <h2 className="text-2xl font-bold tracking-tight mt-4">Reset your password</h2>
-          <p className="text-sm text-muted-foreground mt-2">
-            Enter the email address associated with your account and we&apos;ll send you a link to reset your password.
-          </p>
+    <AuthShell
+      title="Reset your password"
+      subtitle="Enter the email you signed up with and we'll send you a link to choose a new password."
+    >
+      {status === "success" ? (
+        <div role="status" className="rounded-xl border border-success/25 bg-success/10 p-4 text-sm text-success">
+          If an account exists for {email}, a reset link is on its way. Check your inbox and spam folder.
         </div>
-
-        {status === "success" ? (
-          <div className="p-4 bg-secondary text-secondary-foreground rounded-xl text-center font-medium">
-            Password reset link sent! Check your inbox.
-          </div>
-        ) : (
-          <form onSubmit={handleReset} className="space-y-6">
-            <div className="space-y-2">
-              <Input
-                type="email"
-                placeholder="Email Address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="border-border focus-visible:ring-primary"
-              />
-            </div>
-            
-            {status === "error" && (
-              <p className="text-destructive text-sm font-medium">{errorMessage}</p>
-            )}
-
-            <Button size="lg" 
-              type="submit" 
-              disabled={status === "loading" || !email}
-              className="w-full"
-            >
-              {status === "loading" ? "Sending..." : "Send Reset Link"}
-            </Button>
-          </form>
-        )}
-
-        <div className="text-center">
-          <Link href="/" className="font-semibold text-muted-foreground hover:text-foreground hover:underline btn-spring inline-block">
-            Return to Login
-          </Link>
-        </div>
-      </div>
-    </div>
+      ) : (
+        <form onSubmit={handleReset} className="space-y-4">
+          <Field label="Email" htmlFor="email">
+            <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          </Field>
+          {status === "error" && <p role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{errorMessage}</p>}
+          <Button size="lg" type="submit" disabled={status === "loading"} className="w-full">
+            {status === "loading" ? "Sending…" : "Send reset link"}
+          </Button>
+        </form>
+      )}
+      <Link href="/" className="inline-block text-sm font-medium text-muted-foreground hover:text-foreground">Back to sign in</Link>
+    </AuthShell>
   );
 }

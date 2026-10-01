@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
+import { AuthShell, Field, GoogleButton, OrDivider } from "@/components/auth-shell";
 import { useAuth } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -17,6 +18,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [remember, setRemember] = useState(true);
 
   useEffect(() => {
     if (!loading && user) {
@@ -45,7 +47,7 @@ export default function LoginPage() {
     setError("");
     setSubmitting(true);
     try {
-      await signInWithEmail(email, password);
+      await signInWithEmail(email, password, remember);
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
       if (code === "auth/user-not-found" || code === "auth/wrong-password" || code === "auth/invalid-credential") {
@@ -62,109 +64,35 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen bg-background">
-      {/* Left Column (Static Branding) */}
-      <div className="hidden lg:flex flex-col justify-center items-center w-1/2 bg-white border-r border-border p-12">
-        <div className="max-w-md space-y-6 text-center">
-          <h1 className="text-6xl font-black tracking-tight">
-            <span className="text-primary">SU</span>
-            <span>per</span>
-          </h1>
-          <p className="text-xl font-medium text-muted-foreground">
-            Extracurriculars, reimagined
-          </p>
+    <AuthShell
+      title="Welcome back"
+      subtitle={<>New to SUper? <Link href="/register" className="font-semibold text-primary hover:underline">Create an account</Link></>}
+    >
+      <GoogleButton onClick={handleGoogleLogin} disabled={loading || submitting} />
+      <OrDivider />
+
+      <form onSubmit={handleEmailLogin} className="space-y-4">
+        <Field label="Email" htmlFor="email">
+          <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+        <Field label="Password" htmlFor="password">
+          <PasswordInput id="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+
+        <div className="flex items-center justify-between text-sm">
+          <label className="flex cursor-pointer items-center gap-2">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-4 accent-primary" />
+            Remember me
+          </label>
+          <Link href="/forgot-password" className="font-medium text-primary hover:underline">Forgot password?</Link>
         </div>
-      </div>
 
-      {/* Right Column (Login Form) */}
-      <div className="flex flex-col justify-center w-full lg:w-1/2 p-8 sm:p-12 xl:p-24">
-        <div className="w-full max-w-sm mx-auto space-y-8">
-          <div className="space-y-2 text-center lg:text-left">
-            <h2 className="text-3xl font-bold tracking-tight">Welcome to SUper</h2>
-            <p className="text-sm text-muted-foreground">
-              Don&apos;t have an account?{" "}
-              <Link href="/register" className="font-semibold text-primary hover:underline btn-spring inline-block">
-                Get started
-              </Link>
-            </p>
-          </div>
+        {error && <p role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{error}</p>}
 
-          <Button size="lg" 
-            onClick={handleGoogleLogin} 
-            disabled={loading || submitting}
-            className="w-full"
-          >
-            {loading ? "Loading..." : "Continue with Google"}
-          </Button>
-
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t border-border" />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-background px-2 text-muted-foreground font-bold">
-                or
-              </span>
-            </div>
-          </div>
-
-          <form onSubmit={handleEmailLogin} className="space-y-6">
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-sm font-bold" htmlFor="email">
-                  Enter your credentials
-                </label>
-                <Input
-                  id="email"
-                  placeholder="example@gmail.com"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="border-border focus-visible:ring-primary"
-                />
-              </div>
-              <div className="space-y-2">
-                <PasswordInput
-                  id="password"
-                  placeholder="Password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="border-border focus-visible:ring-primary pr-12"
-                />
-              </div>
-            </div>
-
-            {error && (
-              <p className="text-sm font-medium text-destructive text-center">{error}</p>
-            )}
-
-            <div className="flex items-center justify-between text-sm">
-              <label className="flex items-center space-x-2 cursor-pointer">
-                <input type="checkbox" className="rounded border-border text-primary focus:ring-primary w-4 h-4" />
-                <span className="font-medium">Remember me</span>
-              </label>
-              <Link href="/forgot-password" className="font-semibold text-primary hover:underline btn-spring inline-block">
-                Forgot password?
-              </Link>
-            </div>
-
-            <Button size="lg"
-              type="submit"
-              disabled={submitting || !email || !password}
-              className="w-full bg-foreground text-background hover:bg-foreground/90"
-            >
-              {submitting ? "Signing in..." : "Sign in"}
-            </Button>
-          </form>
-          <p className="text-center text-xs text-muted-foreground">
-            <Link href="/terms" className="hover:text-foreground hover:underline">Terms of Service</Link>
-            {" · "}
-            <Link href="/privacy" className="hover:text-foreground hover:underline">Privacy Policy</Link>
-          </p>
-        </div>
-      </div>
-    </div>
+        <Button size="lg" type="submit" disabled={submitting} className="w-full">
+          {submitting ? "Signing in…" : "Sign in"}
+        </Button>
+      </form>
+    </AuthShell>
   );
 }
