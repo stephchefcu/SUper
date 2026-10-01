@@ -158,6 +158,11 @@ export default function LoginPage() {
               {submitting ? "Signing in..." : "Sign in"}
             </Button>
           </form>
+          <p className="text-center text-xs text-muted-foreground">
+            <Link href="/terms" className="hover:text-foreground hover:underline">Terms of Service</Link>
+            {" · "}
+            <Link href="/privacy" className="hover:text-foreground hover:underline">Privacy Policy</Link>
+          </p>
         </div>
       </div>
     </div>

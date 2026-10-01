@@ -7,12 +7,14 @@ import { useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
 import { normalizeUsername, usernameError } from "@/lib/username";
+import Link from "next/link";
 
 export default function ClaimUsernamePage() {
   const { user, reloadUser } = useAuth();
   const [username, setUsername] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -27,7 +29,7 @@ export default function ClaimUsernamePage() {
 
     try {
       const claimUsernameCallable = httpsCallable(functions, 'claimUsername');
-      await claimUsernameCallable({ username: normalizeUsername(username) });
+      await claimUsernameCallable({ username: normalizeUsername(username), acceptTerms: acceptedTerms });
 
       // Reload user to get the newly claimed username and transition out of the needs_username gate state
       await reloadUser();
@@ -69,7 +71,16 @@ export default function ClaimUsernamePage() {
             </p>
           </div>
 
-          <Button type="submit" disabled={loading || !username} className="w-full btn-spring rounded-2xl h-14 text-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90">
+          <label className="flex items-start gap-3 text-sm font-medium text-left cursor-pointer">
+            <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} required className="mt-0.5 h-4 w-4 accent-[#8A0029]" />
+            <span>
+              I agree to the{" "}
+              <Link href="/terms" target="_blank" className="text-primary font-bold hover:underline">Terms of Service</Link> and{" "}
+              <Link href="/privacy" target="_blank" className="text-primary font-bold hover:underline">Privacy Policy</Link>
+            </span>
+          </label>
+
+          <Button type="submit" disabled={loading || !username || !acceptedTerms} className="w-full btn-spring rounded-2xl h-14 text-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90">
             {loading ? "Claiming..." : "Continue to Dashboard"}
           </Button>
         </form>

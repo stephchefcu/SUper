@@ -10,9 +10,39 @@ import { SystemAnnouncements } from "@/components/system-announcements";
 import { useAuth } from "@/components/auth-provider";
 import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { httpsCallable } from "firebase/functions";
+import { functions } from "@/lib/firebase";
+import { toast } from "sonner";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { user, loading, gateState, logOut } = useAuth();
+  const { user, loading, gateState, logOut, reloadUser } = useAuth();
+  const [restoring, setRestoring] = useState(false);
+
+  const [acceptingTerms, setAcceptingTerms] = useState(false);
+  const acceptTerms = async () => {
+    setAcceptingTerms(true);
+    try {
+      await httpsCallable(functions, "acceptTerms")();
+      await reloadUser();
+    } catch (e) {
+      toast.error((e as Error).message || "Could not save your answer. Please try again.");
+    } finally {
+      setAcceptingTerms(false);
+    }
+  };
+
+  const restoreAccount = async () => {
+    setRestoring(true);
+    try {
+      await httpsCallable(functions, "restoreAccount")();
+      await reloadUser();
+      toast.success("Welcome back! Your account has been restored.");
+    } catch (e) {
+      toast.error((e as Error).message || "Could not restore your account.");
+    } finally {
+      setRestoring(false);
+    }
+  };
   const router = useRouter();
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -95,11 +125,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <p className="text-muted-foreground max-w-md">
           Your account is scheduled for permanent deletion
           {deletionDate ? ` on ${deletionDate.toLocaleDateString()}` : " within 14 days"}.
-          You can restore your account before then.
+          You can restore your account before then. Event registrations you had were cancelled and are not restored.
         </p>
         <div className="flex gap-3 mt-8">
-          <Button className="rounded-2xl btn-spring bg-primary text-primary-foreground hover:bg-primary/90">
-            <RotateCcw className="w-4 h-4 mr-2" /> Restore My Account
+          <Button onClick={restoreAccount} disabled={restoring} className="rounded-2xl btn-spring bg-primary text-primary-foreground hover:bg-primary/90">
+            <RotateCcw className="w-4 h-4 mr-2" /> {restoring ? "Restoring..." : "Restore My Account"}
           </Button>
           <Button onClick={logOut} variant="ghost" className="rounded-2xl btn-spring text-destructive hover:text-destructive hover:bg-destructive/10">
             <LogOut className="w-4 h-4 mr-2" /> Log Out
@@ -114,7 +144,30 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return <div className="flex h-screen items-center justify-center bg-background text-muted-foreground font-bold">Loading...</div>;
   }
 
-  // V2 Auth Routing Gate - Step 4: Unauthenticated
+  // Auth Routing Gate - Step 4: Outdated (or never accepted) Terms
+  if (gateState === "needs_terms") {
+    return (
+      <div className="flex h-screen flex-col items-center justify-center bg-background p-4 text-center">
+        <h1 className="text-3xl font-black tracking-tight mb-2">We&apos;ve updated our Terms</h1>
+        <p className="text-muted-foreground max-w-md">
+          Please read the updated{" "}
+          <Link href="/terms" target="_blank" className="text-primary font-bold underline">Terms of Service</Link> and{" "}
+          <Link href="/privacy" target="_blank" className="text-primary font-bold underline">Privacy Policy</Link>{" "}
+          and accept them to keep using SUper.
+        </p>
+        <div className="flex gap-3 mt-8">
+          <Button onClick={acceptTerms} disabled={acceptingTerms} className="rounded-2xl btn-spring bg-primary text-primary-foreground hover:bg-primary/90">
+            {acceptingTerms ? "Saving..." : "Accept"}
+          </Button>
+          <Button onClick={logOut} variant="ghost" className="rounded-2xl btn-spring text-destructive hover:text-destructive hover:bg-destructive/10">
+            <LogOut className="w-4 h-4 mr-2" /> Log Out
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  // V2 Auth Routing Gate - Step 5: Unauthenticated
   if (gateState === "unauthenticated" || !user) {
     return <div className="flex h-screen items-center justify-center bg-background text-muted-foreground font-bold">Loading...</div>;
   }
@@ -157,6 +210,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <LogOut className={`${isCollapsed ? '' : 'mr-2'} h-5 w-5`} />
           {!isCollapsed && "Log Out"}
         </Button>
+        {!isCollapsed && (
+          <div className="flex gap-3 pt-1 text-xs text-muted-foreground">
+            <Link href="/terms" className="hover:text-foreground">Terms</Link>
+            <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
+          </div>
+        )}
         {isCollapsed && (
           <Button variant="ghost" size="icon" onClick={toggleSidebar} className="hidden md:flex mt-2 text-muted-foreground hover:text-foreground">
             <ChevronRight className="h-5 w-5" />

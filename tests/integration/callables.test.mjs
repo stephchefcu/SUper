@@ -223,7 +223,7 @@ describe("claimUsername", () => {
     const [a, b] = [id("u"), id("u")];
     const [ta, tb] = await Promise.all([a, b].map((u) => createTestUser(u, { profile: { username: "" } })));
     const name = `racer${seq}`;
-    const results = await Promise.all([ta, tb].map((token) => call("claimUsername", { username: name }, { token })));
+    const results = await Promise.all([ta, tb].map((token) => call("claimUsername", { username: name, acceptTerms: true }, { token })));
     assert.equal(results.filter((r) => r.data).length, 1, JSON.stringify(results));
     assert.equal(results.filter((r) => r.error?.status === "ALREADY_EXISTS").length, 1);
     const claim = (await db.doc(`usernames/${name}`).get()).data();
@@ -237,7 +237,7 @@ describe("claimUsername", () => {
     for (const username of ["ab", "has space", "Bad!Name", "admin", "support"]) {
       // A fresh student per attempt: claimUsername allows only 3 attempts a minute.
       const token = await createTestUser(id("u"), { profile: { username: "" } });
-      const res = await call("claimUsername", { username }, { token });
+      const res = await call("claimUsername", { username, acceptTerms: true }, { token });
       assert.equal(res.error?.status, "INVALID_ARGUMENT", `"${username}" should be rejected`);
     }
   });
@@ -245,40 +245,109 @@ describe("claimUsername", () => {
   test("a username cannot be changed after it is claimed", async () => {
     const u = id("u");
     const token = await createTestUser(u, { profile: { username: "" } });
-    assert.ok((await call("claimUsername", { username: `first${seq}` }, { token })).data);
-    const second = await call("claimUsername", { username: `second${seq}` }, { token });
+    assert.ok((await call("claimUsername", { username: `first${seq}`, acceptTerms: true }, { token })).data);
+    const second = await call("claimUsername", { username: `second${seq}`, acceptTerms: true }, { token });
     assert.ok(second.error, "a second claim must be rejected");
     assert.equal((await db.doc(`usernames/second${seq}`).get()).exists, false);
+  });
+
+  test("the Terms must be accepted, and the accepted version is stored with the claim", async () => {
+    const u = id("u");
+    const token = await createTestUser(u, { profile: { username: "" } });
+    const refused = await call("claimUsername", { username: `terms${seq}` }, { token });
+    assert.equal(refused.error?.status, "INVALID_ARGUMENT");
+    assert.equal((await db.doc(`usernames/terms${seq}`).get()).exists, false);
+
+    assert.ok((await call("claimUsername", { username: `terms${seq}`, acceptTerms: true }, { token })).data);
+    const current = String((await db.doc("legal/terms").get()).data()?.version ?? "0");
+    const account = (await db.doc(`users/${u}/private/account`).get()).data();
+    assert.equal(account.termsVersion, current);
+    assert.ok(account.termsAcceptedAt);
   });
 });
 
 // ---------------------------------------------------------------------------------------
 describe("submitScore (submitGameScore)", () => {
+  // Starts a session and pretends the game has been running for `seconds` (server-side clock).
+  async function play(uid, token, gameId, seconds) {
+    const { data, error } = await call("startGame", { gameId }, { token });
+    assert.ok(data, JSON.stringify(error));
+    await db.doc(`gameSessions/${uid}_${gameId}`).update({ startTime: Timestamp.fromMillis(Date.now() - seconds * 1000) });
+    return data.sessionToken;
+  }
+  const submit = (token, gameId, score, jwt) => call("submitGameScore", { gameId, score, jwt }, { token });
+
   test("a session token can be used once; the personal best is stored server-side", async () => {
     const u = id("g");
     const token = await createTestUser(u);
-    const { data } = await call("startGame", { gameId: "snake" }, { token });
-    const first = await call("submitGameScore", { gameId: "snake", score: 420, jwt: data.sessionToken }, { token });
+    const jwt = await play(u, token, "snake", 60);
+    const first = await submit(token, "snake", 420, jwt);
     assert.ok(first.data, JSON.stringify(first.error));
-    const replay = await call("submitGameScore", { gameId: "snake", score: 9000, jwt: data.sessionToken }, { token });
+    assert.equal(first.data.tokensEarned, undefined, "games never grant AI Sparks");
+    const replay = await submit(token, "snake", 9000, jwt);
     assert.equal(replay.error?.status, "PERMISSION_DENIED");
     assert.equal((await db.doc(`users/${u}`).get()).data().gameScores.snake, 420);
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().dailyAiTokens, 20);
   });
 
   test("replaying one token in parallel still counts only once", async () => {
     const u = id("g");
     const token = await createTestUser(u);
-    const { data } = await call("startGame", { gameId: "snake" }, { token });
-    const results = await Promise.all([100, 200, 300].map((score) =>
-      call("submitGameScore", { gameId: "snake", score, jwt: data.sessionToken }, { token })));
+    const jwt = await play(u, token, "snake", 60);
+    const results = await Promise.all([100, 200, 300].map((score) => submit(token, "snake", score, jwt)));
     assert.equal(results.filter((r) => r.data).length, 1, JSON.stringify(results));
   });
 
   test("another student's session token is rejected", async () => {
-    const [ta, tb] = await Promise.all([id("g"), id("g")].map((u) => createTestUser(u)));
-    const { data } = await call("startGame", { gameId: "snake" }, { token: ta });
-    const res = await call("submitGameScore", { gameId: "snake", score: 50, jwt: data.sessionToken }, { token: tb });
-    assert.equal(res.error?.status, "PERMISSION_DENIED");
+    const [a, b] = [id("g"), id("g")];
+    const [ta, tb] = await Promise.all([a, b].map((u) => createTestUser(u)));
+    const jwt = await play(a, ta, "snake", 60);
+    assert.equal((await submit(tb, "snake", 50, jwt)).error?.status, "PERMISSION_DENIED");
+  });
+
+  test("starting a new game voids the previous token (one open session per game)", async () => {
+    const u = id("g");
+    const token = await createTestUser(u);
+    const old = await play(u, token, "snake", 60);
+    await play(u, token, "snake", 60);
+    assert.equal((await submit(token, "snake", 100, old)).error?.status, "PERMISSION_DENIED");
+  });
+
+  test("implausible scores are rejected by the per-game table", async () => {
+    const u = id("g");
+    const token = await createTestUser(u);
+    // Canvas example: 50,000 in Grid 2048 after 4 seconds fails maxScorePerSecond.
+    assert.equal((await submit(token, "grid2048", 50000, await play(u, token, "grid2048", 4))).error?.status, "PERMISSION_DENIED");
+    // A reaction under 100 ms (score above 900) is a false start or a spoof.
+    assert.equal((await submit(token, "reflextester", 950, await play(u, token, "reflextester", 5))).error?.status, "PERMISSION_DENIED");
+    // Brain Match cannot be finished in under 5 seconds.
+    assert.equal((await submit(token, "brainmatch", 2900, await play(u, token, "brainmatch", 2))).error?.status, "PERMISSION_DENIED");
+    // A realistic score passes.
+    assert.ok((await submit(token, "reflextester", 750, await play(u, token, "reflextester", 5))).data);
+    const best = (await db.doc(`users/${u}`).get()).data().gameScores;
+    assert.deepEqual(best, { reflextester: 750 });
+  });
+
+  test("tokens older than 30 minutes are rejected", async () => {
+    const u = id("g");
+    const token = await createTestUser(u);
+    const jwt = await play(u, token, "grid2048", 31 * 60);
+    assert.equal((await submit(token, "grid2048", 2000, jwt)).error?.status, "PERMISSION_DENIED");
+  });
+
+  test("unknown games are refused, so no stray leaderboards appear", async () => {
+    const token = await createTestUser(id("g"));
+    assert.equal((await call("startGame", { gameId: "madeup" }, { token })).error?.status, "INVALID_ARGUMENT");
+    assert.equal((await db.doc("leaderboardCache/madeup").get()).exists, false);
+  });
+
+  test("a worse game never lowers the leaderboard entry, which shows the username", async () => {
+    const u = id("g");
+    const token = await createTestUser(u, { profile: { username: `${u}_handle`, avatarUrl: "https://x/a.png" } });
+    assert.ok((await submit(token, "pixelsprint", 800, await play(u, token, "pixelsprint", 60))).data);
+    assert.ok((await submit(token, "pixelsprint", 300, await play(u, token, "pixelsprint", 60))).data);
+    const entry = (await db.doc("leaderboardCache/pixelsprint").get()).data().topPlayers.find((p) => p.userId === u);
+    assert.deepEqual(entry, { userId: u, username: `${u}_handle`, avatarUrl: "https://x/a.png", score: 800 });
   });
 });
 
@@ -454,5 +523,483 @@ describe("admin callables", () => {
   });
 });
 
-// Keep the eventually() helper referenced for trigger-based assertions added later.
-void eventually;
+// ---------------------------------------------------------------------------------------
+describe("rate limiting (Security: Platform-Wide Rate Limiting)", () => {
+  test("event registrations: 3 per minute, counted in Firestore, with a retry hint", async () => {
+    const leader = id("leader");
+    await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const events = await Promise.all([1, 2, 3, 4].map(() => makeEvent(projectId, { capacity: null })));
+    const s = id("s");
+    const token = await createTestUser(s);
+
+    for (const eventId of events.slice(0, 3)) {
+      const res = await call("joinEvent", { eventId }, { token });
+      assert.ok(res.data, JSON.stringify(res.error));
+    }
+    const blocked = await call("joinEvent", { eventId: events[3] }, { token });
+    assert.equal(blocked.error?.status, "RESOURCE_EXHAUSTED");
+    assert.match(blocked.error.message, /too fast\. Try again in \d+ seconds/);
+    assert.equal((await eventDoc(events[3])).registeredCount, 0, "the blocked call wrote nothing");
+
+    const limits = (await db.doc(`users/${s}/private/rateLimits`).get()).data();
+    assert.equal(limits.eventRegistration.count, 3);
+  });
+
+  test("actions have separate buckets: games do not use up event registrations", async () => {
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader));
+    const token = await createTestUser(id("s"));
+    for (let i = 0; i < 5; i++) await call("startGame", { gameId: "snake" }, { token });
+    const res = await call("joinEvent", { eventId }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+  });
+
+  test("a window that has passed resets on the next request", async () => {
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader));
+    const s = id("s");
+    const token = await createTestUser(s);
+    await db.doc(`users/${s}/private/rateLimits`).set({
+      eventRegistration: { count: 3, windowStart: Timestamp.fromMillis(Date.now() - 2 * 60e3) },
+    });
+    const res = await call("joinEvent", { eventId }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    assert.equal((await db.doc(`users/${s}/private/rateLimits`).get()).data().eventRegistration.count, 1);
+  });
+
+  test("follow / unfollow: 30 per hour", async () => {
+    const s = id("s");
+    const token = await createTestUser(s);
+    const target = id("t");
+    await createTestUser(target);
+    await db.doc(`users/${s}/private/rateLimits`).set({
+      follow: { count: 30, windowStart: Timestamp.fromMillis(Date.now() - 60e3) },
+    });
+    const res = await call("toggleFollow", { targetUserId: target }, { token });
+    assert.equal(res.error?.status, "RESOURCE_EXHAUSTED");
+    assert.match(res.error.message, /Try again in \d+ minutes/);
+    assert.equal((await db.doc(`users/${s}/following/${target}`).get()).exists, false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("Collab review (Flow: Collab Applicants - Review & Expiry)", () => {
+  async function collabWithApplicants(n) {
+    const author = id("a");
+    const authorToken = await createTestUser(author, { profile: { fullName: "Ada Author" } });
+    const postId = id("collab");
+    await db.doc(`posts/${postId}`).set({
+      authorId: author, authorType: "User", postType: "Collab", title: "Need a designer", content: "c",
+      collabStatus: "Open", expiresAt: Timestamp.fromMillis(Date.now() + 24 * HOUR), applicantCount: 0,
+      isDeleted: false, isQuarantined: false,
+    });
+    const applicants = [];
+    for (let i = 0; i < n; i++) {
+      const a = id("ap");
+      await createTestUser(a);
+      await db.doc(`posts/${postId}/applicants/${a}`).set({ userId: a, pitch: "me", status: "Pending", createdAt: Timestamp.now() });
+      applicants.push(a);
+    }
+    return { authorToken, author, postId, applicants };
+  }
+  const notificationsFor = async (uid, type) =>
+    (await db.collection("notifications").where("receiverId", "==", uid).where("type", "==", type).get()).docs.map((d) => d.data());
+
+  test("accepting one applicant keeps the Collab open and the others decidable", async () => {
+    const { authorToken, author, postId, applicants: [a, b] } = await collabWithApplicants(2);
+    assert.ok((await call("decideCollabApplicant", { postId, applicantId: a, decision: "Accepted" }, { token: authorToken })).data);
+    assert.equal((await db.doc(`posts/${postId}`).get()).data().collabStatus, "Open");
+    assert.ok((await call("decideCollabApplicant", { postId, applicantId: b, decision: "Declined" }, { token: authorToken })).data);
+
+    const [accepted] = await notificationsFor(a, "CollabAccepted");
+    assert.equal(accepted.linkUrl, `/profile/${author}`, "links to the author's profile for contact");
+    const [declined] = await notificationsFor(b, "CollabDeclined");
+    assert.equal(declined.message, "The author has moved forward with other applicants.");
+  });
+
+  test("a decision cannot be changed, and only the author decides", async () => {
+    const { authorToken, postId, applicants: [a] } = await collabWithApplicants(1);
+    const stranger = await createTestUser(id("s"));
+    assert.equal((await call("decideCollabApplicant", { postId, applicantId: a, decision: "Accepted" }, { token: stranger })).error?.status, "PERMISSION_DENIED");
+    assert.ok((await call("decideCollabApplicant", { postId, applicantId: a, decision: "Declined" }, { token: authorToken })).data);
+    assert.equal((await call("decideCollabApplicant", { postId, applicantId: a, decision: "Accepted" }, { token: authorToken })).error?.status, "FAILED_PRECONDITION");
+    assert.equal((await db.doc(`posts/${postId}/applicants/${a}`).get()).data().status, "Declined");
+  });
+});
+
+describe("event changes (Flow: Edit Event & Re-approval)", () => {
+  test("a new time on an approved event stays live and notifies attendees", async () => {
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: 1 });
+    const [r, w] = [id("s"), id("s")];
+    const [rt, wt] = await Promise.all([createTestUser(r), createTestUser(w)]);
+    await call("joinEvent", { eventId }, { token: rt });
+    await call("joinEvent", { eventId }, { token: wt });
+
+    await db.doc(`events/${eventId}`).update({ startDateTime: Timestamp.fromMillis(Date.now() + 5 * HOUR), endDateTime: Timestamp.fromMillis(Date.now() + 6 * HOUR) });
+
+    const updates = async (uid) => (await db.collection("notifications").where("receiverId", "==", uid).where("type", "==", "EventUpdate").get()).size;
+    await eventually(async () => (await updates(r)) === 1 && (await updates(w)) === 1, { timeoutMs: 30000 });
+    assert.equal((await eventDoc(eventId)).approvalStatus, "Approved", "the event never drops back to Pending");
+  });
+});
+
+describe("comment cascade (Comment Data Schema)", () => {
+  test("soft-deleting a post soft-deletes its comments", async () => {
+    const postId = id("post");
+    await db.doc(`posts/${postId}`).set({ authorId: "x", postType: "SUgram", content: "c", isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/${postId}/comments/c1`).set({ authorId: "y", content: "1", isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/${postId}/comments/c2`).set({ authorId: "z", content: "2", isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/${postId}`).update({ isDeleted: true });
+    await eventually(async () => {
+      const comments = await db.collection(`posts/${postId}/comments`).get();
+      return comments.docs.every((c) => c.data().isDeleted === true);
+    }, { timeoutMs: 30000 });
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("account deletion (Flow: Account Deletion & Data Retention)", () => {
+  test("requires the exact username, and the only Leader of a live project is blocked", async () => {
+    const u = id("del");
+    const token = await createTestUser(u);
+    const projectId = await makeProject(u);
+    const wrong = await call("requestDeletion", { confirmUsername: "someone-else" }, { token });
+    assert.equal(wrong.error?.status, "INVALID_ARGUMENT");
+    const blocked = await call("requestDeletion", { confirmUsername: u }, { token });
+    assert.equal(blocked.error?.status, "FAILED_PRECONDITION");
+    assert.match(blocked.error.message, new RegExp(`Project ${projectId}`));
+    assert.equal((await db.doc(`users/${u}`).get()).data().isPendingDeletion, undefined);
+  });
+
+  test("hides the profile, frees event seats for the waitlist, and can be restored", async () => {
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: 1 });
+    const [u, w] = [id("del"), id("s")];
+    const [token, wToken] = await Promise.all([createTestUser(u), createTestUser(w)]);
+    await call("joinEvent", { eventId }, { token });
+    await call("joinEvent", { eventId }, { token: wToken });
+
+    const res = await call("requestDeletion", { confirmUsername: u, deletePosts: true }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    assert.equal((await db.doc(`users/${u}`).get()).data().isPendingDeletion, true);
+    const account = (await db.doc(`users/${u}/private/account`).get()).data();
+    assert.ok(account.deletionScheduledFor.toMillis() > Date.now() + 13 * 24 * HOUR);
+    assert.equal(account.deletePostsFlag, true);
+    assert.equal(await attendee(eventId, u), undefined);
+    assert.equal((await attendee(eventId, w)).status, "Registered", "the waitlist is promoted");
+    const event = await eventDoc(eventId);
+    assert.equal(event.registeredCount, 1);
+    assert.equal(event.waitlistCount, 0);
+
+    // While pending, other writes are refused but restoring works.
+    assert.equal((await call("createPost", { postType: "SUgram", content: "hi" }, { token })).error?.status, "PERMISSION_DENIED");
+    assert.ok((await call("restoreAccount", {}, { token })).data);
+    assert.equal((await db.doc(`users/${u}`).get()).data().isPendingDeletion, false);
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().deletionScheduledFor, undefined);
+    assert.equal(await attendee(eventId, u), undefined, "cancelled registrations are not restored");
+  });
+
+  test("restoreAccount refuses accounts that are not scheduled for deletion", async () => {
+    const token = await createTestUser(id("s"));
+    assert.equal((await call("restoreAccount", {}, { token })).error?.status, "FAILED_PRECONDITION");
+  });
+
+  test("the final purge anonymizes the profile and removes the user's data", async () => {
+    process.env.GCLOUD_PROJECT ||= "demo-super";
+    process.env.GOOGLE_CLOUD_PROJECT ||= "demo-super";
+    // The emulator runs triggers one at a time, so counter updates can take a while here.
+    const SLOW = { timeoutMs: 60000 };
+    const fns = (await import("../../functions/lib/index.js")).default;
+
+    const u = id("del");
+    await createTestUser(u, { profile: { bio: "hi", skills: ["Python"], gameScores: { snake: 500 } } });
+    const [other, waiting] = [id("s"), id("s")];
+    const [otherToken, waitingToken] = await Promise.all([createTestUser(other), createTestUser(waiting)]);
+    const notYet = id("s");
+    await createTestUser(notYet, { account: { deletionScheduledFor: Timestamp.fromMillis(Date.now() + HOUR) } });
+
+    const leader = id("leader");
+    await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const eventId = await makeEvent(projectId, { capacity: 1 });
+    await db.doc(`events/${eventId}/attendees/${u}`).set({ userId: u, status: "Registered", ticketId: "t1", joinedAt: Timestamp.now() });
+    await db.doc(`events/${eventId}`).update({ registeredCount: 1 });
+    await call("joinEvent", { eventId }, { token: waitingToken });
+
+    await db.doc(`usernames/${u}`).set({ uid: u });
+    await db.doc(`projects/${projectId}/members/${u}`).set({ userId: u, projectId, role: "Member" });
+    await db.doc(`projects/${projectId}/applicants/${u}`).set({ userId: u, projectId, status: "Pending" });
+    await eventually(async () => (await db.doc(`projects/${projectId}`).get()).data().memberCount === 2, SLOW);
+
+    await db.doc(`posts/p_${u}`).set({ authorId: u, authorType: "User", authorName: u, postType: "SUgram", content: "mine", isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/p_${other}`).set({ authorId: other, authorType: "User", postType: "SUgram", content: "theirs", upvotes: 0, downvotes: 0, isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/p_${other}/comments/c1`).set({ authorId: u, authorName: u, content: "nice", isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/p_${other}/votes/${u}`).set({ userId: u, value: 1 });
+    await eventually(async () => (await db.doc(`posts/p_${other}`).get()).data().upvotes === 1, SLOW);
+
+    await db.doc(`users/${u}/following/${other}`).set({ followedAt: Timestamp.now() });
+    await db.doc(`users/${other}/followers/${u}`).set({ followedAt: Timestamp.now() });
+    await db.doc(`users/${other}`).update({ followersCount: 1 });
+    await db.doc(`notifications/n_${u}`).set({ receiverId: u, message: "hi", isRead: false });
+    await db.doc(`mindspark_sessions/s_${u}`).set({ userId: u, aiPersona: "major" });
+    await db.doc(`mindspark_sessions/s_${u}/messages/m1`).set({ sender: "User", text: "hello" });
+    await db.doc(`mindspark_reports/r_${u}`).set({ userId: u, theVerdict: "CS" });
+    await db.doc(`safetyAlerts/a_${u}`).set({ uid: u, messageText: "x", status: "Open" });
+    await db.doc("leaderboardCache/snake").set({ gameId: "snake", topPlayers: [{ userId: u, username: u, score: 500 }] });
+    await db.doc(`users/${u}/private/rateLimits`).set({ createPost: { count: 1, windowStart: Timestamp.now() } });
+    await db.doc(`users/${u}/private/account`).update({ deletionScheduledFor: Timestamp.fromMillis(Date.now() - 1000), deletePostsFlag: false });
+    await db.doc(`users/${u}`).update({ isPendingDeletion: true });
+    void otherToken;
+
+    await fns.purgeDeletedAccounts.run({}, {});
+
+    const profile = (await db.doc(`users/${u}`).get()).data();
+    assert.equal(profile.fullName, "Deleted user");
+    assert.equal(profile.username, "");
+    assert.equal(profile.bio, "");
+    assert.deepEqual(profile.skills, []);
+    assert.deepEqual(profile.gameScores, {});
+    assert.equal(profile.isDeleted, true);
+    assert.equal(profile.isPendingDeletion, false);
+    await assert.rejects(auth.getUser(u), "the Auth user is deleted");
+    assert.equal((await db.doc(`usernames/${u}`).get()).exists, false, "the username is released");
+    assert.equal((await db.collection(`users/${u}/private`).get()).size, 0);
+
+    assert.equal(await attendee(eventId, u), undefined);
+    assert.equal((await attendee(eventId, waiting)).status, "Registered", "the freed seat goes to the waitlist");
+    assert.equal((await db.doc(`projects/${projectId}/members/${u}`).get()).exists, false);
+    assert.equal((await db.doc(`projects/${projectId}/applicants/${u}`).get()).exists, false);
+    await eventually(async () => (await db.doc(`projects/${projectId}`).get()).data().memberCount === 1, SLOW);
+    assert.equal((await db.doc(`posts/p_${other}/votes/${u}`).get()).exists, false);
+    await eventually(async () => (await db.doc(`posts/p_${other}`).get()).data().upvotes === 0, SLOW);
+
+    assert.equal((await db.doc(`users/${other}/followers/${u}`).get()).exists, false);
+    assert.equal((await db.doc(`users/${other}`).get()).data().followersCount, 0);
+    for (const path of [`notifications/n_${u}`, `mindspark_sessions/s_${u}`, `mindspark_sessions/s_${u}/messages/m1`,
+      `mindspark_reports/r_${u}`, `safetyAlerts/a_${u}`]) {
+      assert.equal((await db.doc(path).get()).exists, false, `${path} is deleted`);
+    }
+    assert.deepEqual((await db.doc("leaderboardCache/snake").get()).data().topPlayers, []);
+
+    // Posts and comments stay (the box was not ticked) but show "Deleted user".
+    const post = (await db.doc(`posts/p_${u}`).get()).data();
+    assert.equal(post.authorName, "Deleted user");
+    assert.equal(post.isDeleted, false);
+    assert.equal((await db.doc(`posts/p_${other}/comments/c1`).get()).data().authorName, "Deleted user");
+
+    // An account whose grace period has not ended is untouched.
+    assert.equal((await db.doc(`users/${notYet}`).get()).data().isDeleted, false);
+    assert.ok((await db.doc(`users/${notYet}/private/account`).get()).exists);
+  });
+
+  test("with 'also delete my posts' ticked, posts and comments are soft-deleted", async () => {
+    const fns = (await import("../../functions/lib/index.js")).default;
+    const u = id("del");
+    await createTestUser(u);
+    await db.doc(`posts/q_${u}`).set({ authorId: u, authorType: "User", postType: "SUgram", content: "mine", isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/q_${u}/comments/c1`).set({ authorId: u, content: "me", isDeleted: false, isQuarantined: false });
+    await db.doc(`users/${u}/private/account`).update({ deletionScheduledFor: Timestamp.fromMillis(Date.now() - 1000), deletePostsFlag: true });
+
+    await fns.purgeDeletedAccounts.run({}, {});
+
+    assert.equal((await db.doc(`posts/q_${u}`).get()).data().isDeleted, true);
+    assert.equal((await db.doc(`posts/q_${u}/comments/c1`).get()).data().isDeleted, true);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// Scheduled functions are invoked directly (the emulator run has no Pub/Sub); their Firestore
+// writes still fire the emulated triggers.
+async function scheduled() {
+  process.env.GCLOUD_PROJECT ||= "demo-super";
+  process.env.GOOGLE_CLOUD_PROJECT ||= "demo-super";
+  return (await import("../../functions/lib/index.js")).default;
+}
+const notificationsOf = async (uid, type) =>
+  (await db.collection("notifications").where("receiverId", "==", uid).where("type", "==", type).get()).docs.map((d) => d.data());
+
+describe("event lifecycle (Technical Note: Event Lifecycle)", () => {
+  test("Upcoming -> Active once started, -> Completed once ended; Cancelled is never touched", async () => {
+    const fns = await scheduled();
+    const leader = id("leader");
+    await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const at = (h) => Timestamp.fromMillis(Date.now() + h * HOUR);
+    const started = await makeEvent(projectId, { startDateTime: at(-1), endDateTime: at(1) });
+    const ended = await makeEvent(projectId, { startDateTime: at(-3), endDateTime: at(-1) });
+    const activeEnded = await makeEvent(projectId, { status: "Active", startDateTime: at(-3), endDateTime: at(-1) });
+    const cancelled = await makeEvent(projectId, { status: "Cancelled", startDateTime: at(-3), endDateTime: at(-1) });
+    const future = await makeEvent(projectId, { startDateTime: at(2), endDateTime: at(3) });
+
+    await fns.updateEventStatuses.run({}, {});
+
+    assert.equal((await eventDoc(started)).status, "Active");
+    assert.equal((await eventDoc(ended)).status, "Completed");
+    assert.equal((await eventDoc(activeEnded)).status, "Completed");
+    assert.equal((await eventDoc(cancelled)).status, "Cancelled");
+    assert.equal((await eventDoc(future)).status, "Upcoming");
+  });
+});
+
+describe("event reminders (Flow: Event Reminders)", () => {
+  test("24h reminder: registered attendees only, respects prefs, never sent twice", async () => {
+    const fns = await scheduled();
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), {
+      capacity: 2, startDateTime: Timestamp.fromMillis(Date.now() + 20 * HOUR), endDateTime: Timestamp.fromMillis(Date.now() + 22 * HOUR),
+    });
+    const [r, off, w] = [id("s"), id("s"), id("s")];
+    const tokens = await Promise.all([
+      createTestUser(r),
+      createTestUser(off, { account: { notificationPrefs: { eventReminders: false } } }),
+      createTestUser(w),
+    ]);
+    for (const token of tokens) await call("joinEvent", { eventId }, { token }); // r, off registered; w waitlisted
+
+    await fns.sendEventReminders.run({}, {});
+    await fns.sendEventReminders.run({}, {});
+
+    const [reminder, ...extra] = await notificationsOf(r, "EventReminder");
+    assert.equal(extra.length, 0, "a second run does not send it again");
+    assert.equal(reminder.linkUrl, `/events/${eventId}`);
+    assert.ok(reminder.expireAt.toMillis() > Date.now() + 89 * 24 * HOUR, "standard 90-day TTL");
+    assert.equal((await notificationsOf(off, "EventReminder")).length, 0, "reminders turned off");
+    assert.equal((await notificationsOf(w, "EventReminder")).length, 0, "waitlisted students have no ticket yet");
+    const event = await eventDoc(eventId);
+    assert.ok(event.reminder24hSentAt);
+    assert.equal(event.reminder1hSentAt ?? null, null);
+  });
+
+  test("an event inside the last hour gets only the 1h reminder", async () => {
+    const fns = await scheduled();
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { startDateTime: Timestamp.fromMillis(Date.now() + 30 * 60e3) });
+    const r = id("s");
+    await call("joinEvent", { eventId }, { token: await createTestUser(r) });
+
+    await fns.sendEventReminders.run({}, {});
+
+    const reminders = await notificationsOf(r, "EventReminder");
+    assert.equal(reminders.length, 1);
+    assert.match(reminders[0].message, /within the hour/);
+    const event = await eventDoc(eventId);
+    assert.ok(event.reminder1hSentAt && event.reminder24hSentAt);
+  });
+});
+
+describe("reportContent (Report & Flag Schema)", () => {
+  test("one report per student per target; flagCount counts reporters; admins dismiss", async () => {
+    const author = id("a");
+    await createTestUser(author);
+    const postId = id("post");
+    await db.doc(`posts/${postId}`).set({ authorId: author, postType: "SUgram", content: "c", flagCount: 0, isDeleted: false, isQuarantined: false });
+    const [r1, r2] = [id("s"), id("s")];
+    const [t1, t2] = await Promise.all([createTestUser(r1), createTestUser(r2)]);
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+
+    assert.ok((await call("reportContent", { targetType: "Post", postId, reason: "spam" }, { token: t1 })).data);
+    assert.equal((await call("reportContent", { targetType: "Post", postId, reason: "again" }, { token: t1 })).error?.status, "ALREADY_EXISTS");
+    assert.ok((await call("reportContent", { targetType: "Post", postId, reason: "spam" }, { token: t2 })).data);
+    const report = (await db.doc(`reports/Post_${postId}_${r1}`).get()).data();
+    assert.equal(report.status, "Open");
+    assert.equal(report.reporterId, r1);
+    await eventually(async () => (await db.doc(`posts/${postId}`).get()).data().flagCount === 2, { timeoutMs: 30000 });
+
+    assert.ok((await call("adminModerateContent", { postId, action: "dismissReports" }, { token: adminToken })).data);
+    assert.equal((await db.doc(`posts/${postId}`).get()).data().flagCount, 0);
+    assert.equal((await db.doc(`reports/Post_${postId}_${r2}`).get()).data().status, "Dismissed");
+  });
+
+  test("comments can be reported; your own content cannot", async () => {
+    const author = id("a");
+    const authorToken = await createTestUser(author);
+    const postId = id("post");
+    await db.doc(`posts/${postId}`).set({ authorId: author, postType: "SUgram", content: "c", isDeleted: false, isQuarantined: false });
+    await db.doc(`posts/${postId}/comments/c1`).set({ authorId: "other", content: "x", flagCount: 0, isDeleted: false, isQuarantined: false });
+    assert.equal((await call("reportContent", { targetType: "Post", postId, reason: "x" }, { token: authorToken })).error?.status, "FAILED_PRECONDITION");
+    assert.ok((await call("reportContent", { targetType: "Comment", postId, commentId: "c1", reason: "x" }, { token: authorToken })).data);
+    await eventually(async () => (await db.doc(`posts/${postId}/comments/c1`).get()).data().flagCount === 1, { timeoutMs: 30000 });
+  });
+});
+
+describe("@mentions (Flow: @Mentions Resolution & Notifications)", () => {
+  test("more than 5 mentions in a post is refused", async () => {
+    const token = await createTestUser(id("s"));
+    const content = "@aaa @bbb @ccc @ddd @eee @fff hello";
+    assert.equal((await call("createPost", { postType: "SUgram", content }, { token })).error?.status, "INVALID_ARGUMENT");
+  });
+
+  test("held content mentions nobody until approved; then only active users with mentions on", async () => {
+    const [author, fan, quiet, gone] = [id("m"), id("m"), id("m"), id("m")];
+    const authorToken = await createTestUser(author);
+    await createTestUser(fan);
+    await createTestUser(quiet, { account: { notificationPrefs: { mentions: false } } });
+    await createTestUser(gone, { profile: { isSuspended: true } });
+    for (const u of [author, fan, quiet, gone]) await db.doc(`usernames/${u}`).set({ uid: u });
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+
+    // The emulator has no classifier, so the post is held for review (fail closed).
+    const content = `Thanks @${fan}, @${quiet}. and @${gone} and @nobody_here and me @${author}`;
+    const res = await call("createPost", { postType: "SUgram", content }, { token: authorToken });
+    assert.equal(res.data?.quarantined, true, JSON.stringify(res));
+    assert.equal((await notificationsOf(fan, "Mention")).length, 0, "nothing is sent for held content");
+
+    const approved = await call("adminModerateContent", { postId: res.data.postId, action: "approveQuarantine" }, { token: adminToken });
+    assert.ok(approved.data, JSON.stringify(approved.error));
+    const [mention] = await notificationsOf(fan, "Mention");
+    assert.equal(mention.message, `@${author} mentioned you in a post`);
+    assert.equal(mention.linkUrl, `/community?post=${res.data.postId}`);
+    assert.equal((await notificationsOf(quiet, "Mention")).length, 0, "mentions turned off (trailing dot trimmed)");
+    assert.equal((await notificationsOf(gone, "Mention")).length, 0, "suspended users are skipped");
+    assert.equal((await notificationsOf(author, "Mention")).length, 0, "no self-mention");
+  });
+});
+
+describe("notification TTL (Notification Data Schema)", () => {
+  test("reading a notification caps its lifetime at 30 more days", async () => {
+    const ref = db.collection("notifications").doc();
+    await ref.set({ receiverId: "x", message: "m", isRead: false, expireAt: Timestamp.fromMillis(Date.now() + 90 * 24 * HOUR) });
+    await ref.update({ isRead: true });
+    await eventually(async () => (await ref.get()).data().expireAt.toMillis() <= Date.now() + 30 * 24 * HOUR, { timeoutMs: 30000 });
+  });
+});
+
+describe("Terms & Privacy (System Settings > Legal)", () => {
+  test("drafts stay private; publishing bumps the version that students then accept", async () => {
+    const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    const s = id("s");
+    const student = await createTestUser(s);
+    const body = { terms: "# Terms\n\nBe kind.", privacy: "# Privacy\n\nWe keep little." };
+    const before = String((await db.doc("legal/terms").get()).data()?.version ?? "0");
+
+    assert.equal((await call("adminLegal", { action: "publish", ...body }, { token: student })).error?.status, "PERMISSION_DENIED");
+
+    assert.ok((await call("adminLegal", { action: "saveDraft", ...body }, { token: admin })).data);
+    assert.equal((await db.doc("legalDrafts/terms").get()).data().bodyMarkdown, body.terms);
+    assert.equal(String((await db.doc("legal/terms").get()).data()?.version ?? "0"), before, "a draft does not change the live version");
+
+    const published = await call("adminLegal", { action: "publish", ...body }, { token: admin });
+    const next = String(Number(before) + 1);
+    assert.equal(published.data?.version, next, JSON.stringify(published));
+    for (const name of ["terms", "privacy"]) {
+      const live = (await db.doc(`legal/${name}`).get()).data();
+      assert.equal(live.version, next);
+      assert.ok(live.lastUpdated);
+      assert.equal((await db.doc(`legalDrafts/${name}`).get()).exists, false);
+    }
+    const audit = await db.collection("auditLog").where("action", "==", "publishLegal").get();
+    assert.ok(audit.docs.some((d) => d.data().metadata.version === next));
+
+    const accepted = await call("acceptTerms", {}, { token: student });
+    assert.equal(accepted.data?.termsVersion, next);
+    assert.equal((await db.doc(`users/${s}/private/account`).get()).data().termsVersion, next);
+  });
+});

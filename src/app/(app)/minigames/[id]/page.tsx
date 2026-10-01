@@ -113,7 +113,7 @@ export default function SingleGamePage({ params }: { params: { id: string } }) {
         await submitScore({ gameId: params.id, score: scoreToSubmit, jwt: sessionToken, inputLog });
 
         // Optimistically update local leaderboard state
-        const newPlayer = { userId: user.uid, username: user.displayName || user.username || "Anonymous", avatarUrl: user.photoURL || "", score: scoreToSubmit };
+        const newPlayer = { userId: user.uid, username: user.username || "student", avatarUrl: user.userData?.avatarUrl || "", score: scoreToSubmit };
         setLeaderboard(prev => {
           let players = [...prev];
           players = players.filter(p => p.userId !== user.uid);

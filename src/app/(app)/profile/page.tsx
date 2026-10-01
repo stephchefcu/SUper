@@ -12,11 +12,10 @@ import { useSettings } from "@/lib/useSettings";
 import { Shield, Sparkles, Globe, Share2, Settings, Bookmark, QrCode, FileText, CheckCircle2, ChevronRight, X, ExternalLink, Activity } from "lucide-react";
 import Link from "next/link";
 import { db, auth } from "@/lib/firebase";
-import { updatePassword, updateProfile } from "firebase/auth";
+import { updatePassword, updateProfile, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider, GoogleAuthProvider } from "firebase/auth";
 import { collection, query, where, getDocs, doc, updateDoc, orderBy, limit as dbLimit, collectionGroup, getDoc } from "firebase/firestore";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
-import { Checkbox } from "@/components/ui/checkbox";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
 
@@ -50,22 +49,37 @@ export default function ProfilePage() {
   const [avatarUrl, setAvatarUrl] = useState("");
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [newPassword, setNewPassword] = useState("");
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
   const [deletePosts, setDeletePosts] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  
+  const [blockingProjects, setBlockingProjects] = useState<{ id: string; name: string }[]>([]);
+  const usesPassword = !!auth.currentUser?.providerData.some(p => p.providerId === "password");
+
+  // Flow: Account Deletion. Re-authenticate (the server requires a sign-in from the last 5 minutes),
+  // then start the 14-day grace period and sign out.
   const handleRequestDeletion = async () => {
+    const current = auth.currentUser;
+    if (!current) return;
     setDeleting(true);
+    setBlockingProjects([]);
     try {
-      const requestDeletionFn = httpsCallable(functions, 'requestDeletion');
-      await requestDeletionFn({ deletePosts });
-      toast.success("Account scheduled for deletion. Logging out...");
-      setTimeout(() => {
-        auth.signOut();
-        window.location.href = "/";
-      }, 2000);
+      if (usesPassword) {
+        await reauthenticateWithCredential(current, EmailAuthProvider.credential(current.email || "", deletePassword));
+      } else {
+        await reauthenticateWithPopup(current, new GoogleAuthProvider());
+      }
+      await current.getIdToken(true);
+      await httpsCallable(functions, "requestDeletion")({ confirmUsername: deleteConfirm.trim(), deletePosts });
+      toast.success("Your account will be deleted in 14 days. You can restore it by signing in before then.");
+      await auth.signOut();
+      window.location.href = "/";
     } catch (e) {
-      toast.error("Failed: " + e.message);
+      const err = e as { code?: string; message?: string; details?: { projects?: { id: string; name: string }[] } };
+      if (err.details?.projects?.length) setBlockingProjects(err.details.projects);
+      const wrongPassword = err.code === "auth/wrong-password" || err.code === "auth/invalid-credential";
+      toast.error(wrongPassword ? "That password is not correct." : err.message || "Could not delete your account.");
     } finally {
       setDeleting(false);
     }
@@ -530,6 +544,76 @@ export default function ProfilePage() {
               {saving ? "Saving..." : "Save Settings"}
             </Button>
           </div>
+
+          <section className="space-y-3">
+            <h3 className="font-bold text-xl border-b border-border pb-4">Legal</h3>
+            <div className="flex gap-4 text-sm font-bold">
+              <Link href="/terms" className="text-primary hover:underline">Terms of Service</Link>
+              <Link href="/privacy" className="text-primary hover:underline">Privacy Policy</Link>
+            </div>
+            {userData.termsVersion && (
+              <p className="text-sm text-muted-foreground">
+                You accepted version {userData.termsVersion}
+                {userData.termsAcceptedAt?.toDate ? ` on ${userData.termsAcceptedAt.toDate().toLocaleDateString()}` : ""}.
+              </p>
+            )}
+          </section>
+
+          <section className="space-y-4 border border-destructive/30 rounded-3xl p-6">
+            <h3 className="font-bold text-xl text-destructive">Danger Zone</h3>
+            <p className="text-sm text-muted-foreground">
+              Deleting your account hides your profile right away and removes your data after 14 days.
+              You can change your mind by signing in during that time.
+            </p>
+            <Button onClick={() => setDeleteOpen(true)} variant="outline" className="rounded-2xl font-bold border-destructive text-destructive hover:bg-destructive hover:text-white">
+              Delete Account
+            </Button>
+          </section>
+
+          <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+            <DialogContent className="sm:max-w-md rounded-3xl">
+              <DialogHeader>
+                <DialogTitle className="text-xl font-bold">Delete your account?</DialogTitle>
+                <DialogDescription>
+                  Your registrations are cancelled now and your data is removed after 14 days.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4">
+                {blockingProjects.length > 0 && (
+                  <div className="rounded-2xl bg-destructive/10 p-4 text-sm space-y-2">
+                    <p className="font-bold">You are the only Leader of these projects. Transfer leadership or archive them first:</p>
+                    {blockingProjects.map(p => (
+                      <Link key={p.id} href={`/projects/${p.id}/manage`} className="block font-bold text-primary hover:underline">{p.name}</Link>
+                    ))}
+                  </div>
+                )}
+                <div className="space-y-2">
+                  <label className="text-sm font-bold">Type your username (<span className="font-mono">{user?.username}</span>) to confirm</label>
+                  <Input value={deleteConfirm} onChange={e => setDeleteConfirm(e.target.value)} autoComplete="off" className="rounded-2xl h-12 px-4" />
+                </div>
+                {usesPassword && (
+                  <div className="space-y-2">
+                    <label className="text-sm font-bold">Your password</label>
+                    <Input type="password" value={deletePassword} onChange={e => setDeletePassword(e.target.value)} autoComplete="current-password" className="rounded-2xl h-12 px-4" />
+                  </div>
+                )}
+                <label className="flex items-center gap-3 text-sm font-medium cursor-pointer">
+                  <input type="checkbox" checked={deletePosts} onChange={e => setDeletePosts(e.target.checked)} className="h-4 w-4 accent-[#8A0029]" />
+                  Also delete my posts and comments
+                </label>
+              </div>
+              <DialogFooter>
+                <Button variant="ghost" onClick={() => setDeleteOpen(false)} className="rounded-2xl">Cancel</Button>
+                <Button
+                  onClick={handleRequestDeletion}
+                  disabled={deleting || deleteConfirm.trim().toLowerCase() !== (user?.username || "") || (usesPassword && !deletePassword)}
+                  className="rounded-2xl font-bold bg-destructive text-white hover:bg-destructive/90"
+                >
+                  {deleting ? "Deleting..." : usesPassword ? "Delete my account" : "Confirm with Google & delete"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </TabsContent>
       </Tabs>
     </div>

@@ -100,6 +100,26 @@ describe("private account", () => {
   });
 });
 
+describe("rate limits", () => {
+  const path = `users/${ALICE}/private/rateLimits`;
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), path), { createPost: { count: 5, windowStart: Timestamp.now() } });
+    });
+  });
+  test("the owner cannot reset, edit or delete their own counters", async () => {
+    await assertFails(updateDoc(doc(as(ALICE), path), { createPost: { count: 0, windowStart: Timestamp.now() } }));
+    await assertFails(setDoc(doc(as(ALICE), path), {}));
+    await assertFails(deleteDoc(doc(as(ALICE), path)));
+  });
+  test("nobody can create counters for a new user", async () => {
+    await assertFails(setDoc(doc(as(BOB), `users/${BOB}/private/rateLimits`), { createPost: { count: 0 } }));
+  });
+  test("other students cannot read them", async () => {
+    await assertFails(getDoc(doc(as(BOB), path)));
+  });
+});
+
 describe("projects", () => {
   test("clients cannot create projects directly", async () => {
     await assertFails(setDoc(doc(as(ALICE), "projects", "p2"), { name: "X", approvalStatus: "Pending" }));
@@ -228,9 +248,9 @@ describe("community", () => {
     await assertFails(setDoc(doc(as(BOB), "posts/post1/votes", BOB), { userId: BOB, value: 50 }));
     await assertFails(setDoc(doc(as(BOB), "posts/post1/votes", ALICE), { userId: ALICE, value: 1 }));
   });
-  test("flags: one per reporter, not readable by clients", async () => {
-    await assertSucceeds(setDoc(doc(as(BOB), "posts/post1/flags", BOB), { reason: "spam", createdAt: serverTimestamp() }));
-    await assertFails(setDoc(doc(as(BOB), "posts/post1/flags", ALICE), { reason: "spam" }));
+  test("reporting goes through reportContent: clients cannot write flags or reports", async () => {
+    await assertFails(setDoc(doc(as(BOB), "posts/post1/flags", BOB), { reason: "spam", createdAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(as(BOB), "reports", `Post_post1_${BOB}`), { targetId: "post1", reporterId: BOB, status: "Open" }));
     await assertFails(getDoc(doc(as(ALICE), "posts/post1/flags", BOB)));
   });
   test("collab applications are created only by applyToCollab", async () => {
@@ -327,6 +347,11 @@ describe("admin & public config", () => {
   });
   test("a role stored in a document grants nothing", async () => {
     await assertFails(getDoc(doc(as(BOB, { role: "Student" }), "feedback", "f1")));
+  });
+  test("unpublished legal drafts are admin-only", async () => {
+    await assertFails(getDoc(doc(as(ALICE), "legalDrafts", "terms")));
+    await assertSucceeds(getDoc(doc(admin(), "legalDrafts", "terms")));
+    await assertFails(setDoc(doc(admin(), "legalDrafts", "terms"), { bodyMarkdown: "x" }));
   });
   test("legal pages are public, even signed out", async () => {
     await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), "legal", "terms")));

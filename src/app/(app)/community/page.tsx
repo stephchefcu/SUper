@@ -181,14 +181,11 @@ export default function CommunityPage() {
   const handleFlag = async (postId: string) => {
     if (!user) return toast.error("Log in first");
     try {
-      // One flag doc per user; onPostFlagCreate maintains flagCount server-side
-      await setDoc(doc(db, `posts/${postId}/flags`, user.uid), {
-        reason: "Inappropriate content",
-        createdAt: serverTimestamp()
-      });
-      toast.success("Post flagged for moderation review.");
-    } catch(e) {
-      toast.error("Failed to flag post.");
+      // One report per student per post (rate limited); flagCount is maintained server-side
+      await httpsCallable(functions, "reportContent")({ targetType: "Post", postId, reason: "Inappropriate content" });
+      toast.success("Post reported for moderation review.");
+    } catch (e) {
+      toast.error((e as Error).message || "Failed to report post.");
     }
   };
 
@@ -464,7 +461,11 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
       </div>
       <div>
         <div className="flex items-center gap-2">
-          <p className="font-bold text-sm leading-tight">{post.authorName}</p>
+          {post.authorType === "User" && post.authorName !== "Deleted user" ? (
+            <Link href={`/profile/${post.authorId}`} className="font-bold text-sm leading-tight hover:underline">{post.authorName}</Link>
+          ) : (
+            <p className="font-bold text-sm leading-tight">{post.authorName}</p>
+          )}
           {post.authorType === "Project" && (
             <Badge className="h-5 px-1.5 text-[10px] bg-primary/10 text-primary border-0 rounded">Verified Project</Badge>
           )}
@@ -583,13 +584,10 @@ function SinglePostModal({ post, children }: { post: PostData, children: React.R
   const handleCommentFlag = async (commentId: string) => {
     if (!user) return toast.error("Must be logged in.");
     try {
-      // One flag doc per user; onCommentFlagCreate maintains flagCount server-side
-      await setDoc(doc(db, `posts/${post.id}/comments/${commentId}/flags`, user.uid), {
-        createdAt: serverTimestamp()
-      });
-      toast.success("Comment flagged for moderation.");
-    } catch(e) {
-      toast.error("Failed to flag comment.");
+      await httpsCallable(functions, "reportContent")({ targetType: "Comment", postId: post.id, commentId, reason: "Inappropriate content" });
+      toast.success("Comment reported for moderation.");
+    } catch (e) {
+      toast.error((e as Error).message || "Failed to report comment.");
     }
   };
 

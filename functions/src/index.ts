@@ -3,31 +3,79 @@ import * as functions from 'firebase-functions/v1';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
+import { getStorage } from 'firebase-admin/storage';
 import * as crypto from 'crypto';
 
 initializeApp();
 const db = getFirestore();
 
-// Phase 2.4: In-Memory Rate Limiting
-const rateLimits = new Map<string, number[]>();
+// ---- Security: Platform-Wide Rate Limiting ----
+// Per-user fixed windows in /users/{uid}/private/rateLimits { [action]: { count, windowStart } },
+// counted in a Firestore transaction so the limit holds across instances and cold starts.
+// Windows reset lazily on the next request (no CRON). The first block mirrors the canvas table;
+// the rest are abuse guards for callables the table does not list.
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const RATE_LIMITS = {
+  createPost: { max: 5, windowMs: HOUR },
+  createComment: { max: 3, windowMs: MINUTE },
+  applyToCollab: { max: 10, windowMs: HOUR },
+  eventRegistration: { max: 3, windowMs: MINUTE },
+  feedback: { max: 3, windowMs: DAY },
+  report: { max: 10, windowMs: HOUR },
+  applyForRole: { max: 5, windowMs: HOUR },
+  follow: { max: 30, windowMs: HOUR },
+  projectMembership: { max: 10, windowMs: HOUR },
+  submitProject: { max: 3, windowMs: DAY },
+  submitEvent: { max: 5, windowMs: DAY },
+  projectEdits: { max: 20, windowMs: HOUR }, // project / event edits, incl. roster changes
+  updateProfile: { max: 20, windowMs: HOUR },
+  gameSubmission: { max: 10, windowMs: MINUTE },
 
-function checkRateLimit(uid: string, limit: number, windowMs: number = 60000) {
-  const now = Date.now();
-  const userTimestamps = rateLimits.get(uid) || [];
-  
-  const recentTimestamps = userTimestamps.filter(ts => now - ts < windowMs);
-  
-  if (recentTimestamps.length >= limit) {
-    throw new functions.https.HttpsError('resource-exhausted', 'Rate limit exceeded. Try again later.');
-  }
-  
-  recentTimestamps.push(now);
-  rateLimits.set(uid, recentTimestamps);
+  eventCancellation: { max: 3, windowMs: MINUTE },
+  startGame: { max: 10, windowMs: MINUTE },
+  claimUsername: { max: 3, windowMs: MINUTE },
+  collabDecision: { max: 10, windowMs: MINUTE },
+  checkIn: { max: 60, windowMs: MINUTE },
+  mindsparkMessage: { max: 10, windowMs: MINUTE }, // burst guard; the daily budget is the Spark count
+  mindsparkReport: { max: 5, windowMs: HOUR },
+  mindsparkSessions: { max: 30, windowMs: HOUR },
+  initAccount: { max: 10, windowMs: MINUTE },
+  accountDeletion: { max: 5, windowMs: DAY }, // request + restore
+  acceptTerms: { max: 10, windowMs: HOUR },
+};
+type RateLimitAction = keyof typeof RATE_LIMITS;
+
+function formatWait(seconds: number) {
+  if (seconds < 90) return `${seconds} seconds`;
+  if (seconds < 90 * 60) return `${Math.ceil(seconds / 60)} minutes`;
+  return `${Math.ceil(seconds / 3600)} hours`;
+}
+
+async function enforceRateLimit(uid: string, action: RateLimitAction) {
+  const { max, windowMs } = RATE_LIMITS[action];
+  const ref = db.doc(`users/${uid}/private/rateLimits`);
+  await db.runTransaction(async (t) => {
+    const entry = (await t.get(ref)).data()?.[action];
+    const now = Date.now();
+    const windowStartMs: number = entry?.windowStart?.toMillis?.() ?? 0;
+    const inWindow = now - windowStartMs < windowMs;
+    const count: number = inWindow ? (entry?.count ?? 0) : 0;
+    if (count >= max) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((windowStartMs + windowMs - now) / 1000));
+      throw new functions.https.HttpsError('resource-exhausted',
+        `You're doing that too fast. Try again in ${formatWait(retryAfterSeconds)}.`, { retryAfterSeconds });
+    }
+    t.set(ref, {
+      [action]: { count: count + 1, windowStart: inWindow ? entry.windowStart : Timestamp.fromMillis(now) },
+    }, { merge: true });
+  });
 }
 
 export const joinEvent = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(uid, 5, 60000);
+  await enforceRateLimit(uid, 'eventRegistration');
   const { eventId } = data;
   if (!eventId) {
     throw new functions.https.HttpsError('invalid-argument', 'Missing eventId.');
@@ -92,7 +140,7 @@ export const joinEvent = functions.https.onCall(async (data, context) => {
 export const leaveEvent = functions.https.onCall(async (data, context) => {
   // App Check + auth + suspension (claim AND public doc), like every write callable
   await requireActiveCaller(context);
-  checkRateLimit(context.auth.uid, 5, 60000);
+  await enforceRateLimit(context.auth.uid, 'eventCancellation');
   const { eventId } = data;
   if (!eventId) {
     throw new functions.https.HttpsError('invalid-argument', 'Missing eventId.');
@@ -155,17 +203,13 @@ async function removeAttendee(eventId: string, uid: string) {
         });
 
         // Create a notification for the promoted user
-        const notifRef = db.collection('notifications').doc();
-        t.set(notifRef, {
+        t.set(db.collection('notifications').doc(), notificationDoc({
           receiverId: promotedWaitlistId,
-          senderId: 'system',
+          senderId: eventData.projectId || 'system',
           type: 'WaitlistPromoted',
-          message: `You have been promoted from the waitlist for "${eventData.title}"!`,
-          eventId,
-          isRead: false,
-          createdAt: FieldValue.serverTimestamp(),
-          expireAt: Timestamp.fromDate(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000)) // 90 days TTL
-        });
+          message: `A spot opened up: you're now registered for "${eventData.title}"!`,
+          linkUrl: `/events/${eventId}`,
+        }));
       } else {
         // No one on waitlist, just leave normally
         t.update(eventRef, {
@@ -218,134 +262,156 @@ export const cleanupZombieProjects = functions.firestore
     }
   });
 
+// ---- Security: Mini-Games Anti-Cheat Engine ----
+// Client-side games can't be made cheat-proof; the goal is to make cheating expensive and obvious.
+// startGame issues a random single-use token (jti) stored server-side in /gameSessions/{uid}_{gameId},
+// so starting a new game voids the previous one (one open session per user per game). submitGameScore
+// accepts it once, within 30 minutes, and only if the score passes the per-game plausibility table.
+// The table can be tuned without a release through /config/games { [gameId]: { minDuration, ... } }.
+interface GameLimits { minDuration: number; maxScorePerSecond: number; maxScore: number }
+const GAME_LIMITS: Record<string, GameLimits> = {
+  snake: { minDuration: 1, maxScorePerSecond: 200, maxScore: 39900 },        // 100 per food, 150ms ticks, 20x20 grid
+  pixelsprint: { minDuration: 1.5, maxScorePerSecond: 80, maxScore: 1000000 }, // 100 per obstacle, ~1.8s apart
+  grid2048: { minDuration: 2, maxScorePerSecond: 300, maxScore: 4000000 },
+  brainmatch: { minDuration: 5, maxScorePerSecond: 600, maxScore: 3000 },     // 8 pairs, 3000 minus time and misses
+  reflextester: { minDuration: 2, maxScorePerSecond: 450, maxScore: 900 },    // 1000 - ms; under 100 ms is a false start
+  wordsprint: { minDuration: 4, maxScorePerSecond: 500, maxScore: 2000 },     // 10 x WPM; 200 WPM ceiling
+};
+const GAME_SESSION_MAX_AGE_MS = 30 * MINUTE;
+let gameLimitsCache: { value: Record<string, GameLimits>; loadedAt: number } | null = null;
+
+async function getGameLimits(gameId: string): Promise<GameLimits> {
+  if (!gameLimitsCache || Date.now() - gameLimitsCache.loadedAt > 5 * MINUTE) {
+    const configured = (await db.doc('config/games').get()).data() || {};
+    const value: Record<string, GameLimits> = {};
+    for (const [id, defaults] of Object.entries(GAME_LIMITS)) {
+      const c = configured[id] || {};
+      const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback);
+      value[id] = {
+        minDuration: num(c.minDuration, defaults.minDuration),
+        maxScorePerSecond: num(c.maxScorePerSecond, defaults.maxScorePerSecond),
+        maxScore: num(c.maxScore, defaults.maxScore),
+      };
+    }
+    gameLimitsCache = { value, loadedAt: Date.now() };
+  }
+  return gameLimitsCache.value[gameId];
+}
+
+function requireGameId(value: unknown): string {
+  const gameId = requireString(value, 'gameId', 40);
+  if (!GAME_LIMITS[gameId]) throw new functions.https.HttpsError('invalid-argument', 'Unknown game.');
+  return gameId;
+}
+
+// Why a score is implausible, or null if it passes. elapsedSec is measured on the server.
+function implausibleScore(score: number, elapsedSec: number, limits: GameLimits): string | null {
+  if (score > limits.maxScore) return 'above the maximum score';
+  if (score > 0 && elapsedSec < limits.minDuration) return 'finished faster than possible';
+  if (score > limits.maxScorePerSecond * Math.max(elapsedSec, 1)) return 'scored faster than possible';
+  return null;
+}
+
 export const startGame = functions.https.onCall(async (data, context) => {
-  // App Check + auth + suspension (claim AND public doc), like every write callable
-  await requireActiveCaller(context);
-  checkRateLimit(context.auth.uid, 5, 60000);
-  const { gameId } = data;
-  if (!gameId) throw new functions.https.HttpsError('invalid-argument', 'Missing gameId.');
-  
-  const uid = context.auth.uid;
-  const sessionId = crypto.randomUUID();
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'startGame');
+  const gameId = requireGameId(data?.gameId);
 
-  await db.collection('game_sessions').doc(sessionId).set({
+  const jti = crypto.randomUUID();
+  await db.collection('gameSessions').doc(`${uid}_${gameId}`).set({
     userId: uid,
-    gameId: gameId,
-    startTime: FieldValue.serverTimestamp(),
-    status: 'active'
+    gameId,
+    jti,
+    status: 'active',
+    startTime: Timestamp.now(),
+    expireAt: Timestamp.fromMillis(Date.now() + DAY), // TTL: sessions are deleted after a day
   });
-
-  return { sessionToken: sessionId };
+  return { sessionToken: jti };
 });
 
 export const submitGameScore = functions.https.onCall(async (data, context) => {
-  // App Check + auth + suspension (claim AND public doc), like every write callable
-  await requireActiveCaller(context);
-  checkRateLimit(context.auth.uid, 5, 60000);
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'gameSubmission');
 
-  const { gameId, score, jwt: sessionToken } = data;
-  if (!gameId || typeof score !== 'number') {
-    throw new functions.https.HttpsError('invalid-argument', 'Missing gameId or score.');
+  const gameId = requireGameId(data?.gameId);
+  const score = data?.score;
+  if (!Number.isInteger(score) || score < 0) {
+    throw new functions.https.HttpsError('invalid-argument', 'Invalid score.');
   }
-
-  if (!sessionToken) {
-    throw new functions.https.HttpsError('permission-denied', 'Missing session token.');
-  }
-
-  if (typeof sessionToken !== 'string' || sessionToken.length > 128) {
+  const jti = data?.jwt;
+  if (typeof jti !== 'string' || !jti || jti.length > 128) {
     throw new functions.https.HttpsError('permission-denied', 'Invalid session.');
   }
-  const sessionRef = db.collection('game_sessions').doc(sessionToken);
+  const limits = await getGameLimits(gameId);
+  const sessionRef = db.collection('gameSessions').doc(`${uid}_${gameId}`);
 
-  // Single-use token: validating and consuming it happen in ONE transaction, so parallel replays
-  // of the same token cannot both pass the 'active' check.
-  const flaggedCheat = await db.runTransaction(async (t) => {
-    const sessionDoc = await t.get(sessionRef);
-    if (!sessionDoc.exists) {
-      throw new functions.https.HttpsError('permission-denied', 'Invalid session.');
+  // Validating and consuming the token happen in ONE transaction, so parallel replays of the same
+  // token cannot both pass. A rejected score still consumes the token.
+  const rejection = await db.runTransaction(async (t) => {
+    const session = (await t.get(sessionRef)).data();
+    // The session doc is keyed by the caller's uid, so another student's token never matches.
+    if (!session || session.jti !== jti || session.status !== 'active') {
+      throw new functions.https.HttpsError('permission-denied', 'Invalid or already used session.');
     }
-    const sessionData = sessionDoc.data()!;
-    if (sessionData.status !== 'active' || sessionData.userId !== context.auth.uid || sessionData.gameId !== gameId) {
-      throw new functions.https.HttpsError('permission-denied', 'Invalid or tampered session.');
-    }
-    const startTime = sessionData.startTime?.toDate().getTime() || Date.now();
-    const timeTaken = (Date.now() - startTime) / 1000;
-    const suspicious = timeTaken < 0.1 && score > 5000;
+    const elapsedSec = (Date.now() - session.startTime.toMillis()) / 1000;
+    const reason = elapsedSec * 1000 > GAME_SESSION_MAX_AGE_MS
+      ? 'session expired'
+      : implausibleScore(score, elapsedSec, limits);
     t.update(sessionRef, {
-      status: suspicious ? 'flagged_cheat' : 'completed', score, completedAt: FieldValue.serverTimestamp(),
+      status: reason ? 'rejected' : 'completed',
+      rejectionReason: reason,
+      score,
+      elapsedSec,
+      completedAt: FieldValue.serverTimestamp(),
     });
-    return suspicious;
+    return reason;
   });
-  if (flaggedCheat) {
-    throw new functions.https.HttpsError('permission-denied', 'Anti-cheat: Suspicious score/time ratio.');
+  if (rejection) {
+    console.warn(`Anti-cheat rejected ${gameId} score ${score} from ${uid}: ${rejection}`);
+    throw new functions.https.HttpsError('permission-denied', 'Score rejected by the anti-cheat check.');
   }
 
-  const uid = context.auth.uid;
-  const userRecord = await getAuth().getUser(uid);
-  const displayName = userRecord.displayName || 'Anonymous';
-  const photoURL = userRecord.photoURL || '';
-
   const lbRef = db.collection('leaderboardCache').doc(gameId);
-  const accountRef = db.doc(`users/${uid}/private/account`);
   const userRef = db.collection('users').doc(uid);
 
-  // Calculate tokens to reward (1 token per 100 points, max 10 per game session)
-  const tokensEarned = Math.min(10, Math.floor(score / 100));
-
   await db.runTransaction(async (t) => {
-    const doc = await t.get(lbRef);
-    const userSnap = await t.get(userRef);
+    const [lbSnap, userSnap] = await Promise.all([t.get(lbRef), t.get(userRef)]);
+    const profile = userSnap.data() || {};
 
-    // Personal best lives in the server-only gameScores map
-    const previousBest = userSnap.data()?.gameScores?.[gameId] || 0;
-    if (score > previousBest) {
-      t.update(userRef, { [`gameScores.${gameId}`]: score });
-    }
-    const newPlayer = { userId: uid, username: displayName, avatarUrl: photoURL, score };
-    
-    if (!doc.exists) {
-      t.set(lbRef, { gameId, topPlayers: [newPlayer], lastUpdated: FieldValue.serverTimestamp() });
-    } else {
-      let players = doc.data()?.topPlayers || [];
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      players = players.filter((p: any) => p.userId !== uid);
-      players.push(newPlayer);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      players.sort((a: any, b: any) => b.score - a.score);
-      players = players.slice(0, 50);
-      t.update(lbRef, { topPlayers: players, lastUpdated: FieldValue.serverTimestamp() });
+    // Personal best lives in the server-only gameScores map; a worse game never lowers it.
+    const best = Math.max(score, profile.gameScores?.[gameId] || 0);
+    if (best > (profile.gameScores?.[gameId] || 0)) {
+      t.update(userRef, { [`gameScores.${gameId}`]: best });
     }
 
-    // Grant tokens to the user's account securely
-    if (tokensEarned > 0) {
-      t.set(accountRef, {
-        dailyAiTokens: FieldValue.increment(tokensEarned)
-      }, { merge: true });
-    }
+    // Top 50 only; username and avatar are denormalized from the public profile.
+    const entry = { userId: uid, username: profile.username || 'student', avatarUrl: profile.avatarUrl || '', score: best };
+    const players = ((lbSnap.data()?.topPlayers || []) as Array<{ userId: string; score: number }>)
+      .filter((p) => p.userId !== uid);
+    players.push(entry);
+    players.sort((a, b) => b.score - a.score);
+    t.set(lbRef, { gameId, topPlayers: players.slice(0, 50), lastUpdated: FieldValue.serverTimestamp() });
   });
 
-  return { success: true, tokensEarned };
+  return { success: true };
 });
 
-export const completePastEvents = functions.pubsub.schedule('every 1 hours').onRun(async (context) => {
+// Event Lifecycle: status is stored for queries, but callables and the UI always derive the phase
+// from the timestamps, because this job can lag. Cancelled is permanent and never touched here.
+export const updateEventStatuses = functions.pubsub.schedule('every 15 minutes').onRun(async () => {
   const now = Timestamp.now();
-  const eventsSnap = await db.collection('events')
-    .where('status', '==', 'Upcoming')
-    .where('endDateTime', '<', now)
-    .get();
-
-  if (eventsSnap.empty) return null;
-
-  const batch = db.batch();
-  eventsSnap.forEach(doc => {
-    batch.update(doc.ref, { 
-      status: 'Completed', 
-      updatedAt: FieldValue.serverTimestamp() 
-    });
-  });
-
-  await batch.commit();
-  console.log(`Auto-completed ${eventsSnap.size} events.`);
+  const [started, ended] = await Promise.all([
+    db.collection('events').where('status', '==', 'Upcoming').where('startDateTime', '<=', now).get(),
+    db.collection('events').where('status', 'in', ['Upcoming', 'Active']).where('endDateTime', '<', now).get(),
+  ]);
+  const endedIds = new Set(ended.docs.map((d) => d.id));
+  const ops: Array<(b: FirebaseFirestore.WriteBatch) => void> = [
+    ...ended.docs.map((d) => (b: FirebaseFirestore.WriteBatch) => b.update(d.ref, { status: 'Completed', updatedAt: FieldValue.serverTimestamp() })),
+    ...started.docs.filter((d) => !endedIds.has(d.id))
+      .map((d) => (b: FirebaseFirestore.WriteBatch) => b.update(d.ref, { status: 'Active', updatedAt: FieldValue.serverTimestamp() })),
+  ];
+  await commitInChunks(ops);
+  console.log(`Event statuses: ${ops.length - endedIds.size} active, ${endedIds.size} completed.`);
   return null;
 });
 
@@ -412,16 +478,15 @@ export const syncUserToTypesense = functions.firestore
       }
       
       const data = change.after.data();
-      if (data.isSuspended || data.isDeleted) {
+      if (data.isSuspended || data.isPendingDeletion || data.isDeleted) {
         try { await client.collections('users').documents(userId).delete(); } catch(e) {}
         return;
       }
       
       const document = {
         id: userId,
-        displayName: data.displayName || '',
-        username: data.username || '',
-        headline: data.headline || ''
+        fullName: data.fullName || '',
+        username: data.username || ''
       };
       
       await client.collections('users').documents().upsert(document);
@@ -433,6 +498,24 @@ export const syncUserToTypesense = functions.firestore
 // Roles are set only by the setUserRole callable (SuperAdmin-only); the first SuperAdmin is created
 // with scripts/bootstrap-superadmin.mjs. The /private/account `role` field is a display mirror only.
 
+// ---- Terms & Privacy ----
+// /legal/{terms|privacy} { version, lastUpdated, bodyMarkdown } are public. Both documents are published
+// together, so /legal/terms.version is the currentTermsVersion every user accepts once. Before the
+// first publish the version is "0".
+const LEGAL_TERMS_REF = () => db.doc('legal/terms');
+const termsVersionOf = (snap: FirebaseFirestore.DocumentSnapshot) => String(snap.data()?.version ?? '0');
+
+export const acceptTerms = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'acceptTerms');
+  const termsVersion = termsVersionOf(await LEGAL_TERMS_REF().get());
+  await db.doc(`users/${uid}/private/account`).set({
+    termsVersion,
+    termsAcceptedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+  return { termsVersion };
+});
+
 const RESERVED_USERNAMES = new Set([
   'admin', 'administrator', 'superadmin', 'super', 'support', 'moderator', 'mod', 'root', 'system',
   'staff', 'official', 'help', 'security', 'mindspark', 'majorspark', 'activityspark', 'unispark',
@@ -442,11 +525,14 @@ const RESERVED_USERNAMES = new Set([
 export const claimUsername = functions.https.onCall(async (data, context) => {
   // App Check + auth + suspension (claim AND public doc), like every write callable
   await requireActiveCaller(context);
-  checkRateLimit(context.auth.uid, 3, 60000);
+  await enforceRateLimit(context.auth.uid, 'claimUsername');
 
   // Username Claims: lowercase, 3-20 chars of [a-z0-9_.], reserved words blocked. Invalid input is
   // rejected, never silently rewritten (the student must see the exact handle they get).
   const { username } = data;
+  if (data?.acceptTerms !== true) {
+    throw new functions.https.HttpsError('invalid-argument', 'Please accept the Terms of Service and Privacy Policy.');
+  }
   const cleanUsername = typeof username === 'string' ? username.trim().toLowerCase() : '';
   if (!/^[a-z0-9_.]{3,20}$/.test(cleanUsername) || cleanUsername.startsWith('.') || cleanUsername.endsWith('.')
       || cleanUsername.includes('..')) {
@@ -461,7 +547,7 @@ export const claimUsername = functions.https.onCall(async (data, context) => {
   const userRef = db.collection('users').doc(uid);
 
   return await db.runTransaction(async (t) => {
-    const [usernameDoc, userDoc] = await Promise.all([t.get(usernameRef), t.get(userRef)]);
+    const [usernameDoc, userDoc, termsDoc] = await Promise.all([t.get(usernameRef), t.get(userRef), t.get(LEGAL_TERMS_REF())]);
     // Usernames are read-only after the claim (@username is a shareable URL).
     if (userDoc.data()?.username) {
       throw new functions.https.HttpsError('failed-precondition', 'You already have a username.');
@@ -479,59 +565,61 @@ export const claimUsername = functions.https.onCall(async (data, context) => {
       username: cleanUsername,
       profileUrl: `super.satashkent.uz/@${cleanUsername}`
     });
+    t.set(db.doc(`users/${uid}/private/account`), {
+      termsVersion: termsVersionOf(termsDoc),
+      termsAcceptedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
 
     return { success: true, username: cleanUsername };
   });
 });
 
 export const decideCollabApplicant = functions.https.onCall(async (data, context) => {
-  // App Check + auth + suspension (claim AND public doc), like every write callable
-  await requireActiveCaller(context);
-  checkRateLimit(context.auth.uid, 10, 60000);
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'collabDecision');
 
-  const { postId, applicantId, decision } = data; // decision: 'Accepted' | 'Declined'
-  if (!postId || !applicantId || !['Accepted', 'Declined'].includes(decision)) {
-    throw new functions.https.HttpsError('invalid-argument', 'Invalid parameters.');
+  const postId = requireString(data?.postId, 'postId', 128);
+  const applicantId = requireString(data?.applicantId, 'applicantId', 128);
+  const decision = requireString(data?.decision, 'decision', 10);
+  if (!['Accepted', 'Declined'].includes(decision)) {
+    throw new functions.https.HttpsError('invalid-argument', 'Invalid decision.');
   }
 
-  const uid = context.auth.uid;
   const postRef = db.collection('posts').doc(postId);
-  const applicantRef = db.collection(`posts/${postId}/applicants`).doc(applicantId);
+  const applicantRef = postRef.collection('applicants').doc(applicantId);
+  const author = (await db.collection('users').doc(uid).get()).data() || {};
 
-  return await db.runTransaction(async (t) => {
-    const postDoc = await t.get(postRef);
-    if (!postDoc.exists) throw new functions.https.HttpsError('not-found', 'Post not found.');
-    
-    if (postDoc.data()?.authorId !== uid) {
+  // Status change and notification commit together. Deciding one applicant never closes the
+  // Collab: the author closes it (or it expires), and Pending applicants can be decided afterwards.
+  await db.runTransaction(async (t) => {
+    const [postSnap, appSnap] = await Promise.all([t.get(postRef), t.get(applicantRef)]);
+    const post = postSnap.data();
+    if (!post || post.postType !== 'Collab') throw new functions.https.HttpsError('not-found', 'Collab not found.');
+    if (post.authorId !== uid) {
       throw new functions.https.HttpsError('permission-denied', 'Only the author can decide applicants.');
     }
-
-    const appDoc = await t.get(applicantRef);
-    if (!appDoc.exists) throw new functions.https.HttpsError('not-found', 'Applicant not found.');
-
-    t.update(applicantRef, {
-      status: decision,
-      decidedAt: FieldValue.serverTimestamp()
-    });
-
-    if (decision === 'Accepted') {
-      t.update(postRef, { collabStatus: 'Closed' });
+    if (appSnap.data()?.status !== 'Pending') {
+      throw new functions.https.HttpsError('failed-precondition', 'This application was already decided.');
     }
+    t.update(applicantRef, { status: decision, decidedAt: FieldValue.serverTimestamp() });
 
-    const notifRef = db.collection('notifications').doc();
-    t.set(notifRef, {
-      receiverId: applicantId,
-      senderId: uid,
-      type: decision === 'Accepted' ? 'CollabAccepted' : 'CollabDeclined',
-      message: `Your application for "${postDoc.data()?.title || 'Collab'}" was ${decision.toLowerCase()}.`,
-      postId,
-      isRead: false,
-      createdAt: FieldValue.serverTimestamp(),
-      expireAt: Timestamp.fromDate(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000))
-    });
-
-    return { success: true };
+    // SUper has no DMs: an accepted applicant reaches the author through the profile's social links.
+    t.set(db.collection('notifications').doc(), notificationDoc(decision === 'Accepted'
+      ? {
+        receiverId: applicantId,
+        senderId: uid,
+        type: 'CollabAccepted',
+        message: `${author.fullName || 'The author'} accepted your Collab application! Say hi through their profile links.`,
+        linkUrl: `/profile/${uid}`,
+      }
+      : {
+        receiverId: applicantId,
+        senderId: uid,
+        type: 'CollabDeclined',
+        message: 'The author has moved forward with other applicants.',
+      }));
   });
+  return { success: true };
 });
 
 export const syncEventToTypesense = functions.firestore
@@ -568,98 +656,72 @@ export const syncEventToTypesense = functions.firestore
     }
   });
 
+// Edit Event & Re-approval: start/end time and the physical address are instant edits, and every
+// Registered or Waitlisted attendee gets an EventUpdate. (Reviewed fields go through pendingEdit, so
+// they only reach the live doc once approved; the event never drops back to Pending.)
 export const onEventUpdate = functions.firestore
   .document('events/{eventId}')
   .onUpdate(async (change, context) => {
-    const oldData = change.before.data();
-    const newData = change.after.data();
+    const before = change.before.data();
+    const after = change.after.data();
+    if (after.approvalStatus !== 'Approved' || after.status === 'Cancelled') return null;
 
-    // If already pending, no need to do anything
-    if (newData.approvalStatus === 'Pending') return null;
+    const ms = (t: FirebaseFirestore.Timestamp | undefined) => t?.toMillis?.() ?? null;
+    const timeChanged = ms(before.startDateTime) !== ms(after.startDateTime) || ms(before.endDateTime) !== ms(after.endDateTime);
+    const placeChanged = before.location !== after.location || before.locationType !== after.locationType;
+    if (!timeChanged && !placeChanged) return null;
 
-    // Check if critical fields changed
-    const locationChanged = oldData.location !== newData.location || oldData.locationType !== newData.locationType;
-    const dateChanged = oldData.startDateTime?.toMillis() !== newData.startDateTime?.toMillis() || 
-                        oldData.endDateTime?.toMillis() !== newData.endDateTime?.toMillis();
-
-    if (locationChanged || dateChanged) {
-      // Revert to pending
-      return change.after.ref.update({
-        approvalStatus: 'Pending'
-      });
-    }
-
+    const what = timeChanged && placeChanged ? 'time and location' : timeChanged ? 'time' : 'location';
+    const attendees = await change.after.ref.collection('attendees')
+      .where('status', 'in', ['Registered', 'Waitlisted']).get();
+    await notifyMany(attendees.docs.map((a) => a.id), {
+      senderId: after.projectId,
+      type: 'EventUpdate',
+      message: `The ${what} of "${after.title}" changed. Check the new details.`,
+      linkUrl: `/events/${context.params.eventId}`,
+    });
     return null;
   });
 
 export const onApplicantCreate = functions.firestore
   .document('posts/{postId}/applicants/{userId}')
   .onCreate(async (snap, context) => {
-    const { postId } = context.params;
-    const applicantId = context.params.userId;
-    const postDoc = await db.collection('posts').doc(postId).get();
-    
-    if (!postDoc.exists) return null;
-    const postData = postDoc.data()!;
-    const applicantData = snap.data();
-
-    const notifRef = db.collection('notifications').doc();
-    return notifRef.set({
-      receiverId: postData.authorId,
-      senderId: applicantId,
+    const post = (await db.collection('posts').doc(context.params.postId).get()).data();
+    if (!post) return null;
+    // The pitch is not copied into the notification.
+    await db.collection('notifications').add(notificationDoc({
+      receiverId: post.authorId,
+      senderId: context.params.userId,
       type: 'CollabRequest',
-      message: `Someone applied to your Collab: "${postData.title}"`,
-      linkUrl: `/profile/${applicantId}`,
-      isRead: false,
-      createdAt: FieldValue.serverTimestamp(),
-      expireAt: Timestamp.fromDate(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000))
-    });
+      message: `Someone applied to your Collab: "${post.title || 'Collab'}"`,
+      linkUrl: `/community?post=${context.params.postId}`,
+    }));
+    return null;
   });
 
+// Comment Data Schema, Cascade Rule: posts are never hard-deleted, so the cascade runs when a post's
+// isDeleted turns true and soft-deletes its comments in batches of 400.
 export const cascadeDeleteComments = functions.firestore
   .document('posts/{postId}')
-  .onDelete(async (snap, context) => {
-    const postId = context.params.postId;
-    try {
-      // Comments are in a subcollection 'comments' under the post
-      const commentsRef = db.collection('posts').doc(postId).collection('comments');
-      const snapshot = await commentsRef.get();
-      
-      const docs = snapshot.docs;
-      const chunkSize = 400;
-      for (let i = 0; i < docs.length; i += chunkSize) {
-        const chunk = docs.slice(i, i + chunkSize);
-        const batch = db.batch();
-        chunk.forEach(doc => {
-          batch.update(doc.ref, { isDeleted: true }); // Cascade soft-delete
-        });
-        await batch.commit();
-      }
-    } catch (error) {
-      console.error(`Error cascading delete for post ${postId}:`, error);
-    }
+  .onUpdate(async (change) => {
+    if (change.before.data().isDeleted === true || change.after.data().isDeleted !== true) return null;
+    const comments = await change.after.ref.collection('comments').where('isDeleted', '==', false).get();
+    await commitInChunks(comments.docs.map((c) => (b: FirebaseFirestore.WriteBatch) => b.update(c.ref, { isDeleted: true })));
+    return null;
   });
 
-export const cleanupOldNotifications = functions.pubsub.schedule('every 24 hours').onRun(async (context) => {
-  const thirtyDaysAgo = Timestamp.fromDate(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
-  try {
-    const snap = await db.collection('notifications')
-      .where('isRead', '==', true)
-      .where('createdAt', '<', thirtyDaysAgo)
-      .limit(500)
-      .get();
-    
-    if (snap.empty) return null;
-    
-    const batch = db.batch();
-    snap.forEach(doc => batch.delete(doc.ref));
-    await batch.commit();
-    console.log(`Deleted ${snap.size} old notifications.`);
-  } catch (error) {
-    console.error("Error cleaning up notifications:", error);
-  }
-  return null;
-});
+// Notification TTL: Firestore's TTL policy deletes on expireAt (set to createdAt + 90 days on create).
+// Once read, a notification lives at most 30 more days. TTL deletion can lag; the UI never relies on it.
+export const onNotificationRead = functions.firestore
+  .document('notifications/{notifId}')
+  .onUpdate(async (change) => {
+    if (change.before.data().isRead === true || change.after.data().isRead !== true) return null;
+    const readCap = Date.now() + 30 * DAY;
+    const current = change.after.data().expireAt?.toMillis?.() ?? Infinity;
+    if (current <= readCap) return null;
+    await change.after.ref.update({ expireAt: Timestamp.fromMillis(readCap) });
+    return null;
+  });
 
 // --- Phase 1.2 & 1.3: Counter Triggers ---
 
@@ -756,79 +818,55 @@ export const onApplicantCount = functions.firestore
 
 
 // --- EVENT REMINDERS ---
-export const sendEventReminders = functions.pubsub.schedule('every 1 hours').onRun(async (context) => {
-  const now = Date.now();
-  const oneHour = 60 * 60 * 1000;
-  const twentyFourHours = 24 * 60 * 60 * 1000;
-
-  const window24hStart = new Date(now + twentyFourHours - oneHour);
-  const window24hEnd = new Date(now + twentyFourHours);
-  const window1hStart = new Date(now);
-  const window1hEnd = new Date(now + oneHour);
-
-  // Look for events starting in next 24h that haven't sent 24h reminder
-  const events24h = await db.collection('events')
-    .where('approvalStatus', '==', 'Approved')
-    .where('startDateTime', '>=', Timestamp.fromDate(window24hStart))
-    .where('startDateTime', '<=', Timestamp.fromDate(window24hEnd))
-    .get();
-
-  for (const doc of events24h.docs) {
-    const data = doc.data();
-    if (data.status === 'Cancelled' || data.reminder24hSent) continue;
-    
-    // Get attendees
-    const attendeesSnap = await doc.ref.collection('attendees').where('status', '==', 'Registered').get();
-    const batch = db.batch();
-    attendeesSnap.forEach(attDoc => {
-      const notifRef = db.collection('notifications').doc();
-      batch.set(notifRef, {
-        receiverId: attDoc.id,
-        senderId: 'system',
-        type: 'EventReminder',
-        message: `Reminder: "${data.title}" starts in 24 hours!`,
-        eventId: doc.id,
-        isRead: false,
-        createdAt: FieldValue.serverTimestamp(),
-        expireAt: Timestamp.fromDate(new Date(now + 90 * 24 * 60 * 60 * 1000))
-      });
-    });
-    batch.update(doc.ref, { reminder24hSent: true });
-    await batch.commit();
+// Flow: Event Reminders. 24h and 1h reminders to Registered attendees only (waitlisted students have
+// no ticket yet), skipping anyone whose notificationPrefs.eventReminders is false. The sent timestamp
+// is checked, not the exact window, so a missed run still sends the reminder on the next one.
+async function sendReminder(eventRef: FirebaseFirestore.DocumentReference, event: FirebaseFirestore.DocumentData, message: string) {
+  let last: FirebaseFirestore.QueryDocumentSnapshot | null = null;
+  for (;;) {
+    let page = eventRef.collection('attendees').where('status', '==', 'Registered').orderBy('__name__').limit(400);
+    if (last) page = page.startAfter(last);
+    const attendees = await page.get();
+    if (attendees.empty) break;
+    last = attendees.docs[attendees.docs.length - 1];
+    const accounts = await db.getAll(...attendees.docs.map((a) => db.doc(`users/${a.id}/private/account`)));
+    const receivers = attendees.docs.map((a) => a.id)
+      .filter((_, i) => accounts[i].data()?.notificationPrefs?.eventReminders !== false);
+    await notifyMany(receivers, { senderId: event.projectId || 'system', type: 'EventReminder', message, linkUrl: `/events/${eventRef.id}` });
+    if (attendees.size < 400) break;
   }
+}
 
-  // Look for events starting in next 1h
-  const events1h = await db.collection('events')
-    .where('approvalStatus', '==', 'Approved')
-    .where('startDateTime', '>=', Timestamp.fromDate(window1hStart))
-    .where('startDateTime', '<=', Timestamp.fromDate(window1hEnd))
-    .get();
+export const sendEventReminders = functions
+  .runWith({ timeoutSeconds: 300 })
+  .pubsub.schedule('every 15 minutes').onRun(async () => {
+    const now = Date.now();
+    const soon = await db.collection('events')
+      .where('approvalStatus', '==', 'Approved')
+      .where('status', '==', 'Upcoming')
+      .where('startDateTime', '>', Timestamp.fromMillis(now))
+      .where('startDateTime', '<=', Timestamp.fromMillis(now + DAY))
+      .get();
 
-  for (const doc of events1h.docs) {
-    const data = doc.data();
-    if (data.status === 'Cancelled' || data.reminder1hSent) continue;
-    
-    // Get attendees
-    const attendeesSnap = await doc.ref.collection('attendees').where('status', '==', 'Registered').get();
-    const batch = db.batch();
-    attendeesSnap.forEach(attDoc => {
-      const notifRef = db.collection('notifications').doc();
-      batch.set(notifRef, {
-        receiverId: attDoc.id,
-        senderId: 'system',
-        type: 'EventReminder',
-        message: `Reminder: "${data.title}" starts in 1 hour!`,
-        eventId: doc.id,
-        isRead: false,
-        createdAt: FieldValue.serverTimestamp(),
-        expireAt: Timestamp.fromDate(new Date(now + 90 * 24 * 60 * 60 * 1000))
-      });
-    });
-    batch.update(doc.ref, { reminder1hSent: true });
-    await batch.commit();
-  }
-});
-
+    for (const eventDoc of soon.docs) {
+      const event = eventDoc.data();
+      const msLeft = event.startDateTime.toMillis() - now;
+      try {
+        if (msLeft <= HOUR && !event.reminder1hSentAt) {
+          await sendReminder(eventDoc.ref, event, `Reminder: "${event.title}" starts within the hour.`);
+          // An event that is already this close never also gets the 24h reminder.
+          await eventDoc.ref.update({ reminder1hSentAt: Timestamp.now(), reminder24hSentAt: event.reminder24hSentAt || Timestamp.now() });
+        } else if (msLeft > HOUR && !event.reminder24hSentAt) {
+          const hours = Math.round(msLeft / HOUR);
+          await sendReminder(eventDoc.ref, event, `Reminder: "${event.title}" starts ${hours >= 20 ? 'tomorrow' : `in about ${hours} hours`}.`);
+          await eventDoc.ref.update({ reminder24hSentAt: Timestamp.now() });
+        }
+      } catch (e) {
+        console.error(`Reminder for event ${eventDoc.id} failed; it will be retried`, e);
+      }
+    }
+    return null;
+  });
 
 // --- CONTENT SCREENING PIPELINE ---
 // Screening runs synchronously inside every write callable (see screenText). This built-in list is
@@ -951,7 +989,8 @@ export const generateThumbnails = functions.storage.object().onFinalize(async (o
 export const toggleFollow = functions.https.onCall(async (data, context) => {
   // App Check + auth + suspension (claim AND public doc), like every write callable
   await requireActiveCaller(context);
-  
+  await enforceRateLimit(context.auth.uid, 'follow');
+
   const { targetUserId } = data;
   const currentUserId = context.auth.uid;
   
@@ -981,17 +1020,13 @@ export const toggleFollow = functions.https.onCall(async (data, context) => {
       t.update(currentUserRef, { followingCount: FieldValue.increment(1) });
       t.update(targetUserRef, { followersCount: FieldValue.increment(1) });
       
-      // Notification
-      const notifRef = db.collection('notifications').doc();
-      t.set(notifRef, {
+      t.set(db.collection('notifications').doc(), notificationDoc({
         receiverId: targetUserId,
         senderId: currentUserId,
         type: 'NewFollower',
         message: 'started following you',
-        isRead: false,
-        createdAt: FieldValue.serverTimestamp(),
-        expireAt: Timestamp.fromDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))
-      });
+        linkUrl: `/profile/${currentUserId}`,
+      }));
     }
   });
   
@@ -1000,165 +1035,268 @@ export const toggleFollow = functions.https.onCall(async (data, context) => {
 
 
 // --- MENTIONS RESOLUTION ---
-async function resolveMentionsAndNotify(text: string, senderId: string, type: 'post' | 'comment', sourceId: string) {
-  if (!text) return;
-  const mentions = text.match(/@([a-zA-Z0-9_]+)/g);
-  if (!mentions) return;
-  
-  const uniqueMentions = [...new Set(mentions.map(m => m.slice(1).toLowerCase()))];
-  
-  // Need to process sequentially or chunked due to limit on where/in queries, but doing individual queries is fine for low volume
-  const batch = db.batch();
-  
-  for (const username of uniqueMentions) {
-    const userQuery = await db.collection('users').where('username', '==', username).limit(1).get();
-    if (!userQuery.empty) {
-      const targetUserId = userQuery.docs[0].id;
-      if (targetUserId === senderId) continue;
-      
-      const notifRef = db.collection('notifications').doc();
-      batch.set(notifRef, {
-        receiverId: targetUserId,
-        senderId: senderId,
-        type: 'Mention',
-        message: type === 'post' ? 'mentioned you in a post' : 'mentioned you in a comment',
-        sourceId: sourceId,
-        isRead: false,
-        createdAt: FieldValue.serverTimestamp(),
-        expireAt: Timestamp.fromDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))
-      });
-    }
+// Flow: @Mentions. Same charset as usernames; handles are lowercased, trailing dots trimmed and
+// de-duplicated. Resolved through /usernames, sent only for content that passed screening, and only
+// to active users who have not turned mention notifications off.
+const MENTION_RE = /@([a-z0-9_.]{3,20})/gi;
+
+function extractMentions(text: string): string[] {
+  const handles = new Set<string>();
+  for (const m of String(text || '').matchAll(MENTION_RE)) {
+    const handle = m[1].toLowerCase().replace(/\.+$/, '');
+    if (handle.length >= 3) handles.add(handle);
   }
-  
-  await batch.commit();
+  return [...handles];
 }
 
-export const onPostMention = functions.firestore
-  .document('posts/{postId}')
-  .onCreate(async (snap, context) => {
-    const data = snap.data();
-    if (data.isQuarantined) return; // no fan-out for content held for safety review
-    const text = `${data.title || ''} ${data.content || ''}`;
-    await resolveMentionsAndNotify(text, data.authorId, 'post', context.params.postId);
-  });
+function requireMentionLimit(text: string, max: number): string[] {
+  const handles = extractMentions(text);
+  if (handles.length > max) {
+    throw new functions.https.HttpsError('invalid-argument', `You can mention up to ${max} people here.`);
+  }
+  return handles;
+}
 
-export const onCommentMention = functions.firestore
-  .document('posts/{postId}/comments/{commentId}')
-  .onCreate(async (snap, context) => {
-    const data = snap.data();
-    if (data.isQuarantined) return; // no fan-out for content held for safety review
-    await resolveMentionsAndNotify(data.content || '', data.authorId, 'comment', context.params.postId);
+async function notifyMentions(handles: string[], senderId: string, where: 'post' | 'comment', linkUrl: string) {
+  if (handles.length === 0) return;
+  const claims = await db.getAll(...handles.map((h) => db.collection('usernames').doc(h)));
+  const uids = [...new Set(claims.map((c) => c.data()?.uid as string | undefined))]
+    .filter((u): u is string => !!u && u !== senderId);
+  if (uids.length === 0) return;
+  const [profiles, accounts, sender] = await Promise.all([
+    db.getAll(...uids.map((u) => db.collection('users').doc(u))),
+    db.getAll(...uids.map((u) => db.doc(`users/${u}/private/account`))),
+    db.collection('users').doc(senderId).get(),
+  ]);
+  const receivers = uids.filter((_, i) => {
+    const p = profiles[i].data();
+    if (!p || p.isSuspended || p.isPendingDeletion || p.isDeleted) return false;
+    return accounts[i].data()?.notificationPrefs?.mentions !== false; // dropped silently
   });
-
+  // No post text is copied; name and avatar come from the sender's public profile.
+  await notifyMany(receivers, {
+    senderId,
+    type: 'Mention',
+    message: `@${sender.data()?.username || 'someone'} mentioned you in a ${where}`,
+    linkUrl,
+  });
+}
 
 // --- ACCOUNT DELETION FLOW ---
+// Flow: Account Deletion & Data Retention. requestDeletion starts a 14-day grace period (profile hidden,
+// registrations cancelled); restoreAccount ends it; purgeDeletedAccounts runs the final purge.
+const DELETION_GRACE_MS = 14 * DAY;
+const RECENT_LOGIN_MS = 5 * MINUTE;
+
 export const requestDeletion = functions.https.onCall(async (data, context) => {
-  // App Check + auth + suspension (claim AND public doc), like every write callable
-  await requireActiveCaller(context);
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'accountDeletion');
 
-  const uid = context.auth.uid;
-  const { deletePosts } = data || {};
-  
-  // Blocker: If user is the ONLY leader of any project, block deletion.
-  const memberships = await db.collectionGroup('members').where('userId', '==', uid).where('role', '==', 'Leader').get();
-  
-  for (const doc of memberships.docs) {
-    const projectId = doc.ref.parent.parent.id;
-    const projectMembers = await db.collection(`projects/${projectId}/members`).where('role', '==', 'Leader').get();
-    if (projectMembers.size === 1) {
-      throw new functions.https.HttpsError('failed-precondition', `You are the only leader of project ${projectId}. Transfer leadership or archive it first.`);
-    }
+  // Re-authentication: the ID token must come from a sign-in within the last 5 minutes.
+  const authTimeMs = Number(context.auth?.token.auth_time || 0) * 1000;
+  if (Date.now() - authTimeMs > RECENT_LOGIN_MS) {
+    throw new functions.https.HttpsError('failed-precondition', 'Please sign in again to confirm.', { reason: 'requires-recent-login' });
+  }
+  const userRef = db.collection('users').doc(uid);
+  const profile = (await userRef.get()).data() || {};
+  const confirmUsername = requireString(data?.confirmUsername, 'confirmUsername', 40).toLowerCase();
+  if (!profile.username || confirmUsername !== profile.username) {
+    throw new functions.https.HttpsError('invalid-argument', 'Type your username exactly to confirm.');
+  }
+  const deletePosts = data?.deletePosts === true;
+
+  // Blocker: the only Leader of a live project must transfer leadership or archive it first.
+  const soleLeaderOf: Array<{ id: string; name: string }> = [];
+  const led = await db.collectionGroup('members').where('userId', '==', uid).get();
+  for (const m of led.docs) {
+    if (m.data().role !== 'Leader') continue;
+    const projectId = m.data().projectId || m.ref.parent.parent?.id;
+    const project = (await db.collection('projects').doc(projectId).get()).data();
+    if (!project || project.approvalStatus === 'Archived') continue;
+    if ((await projectLeaderIds(projectId)).length <= 1) soleLeaderOf.push({ id: projectId, name: project.name || 'Untitled project' });
+  }
+  if (soleLeaderOf.length) {
+    throw new functions.https.HttpsError('failed-precondition',
+      `You are the only Leader of ${soleLeaderOf.map((p) => `"${p.name}"`).join(', ')}. Transfer leadership or archive it first.`,
+      { projects: soleLeaderOf });
   }
 
-  // Schedule deletion for 14 days from now
-  const deletionDate = Timestamp.fromDate(new Date(Date.now() + 14 * 24 * 60 * 60 * 1000));
-  
+  const deletionScheduledFor = Timestamp.fromMillis(Date.now() + DELETION_GRACE_MS);
   const batch = db.batch();
-  
-  // Set deletion flag on private account doc
-  batch.set(db.doc(`users/${uid}/private/account`), {
-    deletionScheduledFor: deletionDate,
-    deletePostsFlag: !!deletePosts
-  }, { merge: true });
+  batch.set(db.doc(`users/${uid}/private/account`), { deletionScheduledFor, deletePostsFlag: deletePosts }, { merge: true });
+  // Hides the profile (treated like isSuspended by others) and drops the user from search.
+  batch.update(userRef, { isPendingDeletion: true });
+  await batch.commit();
 
-  // Cancel any active event registrations
-  const attendees = await db.collectionGroup('attendees').where('userId', '==', uid).get();
-  for (const att of attendees.docs) {
-    if (att.data().status === 'Registered' || att.data().status === 'Waitlisted') {
-      batch.delete(att.ref);
-    }
+  // Registrations are cancelled through the normal path, so seats are freed and the waitlist is
+  // promoted. They are not restored if the account is.
+  await cancelActiveRegistrations(uid);
+  return { deletionScheduledFor: deletionScheduledFor.toMillis() };
+});
+
+export const restoreAccount = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context, { allowPendingDeletion: true });
+  await enforceRateLimit(uid, 'accountDeletion');
+  const accountRef = db.doc(`users/${uid}/private/account`);
+  if (!(await accountRef.get()).data()?.deletionScheduledFor) {
+    throw new functions.https.HttpsError('failed-precondition', 'This account is not scheduled for deletion.');
   }
-
+  const batch = db.batch();
+  batch.update(accountRef, { deletionScheduledFor: FieldValue.delete(), deletePostsFlag: FieldValue.delete() });
+  batch.update(db.collection('users').doc(uid), { isPendingDeletion: false }); // the search sync re-indexes
   await batch.commit();
   return { success: true };
 });
 
-export const purgeDeletedAccounts = functions.pubsub.schedule('every 24 hours').onRun(async (context) => {
-  const now = Timestamp.now();
-  
-  const accountsToPurge = await db.collectionGroup('account')
-    .where('deletionScheduledFor', '<=', now)
-    .get();
-
-  for (const accountDoc of accountsToPurge.docs) {
-    const uid = accountDoc.ref.parent.parent.id;
-    const deletePostsFlag = accountDoc.data().deletePostsFlag;
-    
-    console.log(`Starting final purge for user: ${uid}`);
-    
-    // 1. ANONYMIZE public doc
-    const publicRef = db.collection('users').doc(uid);
-    const publicDoc = await publicRef.get();
-    let username = '';
-    
-    if (publicDoc.exists) {
-      username = publicDoc.data().username;
-      await publicRef.update({
-        fullName: 'Deleted user',
-        displayName: 'Deleted user',
-        bio: FieldValue.delete(),
-        photoURL: FieldValue.delete(),
-        skills: FieldValue.delete(),
-        languages: FieldValue.delete(),
-        externalLinks: FieldValue.delete(),
-        intendedMajor: FieldValue.delete(),
-        dreamUniversity: FieldValue.delete(),
-        isDeleted: true
-      });
-    }
-
-    // 2. Free up username
-    if (username) {
-      await db.collection('usernames').doc(username).delete().catch(() => {});
-    }
-
-    // 3. Purge Posts & Comments (if flag set)
-    if (deletePostsFlag) {
-      const posts = await db.collection('posts').where('authorId', '==', uid).get();
-      const batch = db.batch();
-      posts.forEach(p => batch.update(p.ref, { isDeleted: true }));
-      await batch.commit();
-      // (Cascade triggers will handle comments)
-    }
-
-    // 4. Delete Firebase Auth user
+// Registered / Waitlisted spots for events that have not ended, cancelled like cancelRegistration.
+async function cancelActiveRegistrations(uid: string) {
+  const attendance = await db.collectionGroup('attendees').where('userId', '==', uid).get();
+  for (const a of attendance.docs) {
+    if (!['Registered', 'Waitlisted'].includes(a.data().status)) continue;
+    const eventRef = a.ref.parent.parent;
+    const event = eventRef ? (await eventRef.get()).data() : null;
+    if (!eventRef || !event || (event.endDateTime && event.endDateTime.toMillis() < Date.now())) continue;
     try {
-      await getAuth().deleteUser(uid);
+      await removeAttendee(eventRef.id, uid);
     } catch (e) {
-      console.error(`Failed to delete auth user ${uid}: `, e);
+      console.error(`Could not cancel registration of ${uid} for event ${eventRef.id}`, e);
     }
-
-    // 5. Delete private doc
-    await accountDoc.ref.delete();
   }
-});
+}
 
+async function deleteAll(docs: FirebaseFirestore.QueryDocumentSnapshot[]) {
+  await commitInChunks(docs.map((d) => (b: FirebaseFirestore.WriteBatch) => b.delete(d.ref)));
+}
+
+// Firebase download URL -> object path, only for files this user uploaded.
+function ownStoragePath(url: string, uid: string): string | null {
+  const match = /\/o\/([^?]+)/.exec(url || '');
+  if (!match) return null;
+  const path = decodeURIComponent(match[1]);
+  return path.startsWith(`uploads/${uid}/`) || path.startsWith(`users/${uid}/`) ? path : null;
+}
+
+async function deleteStorage(uid: string, avatarUrl: string, deletePosts: boolean) {
+  // With emulated Firestore but no Storage emulator, never reach a real bucket.
+  const emulated = process.env.FUNCTIONS_EMULATOR === 'true' || !!process.env.FIRESTORE_EMULATOR_HOST;
+  if (emulated && !process.env.FIREBASE_STORAGE_EMULATOR_HOST) return;
+  try {
+    const bucket = getStorage().bucket();
+    await bucket.deleteFiles({ prefix: `users/${uid}/` });
+    const avatarPath = ownStoragePath(avatarUrl, uid);
+    if (avatarPath) await bucket.file(avatarPath).delete({ ignoreNotFound: true });
+    if (deletePosts) {
+      // uploads/{uid}/ also holds post images, so it is only cleared when posts are deleted.
+      await bucket.deleteFiles({ prefix: `uploads/${uid}/` });
+      await bucket.deleteFiles({ prefix: `posts/${uid}/` });
+    }
+  } catch (e) {
+    console.error(`Storage cleanup failed for ${uid}`, e);
+  }
+}
+
+// Final purge (Flow: Account Deletion, 3.). Safe to re-run: the private account doc, which marks the
+// account for purging, is deleted last, so a failed run is retried the next day.
+async function purgeAccount(uid: string, deletePosts: boolean) {
+  const userRef = db.collection('users').doc(uid);
+  const profile = (await userRef.get()).data() || {};
+
+  // The /usernames claim is released (only if it still belongs to this user).
+  if (profile.username) {
+    const claimRef = db.collection('usernames').doc(profile.username);
+    if ((await claimRef.get()).data()?.uid === uid) await claimRef.delete();
+  }
+
+  // Event registrations: open seats are freed through removeAttendee, then every attendee doc goes.
+  await cancelActiveRegistrations(uid);
+  await deleteAll((await db.collectionGroup('attendees').where('userId', '==', uid).get()).docs);
+
+  // Memberships, votes, role and Collab applications (triggers adjust the counters).
+  await deleteAll((await db.collectionGroup('members').where('userId', '==', uid).get()).docs);
+  await deleteAll((await db.collectionGroup('votes').where('userId', '==', uid).get()).docs);
+  await deleteAll((await db.collectionGroup('applicants').where('userId', '==', uid).get()).docs);
+
+  // Follow graph, both directions, counters adjusted.
+  await removeFollowGraph(uid);
+
+  // Notifications, MindSpark sessions (with messages), reports and safety alerts.
+  await deleteAll((await db.collection('notifications').where('receiverId', '==', uid).get()).docs);
+  for (const session of (await db.collection('mindspark_sessions').where('userId', '==', uid).get()).docs) {
+    await db.recursiveDelete(session.ref);
+  }
+  await deleteAll((await db.collection('mindspark_reports').where('userId', '==', uid).get()).docs);
+  await deleteAll((await db.collection('safetyAlerts').where('uid', '==', uid).get()).docs);
+
+  // Remaining posts and comments render as "Deleted user"; ticked ones are soft-deleted too.
+  const contentUpdate = { authorName: 'Deleted user', authorLeaderOf: null, ...(deletePosts ? { isDeleted: true } : {}) };
+  const posts = (await db.collection('posts').where('authorId', '==', uid).get()).docs
+    .filter((p) => p.data().authorType !== 'Project'); // project-authored posts belong to the project
+  const comments = (await db.collectionGroup('comments').where('authorId', '==', uid).get()).docs;
+  await commitInChunks([...posts, ...comments].map((d) => (b: FirebaseFirestore.WriteBatch) => b.update(d.ref, contentUpdate)));
+
+  await removeFromLeaderboards(uid);
+  await deleteStorage(uid, String(profile.avatarUrl || profile.photoURL || ''), deletePosts);
+
+  // The public doc is ANONYMIZED, not deleted (referential integrity). isDeleted drops it from search.
+  await userRef.set({
+    fullName: 'Deleted user',
+    username: '',
+    profileUrl: '',
+    avatarUrl: '',
+    bio: '',
+    intendedMajor: '',
+    dreamUniversity: '',
+    languages: [],
+    skills: [],
+    externalLinks: {},
+    isAvailableForProjects: false,
+    gameScores: {},
+    profileCompletion: 0,
+    isPendingDeletion: false,
+    isDeleted: true,
+    deletedAt: FieldValue.serverTimestamp(),
+    displayName: FieldValue.delete(), // legacy fields
+    photoURL: FieldValue.delete(),
+    headline: FieldValue.delete(),
+  }, { merge: true });
+
+  try {
+    await getAuth().deleteUser(uid);
+  } catch (e) {
+    if ((e as { code?: string }).code !== 'auth/user-not-found') throw e;
+  }
+
+  // Last: every private doc (rate limits, then the account doc that marks the purge).
+  const privateDocs = (await userRef.collection('private').get()).docs;
+  await deleteAll(privateDocs.filter((d) => d.id !== 'account'));
+  await userRef.collection('private').doc('account').delete();
+}
+
+export const purgeDeletedAccounts = functions
+  .runWith({ timeoutSeconds: 540 })
+  .pubsub.schedule('every 24 hours').onRun(async () => {
+    // The account doc lives in the `private` collection (users/{uid}/private/account).
+    const due = await db.collectionGroup('private')
+      .where('deletionScheduledFor', '<=', Timestamp.now())
+      .get();
+    for (const accountDoc of due.docs) {
+      const uid = accountDoc.ref.parent.parent?.id;
+      if (accountDoc.id !== 'account' || !uid) continue;
+      try {
+        console.log(`Starting final purge for user: ${uid}`);
+        await purgeAccount(uid, accountDoc.data().deletePostsFlag === true);
+      } catch (e) {
+        console.error(`Purge failed for ${uid}; it will be retried on the next run`, e);
+      }
+    }
+    return null;
+  });
 
 
 // --- PROJECT ARCHIVAL ---
 export const archiveProject = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectEdits_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectEdits');
 
   const { projectId } = data;
   if (!projectId) throw new functions.https.HttpsError('invalid-argument', 'Missing projectId');
@@ -1236,7 +1374,7 @@ async function runArchiveCascade(projectId: string) {
 // Restore (Leadership & Archive Cascade, 4.): only Leader-archived projects; cancelled events stay cancelled.
 export const restoreProject = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectEdits_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectEdits');
   const projectId = requireString(data?.projectId, 'projectId', 128);
   await requireLeader(projectId, uid);
 
@@ -1398,7 +1536,7 @@ export const sendMindsparkMessage = functions
   .runWith({ timeoutSeconds: 120, maxInstances: 20, secrets: TELEGRAM_SECRETS })
   .https.onCall(async (data, context) => {
     const uid = await requireActiveCaller(context);
-    checkRateLimit(`mindspark_${uid}`, 10, 60 * 1000);
+    await enforceRateLimit(uid, 'mindsparkMessage');
 
     const text = requireString(data?.text, 'text', 2000);
     const persona = requireString(data?.persona, 'persona', 20);
@@ -1580,7 +1718,7 @@ async function refreshContextSummary(sessionRef: FirebaseFirestore.DocumentRefer
 // [ Report ] on an AI message: a safety alert with that reply only.
 export const reportMindsparkReply = functions.runWith({ secrets: TELEGRAM_SECRETS }).https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`reportAi_${uid}`, 10, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'report');
   const sessionId = requireString(data?.sessionId, 'sessionId', 128);
   const messageId = requireString(data?.messageId, 'messageId', 128);
   const { ref } = await requireOwnedSession(sessionId, uid);
@@ -1599,7 +1737,7 @@ export const reportMindsparkReply = functions.runWith({ secrets: TELEGRAM_SECRET
 // Deleting a session removes its messages too (a client delete would orphan the subcollection).
 export const deleteMindsparkSession = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`mindsparkSessions_${uid}`, 30, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'mindsparkSessions');
   const sessionId = requireString(data?.sessionId, 'sessionId', 128);
   const { ref } = await requireOwnedSession(sessionId, uid);
   await db.recursiveDelete(ref);
@@ -1611,7 +1749,7 @@ export const generateMindsparkReport = functions
   .runWith({ timeoutSeconds: 120, maxInstances: 20 })
   .https.onCall(async (data, context) => {
     const uid = await requireActiveCaller(context);
-    checkRateLimit(`mindsparkReport_${uid}`, 5, 60 * 60 * 1000);
+    await enforceRateLimit(uid, 'mindsparkReport');
     const sessionId = requireString(data?.sessionId, 'sessionId', 128);
     const { ref: sessionRef, data: session } = await requireOwnedSession(sessionId, uid);
 
@@ -1783,7 +1921,10 @@ export const recalculateTrendingScores = functions.pubsub.schedule('every 24 hou
 });
 
 // ---- Shared guard for write callables: App Check + auth + suspension (claim AND public doc) ----
-async function requireActiveCaller(context: functions.https.CallableContext): Promise<string> {
+async function requireActiveCaller(
+  context: functions.https.CallableContext,
+  { allowPendingDeletion = false } = {},
+): Promise<string> {
   if (!context.app) {
     throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
   }
@@ -1796,7 +1937,7 @@ async function requireActiveCaller(context: functions.https.CallableContext): Pr
   }
   const userSnap = await db.collection('users').doc(uid).get();
   const userData = userSnap.data() || {};
-  if (userData.isSuspended || userData.isPendingDeletion || userData.isDeleted) {
+  if (userData.isSuspended || userData.isDeleted || (userData.isPendingDeletion && !allowPendingDeletion)) {
     throw new functions.https.HttpsError('permission-denied', 'Account unavailable.');
   }
   return uid;
@@ -2007,7 +2148,7 @@ async function screenText(
 // ---- Ticket Security & Check-in Function ----
 export const checkInTicket = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(uid, 60, 60000);
+  await enforceRateLimit(uid, 'checkIn');
 
   const eventId = requireString(data?.eventId, 'eventId', 128);
   const ticketId = requireString(data?.ticketId, 'ticketId', 128);
@@ -2079,7 +2220,7 @@ const FEEDBACK_CATEGORIES = ['Bug Report', 'Feature Request', 'General Feedback'
 
 export const submitFeedback = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`feedback_${uid}`, 3, 24 * 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'feedback');
 
   const category = requireString(data?.category, 'category', 50);
   if (!FEEDBACK_CATEGORIES.includes(category)) {
@@ -2102,7 +2243,7 @@ export const submitFeedback = functions.https.onCall(async (data, context) => {
 // ---- Projects: submission, join, leave ----
 export const submitProject = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`submitProject_${uid}`, 3, 24 * 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'submitProject');
 
   const name = requireString(data?.name, 'name', 100);
   const category = requireString(data?.category, 'category', 100);
@@ -2149,7 +2290,7 @@ export const submitProject = functions.https.onCall(async (data, context) => {
 
 export const joinProject = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectMembership_${uid}`, 10, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectMembership');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const projectRef = db.collection('projects').doc(projectId);
@@ -2176,7 +2317,7 @@ export const joinProject = functions.https.onCall(async (data, context) => {
 
 export const leaveProject = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectMembership_${uid}`, 10, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectMembership');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const projectRef = db.collection('projects').doc(projectId);
@@ -2202,7 +2343,7 @@ export const leaveProject = functions.https.onCall(async (data, context) => {
 // ---- Account bootstrap: public + private user docs are created server-side only ----
 export const initAccount = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`initAccount_${uid}`, 10, 60000);
+  await enforceRateLimit(uid, 'initAccount');
 
   const userRef = db.collection('users').doc(uid);
   const accountRef = userRef.collection('private').doc('account');
@@ -2254,19 +2395,48 @@ export const initAccount = functions.https.onCall(async (data, context) => {
   return { success: true };
 });
 
-// ---- flagCount: counted from one flag doc per reporter (doc ID = reporter UID), never client-written ----
-export const onPostFlagCreate = functions.firestore
-  .document('posts/{postId}/flags/{userId}')
-  .onCreate(async (snap, context) => {
-    await db.collection('posts').doc(context.params.postId).update({ flagCount: FieldValue.increment(1) });
-    return null;
-  });
+// ---- Report & Flag Schema: /reports/{targetType}_{targetId}_{reporterId}, created only by reportContent ----
+// The deterministic ID means each student can report a target once, so flagCount counts distinct reporters.
+export const reportContent = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'report');
 
-export const onCommentFlagCreate = functions.firestore
-  .document('posts/{postId}/comments/{commentId}/flags/{userId}')
-  .onCreate(async (snap, context) => {
-    await db.doc(`posts/${context.params.postId}/comments/${context.params.commentId}`)
-      .update({ flagCount: FieldValue.increment(1) });
+  const targetType = requireString(data?.targetType, 'targetType', 10);
+  if (!['Post', 'Comment'].includes(targetType)) throw new functions.https.HttpsError('invalid-argument', 'Invalid targetType.');
+  const postId = requireString(data?.postId, 'postId', 128);
+  const commentId = targetType === 'Comment' ? requireString(data?.commentId, 'commentId', 128) : '';
+  const reason = requireString(data?.reason, 'reason', 500);
+
+  const target = (await (commentId ? db.doc(`posts/${postId}/comments/${commentId}`) : db.collection('posts').doc(postId)).get()).data();
+  if (!target || target.isDeleted) throw new functions.https.HttpsError('not-found', 'Content not found.');
+  if (target.authorId === uid) throw new functions.https.HttpsError('failed-precondition', "You can't report your own content.");
+
+  const targetId = commentId || postId;
+  try {
+    await db.collection('reports').doc(`${targetType}_${targetId}_${uid}`).create({
+      targetId,
+      targetType,
+      postId, // lets the trigger and admins find a comment
+      reporterId: uid,
+      reason,
+      status: 'Open',
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  } catch (e) {
+    if ((e as { code?: number }).code === 6) throw new functions.https.HttpsError('already-exists', 'You already reported this.');
+    throw e;
+  }
+  return { success: true };
+});
+
+export const onReportCreate = functions.firestore
+  .document('reports/{reportId}')
+  .onCreate(async (snap) => {
+    const report = snap.data();
+    const ref = report.targetType === 'Comment'
+      ? db.doc(`posts/${report.postId}/comments/${report.targetId}`)
+      : db.collection('posts').doc(report.targetId);
+    await ref.update({ flagCount: FieldValue.increment(1) });
     return null;
   });
 
@@ -2354,7 +2524,7 @@ async function ledProjectName(uid: string): Promise<string | null> {
 
 export const createPost = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`createPost_${uid}`, 5, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'createPost');
 
   const postType = requireString(data?.postType, 'postType', 20);
   if (!POST_TYPES.includes(postType)) throw new functions.https.HttpsError('invalid-argument', 'Invalid postType.');
@@ -2372,6 +2542,7 @@ export const createPost = functions.https.onCall(async (data, context) => {
     expiresAt = Timestamp.fromMillis(Date.now() + COLLAB_EXPIRY_MS[expiry]);
   }
 
+  const mentions = requireMentionLimit(`${title} ${content}`, 5);
   const screening = await screenText([title, content, ...tags], { onBorderline: 'quarantine' });
 
   // Identity is decided server-side: personal account, or an Approved project the caller leads.
@@ -2431,16 +2602,18 @@ export const createPost = functions.https.onCall(async (data, context) => {
     createdAt: FieldValue.serverTimestamp(),
   });
   await batch.commit();
+  if (!screening.quarantine) await notifyMentions(mentions, uid, 'post', `/community?post=${postRef.id}`);
   return { postId: postRef.id, quarantined: screening.quarantine };
 });
 
 // ---- Community: comments ----
 export const createComment = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`createComment_${uid}`, 3, 60 * 1000);
+  await enforceRateLimit(uid, 'createComment');
 
   const postId = requireString(data?.postId, 'postId', 128);
   const content = requireString(data?.content, 'content', 2000);
+  const mentions = requireMentionLimit(content, 3);
   const parentId = requireString(data?.parentId, 'parentId', 128, false);
   const parentName = requireString(data?.parentName, 'parentName', 100, false);
 
@@ -2473,13 +2646,16 @@ export const createComment = functions.https.onCall(async (data, context) => {
     isDeleted: false,
     createdAt: FieldValue.serverTimestamp(),
   });
+  if (!screening.quarantine) {
+    await notifyMentions(mentions, uid, 'comment', `/community?post=${postId}#comment-${commentRef.id}`);
+  }
   return { commentId: commentRef.id, quarantined: screening.quarantine };
 });
 
 // ---- Community: Collab applications ----
 export const applyToCollab = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`applyToCollab_${uid}`, 10, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'applyToCollab');
 
   const postId = requireString(data?.postId, 'postId', 128);
   const pitch = requireString(data?.pitch, 'pitch', 280);
@@ -2521,7 +2697,7 @@ export const applyToCollab = functions.https.onCall(async (data, context) => {
 // ---- Projects: role applications ----
 export const applyForRole = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`applyForRole_${uid}`, 5, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'applyForRole');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const targetRole = requireString(data?.targetRole, 'targetRole', 100);
@@ -2563,7 +2739,7 @@ export const applyForRole = functions.https.onCall(async (data, context) => {
 
 export const decideRoleApplication = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectEdits_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectEdits');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const applicantId = requireString(data?.applicantId, 'applicantId', 128);
@@ -2620,7 +2796,7 @@ const MEMBER_ACTIONS = ['promote', 'remove', 'stepDown', 'transferLeadership', '
 
 export const updateMember = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectEdits_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectEdits');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const action = requireString(data?.action, 'action', 30);
@@ -2680,7 +2856,7 @@ export const updateMember = functions.https.onCall(async (data, context) => {
 // ---- Projects: settings (instant) and edits (reviewed) ----
 export const updateProjectSettings = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectEdits_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectEdits');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const isRecruiting = requireBoolean(data?.isRecruiting, 'isRecruiting');
@@ -2698,7 +2874,7 @@ export const updateProjectSettings = functions.https.onCall(async (data, context
 
 export const editProject = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectEdits_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectEdits');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const fields = {
@@ -2743,7 +2919,7 @@ export const editProject = functions.https.onCall(async (data, context) => {
 // ---- Events: submission and cancellation ----
 export const submitEvent = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`submitEvent_${uid}`, 5, 24 * 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'submitEvent');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const title = requireString(data?.title, 'title', 150);
@@ -2808,7 +2984,7 @@ export const submitEvent = functions.https.onCall(async (data, context) => {
 
 export const cancelEvent = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`projectEdits_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'projectEdits');
 
   const eventId = requireString(data?.eventId, 'eventId', 128);
   const eventRef = db.collection('events').doc(eventId);
@@ -2842,7 +3018,7 @@ const EXTERNAL_LINK_KEYS = ['linkedin', 'github', 'instagram', 'telegram'];
 
 export const updateProfile = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
-  checkRateLimit(`updateProfile_${uid}`, 20, 60 * 60 * 1000);
+  await enforceRateLimit(uid, 'updateProfile');
 
   const fullName = requireString(data?.fullName, 'fullName', 100, false);
   const bio = requireString(data?.bio, 'bio', 1000, false);
@@ -3144,18 +3320,27 @@ export const adminModerateContent = functions.https.onCall(async (data, context)
   const ref = commentId ? db.doc(`posts/${postId}/comments/${commentId}`) : db.collection('posts').doc(postId);
   if (!(await ref.get()).exists) throw new functions.https.HttpsError('not-found', 'Content not found.');
 
+  const openReports = await db.collection('reports')
+    .where('targetType', '==', commentId ? 'Comment' : 'Post')
+    .where('targetId', '==', commentId || postId)
+    .where('status', '==', 'Open').get();
+  const closeReports = (status: string) => commitInChunks(openReports.docs.map((r) => (b: FirebaseFirestore.WriteBatch) =>
+    b.update(r.ref, { status, decidedBy: adminId, decidedAt: FieldValue.serverTimestamp() })));
+
   if (action === 'delete') {
-    // Soft delete; a post's comments are cascade-soft-deleted by the existing trigger.
+    // Soft delete; a post's comments are cascade-soft-deleted by cascadeDeleteComments.
     await ref.update({ isDeleted: true, deletedBy: adminId, deletedAt: FieldValue.serverTimestamp() });
+    await closeReports('ActionTaken');
   } else if (action === 'approveQuarantine') {
+    const content = (await ref.get()).data() || {};
     await ref.update({ isQuarantined: false, quarantineReason: null, reviewedBy: adminId, reviewedAt: FieldValue.serverTimestamp() });
+    // The content has now passed review, so its mentions go out.
+    await notifyMentions(extractMentions(`${content.title || ''} ${content.content || ''}`), content.authorId,
+      commentId ? 'comment' : 'post', commentId ? `/community?post=${postId}#comment-${commentId}` : `/community?post=${postId}`);
   } else {
-    // Dismiss: clear the reports so the same students can report again later if needed.
-    const flags = await ref.collection('flags').get();
-    await commitInChunks([
-      ...flags.docs.map((f) => (b: FirebaseFirestore.WriteBatch) => b.delete(f.ref)),
-      (b: FirebaseFirestore.WriteBatch) => b.update(ref, { flagCount: 0, reportsDismissedAt: FieldValue.serverTimestamp() }),
-    ]);
+    // Dismiss: the reports are closed and the item leaves the reported queue.
+    await closeReports('Dismissed');
+    await ref.update({ flagCount: 0, reportsDismissedAt: FieldValue.serverTimestamp() });
   }
   await writeAudit(adminId, action, commentId ? 'comment' : 'post', commentId || postId, commentId ? { postId } : {});
   return { success: true };
@@ -3314,6 +3499,36 @@ export const adminSetConfig = functions.https.onCall(async (data, context) => {
   await writeAudit(adminId, 'setConfig', 'config', key,
     key === 'moderation' ? { words: (doc.blocklist as string[]).length } : doc);
   return { success: true };
+});
+
+// ---- System Settings > Legal: drafts stay private; publishing bumps the version for everyone ----
+export const adminLegal = functions.https.onCall(async (data, context) => {
+  const adminId = requireSuperAdmin(context);
+  const action = requireString(data?.action, 'action', 20);
+  if (!['saveDraft', 'publish'].includes(action)) throw new functions.https.HttpsError('invalid-argument', 'Invalid action.');
+  const terms = requireString(data?.terms, 'terms', 100000);
+  const privacy = requireString(data?.privacy, 'privacy', 100000);
+
+  if (action === 'saveDraft') {
+    const batch = db.batch();
+    for (const [name, bodyMarkdown] of [['terms', terms], ['privacy', privacy]]) {
+      batch.set(db.doc(`legalDrafts/${name}`), { bodyMarkdown, updatedBy: adminId, updatedAt: FieldValue.serverTimestamp() });
+    }
+    await batch.commit();
+    return { success: true };
+  }
+
+  const version = await db.runTransaction(async (t) => {
+    const current = Number(termsVersionOf(await t.get(LEGAL_TERMS_REF()))) || 0;
+    const next = String(current + 1);
+    for (const [name, bodyMarkdown] of [['terms', terms], ['privacy', privacy]]) {
+      t.set(db.doc(`legal/${name}`), { version: next, lastUpdated: FieldValue.serverTimestamp(), bodyMarkdown });
+      t.delete(db.doc(`legalDrafts/${name}`));
+    }
+    return next;
+  });
+  await writeAudit(adminId, 'publishLegal', 'legal', 'terms+privacy', { version });
+  return { success: true, version };
 });
 
 // ---- Broadcast Center: one announcement doc, read by every client on startup (O(1)) ----

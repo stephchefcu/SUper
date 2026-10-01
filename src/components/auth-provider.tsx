@@ -22,6 +22,8 @@ export interface AppUser {
   role?: string; // From ID token custom claims: 'Student' | 'SuperAdmin'
   isSuspended?: boolean; // From public doc + custom claim
   deletionScheduledFor?: Date | null; // From private doc
+  termsVersion?: string | null; // Terms version this user accepted (private doc)
+  currentTermsVersion?: string; // Published version from /legal/terms ("0" before the first publish)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   userData?: Record<string, any>; // Full firestore public + private data
 }
@@ -30,10 +32,11 @@ export interface AppUser {
  * Auth Routing Gate states, checked in order per V2 canvas:
  * 1. suspended -> show Suspended Account screen
  * 2. pending_deletion -> show Pending Deletion screen
- * 3. needs_username -> show Claim Username screen
- * 4. ready -> render the app shell
+ * 3. needs_username -> show Claim Username screen (username + Terms checkbox)
+ * 4. needs_terms -> accept the updated Terms before the shell loads
+ * 5. ready -> render the app shell
  */
-export type AuthGateState = "loading" | "unauthenticated" | "suspended" | "pending_deletion" | "needs_username" | "ready";
+export type AuthGateState = "loading" | "unauthenticated" | "suspended" | "pending_deletion" | "needs_username" | "needs_terms" | "ready";
 
 interface AuthContextType {
   user: AppUser | null;
@@ -72,6 +75,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (appUser.isSuspended) return "suspended";
     if (appUser.deletionScheduledFor) return "pending_deletion";
     if (!appUser.username) return "needs_username";
+    if (!appUser.termsVersion || Number(appUser.termsVersion) < Number(appUser.currentTermsVersion || 0)) return "needs_terms";
     return "ready";
   }, []);
 
@@ -91,10 +95,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Fallback: role stays Student if token can't be read
     }
 
-    const [userDoc, fetchedPrivateDoc] = await Promise.all([
+    const [userDoc, fetchedPrivateDoc, termsDoc] = await Promise.all([
       getDoc(userDocRef),
-      getDoc(privateDocRef)
+      getDoc(privateDocRef),
+      getDoc(doc(db, "legal", "terms")).catch(() => null),
     ]);
+    const currentTermsVersion = String(termsDoc?.data()?.version ?? "0");
     let privateDoc = fetchedPrivateDoc;
 
     // Accounts created before initAccount existed can have a profile but no /private/account doc
@@ -129,6 +135,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role,
         isSuspended,
         deletionScheduledFor,
+        termsVersion: privateData.termsVersion ?? null,
+        currentTermsVersion,
         userData: { ...data, ...privateData },
       };
 
@@ -254,7 +262,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // Call claimUsername
     const claimUsernameCallable = httpsCallable(functions, 'claimUsername');
-    await claimUsernameCallable({ username });
+    // The sign-up form requires the Terms checkbox; the server records the accepted version.
+    await claimUsernameCallable({ username, acceptTerms: true });
 
     // Fetch the newly created user data into context
     await fetchUserData(firebaseUser);

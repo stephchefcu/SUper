@@ -8,7 +8,7 @@ rules_version = '2';
 //   notifications, usernames, reports, ...) are written only by Cloud Functions (Admin SDK bypasses rules).
 // - Every remaining client update is field-whitelisted with affectedKeys().hasOnly([...]).
 //
-// The only direct client writes are the ones the canvas allows (votes, flags, isRead flips, own
+// The only direct client writes are the ones the canvas allows (votes, isRead flips, own
 // private-account prefs, renaming your own MindSpark session).
 // SuperAdmins get READ access where the Admin Portal needs it; every admin write goes through an
 // audit-logged SuperAdmin callable. Admins can never read MindSpark chats, and safety alerts are
@@ -43,6 +43,7 @@ service cloud.firestore {
       allow create, update, delete: if false;
 
       // /private/account: email, role mirror, AI tokens, prefs. Owner + SuperAdmin only.
+      // /private/rateLimits: per-action counters, written only by the callables (owner may read).
       match /private/{docId} {
         allow read: if isSelf(userId) || isSuperAdmin();
         allow create, delete: if false;
@@ -63,7 +64,7 @@ service cloud.firestore {
         allow write: if false;
       }
 
-      // Rate-limit counters and anything else under the user: server-only.
+      // Unused path (counters live in /private/rateLimits); kept closed.
       match /rateLimits/{docId} {
         allow read, write: if false;
       }
@@ -174,14 +175,10 @@ service cloud.firestore {
         allow delete: if isSelf(userId);
       }
 
-      // Flags: one per reporter (doc ID = UID); onPostFlagCreate maintains flagCount.
+      // Legacy per-post flags (replaced by /reports via the rate-limited reportContent callable).
       match /flags/{userId} {
         allow read: if isSuperAdmin();
-        allow create: if isSelf(userId) && isActive()
-          && request.resource.data.keys().hasOnly(['reason', 'createdAt'])
-          && request.resource.data.get('reason', '') is string
-          && request.resource.data.get('reason', '').size() <= 500;
-        allow update, delete: if false;
+        allow write: if false;
       }
 
       // Collab applicants (doc ID = applicant UID): see Collab Review & Expiry.
@@ -208,9 +205,7 @@ service cloud.firestore {
 
         match /flags/{userId} {
           allow read: if isSuperAdmin();
-          allow create: if isSelf(userId) && isActive()
-            && request.resource.data.keys().hasOnly(['reason', 'createdAt']);
-          allow update, delete: if false;
+          allow write: if false;
         }
       }
     }
@@ -262,7 +257,8 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
-    match /game_sessions/{sessionId} {
+    // Anti-cheat sessions: server-only (TTL on expireAt).
+    match /gameSessions/{sessionId} {
       allow read, write: if false;
     }
 
@@ -294,6 +290,11 @@ service cloud.firestore {
     // Terms & Privacy are public, including to signed-out visitors.
     match /legal/{docId} {
       allow read: if true;
+      allow write: if false;
+    }
+    // Unpublished Terms / Privacy drafts (adminLegal): admins only.
+    match /legalDrafts/{docId} {
+      allow read: if isSuperAdmin();
       allow write: if false;
     }
 
