@@ -199,7 +199,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </Link>
         {canToggle && (
           <Button variant="ghost" size="icon" onClick={toggleSidebar} aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="absolute top-1/2 right-4 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+            className="absolute inset-y-0 right-4 my-auto text-muted-foreground hover:text-foreground">
             <PanelLeftClose className={`size-5 transition-transform duration-300 ${isCollapsed ? "rotate-180" : ""}`} />
           </Button>
         )}
