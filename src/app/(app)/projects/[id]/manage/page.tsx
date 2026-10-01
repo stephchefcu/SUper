@@ -28,6 +28,11 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
   const [project, setProject] = useState<GenericDoc | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("general");
+  // Deep links from the project page: /manage#roster, /manage#danger
+  useEffect(() => {
+    const section = window.location.hash.slice(1);
+    if (["general", "recruitment", "applications", "roster", "danger"].includes(section)) setActiveTab(section);
+  }, []);
 
   // General Details State
   const [name, setName] = useState("");
@@ -185,6 +190,17 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
   const promoteLeader = async (memberId: string) => {
     if (await callFn("updateMember", { projectId: params.id, memberId, action: "promote" })) {
       setMembers(prev => prev.map(m => m.id === memberId ? { ...m, role: "Leader" } : m));
+    }
+  };
+
+  // Leadership & Archive Cascade: the only Leader hands over by promoting a member and stepping down
+  // in one transaction (updateMember transferLeadership).
+  const transferLeadership = async (memberId: string) => {
+    const name = usersCache[memberId]?.displayName || "this member";
+    if (!confirm(`Make ${name} the Leader? You will stay on the project as a Member.`)) return;
+    if (await callFn("updateMember", { projectId: params.id, memberId, action: "transferLeadership" })) {
+      toast.success(`${name} is now the Leader.`);
+      router.push(`/projects/${params.id}`);
     }
   };
 
@@ -421,6 +437,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
                         ) : (
                           <div className="flex justify-end gap-2">
                             <Button onClick={() => promoteLeader(m.id)} variant="outline" size="sm" className="rounded-2xl font-bold btn-spring">Promote to Leader</Button>
+                            <Button onClick={() => transferLeadership(m.id)} variant="outline" size="sm" className="rounded-2xl font-bold btn-spring">Transfer Leadership</Button>
                             <Button onClick={() => removeMember(m.id)} variant="outline" size="sm" className="rounded-2xl font-bold border-destructive text-destructive hover:bg-destructive/10 btn-spring">Remove</Button>
                           </div>
                         )}

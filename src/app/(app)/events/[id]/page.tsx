@@ -11,7 +11,7 @@ import { doc, onSnapshot, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
-import { joinEvent, leaveEvent, checkInTicket } from "@/lib/events";
+import { joinEvent, leaveEvent, checkInTicket, getWaitlistPositions } from "@/lib/events";
 import { QRCodeSVG } from "qrcode.react";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -29,6 +29,8 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scanResult, setScanResult] = useState<{ success: boolean; message: string } | null>(null);
   const [isOrganizer, setIsOrganizer] = useState(false);
+  const [hasPendingEdit, setHasPendingEdit] = useState(false);
+  const [waitlistPosition, setWaitlistPosition] = useState<number | null>(null);
 
   useEffect(() => {
     const unsubscribe = onSnapshot(doc(db, "events", params.id), (docSnapshot) => {
@@ -82,6 +84,25 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
       .then((snap) => setIsOrganizer(snap.exists() && snap.data().role === "Leader"))
       .catch(() => setIsOrganizer(false));
   }, [user, hostProjectId]);
+
+  // "You're #N on the waitlist" (the server counts; other attendee docs are private)
+  useEffect(() => {
+    if (!waitlistStatus) {
+      setWaitlistPosition(null);
+      return;
+    }
+    getWaitlistPositions([params.id])
+      .then((positions) => setWaitlistPosition(positions[params.id] ?? null))
+      .catch(() => setWaitlistPosition(null));
+  }, [waitlistStatus, params.id, event?.waitlistCount]);
+
+  // Organizers see a "Changes pending review" banner while an edit waits for an admin.
+  useEffect(() => {
+    if (!isOrganizer) return;
+    getDoc(doc(db, "events", params.id, "private", "pendingEdit"))
+      .then((snap) => setHasPendingEdit(snap.exists()))
+      .catch(() => setHasPendingEdit(false));
+  }, [isOrganizer, params.id]);
 
   if (!event) return <div className="text-center p-24 font-bold text-muted-foreground">Loading event...</div>;
 
@@ -147,6 +168,11 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
     }
   };
 
+  // Only Upcoming events that have not started can be edited (checked from the timestamps).
+  const canEdit = isOrganizer && event.status === "Upcoming"
+    && (event.startDateTime?.toMillis?.() ?? 0) > Date.now()
+    && ["Pending", "Approved", "Rejected"].includes(event.approvalStatus);
+
   // QR code payload for the attendee ticket: the random ticketId only, never the user ID
   const qrPayload = ticketId || "";
 
@@ -162,6 +188,22 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
           Back to Events
         </Button>
       </Link>
+
+      {isOrganizer && event.approvalStatus === "Rejected" && (
+        <div className="bg-destructive/10 border border-destructive/20 text-destructive p-4 rounded-3xl font-medium">
+          <span className="font-bold">This event was not approved.</span> {event.rejectionReason ? `Reason: ${event.rejectionReason}` : ""} Edit it and resubmit.
+        </div>
+      )}
+      {isOrganizer && event.approvalStatus === "Pending" && event.changesRequested?.note && (
+        <div className="bg-primary/10 border border-primary/20 text-primary p-4 rounded-3xl font-medium">
+          <span className="font-bold">Changes requested:</span> {event.changesRequested.note}
+        </div>
+      )}
+      {isOrganizer && hasPendingEdit && (
+        <div className="bg-secondary border border-border p-4 rounded-3xl font-medium text-muted-foreground">
+          <span className="font-bold text-foreground">Changes pending review.</span> The live event stays as it is until an admin approves your edit.
+        </div>
+      )}
 
       {/* 1. Hero Section (Split Row) */}
       <div className="flex flex-col-reverse md:flex-row gap-8 bg-white p-8 rounded-[40px] border border-border">
@@ -270,7 +312,11 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
         )}
 
         {userContext === "attendee" && event.status !== "Cancelled" && (
-          <div className="flex gap-2 w-full max-w-md">
+          <div className="flex flex-col items-center gap-2 w-full max-w-md">
+          {waitlistStatus && (
+            <p className="font-bold text-sm">{waitlistPosition ? `You're #${waitlistPosition} on the waitlist` : "You're on the waitlist"}</p>
+          )}
+          <div className="flex gap-2 w-full">
             <Button disabled={loading} variant="outline" className="flex-1 rounded-2xl h-14 text-lg font-bold btn-spring border-destructive text-destructive hover:bg-destructive/10" onClick={handleLeaveEvent}>
               {waitlistStatus ? "Leave Waitlist" : "Cancel Reg"}
             </Button>
@@ -310,6 +356,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
             </Dialog>
             )}
           </div>
+          </div>
         )}
 
         {userContext === "organizer" && (
@@ -337,6 +384,14 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
                 )}
               </DialogContent>
             </Dialog>
+
+            {canEdit && (
+              <Link href={`/events/${event.id}/edit`} className="w-full max-w-sm">
+                <Button variant="outline" className="w-full rounded-2xl h-14 text-lg font-bold btn-spring bg-white">
+                  {event.approvalStatus === "Rejected" ? "Edit & Resubmit" : "Edit Event"}
+                </Button>
+              </Link>
+            )}
 
             {event.status !== "Cancelled" && (
               <Button onClick={handleCancelEvent} variant="outline" className="w-full max-w-sm rounded-2xl h-14 text-lg font-bold border-destructive text-destructive hover:bg-destructive/10 btn-spring bg-white">

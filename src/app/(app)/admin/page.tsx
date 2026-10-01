@@ -61,7 +61,7 @@ export default function AdminDashboardPage() {
       const [p, e, edits] = await Promise.all([
         getCountFromServer(query(collection(db, "projects"), where("approvalStatus", "==", "Pending"))),
         getCountFromServer(query(collection(db, "events"), where("approvalStatus", "==", "Pending"))),
-        getCountFromServer(query(collectionGroup(db, "private"), where("type", "==", "projectEdit"))),
+        getCountFromServer(query(collectionGroup(db, "private"), where("type", "in", ["projectEdit", "eventEdit"]))),
       ]);
       setPendingCount(p.data().count + e.data().count + edits.data().count);
     } catch (err) {
@@ -130,7 +130,8 @@ export default function AdminDashboardPage() {
 // ---------------------------------------------------------
 // Approvals Inbox: two-pane reader, oldest first, 25 per page
 // ---------------------------------------------------------
-type QueueItem = AnyDoc & { kind: "project" | "event" | "projectEdit" };
+type QueueItem = AnyDoc & { kind: "project" | "event" | "projectEdit" | "eventEdit" };
+const isEdit = (i: { kind: string }) => i.kind === "projectEdit" || i.kind === "eventEdit";
 
 function ApprovalsView({ onChange }: { onChange: () => void }) {
   const [tab, setTab] = useState<"projects" | "events">("projects");
@@ -152,11 +153,12 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
     const snap = await getDocs(q);
     const pending: QueueItem[] = snap.docs.map(d => ({ id: d.id, kind: tab === "projects" ? "project" : "event", ...d.data() }) as QueueItem);
 
-    // Edits to already-approved projects appear in the same queue with an "Edit" badge
+    // Edits to already-approved projects / events appear in the same queue with an "Edit" badge
     let edits: QueueItem[] = [];
-    if (!more && tab === "projects") {
-      const editSnap = await getDocs(query(collectionGroup(db, "private"), where("type", "==", "projectEdit"), dbLimit(25)));
-      edits = editSnap.docs.map(d => ({ ...d.data(), id: d.data().projectId, kind: "projectEdit" }) as QueueItem);
+    if (!more) {
+      const editKind = tab === "projects" ? "projectEdit" : "eventEdit";
+      const editSnap = await getDocs(query(collectionGroup(db, "private"), where("type", "==", editKind), dbLimit(25)));
+      edits = editSnap.docs.map(d => ({ ...d.data(), id: d.data().projectId || d.data().eventId, kind: editKind }) as QueueItem);
     }
     setItems(prev => [...(more ? prev : []), ...edits, ...pending]);
     setCursor(snap.docs[snap.docs.length - 1] || null);
@@ -181,8 +183,8 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
       if (selected.kind === "project") {
         const pitch = await getDoc(doc(db, "projects", selected.id, "private", "pitch"));
         setDetail({ id: selected.id, pitch: pitch.data()?.pitch || "No pitch provided." });
-      } else if (selected.kind === "projectEdit") {
-        const live = await getDoc(doc(db, "projects", selected.id));
+      } else if (isEdit(selected)) {
+        const live = await getDoc(doc(db, selected.kind === "projectEdit" ? "projects" : "events", selected.id));
         setDetail({ id: selected.id, live: live.data() || {} });
       } else {
         const project = await getDoc(doc(db, "projects", selected.projectId));
@@ -210,7 +212,8 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
     onChange();
   };
 
-  const title = (i: AnyDoc) => i.kind === "projectEdit" ? (i.fields?.name || "Project edit") : (i.name || i.title);
+  const title = (i: AnyDoc) => i.kind === "projectEdit" ? (i.fields?.name || "Project edit")
+    : i.kind === "eventEdit" ? (i.fields?.title || "Event edit") : (i.name || i.title);
 
   return (
     <div className="flex flex-col md:flex-row h-full min-h-[70vh] md:divide-x divide-border">
@@ -230,8 +233,8 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
               className={`w-full text-left p-4 rounded-2xl border transition-all ${selected?.id === item.id && selected?.kind === item.kind ? "bg-primary/10 border-primary" : "bg-white border-border hover:border-primary/50"}`}
             >
               <div className="flex items-center gap-2 mb-1">
-                <Badge variant="outline" className="text-[10px] font-bold">{item.kind === "projectEdit" ? "Edit" : "New"}</Badge>
-                {(item.changesRequested || item.updatedAt) && item.kind !== "projectEdit" && (
+                <Badge variant="outline" className="text-[10px] font-bold">{isEdit(item) ? "Edit" : "New"}</Badge>
+                {(item.changesRequested || item.updatedAt) && !isEdit(item) && (
                   <Badge variant="outline" className="text-[10px] font-bold text-primary border-primary/30">Updated</Badge>
                 )}
               </div>
@@ -254,7 +257,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
           <>
             <div className="flex-1 overflow-y-auto p-8 space-y-6 max-h-[60vh]">
               <div>
-                <Badge className="mb-2">{selected.kind === "projectEdit" ? "PROJECT EDIT" : selected.kind.toUpperCase()}</Badge>
+                <Badge className="mb-2">{selected.kind === "projectEdit" ? "PROJECT EDIT" : selected.kind === "eventEdit" ? "EVENT EDIT" : selected.kind.toUpperCase()}</Badge>
                 <h2 className="text-3xl font-black">{title(selected)}</h2>
                 {selected.changesRequested?.note && (
                   <p className="mt-2 text-sm font-bold text-primary">Changes requested: {selected.changesRequested.note}</p>
@@ -284,7 +287,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
                 </>
               )}
 
-              {selected.kind === "projectEdit" && detail?.live && (
+              {isEdit(selected) && detail?.live && (
                 <div className="border border-border rounded-2xl overflow-hidden">
                   <table className="w-full text-sm">
                     <thead className="bg-secondary/50 font-bold text-muted-foreground">
@@ -333,7 +336,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
                     <Button onClick={() => setMode("reject")} disabled={busy} variant="outline" className="flex-1 h-12 rounded-2xl font-bold border-destructive text-destructive hover:bg-destructive/10 btn-spring">
                       <Ban className="w-4 h-4 mr-2" /> Reject
                     </Button>
-                    {selected.kind !== "projectEdit" && (
+                    {!isEdit(selected) && (
                       <Button onClick={() => setMode("requestChanges")} disabled={busy} variant="outline" className="flex-1 h-12 rounded-2xl font-bold btn-spring">
                         <AlertCircle className="w-4 h-4 mr-2" /> Request Changes
                       </Button>

@@ -44,6 +44,9 @@ const RATE_LIMITS = {
   initAccount: { max: 10, windowMs: MINUTE },
   accountDeletion: { max: 5, windowMs: DAY }, // request + restore
   acceptTerms: { max: 10, windowMs: HOUR },
+  postEdits: { max: 20, windowMs: HOUR }, // editPost, closeCollab
+  waitlistLookup: { max: 60, windowMs: MINUTE },
+  wordGuess: { max: 30, windowMs: MINUTE },
 };
 type RateLimitAction = keyof typeof RATE_LIMITS;
 
@@ -148,6 +151,22 @@ export const leaveEvent = functions.https.onCall(async (data, context) => {
   
   await removeAttendee(eventId, context.auth.uid);
   return { success: true };
+});
+
+// "You're #N on the waitlist": students can't read other attendee docs, so the server counts.
+export const getWaitlistPositions = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'waitlistLookup');
+  const eventIds = requireStringArray(data?.eventIds, 'eventIds', 20, 128);
+  const positions: Record<string, number> = {};
+  await Promise.all(eventIds.map(async (eventId) => {
+    const attendees = db.collection(`events/${eventId}/attendees`);
+    const mine = (await attendees.doc(uid).get()).data();
+    if (mine?.status !== 'Waitlisted' || !mine.joinedAt) return;
+    const ahead = await attendees.where('status', '==', 'Waitlisted').where('joinedAt', '<', mine.joinedAt).count().get();
+    positions[eventId] = ahead.data().count + 1;
+  }));
+  return { positions };
 });
 
 // Cancel a registration or waitlist spot in one transaction; a freed seat promotes the earliest
@@ -316,6 +335,7 @@ export const startGame = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'startGame');
   const gameId = requireGameId(data?.gameId);
+  if (gameId === 'wordsprint') return startWordSprint(uid, data?.mode === 'practice' ? 'practice' : 'daily');
 
   const jti = crypto.randomUUID();
   await db.collection('gameSessions').doc(`${uid}_${gameId}`).set({
@@ -334,6 +354,9 @@ export const submitGameScore = functions.https.onCall(async (data, context) => {
   await enforceRateLimit(uid, 'gameSubmission');
 
   const gameId = requireGameId(data?.gameId);
+  if (gameId === 'wordsprint') {
+    throw new functions.https.HttpsError('invalid-argument', 'WordSprint is scored by its guesses (submitGuess).');
+  }
   const score = data?.score;
   if (!Number.isInteger(score) || score < 0) {
     throw new functions.https.HttpsError('invalid-argument', 'Invalid score.');
@@ -371,6 +394,12 @@ export const submitGameScore = functions.https.onCall(async (data, context) => {
     throw new functions.https.HttpsError('permission-denied', 'Score rejected by the anti-cheat check.');
   }
 
+  await recordScore(uid, gameId, score);
+  return { success: true };
+});
+
+// Personal best (server-only gameScores) and the top-50 leaderboard cache for one game.
+async function recordScore(uid: string, gameId: string, score: number) {
   const lbRef = db.collection('leaderboardCache').doc(gameId);
   const userRef = db.collection('users').doc(uid);
 
@@ -378,7 +407,7 @@ export const submitGameScore = functions.https.onCall(async (data, context) => {
     const [lbSnap, userSnap] = await Promise.all([t.get(lbRef), t.get(userRef)]);
     const profile = userSnap.data() || {};
 
-    // Personal best lives in the server-only gameScores map; a worse game never lowers it.
+    // A worse game never lowers the personal best.
     const best = Math.max(score, profile.gameScores?.[gameId] || 0);
     if (best > (profile.gameScores?.[gameId] || 0)) {
       t.update(userRef, { [`gameScores.${gameId}`]: best });
@@ -392,9 +421,157 @@ export const submitGameScore = functions.https.onCall(async (data, context) => {
     players.sort((a, b) => b.score - a.score);
     t.set(lbRef, { gameId, topPlayers: players.slice(0, 50), lastUpdated: FieldValue.serverTimestamp() });
   });
+}
 
-  return { success: true };
+// ---- WordSprint (Anti-Cheat, 3.): answers never leave the server ----
+// Daily Word: the same word for everyone on a date (Asia/Tashkent), one attempt a day, scored for the
+// leaderboard. Endless Practice: a random word, unscored. Each guess goes to submitGuess, which returns
+// per-letter feedback; solve time is measured between the server's startGame and the final guess.
+const WORDSPRINT_WORDS = [
+  'about', 'above', 'actor', 'adapt', 'admit', 'adult', 'agent', 'agree', 'ahead', 'alarm', 'album', 'alert',
+  'alive', 'allow', 'alone', 'along', 'angle', 'apple', 'apply', 'arena', 'argue', 'arise', 'array', 'aside',
+  'award', 'aware', 'basic', 'beach', 'begin', 'being', 'bench', 'birth', 'black', 'blank', 'blend', 'block',
+  'board', 'boost', 'brain', 'brave', 'bread', 'break', 'brick', 'brief', 'bring', 'broad', 'brush', 'build',
+  'cabin', 'cable', 'camel', 'candy', 'carry', 'catch', 'cause', 'chain', 'chair', 'chalk', 'chart', 'chase',
+  'check', 'chess', 'chief', 'child', 'civil', 'claim', 'class', 'clean', 'clear', 'climb', 'clock', 'close',
+  'cloud', 'coach', 'coast', 'color', 'coral', 'count', 'court', 'cover', 'craft', 'crane', 'cream', 'crowd',
+  'dance', 'debut', 'delta', 'depth', 'draft', 'drama', 'dream', 'drink', 'drive', 'eager', 'early', 'earth',
+  'eight', 'elect', 'empty', 'enjoy', 'enter', 'equal', 'event', 'exact', 'exist', 'extra', 'faith', 'field',
+  'final', 'first', 'flame', 'flash', 'fleet', 'float', 'focus', 'force', 'forum', 'frame', 'fresh', 'front',
+  'fruit', 'funny', 'giant', 'given', 'glass', 'globe', 'grace', 'grade', 'grand', 'grant', 'grape', 'graph',
+  'green', 'group', 'guard', 'guess', 'guide', 'happy', 'heart', 'honey', 'horse', 'hotel', 'house', 'human',
+  'humor', 'ideal', 'image', 'index', 'input', 'issue', 'judge', 'juice', 'knife', 'label', 'large', 'laser',
+  'learn', 'lemon', 'level', 'light', 'limit', 'local', 'logic', 'lucky', 'lunch', 'magic', 'major', 'maker',
+  'maple', 'march', 'match', 'mayor', 'medal', 'media', 'metal', 'model', 'money', 'month', 'motor', 'mount',
+  'music', 'noble', 'north', 'novel', 'ocean', 'offer', 'olive', 'orbit', 'order', 'other', 'paint', 'panel',
+  'paper', 'party', 'peace', 'phase', 'phone', 'photo', 'piano', 'pilot', 'pitch', 'place', 'plane', 'plant',
+  'point', 'power', 'press', 'price', 'pride', 'prize', 'proof', 'proud', 'queen', 'quick', 'quiet', 'radio',
+  'raise', 'range', 'rapid', 'reach', 'ready', 'relax', 'reply', 'river', 'robot', 'rough', 'round', 'route',
+  'royal', 'salad', 'scale', 'scene', 'score', 'sense', 'serve', 'seven', 'shape', 'share', 'sharp', 'shelf',
+  'shine', 'short', 'skill', 'sleep', 'smart', 'smile', 'solar', 'solid', 'solve', 'sound', 'south', 'space',
+  'spark', 'speak', 'speed', 'spend', 'sport', 'staff', 'stage', 'stand', 'start', 'state', 'steam', 'stone',
+  'store', 'storm', 'story', 'study', 'style', 'sugar', 'super', 'sweet', 'table', 'teach', 'thank', 'theme',
+  'think', 'tiger', 'title', 'today', 'topic', 'total', 'tower', 'track', 'trade', 'train', 'treat', 'trend',
+  'trust', 'truth', 'twice', 'union', 'unity', 'value', 'video', 'visit', 'voice', 'water', 'wheel', 'whole',
+  'world', 'write', 'young', 'youth',
+];
+const WORD_LENGTH = 5;
+const MAX_GUESSES = 6;
+
+// A different word each day; stepping by a prime cycles through the whole list before repeating.
+function dailyWord(ms: number) {
+  const day = Math.floor((ms + 5 * HOUR) / DAY); // Asia/Tashkent (UTC+5, no DST)
+  return WORDSPRINT_WORDS[(day * 7919) % WORDSPRINT_WORDS.length];
+}
+
+type LetterResult = 'correct' | 'present' | 'absent';
+function letterFeedback(guess: string, answer: string): LetterResult[] {
+  const result: LetterResult[] = Array(WORD_LENGTH).fill('absent');
+  const unmatched: Record<string, number> = {};
+  for (let i = 0; i < WORD_LENGTH; i++) {
+    if (guess[i] === answer[i]) result[i] = 'correct';
+    else unmatched[answer[i]] = (unmatched[answer[i]] || 0) + 1;
+  }
+  for (let i = 0; i < WORD_LENGTH; i++) {
+    if (result[i] !== 'correct' && unmatched[guess[i]]) {
+      result[i] = 'present';
+      unmatched[guess[i]]--;
+    }
+  }
+  return result;
+}
+
+const wordSprintRef = (uid: string, mode: string) => db.collection('gameSessions').doc(`${uid}_wordsprint-${mode}`);
+
+// What the client may see of a session: the guesses and their feedback, never the word.
+function wordSprintView(session: FirebaseFirestore.DocumentData, mode: string) {
+  const finished = session.status !== 'active';
+  return {
+    sessionToken: finished ? null : session.jti,
+    mode,
+    guesses: session.guesses || [],
+    finished,
+    solved: session.solved === true,
+    score: session.score || 0,
+    ...(finished && mode === 'practice' ? { word: session.word } : {}),
+  };
+}
+
+async function startWordSprint(uid: string, mode: 'daily' | 'practice') {
+  const ref = wordSprintRef(uid, mode);
+  const now = Date.now();
+  if (mode === 'daily') {
+    const today = tashkentDay(now);
+    const existing = (await ref.get()).data();
+    // One Daily Word a day: an attempt in progress resumes (same clock); a finished one stays finished.
+    if (existing?.day === today && (existing.status !== 'active' || now - existing.startTime.toMillis() <= GAME_SESSION_MAX_AGE_MS)) {
+      return wordSprintView(existing, mode);
+    }
+    if (existing?.day === today) {
+      await ref.update({ status: 'expired' });
+      return wordSprintView({ ...existing, status: 'expired' }, mode);
+    }
+  }
+  const session = {
+    userId: uid,
+    gameId: 'wordsprint',
+    mode,
+    jti: crypto.randomUUID(),
+    word: mode === 'daily' ? dailyWord(now) : WORDSPRINT_WORDS[crypto.randomInt(WORDSPRINT_WORDS.length)],
+    day: tashkentDay(now),
+    guesses: [],
+    status: 'active',
+    startTime: Timestamp.fromMillis(now),
+    expireAt: Timestamp.fromMillis(now + 2 * DAY), // TTL (keeps today's daily result around)
+  };
+  await ref.set(session);
+  return wordSprintView(session, mode);
+}
+
+export const submitGuess = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'wordGuess');
+  const mode = data?.mode === 'practice' ? 'practice' : 'daily';
+  const jti = requireString(data?.jwt, 'jwt', 128);
+  const guess = requireString(data?.guess, 'guess', 20).toLowerCase();
+  if (!new RegExp(`^[a-z]{${WORD_LENGTH}}$`).test(guess)) {
+    throw new functions.https.HttpsError('invalid-argument', `Guesses are ${WORD_LENGTH} letters (a-z).`);
+  }
+  const ref = wordSprintRef(uid, mode);
+
+  const outcome = await db.runTransaction(async (t) => {
+    const session = (await t.get(ref)).data();
+    if (!session || session.jti !== jti || session.status !== 'active') {
+      throw new functions.https.HttpsError('permission-denied', 'This game is over. Start a new one.');
+    }
+    const elapsedSec = (Date.now() - session.startTime.toMillis()) / 1000;
+    if (elapsedSec * 1000 > GAME_SESSION_MAX_AGE_MS) {
+      t.update(ref, { status: 'expired' });
+      return null;
+    }
+    const guesses = [...(session.guesses || []), { guess, feedback: letterFeedback(guess, session.word) }];
+    const solved = guess === session.word;
+    const finished = solved || guesses.length >= MAX_GUESSES;
+    // Fewer guesses score more; slower solves lose up to 900 points. Practice is unscored.
+    const score = mode === 'daily' && solved
+      ? Math.max(100, (MAX_GUESSES + 1 - guesses.length) * 1000 - Math.min(Math.round(elapsedSec), 900))
+      : 0;
+    const updated = {
+      ...session,
+      guesses,
+      ...(finished ? { status: 'completed', solved, score, elapsedSec } : {}),
+    };
+    t.update(ref, {
+      guesses,
+      ...(finished ? { status: 'completed', solved, score, elapsedSec, completedAt: FieldValue.serverTimestamp() } : {}),
+    });
+    return updated;
+  });
+  if (!outcome) throw new functions.https.HttpsError('failed-precondition', 'This game timed out. Start a new one.');
+  if (outcome.status === 'completed' && outcome.score > 0) await recordScore(uid, 'wordsprint', outcome.score);
+  return wordSprintView(outcome, mode);
 });
+
 
 // Event Lifecycle: status is stored for queries, but callables and the UI always derive the phase
 // from the timestamps, because this job can lag. Cancelled is permanent and never touched here.
@@ -926,6 +1103,12 @@ type ModerationKey = typeof MODERATION_KEYS[number];
 type ModerationScores = Record<ModerationKey, number>;
 
 async function moderateText(text: string): Promise<ModerationScores> {
+  // Emulator only (never set in production): tests can make the classifier answer "clean" with
+  // config/emulatorModeration { mode: 'clear' }. Without that doc it fails like an outage.
+  if (process.env.FUNCTIONS_EMULATOR === 'true'
+      && (await db.doc('config/emulatorModeration').get()).data()?.mode === 'clear') {
+    return Object.fromEntries(MODERATION_KEYS.map((k) => [k, 0])) as ModerationScores;
+  }
   const { classifierModel } = await getAiConfig();
   const response = await genAI().models.generateContent({
     model: classifierModel,
@@ -986,51 +1169,55 @@ export const generateThumbnails = functions.storage.object().onFinalize(async (o
 
 
 // --- FOLLOW GRAPH ---
+// Architecture: Follow Graph. /users/{uid}/following/{targetType}_{targetId} (prefixed so a user ID
+// and a project ID never collide), mirrored by /users/{id}/followers/{uid} or
+// /projects/{id}/followers/{uid}. Docs hold IDs only. Counters change in the same transaction.
+// Follows written before the prefix (following/{userId}) are still recognised.
 export const toggleFollow = functions.https.onCall(async (data, context) => {
-  // App Check + auth + suspension (claim AND public doc), like every write callable
-  await requireActiveCaller(context);
-  await enforceRateLimit(context.auth.uid, 'follow');
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'follow');
 
-  const { targetUserId } = data;
-  const currentUserId = context.auth.uid;
-  
-  if (!targetUserId || targetUserId === currentUserId) {
-    throw new functions.https.HttpsError('invalid-argument', 'Invalid target user.');
+  // targetUserId is the older, user-only form of this call.
+  const targetType = data?.targetType === 'project' ? 'project' : 'user';
+  const targetId = requireString(data?.targetId ?? data?.targetUserId, 'targetId', 128);
+  if (targetType === 'user' && targetId === uid) {
+    throw new functions.https.HttpsError('invalid-argument', "You can't follow yourself.");
   }
-  
-  const currentUserRef = db.collection('users').doc(currentUserId);
-  const targetUserRef = db.collection('users').doc(targetUserId);
-  
-  const followingRef = currentUserRef.collection('following').doc(targetUserId);
-  const followerRef = targetUserRef.collection('followers').doc(currentUserId);
 
-  await db.runTransaction(async (t) => {
-    const followingDoc = await t.get(followingRef);
-    
-    if (followingDoc.exists) {
-      // Unfollow
+  const meRef = db.collection('users').doc(uid);
+  const targetRef = db.collection(targetType === 'user' ? 'users' : 'projects').doc(targetId);
+  const followingRef = meRef.collection('following').doc(`${targetType}_${targetId}`);
+  const legacyRef = targetType === 'user' ? meRef.collection('following').doc(targetId) : null;
+  const followerRef = targetRef.collection('followers').doc(uid);
+  const counter = targetType === 'user' ? 'followersCount' : 'followerCount';
+
+  const following = await db.runTransaction(async (t) => {
+    const [target, current, legacy] = await Promise.all([
+      t.get(targetRef), t.get(followingRef), legacyRef ? t.get(legacyRef) : Promise.resolve(null),
+    ]);
+    if (current.exists || legacy?.exists) {
       t.delete(followingRef);
+      if (legacyRef && legacy?.exists) t.delete(legacyRef);
       t.delete(followerRef);
-      t.update(currentUserRef, { followingCount: FieldValue.increment(-1) });
-      t.update(targetUserRef, { followersCount: FieldValue.increment(-1) });
-    } else {
-      // Follow
-      t.set(followingRef, { followedAt: FieldValue.serverTimestamp() });
-      t.set(followerRef, { followedAt: FieldValue.serverTimestamp() });
-      t.update(currentUserRef, { followingCount: FieldValue.increment(1) });
-      t.update(targetUserRef, { followersCount: FieldValue.increment(1) });
-      
-      t.set(db.collection('notifications').doc(), notificationDoc({
-        receiverId: targetUserId,
-        senderId: currentUserId,
-        type: 'NewFollower',
-        message: 'started following you',
-        linkUrl: `/profile/${currentUserId}`,
-      }));
+      t.update(meRef, { followingCount: FieldValue.increment(-1) });
+      if (target.exists) t.update(targetRef, { [counter]: FieldValue.increment(-1) });
+      return false;
     }
+    const targetData = target.data();
+    if (!targetData) throw new functions.https.HttpsError('not-found', 'Not found.');
+    if (targetType === 'user' && (targetData.isSuspended || targetData.isPendingDeletion || targetData.isDeleted)) {
+      throw new functions.https.HttpsError('failed-precondition', 'This account is unavailable.');
+    }
+    if (targetType === 'project' && targetData.approvalStatus !== 'Approved') {
+      throw new functions.https.HttpsError('failed-precondition', 'Only approved projects can be followed.');
+    }
+    t.set(followingRef, { targetType, targetId, createdAt: FieldValue.serverTimestamp() });
+    t.set(followerRef, { followerId: uid, createdAt: FieldValue.serverTimestamp() });
+    t.update(meRef, { followingCount: FieldValue.increment(1) });
+    t.update(targetRef, { [counter]: FieldValue.increment(1) });
+    return true;
   });
-  
-  return { success: true };
+  return { following };
 });
 
 
@@ -1869,56 +2056,62 @@ export const onUserUpdate = functions.firestore
   });
 
 
-// --- TRENDING SCORE CRON JOB ---
-export const recalculateTrendingScores = functions.pubsub.schedule('every 24 hours').onRun(async (context) => {
-  
-  // To avoid iterating through the entire database history indefinitely,
-  // we'll only recalculate trending scores for posts created in the last 30 days.
-  const thirtyDaysAgo = Timestamp.fromDate(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
-  
-  const activePostsSnap = await db.collection('posts')
-    .where('createdAt', '>=', thirtyDaysAgo)
-    .where('isDeleted', '==', false)
-    .get();
+// --- TRENDING SCORE (Architecture: Pagination & Feed Performance, 4-5) ---
+// Firestore can't sort by "velocity", so a job precomputes trendingScore every 10 minutes (Phase 1:
+// posts from the last 7 days plus still-open Collabs). Posts that must not trend (deleted, held for
+// review, closed or expired Collabs) lose the field, so the Trending query (orderBy trendingScore)
+// leaves them out. Latest ignores trendingScore entirely.
+const TRENDING_WINDOW_MS = 7 * DAY;
+const OFFICIAL_POST_BOOST = 1.5; // Project-authored posts, Trending only
+const COLLAB_URGENCY_HOURS = 48;
 
-  const now = Date.now();
-  
-  let batch = db.batch();
-  let operationCount = 0;
+function trendingScoreOf(post: FirebaseFirestore.DocumentData, now: number): number | null {
+  if (post.isDeleted || post.isQuarantined) return null;
+  if (post.postType === 'Collab' && post.collabStatus !== 'Open') return null;
+  const createdMs = post.createdAt?.toMillis?.() ?? now;
+  const decay = Math.pow(Math.max(0, (now - createdMs) / HOUR) + 2, 1.5);
+  const engagement = (post.upvotes || 0) - (post.downvotes || 0) + 2 * (post.commentCount || 0);
 
-  for (const postDoc of activePostsSnap.docs) {
-    const data = postDoc.data();
-    
-    const upvotes = data.upvotes || 0;
-    const downvotes = data.downvotes || 0;
-    const commentCount = data.commentCount || 0;
-    const applicantCount = data.applicantCount || 0;
-    
-    let daysSinceCreation = 0;
-    if (data.createdAt) {
-      const createdMs = data.createdAt.toMillis();
-      daysSinceCreation = (now - createdMs) / (1000 * 60 * 60 * 24);
-    }
-    
-    const trendingScore = ((upvotes - downvotes) * 1.5) + (commentCount * 2) + (applicantCount * 3) - (daysSinceCreation * 0.5);
-    
-    batch.update(postDoc.ref, { trendingScore });
-    operationCount++;
-    
-    // Firestore batches have a 500 operation limit
-    if (operationCount >= 400) {
-      await batch.commit();
-      batch = db.batch();
-      operationCount = 0;
-    }
+  let score: number;
+  if (post.postType === 'Collab') {
+    // Base engagement (applications count too) plus a boost that grows to 2x in the last 48 hours.
+    const hoursLeft = post.expiresAt ? (post.expiresAt.toMillis() - now) / HOUR : Infinity;
+    const urgency = hoursLeft < COLLAB_URGENCY_HOURS ? 1 + (COLLAB_URGENCY_HOURS - Math.max(hoursLeft, 0)) / COLLAB_URGENCY_HOURS : 1;
+    score = ((1 + Math.max(engagement, 0) + 3 * (post.applicantCount || 0)) / decay) * urgency;
+  } else {
+    score = engagement / decay;
   }
+  return post.authorType === 'Project' ? score * OFFICIAL_POST_BOOST : score;
+}
 
-  if (operationCount > 0) {
-    await batch.commit();
-  }
-  
-  console.log(`Successfully recalculated trending scores for ${activePostsSnap.size} posts.`);
-});
+export const recalculateTrendingScores = functions
+  .runWith({ timeoutSeconds: 540 })
+  .pubsub.schedule('every 10 minutes').onRun(async () => {
+    const started = Date.now();
+    const [recent, openCollabs] = await Promise.all([
+      db.collection('posts').where('createdAt', '>=', Timestamp.fromMillis(started - TRENDING_WINDOW_MS)).get(),
+      db.collection('posts').where('postType', '==', 'Collab').where('collabStatus', '==', 'Open').get(),
+    ]);
+    const posts = new Map([...recent.docs, ...openCollabs.docs].map((d) => [d.id, d]));
+
+    const ops: Array<(b: FirebaseFirestore.WriteBatch) => void> = [];
+    for (const doc of posts.values()) {
+      const data = doc.data();
+      const score = trendingScoreOf(data, started);
+      if (score === null) {
+        if (data.trendingScore !== undefined) ops.push((b) => b.update(doc.ref, { trendingScore: FieldValue.delete() }));
+      } else if (data.trendingScore !== score) {
+        ops.push((b) => b.update(doc.ref, { trendingScore: score }));
+      }
+    }
+    await commitInChunks(ops);
+
+    // Guardrail: runs are logged; past 300s this workload needs the Phase 2 (dirty flag) strategy.
+    const elapsedMs = Date.now() - started;
+    const log = elapsedMs > 300e3 ? console.warn : console.log;
+    log(`Trending: ${posts.size} posts checked, ${ops.length} updated in ${elapsedMs} ms.`);
+    return null;
+  });
 
 // ---- Shared guard for write callables: App Check + auth + suspension (claim AND public doc) ----
 async function requireActiveCaller(
@@ -2606,6 +2799,70 @@ export const createPost = functions.https.onCall(async (data, context) => {
   return { postId: postRef.id, quarantined: screening.quarantine };
 });
 
+// Posts are edited only through editPost (screening, rate limit, mentions). Media and type stay as
+// published. Content already held for review stays held until an admin approves it.
+export const editPost = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'postEdits');
+
+  const postId = requireString(data?.postId, 'postId', 128);
+  const postRef = db.collection('posts').doc(postId);
+  const post = (await postRef.get()).data();
+  if (!post || post.isDeleted) throw new functions.https.HttpsError('not-found', 'Post not found.');
+  if (post.authorId !== uid) throw new functions.https.HttpsError('permission-denied', 'You can only edit your own posts.');
+
+  const content = requireString(data?.content, 'content', 10000);
+  const title = requireString(data?.title, 'title', 150, post.postType === 'Collab');
+  const tags = requireStringArray(data?.tags, 'tags', 5, 50);
+  const mentions = requireMentionLimit(`${title} ${content}`, 5);
+  const screening = await screenText([title, content, ...tags], { onBorderline: 'quarantine' });
+  const quarantined = screening.quarantine || post.isQuarantined === true;
+
+  await postRef.update({
+    title,
+    content,
+    tags,
+    isQuarantined: quarantined,
+    quarantineReason: screening.reason || (quarantined ? post.quarantineReason || null : null),
+    moderationScores: screening.scores || null,
+    editedAt: FieldValue.serverTimestamp(),
+  });
+  if (!quarantined) {
+    // Only people newly mentioned by this edit are notified.
+    const before = new Set(extractMentions(`${post.title || ''} ${post.content || ''}`));
+    await notifyMentions(mentions.filter((h) => !before.has(h)), uid, 'post', `/community?post=${postId}`);
+  }
+  return { quarantined };
+});
+
+// ---- Collab Applicants - Review & Expiry: closing ----
+export const closeCollab = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'postEdits');
+  const postRef = db.collection('posts').doc(requireString(data?.postId, 'postId', 128));
+  await db.runTransaction(async (t) => {
+    const post = (await t.get(postRef)).data();
+    if (!post || post.isDeleted || post.postType !== 'Collab') throw new functions.https.HttpsError('not-found', 'Collab not found.');
+    if (post.authorId !== uid) throw new functions.https.HttpsError('permission-denied', 'Only the author can close this Collab.');
+    if (post.collabStatus !== 'Open') throw new functions.https.HttpsError('failed-precondition', 'This Collab is already closed.');
+    // Pending applicants can still be reviewed after closing.
+    t.update(postRef, { collabStatus: 'Closed', closedAt: FieldValue.serverTimestamp(), trendingScore: FieldValue.delete() });
+  });
+  return { success: true };
+});
+
+// Every 15 minutes: Open Collabs past expiresAt become Expired (no new applications, out of Trending).
+export const expireCollabs = functions.pubsub.schedule('every 15 minutes').onRun(async () => {
+  const due = await db.collection('posts')
+    .where('postType', '==', 'Collab')
+    .where('collabStatus', '==', 'Open')
+    .where('expiresAt', '<', Timestamp.now())
+    .get();
+  await commitInChunks(due.docs.map((d) => (b: FirebaseFirestore.WriteBatch) =>
+    b.update(d.ref, { collabStatus: 'Expired', trendingScore: FieldValue.delete() })));
+  return null;
+});
+
 // ---- Community: comments ----
 export const createComment = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
@@ -2916,22 +3173,18 @@ export const editProject = functions.https.onCall(async (data, context) => {
   throw new functions.https.HttpsError('failed-precondition', 'Archived projects are read-only.');
 });
 
-// ---- Events: submission and cancellation ----
-export const submitEvent = functions.https.onCall(async (data, context) => {
-  const uid = await requireActiveCaller(context);
-  await enforceRateLimit(uid, 'submitEvent');
+// ---- Events: submission, edits and cancellation ----
+interface EventInput {
+  title: string; category: string; description: string; coverImageUrl: string | null;
+  locationType: string; location: string; tags: string[]; startMs: number; endMs: number; capacity: number | null;
+}
 
-  const projectId = requireString(data?.projectId, 'projectId', 128);
-  const title = requireString(data?.title, 'title', 150);
-  const category = requireString(data?.category, 'category', 100, false);
-  const description = requireString(data?.description, 'description', 20000);
-  const coverImageUrl = requireString(data?.coverImageUrl, 'coverImageUrl', 2000, false);
+// Shared by submitEvent and editEvent. The event must start in the future and end after it starts.
+function parseEventInput(data: Record<string, unknown>): EventInput {
   const locationType = requireString(data?.locationType, 'locationType', 20);
   if (!['Physical', 'Virtual'].includes(locationType)) {
     throw new functions.https.HttpsError('invalid-argument', 'Invalid locationType.');
   }
-  const location = requireString(data?.location, 'location', 500);
-  const tags = requireStringArray(data?.tags, 'tags', 10, 50);
   const startMs = Number(data?.startDateTime);
   const endMs = Number(data?.endDateTime);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs || startMs <= Date.now()) {
@@ -2944,30 +3197,60 @@ export const submitEvent = functions.https.onCall(async (data, context) => {
       throw new functions.https.HttpsError('invalid-argument', 'Capacity must be a positive whole number.');
     }
   }
+  return {
+    title: requireString(data?.title, 'title', 150),
+    category: requireString(data?.category, 'category', 100, false),
+    description: requireString(data?.description, 'description', 20000),
+    coverImageUrl: requireString(data?.coverImageUrl, 'coverImageUrl', 2000, false) || null,
+    locationType,
+    location: requireString(data?.location, 'location', 500),
+    tags: requireStringArray(data?.tags, 'tags', 10, 50),
+    startMs,
+    endMs,
+    capacity,
+  };
+}
+
+async function screenEventInput(f: EventInput) {
+  await screenText([f.title, f.description, ...f.tags]);
+  // Virtual links are structured, so invite links are allowed in `location` only.
+  await screenText([f.location], { allowContacts: f.locationType === 'Virtual', classify: f.locationType !== 'Virtual' });
+}
+
+function eventFields(f: EventInput) {
+  return {
+    title: f.title,
+    category: f.category,
+    description: f.description,
+    coverImageUrl: f.coverImageUrl,
+    locationType: f.locationType,
+    location: f.location,
+    tags: f.tags,
+    startDateTime: Timestamp.fromMillis(f.startMs),
+    endDateTime: Timestamp.fromMillis(f.endMs),
+    capacity: f.capacity,
+  };
+}
+
+export const submitEvent = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'submitEvent');
+
+  const projectId = requireString(data?.projectId, 'projectId', 128);
+  const input = parseEventInput(data);
 
   await requireLeader(projectId, uid);
   const project = (await db.collection('projects').doc(projectId).get()).data();
   if (project?.approvalStatus !== 'Approved') {
     throw new functions.https.HttpsError('failed-precondition', 'Only approved projects can host events.');
   }
-  // Virtual links are structured, so invite links are allowed in `location` only.
-  await screenText([title, description, ...tags]);
-  await screenText([location], { allowContacts: locationType === 'Virtual', classify: locationType !== 'Virtual' });
+  await screenEventInput(input);
 
   const eventRef = db.collection('events').doc();
   await eventRef.set({
     projectId,
     organizerName: project.name,
-    title,
-    category,
-    description,
-    coverImageUrl: coverImageUrl || null,
-    startDateTime: Timestamp.fromMillis(startMs),
-    endDateTime: Timestamp.fromMillis(endMs),
-    locationType,
-    location,
-    tags,
-    capacity,
+    ...eventFields(input),
     registeredCount: 0,
     waitlistCount: 0,
     checkedInCount: 0,
@@ -2981,6 +3264,102 @@ export const submitEvent = functions.https.onCall(async (data, context) => {
   });
   return { eventId: eventRef.id };
 });
+
+// Flow: Edit Event & Re-approval.
+// - Pending: edited freely (answers "Request Changes"); Rejected: Edit & Resubmit back to Pending.
+// - Approved: time, tags, capacity and a physical address change instantly (attendees get EventUpdate
+//   from onEventUpdate); title, category, description, cover and virtual links go to admin review
+//   through /events/{id}/private/pendingEdit while the live version stays public.
+const EVENT_REVIEWED_FIELDS = ['title', 'category', 'description', 'coverImageUrl'];
+
+export const editEvent = functions.https.onCall(async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'projectEdits');
+
+  const eventId = requireString(data?.eventId, 'eventId', 128);
+  const eventRef = db.collection('events').doc(eventId);
+  const event = (await eventRef.get()).data();
+  if (!event) throw new functions.https.HttpsError('not-found', 'Event not found.');
+  await requireLeader(event.projectId, uid);
+  // The stored status can lag the 15-minute job, so the start time decides.
+  if (event.status !== 'Upcoming' || (event.startDateTime?.toMillis?.() ?? 0) <= Date.now()) {
+    throw new functions.https.HttpsError('failed-precondition', 'Only upcoming events that have not started can be edited.');
+  }
+  const input = parseEventInput(data);
+  await screenEventInput(input);
+  const fields = eventFields(input);
+
+  if (event.approvalStatus === 'Pending') {
+    await eventRef.update({ ...fields, updatedAt: FieldValue.serverTimestamp() });
+    return { result: 'updated' };
+  }
+  if (event.approvalStatus === 'Rejected') {
+    await eventRef.update({
+      ...fields, approvalStatus: 'Pending', rejectionReason: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp(),
+    });
+    return { result: 'resubmitted' };
+  }
+  if (event.approvalStatus !== 'Approved') {
+    throw new functions.https.HttpsError('failed-precondition', 'This event can no longer be edited.');
+  }
+
+  const virtual = input.locationType === 'Virtual';
+  const reviewedKeys = [...EVENT_REVIEWED_FIELDS, ...(virtual ? ['locationType', 'location'] : [])];
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const reviewed = Object.fromEntries(Object.entries(fields)
+    .filter(([k, v]) => reviewedKeys.includes(k) && !same(v, event[k])));
+  const instant = Object.fromEntries(Object.entries(fields).filter(([k]) => !reviewedKeys.includes(k)));
+
+  await applyInstantEventEdit(eventRef, instant, input.capacity);
+  if (Object.keys(reviewed).length === 0) return { result: 'updated' };
+
+  // One pending edit at a time; a new save replaces it.
+  await eventRef.collection('private').doc('pendingEdit').set({
+    type: 'eventEdit', // lets the Approvals Inbox find edits with a collection-group query
+    eventId,
+    fields: reviewed,
+    submittedBy: uid,
+    submittedAt: FieldValue.serverTimestamp(),
+  });
+  return { result: 'pendingReview' };
+});
+
+// Capacity cannot drop below registeredCount; raising it promotes the waitlist (earliest first).
+async function applyInstantEventEdit(eventRef: FirebaseFirestore.DocumentReference, instant: Record<string, unknown>, capacity: number | null) {
+  await db.runTransaction(async (t) => {
+    const event = (await t.get(eventRef)).data() || {};
+    const registered = event.registeredCount || 0;
+    const waitlisted = event.waitlistCount || 0;
+    if (capacity !== null && capacity < registered) {
+      throw new functions.https.HttpsError('failed-precondition',
+        `Capacity can't be lower than the ${registered} students already registered.`);
+    }
+    const freeSeats = capacity === null ? waitlisted : Math.min(waitlisted, capacity - registered);
+    // Each promotion is two writes (attendee + notification); a transaction allows 500.
+    const promoted = freeSeats > 0
+      ? (await t.get(eventRef.collection('attendees').where('status', '==', 'Waitlisted')
+        .orderBy('joinedAt', 'asc').limit(Math.min(freeSeats, 200)))).docs
+      : [];
+    t.update(eventRef, {
+      ...instant,
+      registeredCount: registered + promoted.length,
+      waitlistCount: Math.max(0, waitlisted - promoted.length),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    for (const a of promoted) {
+      t.update(a.ref, {
+        status: 'Registered', ticketId: crypto.randomUUID(), ticketIssuedAt: FieldValue.serverTimestamp(), promotedFromWaitlist: true,
+      });
+      t.set(db.collection('notifications').doc(), notificationDoc({
+        receiverId: a.id,
+        senderId: event.projectId || 'system',
+        type: 'WaitlistPromoted',
+        message: `A spot opened up: you're now registered for "${String(instant.title || event.title)}"!`,
+        linkUrl: `/events/${eventRef.id}`,
+      }));
+    }
+  });
+}
 
 export const cancelEvent = functions.https.onCall(async (data, context) => {
   const uid = await requireActiveCaller(context);
@@ -3106,38 +3485,42 @@ export const adminDecideSubmission = functions.https.onCall(async (data, context
   const id = requireString(data?.id, 'id', 128);
   const decision = requireString(data?.decision, 'decision', 20);
   const note = requireString(data?.note, 'note', 2000, false);
-  if (!['project', 'event', 'projectEdit'].includes(kind) || !['approve', 'reject', 'requestChanges'].includes(decision)) {
+  if (!['project', 'event', 'projectEdit', 'eventEdit'].includes(kind) || !['approve', 'reject', 'requestChanges'].includes(decision)) {
     throw new functions.https.HttpsError('invalid-argument', 'Invalid decision.');
   }
   if (decision !== 'approve' && !note) {
     throw new functions.https.HttpsError('invalid-argument', 'A reason is required.');
   }
 
-  // Post-Approval Edits: approve copies the reviewed fields onto the live project; reject leaves it untouched.
-  if (kind === 'projectEdit') {
+  // Post-Approval Edits: approve copies the reviewed fields onto the live doc; reject leaves it untouched.
+  if (kind === 'projectEdit' || kind === 'eventEdit') {
     if (decision === 'requestChanges') {
       throw new functions.https.HttpsError('invalid-argument', 'Edits can only be approved or rejected.');
     }
-    const projectRef = db.collection('projects').doc(id);
-    const editRef = projectRef.collection('private').doc('pendingEdit');
-    const [projectSnap, editSnap] = await Promise.all([projectRef.get(), editRef.get()]);
+    const isEvent = kind === 'eventEdit';
+    const liveRef = db.collection(isEvent ? 'events' : 'projects').doc(id);
+    const editRef = liveRef.collection('private').doc('pendingEdit');
+    const [liveSnap, editSnap] = await Promise.all([liveRef.get(), editRef.get()]);
     const edit = editSnap.data();
-    if (!edit || !projectSnap.exists) throw new functions.https.HttpsError('not-found', 'This edit was already handled.');
+    const live = liveSnap.data();
+    if (!edit || !live) throw new functions.https.HttpsError('not-found', 'This edit was already handled.');
     const batch = db.batch();
-    if (decision === 'approve') batch.update(projectRef, { ...edit.fields, updatedAt: FieldValue.serverTimestamp() });
+    // A changed virtual link reaches attendees through onEventUpdate's EventUpdate.
+    if (decision === 'approve') batch.update(liveRef, { ...edit.fields, updatedAt: FieldValue.serverTimestamp() });
     batch.delete(editRef);
     await batch.commit();
 
-    const name = (decision === 'approve' ? edit.fields?.name : projectSnap.data()?.name) || 'your project';
-    await notifyMany(await projectLeaderIds(id), {
+    const nameKey = isEvent ? 'title' : 'name';
+    const name = (decision === 'approve' ? edit.fields?.[nameKey] : undefined) || live[nameKey] || (isEvent ? 'your event' : 'your project');
+    await notifyMany(await projectLeaderIds(isEvent ? live.projectId : id), {
       senderId: 'system',
       type: decision === 'approve' ? 'EditApproved' : 'EditRejected',
       message: decision === 'approve'
         ? `Your changes to "${name}" are now live.`
         : `Your changes to "${name}" were not approved. Reason: ${note}`,
-      linkUrl: `/projects/${id}`,
+      linkUrl: `/${isEvent ? 'events' : 'projects'}/${id}`,
     });
-    await writeAudit(adminId, decision === 'approve' ? 'approveEdit' : 'rejectEdit', 'project', id, note ? { note } : {});
+    await writeAudit(adminId, decision === 'approve' ? 'approveEdit' : 'rejectEdit', isEvent ? 'event' : 'project', id, note ? { note } : {});
     return { success: true };
   }
 
@@ -3184,13 +3567,19 @@ async function removeFollowGraph(uid: string) {
   ]);
   const ops: Array<(b: FirebaseFirestore.WriteBatch) => void> = [];
   for (const f of following.docs) {
-    ops.push((b) => b.delete(db.doc(`users/${f.id}/followers/${uid}`)));
-    ops.push((b) => b.update(db.collection('users').doc(f.id), { followersCount: FieldValue.increment(-1) }));
+    // Prefixed docs carry targetType / targetId; legacy docs are keyed by the followed user's ID.
+    const targetType = f.data().targetType || (f.id.startsWith('project_') ? 'project' : 'user');
+    const targetId = f.data().targetId || f.id.replace(/^(user|project)_/, '');
+    const targetRef = db.collection(targetType === 'project' ? 'projects' : 'users').doc(targetId);
+    ops.push((b) => b.delete(targetRef.collection('followers').doc(uid)));
+    ops.push((b) => b.update(targetRef, { [targetType === 'project' ? 'followerCount' : 'followersCount']: FieldValue.increment(-1) }));
     ops.push((b) => b.delete(f.ref));
   }
   for (const f of followers.docs) {
-    ops.push((b) => b.delete(db.doc(`users/${f.id}/following/${uid}`)));
-    ops.push((b) => b.update(db.collection('users').doc(f.id), { followingCount: FieldValue.increment(-1) }));
+    const followerRef = db.collection('users').doc(f.id);
+    ops.push((b) => b.delete(followerRef.collection('following').doc(`user_${uid}`)));
+    ops.push((b) => b.delete(followerRef.collection('following').doc(uid))); // legacy
+    ops.push((b) => b.update(followerRef, { followingCount: FieldValue.increment(-1) }));
     ops.push((b) => b.delete(f.ref));
   }
   ops.push((b) => b.update(userRef, { followingCount: 0, followersCount: 0 }));

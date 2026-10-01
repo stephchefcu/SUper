@@ -8,7 +8,8 @@ import { Plus, Calendar as CalendarIcon, MapPin, QrCode } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { useState, useEffect } from "react";
-import { collection, query, orderBy, onSnapshot, limit, where, collectionGroup, getDocs } from "firebase/firestore";
+import { collection, query, orderBy, onSnapshot, limit, where, collectionGroup, getDocs, getDoc, doc } from "firebase/firestore";
+import { getWaitlistPositions } from "@/lib/events";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { EmptyState } from "@/components/empty-state";
@@ -22,7 +23,9 @@ export default function EventsPage() {
   const { user } = useAuth();
   const router = useRouter();
   const [events, setEvents] = useState<EventDoc[]>([]);
-  const [myEventIds, setMyEventIds] = useState<Set<string>>(new Set());
+  // eventId -> attendee status (Registered / Waitlisted / CheckedIn)
+  const [myEventIds, setMyEventIds] = useState<Map<string, string>>(new Map());
+  const [waitlistPositions, setWaitlistPositions] = useState<Record<string, number>>({});
   const [category, setCategory] = useState("");
   const [dateFilter, setDateFilter] = useState("all");
   const { settings } = useSettings();
@@ -59,17 +62,24 @@ export default function EventsPage() {
           eventStatusMap.set(eventId, doc.data().status);
         }
       });
-      setMyEventIds(eventStatusMap as any);
+      setMyEventIds(eventStatusMap);
+      const waitlisted = [...eventStatusMap].filter(([, status]) => status === "Waitlisted").map(([id]) => id);
+      setWaitlistPositions(await getWaitlistPositions(waitlisted).catch(() => ({})));
     }
     fetchMyTickets();
   }, [user]);
 
-  const handleCreateEventClick = (e: React.MouseEvent) => {
+  // Only Leaders of an approved project can host (memberships are derived from /members).
+  const handleCreateEventClick = async (e: React.MouseEvent) => {
     e.preventDefault();
-    if (user?.userData?.ledProjects && user.userData.ledProjects.length > 0) {
+    if (!user) return;
+    const memberships = await getDocs(query(collectionGroup(db, "members"), where("userId", "==", user.uid)));
+    const led = memberships.docs.filter(m => m.data().role === "Leader").map(m => m.data().projectId as string);
+    const projects = await Promise.all(led.map(id => getDoc(doc(db, "projects", id))));
+    if (projects.some(p => p.data()?.approvalStatus === "Approved")) {
       router.push("/events/create");
     } else {
-      toast.success("You must be part of a project to host an event.");
+      toast.info("You must lead an approved project to host an event.");
       router.push("/projects");
     }
   };
@@ -150,6 +160,7 @@ export default function EventsPage() {
                   key={event.id} 
                   event={event} 
                   ticketStatus={myEventIds.get(event.id)} 
+                  waitlistPosition={waitlistPositions[event.id]}
                 />
               ))}
             </div>
@@ -169,6 +180,7 @@ export default function EventsPage() {
                   key={event.id} 
                   event={event} 
                   ticketStatus={myEventIds.get(event.id)} 
+                  waitlistPosition={waitlistPositions[event.id]}
                 />
               ))}
             </div>
@@ -180,7 +192,7 @@ export default function EventsPage() {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function EventCard({ event, ticketStatus }: { event: any, ticketStatus?: string }) {
+function EventCard({ event, ticketStatus, waitlistPosition }: { event: any, ticketStatus?: string, waitlistPosition?: number }) {
   const dateObj = event.startDateTime?.toDate ? event.startDateTime.toDate() : new Date();
   const dateStr = dateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const timeStr = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -218,7 +230,7 @@ function EventCard({ event, ticketStatus }: { event: any, ticketStatus?: string 
           <div className="mt-4 pt-4 border-t border-border flex justify-between items-center">
              {ticketStatus === 'Waitlisted' ? (
                <Badge className="bg-muted text-muted-foreground hover:bg-muted rounded-2xl font-bold px-3">
-                 Waitlisted
+                 {waitlistPosition ? `Waitlist #${waitlistPosition}` : "Waitlisted"}
                </Badge>
              ) : (
                <Badge className="bg-foreground text-background hover:bg-foreground/90 rounded-2xl font-bold px-3">

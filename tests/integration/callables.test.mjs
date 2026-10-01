@@ -972,6 +972,338 @@ describe("notification TTL (Notification Data Schema)", () => {
   });
 });
 
+// The emulator has no classifier; this switch (emulator only) makes it answer "clean".
+async function withCleanClassifier(fn) {
+  await db.doc("config/emulatorModeration").set({ mode: "clear" });
+  try {
+    return await fn();
+  } finally {
+    await db.doc("config/emulatorModeration").delete();
+  }
+}
+
+describe("editEvent (Flow: Edit Event & Re-approval)", () => {
+  const hours = (h) => Date.now() + h * HOUR;
+  const form = (overrides = {}) => ({
+    title: "Robotics Night", category: "workshop", description: "Build a robot.", coverImageUrl: "",
+    locationType: "Physical", location: "Room 204", tags: ["tech"], capacity: 1,
+    startDateTime: hours(48), endDateTime: hours(50), ...overrides,
+  });
+
+  test("approved event: time and capacity change now (waitlist promoted), the title waits for review", async () => {
+    const leader = id("leader");
+    const leaderToken = await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), {
+      title: "Robotics Night", category: "workshop", description: "Build a robot.", locationType: "Physical", location: "Room 204",
+      tags: ["tech"], capacity: 1, startDateTime: Timestamp.fromMillis(hours(48)), endDateTime: Timestamp.fromMillis(hours(50)),
+    });
+    const [r, w] = [id("s"), id("s")];
+    const [rt, wt] = await Promise.all([createTestUser(r), createTestUser(w)]);
+    await call("joinEvent", { eventId }, { token: rt });
+    await call("joinEvent", { eventId }, { token: wt });
+
+    const newStart = hours(72);
+    const res = await withCleanClassifier(() => call("editEvent",
+      { eventId, ...form({ title: "Robotics Night 2.0", capacity: 5, startDateTime: newStart, endDateTime: hours(74) }) }, { token: leaderToken }));
+    assert.equal(res.data?.result, "pendingReview", JSON.stringify(res));
+
+    const live = await eventDoc(eventId);
+    assert.equal(live.title, "Robotics Night", "the reviewed field stays as approved");
+    assert.equal(live.approvalStatus, "Approved");
+    assert.equal(live.startDateTime.toMillis(), newStart, "the new time is live right away");
+    assert.equal(live.capacity, 5);
+    assert.equal(live.registeredCount, 2);
+    assert.equal(live.waitlistCount, 0);
+    assert.equal((await attendee(eventId, w)).status, "Registered", "raising capacity promotes the waitlist");
+    const pending = (await db.doc(`events/${eventId}/private/pendingEdit`).get()).data();
+    assert.deepEqual(pending.fields, { title: "Robotics Night 2.0" });
+    await eventually(async () => (await notificationsOf(r, "EventUpdate")).length === 1, { timeoutMs: 30000 });
+
+    // Admin approves the reviewed part.
+    const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    assert.ok((await call("adminDecideSubmission", { kind: "eventEdit", id: eventId, decision: "approve" }, { token: admin })).data);
+    assert.equal((await eventDoc(eventId)).title, "Robotics Night 2.0");
+    assert.equal((await db.doc(`events/${eventId}/private/pendingEdit`).get()).exists, false);
+    assert.equal((await notificationsOf(leader, "EditApproved")).length, 1);
+  });
+
+  test("capacity can't drop below registrations; only Leaders edit; started events are read-only", async () => {
+    const leader = id("leader");
+    const leaderToken = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const eventId = await makeEvent(projectId, { capacity: 3, startDateTime: Timestamp.fromMillis(hours(48)), endDateTime: Timestamp.fromMillis(hours(50)) });
+    for (const token of await Promise.all([createTestUser(id("s")), createTestUser(id("s"))])) await call("joinEvent", { eventId }, { token });
+    const stranger = await createTestUser(id("s"));
+    const started = await makeEvent(projectId, { startDateTime: Timestamp.fromMillis(hours(-1)) });
+
+    await withCleanClassifier(async () => {
+      assert.equal((await call("editEvent", { eventId, ...form({ capacity: 1 }) }, { token: leaderToken })).error?.status, "FAILED_PRECONDITION");
+      assert.equal((await call("editEvent", { eventId, ...form() }, { token: stranger })).error?.status, "PERMISSION_DENIED");
+      assert.equal((await call("editEvent", { eventId: started, ...form() }, { token: leaderToken })).error?.status, "FAILED_PRECONDITION");
+    });
+    assert.equal((await eventDoc(eventId)).capacity, 3);
+  });
+
+  test("pending events are edited in place; rejected ones are resubmitted", async () => {
+    const leader = id("leader");
+    const leaderToken = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const pending = await makeEvent(projectId, { approvalStatus: "Pending", startDateTime: Timestamp.fromMillis(hours(48)) });
+    const rejected = await makeEvent(projectId, { approvalStatus: "Rejected", rejectionReason: "Too vague", startDateTime: Timestamp.fromMillis(hours(48)) });
+
+    await withCleanClassifier(async () => {
+      assert.equal((await call("editEvent", { eventId: pending, ...form({ title: "Clearer title" }) }, { token: leaderToken })).data?.result, "updated");
+      assert.equal((await call("editEvent", { eventId: rejected, ...form() }, { token: leaderToken })).data?.result, "resubmitted");
+    });
+    const p = await eventDoc(pending);
+    assert.equal(p.title, "Clearer title");
+    assert.equal(p.approvalStatus, "Pending");
+    const r = await eventDoc(rejected);
+    assert.equal(r.approvalStatus, "Pending");
+    assert.equal(r.rejectionReason, undefined);
+  });
+});
+
+describe("Collab closing and expiry (Collab Applicants - Review & Expiry)", () => {
+  async function collab(author, overrides = {}) {
+    const postId = id("collab");
+    await db.doc(`posts/${postId}`).set({
+      authorId: author, authorType: "User", postType: "Collab", title: "t", content: "c", collabStatus: "Open",
+      expiresAt: Timestamp.fromMillis(Date.now() + 24 * HOUR), isDeleted: false, isQuarantined: false, ...overrides,
+    });
+    return postId;
+  }
+
+  test("the author closes a Collab; nobody can apply afterwards, pending decisions still work", async () => {
+    const author = id("a");
+    const authorToken = await createTestUser(author);
+    const postId = await collab(author);
+    const applicant = id("s");
+    await createTestUser(applicant);
+    await db.doc(`posts/${postId}/applicants/${applicant}`).set({ userId: applicant, pitch: "p", status: "Pending" });
+    const late = await createTestUser(id("s"), { profile: { profileCompletion: 80 } });
+    const stranger = await createTestUser(id("s"));
+
+    assert.equal((await call("closeCollab", { postId }, { token: stranger })).error?.status, "PERMISSION_DENIED");
+    assert.ok((await call("closeCollab", { postId }, { token: authorToken })).data);
+    assert.equal((await db.doc(`posts/${postId}`).get()).data().collabStatus, "Closed");
+    const lateApply = await withCleanClassifier(() => call("applyToCollab", { postId, pitch: "me" }, { token: late }));
+    assert.equal(lateApply.error?.status, "FAILED_PRECONDITION");
+    assert.ok((await call("decideCollabApplicant", { postId, applicantId: applicant, decision: "Accepted" }, { token: authorToken })).data);
+  });
+
+  test("the expiry job marks Open Collabs past expiresAt as Expired", async () => {
+    const fns = await scheduled();
+    const author = id("a");
+    await createTestUser(author);
+    const past = await collab(author, { expiresAt: Timestamp.fromMillis(Date.now() - 60e3) });
+    const future = await collab(author);
+    const closed = await collab(author, { collabStatus: "Closed", expiresAt: Timestamp.fromMillis(Date.now() - 60e3) });
+    await fns.expireCollabs.run({}, {});
+    assert.equal((await db.doc(`posts/${past}`).get()).data().collabStatus, "Expired");
+    assert.equal((await db.doc(`posts/${future}`).get()).data().collabStatus, "Open");
+    assert.equal((await db.doc(`posts/${closed}`).get()).data().collabStatus, "Closed");
+  });
+});
+
+describe("WordSprint (Anti-Cheat Engine, 3: answers never leave the server)", () => {
+  test("Daily Word: the word is never sent, solving scores once, the day can't be replayed", async () => {
+    const u = id("w");
+    const token = await createTestUser(u, { profile: { username: `${u}_h` } });
+    const start = await call("startGame", { gameId: "wordsprint", mode: "daily" }, { token });
+    assert.ok(start.data?.sessionToken, JSON.stringify(start));
+    assert.equal(JSON.stringify(start.data).includes('"word"'), false, "no answer in the response");
+    const word = (await db.doc(`gameSessions/${u}_wordsprint-daily`).get()).data().word;
+
+    const wrong = word === "zzzzz" ? "yyyyy" : "zzzzz";
+    const first = await call("submitGuess", { mode: "daily", jwt: start.data.sessionToken, guess: wrong }, { token });
+    assert.deepEqual(first.data.guesses[0].feedback, ["absent", "absent", "absent", "absent", "absent"]);
+    assert.equal(first.data.finished, false);
+    assert.equal(first.data.word, undefined);
+
+    const solved = await call("submitGuess", { mode: "daily", jwt: start.data.sessionToken, guess: word }, { token });
+    assert.equal(solved.data.solved, true);
+    assert.ok(solved.data.score >= 4100 && solved.data.score <= 5000, `2 guesses: ${solved.data.score}`);
+    assert.equal(solved.data.word, undefined, "the daily answer stays secret");
+    assert.equal((await db.doc(`users/${u}`).get()).data().gameScores.wordsprint, solved.data.score);
+    assert.ok((await db.doc("leaderboardCache/wordsprint").get()).data().topPlayers.some((p) => p.userId === u));
+
+    const again = await call("startGame", { gameId: "wordsprint", mode: "daily" }, { token });
+    assert.equal(again.data.finished, true);
+    assert.equal(again.data.sessionToken, null, "one Daily Word a day");
+    assert.equal((await call("submitGameScore", { gameId: "wordsprint", score: 9999, jwt: "x" }, { token })).error?.status, "INVALID_ARGUMENT");
+  });
+
+  test("per-letter feedback handles repeated letters; practice reveals its word only at the end", async () => {
+    const u = id("w");
+    const token = await createTestUser(u);
+    const start = await call("startGame", { gameId: "wordsprint", mode: "practice" }, { token });
+    await db.doc(`gameSessions/${u}_wordsprint-practice`).update({ word: "apple" });
+    const jwt = start.data.sessionToken;
+
+    const res = await call("submitGuess", { mode: "practice", jwt, guess: "ppall" }, { token });
+    assert.deepEqual(res.data.guesses[0].feedback, ["present", "correct", "present", "correct", "absent"]);
+    assert.equal((await call("submitGuess", { mode: "practice", jwt, guess: "toolong" }, { token })).error?.status, "INVALID_ARGUMENT");
+
+    let last;
+    for (const guess of ["crane", "moist", "lucky", "ghost", "vivid"]) {
+      last = await call("submitGuess", { mode: "practice", jwt, guess }, { token });
+    }
+    assert.equal(last.data.finished, true);
+    assert.equal(last.data.solved, false);
+    assert.equal(last.data.word, "apple");
+    assert.equal(last.data.score, 0, "practice is unscored");
+    assert.equal((await call("submitGuess", { mode: "practice", jwt, guess: "apple" }, { token })).error?.status, "PERMISSION_DENIED");
+  });
+});
+
+describe("follow graph (Architecture: Follow Graph & Social Relations)", () => {
+  test("users and projects: prefixed docs, counters, toggle back off", async () => {
+    const [me, them] = [id("f"), id("f")];
+    const token = await createTestUser(me);
+    await createTestUser(them);
+    const leader = id("leader");
+    await createTestUser(leader);
+    const projectId = await makeProject(leader, { followerCount: 0 });
+
+    assert.equal((await call("toggleFollow", { targetId: them, targetType: "user" }, { token })).data?.following, true);
+    assert.equal((await call("toggleFollow", { targetId: projectId, targetType: "project" }, { token })).data?.following, true);
+    assert.deepEqual((await db.doc(`users/${me}/following/user_${them}`).get()).data().targetId, them);
+    assert.equal((await db.doc(`users/${me}/following/project_${projectId}`).get()).data().targetType, "project");
+    assert.equal((await db.doc(`projects/${projectId}/followers/${me}`).get()).data().followerId, me);
+    assert.equal((await db.doc(`users/${me}`).get()).data().followingCount, 2);
+    assert.equal((await db.doc(`users/${them}`).get()).data().followersCount, 1);
+    assert.equal((await db.doc(`projects/${projectId}`).get()).data().followerCount, 1);
+
+    assert.equal((await call("toggleFollow", { targetId: projectId, targetType: "project" }, { token })).data?.following, false);
+    assert.equal((await db.doc(`projects/${projectId}`).get()).data().followerCount, 0);
+    assert.equal((await db.doc(`users/${me}/following/project_${projectId}`).get()).exists, false);
+  });
+
+  test("follows made before the prefix are recognised and removed on unfollow", async () => {
+    const [me, them] = [id("f"), id("f")];
+    const token = await createTestUser(me, { profile: { followingCount: 1 } });
+    await createTestUser(them, { profile: { followersCount: 1 } });
+    await db.doc(`users/${me}/following/${them}`).set({ followedAt: Timestamp.now() });
+    await db.doc(`users/${them}/followers/${me}`).set({ followedAt: Timestamp.now() });
+
+    assert.equal((await call("toggleFollow", { targetUserId: them }, { token })).data?.following, false);
+    assert.equal((await db.doc(`users/${me}/following/${them}`).get()).exists, false);
+    assert.equal((await db.doc(`users/${them}`).get()).data().followersCount, 0);
+  });
+
+  test("no self-follows, no unavailable accounts, no unapproved projects", async () => {
+    const me = id("f");
+    const token = await createTestUser(me);
+    const gone = id("f");
+    await createTestUser(gone, { profile: { isSuspended: true } });
+    const leader = id("leader");
+    await createTestUser(leader);
+    const pendingProject = await makeProject(leader, { approvalStatus: "Pending" });
+
+    assert.equal((await call("toggleFollow", { targetId: me, targetType: "user" }, { token })).error?.status, "INVALID_ARGUMENT");
+    assert.equal((await call("toggleFollow", { targetId: gone, targetType: "user" }, { token })).error?.status, "FAILED_PRECONDITION");
+    assert.equal((await call("toggleFollow", { targetId: pendingProject, targetType: "project" }, { token })).error?.status, "FAILED_PRECONDITION");
+  });
+
+  test("suspending a student removes their user and project follows", async () => {
+    const [me, them] = [id("f"), id("f")];
+    const token = await createTestUser(me);
+    await createTestUser(them);
+    const leader = id("leader");
+    await createTestUser(leader);
+    const projectId = await makeProject(leader, { followerCount: 0 });
+    await call("toggleFollow", { targetId: them, targetType: "user" }, { token });
+    await call("toggleFollow", { targetId: projectId, targetType: "project" }, { token });
+    const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+
+    assert.ok((await call("suspendUser", { uid: me, reason: "Spam" }, { token: admin })).data);
+    assert.equal((await db.doc(`projects/${projectId}`).get()).data().followerCount, 0);
+    assert.equal((await db.doc(`projects/${projectId}/followers/${me}`).get()).exists, false);
+    assert.equal((await db.doc(`users/${them}`).get()).data().followersCount, 0);
+  });
+});
+
+describe("trending score (Pagination & Feed Performance, 4)", () => {
+  test("canvas formula; project posts boosted; closed Collabs and deleted posts drop out", async () => {
+    const fns = await scheduled();
+    const hoursAgo = (h) => Timestamp.fromMillis(Date.now() - h * HOUR);
+    const base = { isDeleted: false, isQuarantined: false, downvotes: 0, commentCount: 0 };
+    const posts = {
+      sugram: { ...base, postType: "SUgram", authorType: "User", upvotes: 10, commentCount: 5, createdAt: hoursAgo(2) },
+      official: { ...base, postType: "SUgram", authorType: "Project", upvotes: 10, commentCount: 5, createdAt: hoursAgo(2) },
+      older: { ...base, postType: "SUgram", authorType: "User", upvotes: 10, commentCount: 5, createdAt: hoursAgo(50) },
+      closed: { ...base, postType: "Collab", authorType: "User", collabStatus: "Closed", upvotes: 50, trendingScore: 99, createdAt: hoursAgo(1) },
+      deleted: { ...base, postType: "SUgram", authorType: "User", isDeleted: true, upvotes: 50, trendingScore: 99, createdAt: hoursAgo(1) },
+    };
+    const ids = {};
+    for (const [k, v] of Object.entries(posts)) {
+      ids[k] = id(`trend_${k}_`);
+      await db.doc(`posts/${ids[k]}`).set(v);
+    }
+
+    await fns.recalculateTrendingScores.run({}, {});
+
+    const score = async (k) => (await db.doc(`posts/${ids[k]}`).get()).data().trendingScore;
+    // (10 - 0 + 2 x 5) / (2 + 2)^1.5 = 20 / 8 = 2.5
+    assert.ok(Math.abs((await score("sugram")) - 2.5) < 0.01, String(await score("sugram")));
+    assert.ok(Math.abs((await score("official")) - 3.75) < 0.01, "1.5x baseline for project posts");
+    assert.ok((await score("older")) < (await score("sugram")), "older posts decay");
+    assert.equal(await score("closed"), undefined, "closed Collabs leave Trending");
+    assert.equal(await score("deleted"), undefined);
+  });
+});
+
+describe("waitlist position (Flow: Unregister & Waitlist)", () => {
+  test("each waitlisted student gets their place in line; others get nothing", async () => {
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: 1 });
+    const [a, b, c] = [id("s"), id("s"), id("s")];
+    const [ta, tb, tc] = await Promise.all([a, b, c].map((u) => createTestUser(u)));
+    for (const token of [ta, tb, tc]) await call("joinEvent", { eventId }, { token });
+
+    const positions = async (token) => (await call("getWaitlistPositions", { eventIds: [eventId] }, { token })).data.positions;
+    assert.deepEqual(await positions(ta), {}, "registered, not waitlisted");
+    assert.deepEqual(await positions(tb), { [eventId]: 1 });
+    assert.deepEqual(await positions(tc), { [eventId]: 2 });
+
+    await call("leaveEvent", { eventId }, { token: tb });
+    assert.deepEqual(await positions(tc), { [eventId]: 1 }, "moves up when someone ahead leaves");
+  });
+});
+
+describe("editPost", () => {
+  test("only the author edits; new mentions are notified once; edits are rescreened", async () => {
+    const [author, old, fresh] = [id("m"), id("m"), id("m")];
+    const authorToken = await createTestUser(author);
+    await createTestUser(old);
+    await createTestUser(fresh);
+    for (const u of [old, fresh]) await db.doc(`usernames/${u}`).set({ uid: u });
+    const postId = id("post");
+    await db.doc(`posts/${postId}`).set({
+      authorId: author, authorType: "User", postType: "SUgram", content: `hi @${old}`, tags: [], isDeleted: false, isQuarantined: false,
+    });
+    const stranger = await createTestUser(id("s"));
+    const edit = { postId, content: `hi @${old} and @${fresh}`, tags: ["ielts"] };
+
+    assert.equal((await call("editPost", edit, { token: stranger })).error?.status, "PERMISSION_DENIED");
+    const res = await withCleanClassifier(() => call("editPost", edit, { token: authorToken }));
+    assert.equal(res.data?.quarantined, false, JSON.stringify(res));
+    const post = (await db.doc(`posts/${postId}`).get()).data();
+    assert.equal(post.content, edit.content);
+    assert.deepEqual(post.tags, ["ielts"]);
+    assert.ok(post.editedAt);
+    assert.equal((await notificationsOf(fresh, "Mention")).length, 1);
+    assert.equal((await notificationsOf(old, "Mention")).length, 0, "already mentioned before the edit");
+
+    // Without a classifier the edit is held for review (fail closed), and stays held.
+    const held = await call("editPost", { postId, content: "second edit" }, { token: authorToken });
+    assert.equal(held.data?.quarantined, true);
+    assert.equal((await db.doc(`posts/${postId}`).get()).data().isQuarantined, true);
+  });
+});
+
 describe("Terms & Privacy (System Settings > Legal)", () => {
   test("drafts stay private; publishing bumps the version that students then accept", async () => {
     const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });

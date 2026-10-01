@@ -26,3 +26,11 @@ export async function checkInTicket(eventId: string, ticketId: string): Promise<
   const result = await checkInTicketFn({ eventId, ticketId });
   return result.data;
 }
+
+// "Waitlist #N" per event (only events where the caller is waitlisted come back).
+export async function getWaitlistPositions(eventIds: string[]): Promise<Record<string, number>> {
+  if (eventIds.length === 0) return {};
+  const fn = httpsCallable<{ eventIds: string[] }, { positions: Record<string, number> }>(functions, 'getWaitlistPositions');
+  const result = await fn({ eventIds: eventIds.slice(0, 20) });
+  return result.data.positions;
+}

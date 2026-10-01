@@ -33,6 +33,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
   const [project, setProject] = useState<GenericDoc | null>(null);
   const [userRole, setUserRole] = useState<"none" | "Member" | "Leader">("none");
   const [leaders, setLeaders] = useState<GenericDoc[]>([]);
+  const [following, setFollowing] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Application state
@@ -69,6 +70,8 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
           if (uMemSnap.exists()) {
             setUserRole(uMemSnap.data().role === "Leader" ? "Leader" : "Member");
           }
+          const followSnap = await getDoc(doc(db, "users", user.uid, "following", `project_${params.id}`));
+          setFollowing(followSnap.exists());
         }
       } catch (err) {
         console.error(err);
@@ -91,6 +94,17 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
 
     return () => unsubEvents();
   }, [params.id, user]);
+
+  // Follow Graph: follow a project to see its posts in For You.
+  const handleFollow = async () => {
+    try {
+      const res = await httpsCallable<object, { following: boolean }>(functions, "toggleFollow")({ targetId: params.id, targetType: "project" });
+      setFollowing(res.data.following);
+      setProject(p => p && { ...p, followerCount: Math.max(0, (p.followerCount || 0) + (res.data.following ? 1 : -1)) });
+    } catch (e) {
+      toast.error((e as Error).message || "Could not update follow.");
+    }
+  };
 
   const handleJoin = async () => {
     if (!user) return toast.error("Log in first!");
@@ -168,6 +182,13 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
           <div className="flex items-center justify-center md:justify-start gap-2 text-muted-foreground font-medium">
             <Users className="w-5 h-5" />
             <span>{project.memberCount || "New"} Members</span>
+            <span>·</span>
+            <span>{project.followerCount || 0} followers</span>
+            {project.approvalStatus === "Approved" && (
+              <Button onClick={handleFollow} size="sm" variant={following ? "secondary" : "outline"} className="ml-2 rounded-xl font-bold h-8">
+                {following ? "Following" : "Follow"}
+              </Button>
+            )}
           </div>
 
           {/* 2. Smart Action Bar */}
@@ -235,11 +256,28 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
             )}
 
             {userRole === "Leader" && (
-              <Link href={`/projects/${params.id}/manage`}>
-                <Button className="rounded-2xl h-12 px-8 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
-                  Manage Project
-                </Button>
-              </Link>
+              <>
+                <Link href={`/projects/${params.id}/manage`}>
+                  <Button className="rounded-2xl h-12 px-8 font-bold bg-primary text-primary-foreground hover:bg-primary/90 btn-spring">
+                    Manage Project
+                  </Button>
+                </Link>
+                {(project?.leaderCount || 0) > 1 ? (
+                  <Button onClick={handleLeave} variant="outline" className="rounded-2xl h-12 px-8 font-bold text-destructive border-destructive hover:bg-destructive/10 btn-spring">
+                    Leave Project
+                  </Button>
+                ) : (
+                  // The only Leader can't leave: hand over or archive instead.
+                  <>
+                    <Link href={`/projects/${params.id}/manage#roster`}>
+                      <Button variant="outline" className="rounded-2xl h-12 px-6 font-bold btn-spring">Transfer Leadership</Button>
+                    </Link>
+                    <Link href={`/projects/${params.id}/manage#danger`}>
+                      <Button variant="outline" className="rounded-2xl h-12 px-6 font-bold text-destructive border-destructive hover:bg-destructive/10 btn-spring">Archive Project</Button>
+                    </Link>
+                  </>
+                )}
+              </>
             )}
           </div>
         </div>
