@@ -118,10 +118,6 @@ jobs:
         run: |
           {
             echo "SENTRY_DSN=${{ secrets.FUNCTIONS_SENTRY_DSN }}"
-            echo "TYPESENSE_HOST=${{ secrets.TYPESENSE_HOST }}"
-            echo "TYPESENSE_API_KEY=${{ secrets.TYPESENSE_API_KEY }}"
-            echo "TYPESENSE_PORT=443"
-            echo "TYPESENSE_PROTOCOL=https"
           } > "functions/.env.${{ vars.FIREBASE_PROD_PROJECT }}"
 
       - name: Deploy
