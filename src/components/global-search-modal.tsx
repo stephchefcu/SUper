@@ -37,7 +37,7 @@ export function GlobalSearchModal() {
       return;
     }
     setLoading(true);
-    // Typesense with a Firestore fallback; never throws, so the page can't crash on search failure.
+    // Firestore search; never throws, so the page can't crash on search failure.
     setResults(await searchAll(q));
     setLoading(false);
   };

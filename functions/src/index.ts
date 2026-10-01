@@ -636,91 +636,10 @@ export const updateEventStatuses = functions.pubsub.schedule('every 15 minutes')
   return null;
 }));
 
-// --- Typesense Sync ---
-// Collections and a full reindex: scripts/typesense-setup.mjs (keep its document shapes in sync).
+// Plain text of stored rich-text HTML (used to compare descriptions in editEvent).
 function searchText(html: unknown, max: number) {
   return String(html || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 }
-
-// You will need to set TYPESENSE_API_KEY, TYPESENSE_HOST, TYPESENSE_PORT, TYPESENSE_PROTOCOL in environment variables
-const TYPESENSE_CONFIG = {
-  nodes: [{
-    host: process.env.TYPESENSE_HOST || 'localhost',
-    port: parseInt(process.env.TYPESENSE_PORT || '8108'),
-    protocol: process.env.TYPESENSE_PROTOCOL || 'http',
-  }],
-  apiKey: process.env.TYPESENSE_API_KEY || 'xyz',
-  connectionTimeoutSeconds: 2
-};
-
-export const syncProjectToTypesense = functions.firestore
-  .document('projects/{projectId}')
-  .onWrite(reported('syncProjectToTypesense', async (change, context) => {
-    // Dynamic import to avoid crash if typesense is not installed
-    try {
-      const Typesense = require('typesense');
-      const client = new Typesense.Client(TYPESENSE_CONFIG);
-      
-      const projectId = context.params.projectId;
-      
-      if (!change.after.exists) {
-        await client.collections('projects').documents(projectId).delete();
-        return;
-      }
-      
-      const data = change.after.data();
-      if (data.approvalStatus !== 'Approved') {
-        try { await client.collections('projects').documents(projectId).delete(); } catch(e) {}
-        return;
-      }
-      
-      // Public fields only; descriptions are rich-text HTML, indexed as short plain text.
-      const document = {
-        id: projectId,
-        name: data.name || '',
-        description: searchText(data.description, 2000),
-        category: data.category || '',
-        isRecruiting: data.isRecruiting || false,
-        memberCount: data.memberCount || 0
-      };
-      
-      await client.collections('projects').documents().upsert(document);
-    } catch (e) {
-      console.error("Typesense sync failed:", e);
-    }
-  }));
-
-export const syncUserToTypesense = functions.firestore
-  .document('users/{userId}')
-  .onWrite(reported('syncUserToTypesense', async (change, context) => {
-    try {
-      const Typesense = require('typesense');
-      const client = new Typesense.Client(TYPESENSE_CONFIG);
-      
-      const userId = context.params.userId;
-      
-      if (!change.after.exists) {
-        await client.collections('users').documents(userId).delete();
-        return;
-      }
-      
-      const data = change.after.data();
-      if (data.isSuspended || data.isPendingDeletion || data.isDeleted) {
-        try { await client.collections('users').documents(userId).delete(); } catch(e) {}
-        return;
-      }
-      
-      const document = {
-        id: userId,
-        fullName: data.fullName || '',
-        username: data.username || ''
-      };
-      
-      await client.collections('users').documents().upsert(document);
-    } catch (e) {
-      console.error("Typesense sync failed:", e);
-    }
-  }));
 
 // Roles are set only by the setUserRole callable (SuperAdmin-only); the first SuperAdmin is created
 // with scripts/bootstrap-superadmin.mjs. The /private/account `role` field is a display mirror only.
@@ -848,42 +767,6 @@ export const decideCollabApplicant = functions.https.onCall(reported('decideColl
   });
   return { success: true };
 }));
-
-export const syncEventToTypesense = functions.firestore
-  .document('events/{eventId}')
-  .onWrite(reported('syncEventToTypesense', async (change, context) => {
-    try {
-      const Typesense = require('typesense');
-      const client = new Typesense.Client(TYPESENSE_CONFIG);
-      
-      const eventId = context.params.eventId;
-      
-      if (!change.after.exists) {
-        await client.collections('events').documents(eventId).delete();
-        return;
-      }
-      
-      const data = change.after.data();
-      if (data.approvalStatus !== 'Approved' || data.status === 'Cancelled') {
-        try { await client.collections('events').documents(eventId).delete(); } catch(e) {}
-        return;
-      }
-      
-      // Search Engine scope for events: title, location and tags (no long descriptions).
-      const document = {
-        id: eventId,
-        title: data.title || '',
-        category: data.category || '',
-        location: data.location || '',
-        tags: Array.isArray(data.tags) ? data.tags : [],
-        startDateTime: data.startDateTime?.toMillis?.() ?? 0,
-      };
-      
-      await client.collections('events').documents().upsert(document);
-    } catch (e) {
-      console.error("Typesense event sync failed:", e);
-    }
-  }));
 
 // Edit Event & Re-approval: start/end time and the physical address are instant edits, and every
 // Registered or Waitlisted attendee gets an EventUpdate. (Reviewed fields go through pendingEdit, so
@@ -3722,7 +3605,7 @@ export const suspendUser = functions.runWith({ timeoutSeconds: 300 }).https.onCa
     }
   }
 
-  // 5. Leaderboards (search removal happens in syncUserToTypesense because isSuspended is now true)
+  // 5. Leaderboards (search skips suspended users on its own)
   await removeFromLeaderboards(uid);
   // 6. Follow docs in both directions, counters adjusted
   await removeFollowGraph(uid);

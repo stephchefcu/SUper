@@ -1,4 +1,5 @@
-// Monitoring & Observability, 3. Uptime & Health Checks: pinged by UptimeRobot every 5 minutes.
+// Monitoring & Observability, 3. Uptime & Health Checks: called every 5 minutes by a Cloud Monitoring
+// uptime check (alert policy "SUper test site is down").
 // 200 when every configured dependency answers, 503 when one fails. A dependency whose credentials
 // are not configured is reported as such but does not fail the check.
 import { NextResponse } from "next/server";
@@ -25,25 +26,11 @@ async function checkFirestore(): Promise<Check> {
   }
 }
 
-async function checkTypesense(): Promise<Check> {
-  const host = process.env.NEXT_PUBLIC_TYPESENSE_HOST;
-  if (!host) return "not_configured";
-  const protocol = process.env.NEXT_PUBLIC_TYPESENSE_PROTOCOL || "https";
-  const port = process.env.NEXT_PUBLIC_TYPESENSE_PORT || (protocol === "https" ? "443" : "8108");
-  try {
-    // /health needs no API key.
-    const res = await withTimeout(fetch(`${protocol}://${host}:${port}/health`, { cache: "no-store" }));
-    return res.ok ? "ok" : "fail";
-  } catch {
-    return "fail";
-  }
-}
-
 export async function GET() {
-  const [firestore, typesense] = await Promise.all([checkFirestore(), checkTypesense()]);
-  const healthy = firestore !== "fail" && typesense !== "fail";
+  const firestore = await checkFirestore();
+  const healthy = firestore !== "fail";
   return NextResponse.json(
-    { status: healthy ? "ok" : "degraded", checks: { firestore, typesense }, time: new Date().toISOString() },
+    { status: healthy ? "ok" : "degraded", checks: { firestore }, time: new Date().toISOString() },
     { status: healthy ? 200 : 503, headers: { "Cache-Control": "no-store" } },
   );
 }

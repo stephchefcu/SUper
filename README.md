@@ -10,7 +10,7 @@ in code comments ("Flow: Account Deletion", "Security: Data Exposure", ...) refe
   (the canvas suggests Vercel). The test deployment runs on Firebase App Hosting (`apphosting.yaml`).
 - **Backend:** Firebase Auth, Firestore, Cloud Storage and Cloud Functions (`functions/`).
 - **AI:** Gemini through Vertex AI, server-side only, using the Functions service account.
-- **Search:** Typesense Cloud.
+- **Search:** Firestore prefix search (`src/lib/search.ts`); no external search service.
 - **Errors:** Sentry.
 
 Security model in one line: clients write almost nothing directly. Every write goes through a callable
@@ -45,8 +45,7 @@ production only through the `deploy` job in `.github/workflows/ci.yml`, after th
 
 - **Variable** `FIREBASE_PROD_PROJECT`: the production project ID.
 - **Secret** `FIREBASE_SERVICE_ACCOUNT_PROD`: a deploy service-account key (JSON) for that project.
-- **Optional secrets** `FUNCTIONS_SENTRY_DSN`, `TYPESENSE_HOST`, `TYPESENSE_API_KEY`: written to
-  `functions/.env.<project>` at deploy time.
+- **Optional secret** `FUNCTIONS_SENTRY_DSN`: written to `functions/.env.<project>` at deploy time.
 
 ## Configuration
 
@@ -57,16 +56,13 @@ production only through the `deploy` job in `.github/workflows/ci.yml`, after th
 | `NEXT_PUBLIC_FIREBASE_*` (API key, auth domain, project ID, storage bucket, sender ID, app ID) | Firebase web config (public by design) |
 | `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | App Check (reCAPTCHA Enterprise). Without it every callable is rejected. |
 | `NEXT_PUBLIC_APPCHECK_DEBUG_TOKEN` | Local development only |
-| `NEXT_PUBLIC_TYPESENSE_HOST` / `_PORT` / `_PROTOCOL` | Typesense cluster |
-| `NEXT_PUBLIC_TYPESENSE_SEARCH_ONLY_API_KEY` | Search-only key scoped to projects, events, users (see below) |
 | `NEXT_PUBLIC_SENTRY_DSN` | Browser and server error tracking (off when unset) |
 | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Source-map upload at build time (optional) |
 | `FIREBASE_SERVICE_ACCOUNT` | Server-only Admin credentials (JSON) for `/api/health` and the Terms/Privacy pages. Never `NEXT_PUBLIC_`. Not needed on App Hosting or Cloud Run. |
 
 ### Cloud Functions
 
-- **`functions/.env.<project-id>`:** `SENTRY_DSN`, `TYPESENSE_HOST`, `TYPESENSE_PORT`,
-  `TYPESENSE_PROTOCOL`, `TYPESENSE_API_KEY` (admin key, used only by the sync triggers).
+- **`functions/.env.<project-id>`:** `SENTRY_DSN` (not secret).
 - **Secret Manager:** `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ADMIN_CHAT_ID`, used for MindSpark safety
   alerts. Set them with `firebase functions:secrets:set <NAME>`.
 - **Vertex AI:** needs no key. Model IDs live in `/config/ai` (System Settings > AI Models).
@@ -116,7 +112,6 @@ npm run test:integration    # callables and triggers in the emulator
 |---|---|
 | `bootstrap-superadmin.mjs` | Grants the first SuperAdmin claim |
 | `import-taxonomy.mjs` | Loads `taxonomy.json` into System Settings (add-only) |
-| `typesense-setup.mjs` | Creates the Typesense collections, reindexes from Firestore, can mint the search-only key |
 | `backfill-moderation-fields.mjs` | Adds `isQuarantined` / `isDeleted` to older posts and comments |
 | `seed.mjs` | Development seed data |
 
@@ -127,11 +122,12 @@ npm run test:integration    # callables and triggers in the emulator
   - In Sentry, alert on new issues, on error spikes (more than 5x baseline in 10 minutes), and on any
     error tagged `function:joinEvent`, `leaveEvent`, `checkInTicket`, `claimUsername` or
     `sendMindsparkMessage`.
-- **Uptime:** `GET /api/health` checks Firestore and Typesense.
+- **Uptime:** `GET /api/health` checks Firestore.
   - Returns 200 when healthy and 503 when a configured dependency fails.
-  - Point UptimeRobot at it with a 5-minute interval.
-- **Cost:** Google Cloud budget alerts at 50%, 80% and 100% on Firestore, Functions, Vertex AI and
-  Typesense.
+  - Test site: a Cloud Monitoring uptime check calls it every 5 minutes; the alert policy "SUper test
+    site is down" emails when it fails from 2+ regions for 10 minutes. Repeat both for production.
+- **Cost:** budget "SUper (super-satashkent) monthly", $10, emails at 50%, 80%, 100% and on a
+  forecast over 100%.
 - **Audit:** every SuperAdmin action is written to `/auditLog` and kept for 1 year (TTL).
 
 ## Backups and recovery (production)
