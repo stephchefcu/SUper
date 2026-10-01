@@ -23,7 +23,7 @@ const Sentry: typeof SentryNode | null = sentryEnabled ? require('@sentry/node')
 if (Sentry) {
   Sentry.init({
     dsn: SENTRY_DSN,
-    environment: process.env.GCLOUD_PROJECT,
+    environment: process.env.SENTRY_ENVIRONMENT || process.env.GCLOUD_PROJECT,
     tracesSampleRate: 0,
     dataCollection: {
       userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false,

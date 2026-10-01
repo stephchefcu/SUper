@@ -8,7 +8,7 @@ export function register() {
   Sentry.init({
     dsn,
     enabled: !!dsn,
-    environment: process.env.VERCEL_ENV || "development",
+    environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT || process.env.VERCEL_ENV || "development",
     tracesSampleRate: 0.1,
     dataCollection: SENTRY_DATA_COLLECTION,
   });

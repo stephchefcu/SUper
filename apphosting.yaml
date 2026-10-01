@@ -40,3 +40,28 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  # Sentry error tracking (the DSN is public by design: it ships in the browser bundle).
+  - variable: NEXT_PUBLIC_SENTRY_DSN
+    value: "https://86330e1e32dac6f52bfed60896db96fb@o4511692158861312.ingest.de.sentry.io/4512181844246608"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_SENTRY_ENVIRONMENT
+    value: "test"
+    availability:
+      - BUILD
+      - RUNTIME
+  # Source-map upload at build time, so Sentry shows real file names and line numbers.
+  # The token is an App Hosting secret (firebase apphosting:secrets:set sentry-auth-token).
+  - variable: SENTRY_ORG
+    value: "student-union-bo"
+    availability:
+      - BUILD
+  - variable: SENTRY_PROJECT
+    value: "super"
+    availability:
+      - BUILD
+  - variable: SENTRY_AUTH_TOKEN
+    secret: sentry-auth-token
+    availability:
+      - BUILD
