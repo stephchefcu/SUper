@@ -1,6 +1,7 @@
 // Server-only Firebase Admin access for the Next.js app (health check, server-rendered Terms pages).
 // Credentials come from the FIREBASE_SERVICE_ACCOUNT environment variable (the service-account JSON,
-// set in Vercel, never committed). Without it, admin() returns null and callers degrade gracefully.
+// set in the host, never committed), or from the runtime service account on App Hosting / Cloud Run.
+// Without either, adminDb() returns null and callers degrade gracefully.
 import "server-only";
 import { cert, getApps, initializeApp, type App } from "firebase-admin/app";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
