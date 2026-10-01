@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { PageHeader, PageMessage } from "@/components/page-header";
 import { Segmented } from "@/components/segmented";
@@ -131,6 +131,11 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<QueueItem | null>(null);
+  // Phones stack the list above the details: bring the details into view when an item is picked.
+  const detailRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (selected && window.innerWidth < 768) detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [selected]);
   const [detail, setDetail] = useState<AnyDoc | null>(null);
   const [note, setNote] = useState("");
   const [mode, setMode] = useState<"reject" | "requestChanges" | null>(null);
@@ -235,9 +240,9 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
         </div>
       </div>
 
-      <div className="flex-1 flex flex-col">
+      <div ref={detailRef} className="flex flex-1 scroll-mt-20 flex-col">
         {!selected ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+          <div className="hidden flex-1 flex-col items-center justify-center p-8 text-center md:flex">
             <ShieldCheck className="w-16 h-16 text-muted-foreground/20 mb-4" />
             <h3 className="text-xl font-bold">Select an item from the queue</h3>
             <p className="text-sm text-muted-foreground">Read the Admin Pitch carefully before approving.</p>
@@ -373,7 +378,7 @@ function UsersAndModerationView({ onChange }: { onChange: () => void }) {
       <div className="flex gap-2 overflow-x-auto border-b border-border p-3 no-scrollbar">
         {subs.map(s => (
           <button key={s.id} type="button" onClick={() => setSub(s.id)} aria-pressed={sub === s.id}
-            className={`shrink-0 h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${sub === s.id ? "border-foreground bg-foreground text-background" : "border-border hover:bg-muted"}`}>
+            className={`shrink-0 h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${sub === s.id ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"}`}>
             {s.label}
           </button>
         ))}
@@ -776,6 +781,11 @@ function FeedbackInboxView() {
   const [names, setNames] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<"Open" | "Resolved">("Open");
   const [selected, setSelected] = useState<AnyDoc | null>(null);
+  // Phones stack the list above the details: bring the details into view when an item is picked.
+  const detailRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (selected && window.innerWidth < 768) detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [selected]);
   const [reply, setReply] = useState("");
 
   const load = useCallback(async () => {
@@ -825,9 +835,9 @@ function FeedbackInboxView() {
         </div>
       </div>
 
-      <div className="flex-1 flex flex-col">
+      <div ref={detailRef} className="flex flex-1 scroll-mt-20 flex-col">
         {!selected ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+          <div className="hidden flex-1 flex-col items-center justify-center p-8 text-center md:flex">
             <MessageSquare className="w-16 h-16 text-muted-foreground/20 mb-4" />
             <h3 className="text-xl font-bold">Select a ticket to review</h3>
           </div>
@@ -899,7 +909,7 @@ function SystemSettingsView() {
       <div className="flex flex-wrap gap-2">
         {tabs.map(t => (
           <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-pressed={tab === t.id}
-            className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${tab === t.id ? "border-foreground bg-foreground text-background" : "border-border hover:bg-muted"}`}>
+            className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${tab === t.id ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"}`}>
             {t.label}
           </button>
         ))}

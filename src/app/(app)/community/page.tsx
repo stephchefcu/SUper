@@ -188,14 +188,14 @@ export default function CommunityPage() {
             <button
               onClick={() => setActiveSort("trending")}
               aria-pressed={activeSort === "trending"}
-              className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${activeSort === "trending" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+              className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${activeSort === "trending" ? "bg-background text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
             >
               Trending
             </button>
             <button
               onClick={() => setActiveSort("latest")}
               aria-pressed={activeSort === "latest"}
-              className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${activeSort === "latest" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+              className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${activeSort === "latest" ? "bg-background text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
             >
               Latest
             </button>
@@ -205,19 +205,19 @@ export default function CommunityPage() {
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="flex h-auto! w-full justify-start gap-2 overflow-x-auto bg-transparent p-0 no-scrollbar">
-          <TabsTrigger value="foryou" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
+          <TabsTrigger value="foryou" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
             For You
           </TabsTrigger>
-          <TabsTrigger value="all" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
+          <TabsTrigger value="all" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
             Everything
           </TabsTrigger>
-          <TabsTrigger value="Moment" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
+          <TabsTrigger value="Moment" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
             Moments
           </TabsTrigger>
-          <TabsTrigger value="Collab" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
+          <TabsTrigger value="Collab" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
             Collabs
           </TabsTrigger>
-          <TabsTrigger value="SUgram" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-foreground data-active:bg-foreground data-active:text-background data-active:shadow-none">
+          <TabsTrigger value="SUgram" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
             SUgram
           </TabsTrigger>
         </TabsList>
@@ -489,7 +489,7 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   return (
     <div className="flex items-center gap-3">
       <div className="relative size-10 shrink-0 overflow-hidden rounded-full bg-secondary">
-         {post.authorAvatar && <StorageImage src={post.authorAvatar} alt="" size={40} />}
+         {post.authorAvatar ? <StorageImage src={post.authorAvatar} alt="" size={40} /> : <span className="flex size-full items-center justify-center bg-primary/10 text-sm font-semibold text-primary">{(post.authorName || "?").charAt(0).toUpperCase()}</span>}
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">

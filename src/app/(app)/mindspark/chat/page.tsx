@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Send, Sparkles, Zap, RefreshCw, Plus, Trash2, Edit2, LayoutDashboard, Flag, Phone, X, FileText } from "lucide-react";
+import { ArrowLeft, Send, Sparkles, Zap, RefreshCw, Plus, Trash2, Edit2, LayoutDashboard, Flag, Phone, X, FileText, Repeat, History } from "lucide-react";
 import Link from "next/link";
 import { useState, Suspense, useEffect, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -13,6 +13,9 @@ import { httpsCallable } from "firebase/functions";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/app-dialogs";
 import { StorageImage } from "@/components/storage-image";
+import { ChatMarkdown, stripMarkdown } from "@/components/chat-markdown";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { AnyDoc } from "@/lib/types";
 
 const SPARKS_PER_DAY = 20;
@@ -60,7 +63,7 @@ function Typewriter({ text, onDone }: { text: string; onDone: () => void }) {
     const t = setTimeout(() => setShown(s => Math.min(text.length, s + 3)), 12);
     return () => clearTimeout(t);
   }, [shown, text, onDone]);
-  return <>{text.slice(0, shown)}</>;
+  return <ChatMarkdown text={text.slice(0, shown)} />;
 }
 
 function ChatInterface() {
@@ -100,7 +103,7 @@ function ChatInterface() {
     }).catch(console.error);
   }, [user]);
 
-  // 2. Session history (sidebar)
+  // 2. Session history (sidebar): each counselor lists only its own sessions
   useEffect(() => {
     if (!user) return;
     const q = query(collection(db, "mindspark_sessions"), where("userId", "==", user.uid), orderBy("updatedAt", "desc"));
@@ -137,6 +140,7 @@ function ChatInterface() {
   }, [messages.length, pendingText, isGenerating, pageCount]);
 
   const inCrisis = messages.some(m => m.safetyFlag === "CrisisMode");
+  const counselorSessions = sessions.filter(s => s.aiPersona === agentType);
 
   const handleNewChat = () => {
     // The session document is created by the server with the first message
@@ -228,8 +232,10 @@ function ChatInterface() {
     }
   };
 
-  const switchCounselor = () => {
-    const next = ["major", "activity", "uni"].filter(o => o !== agentType)[0];
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const switchCounselor = (next: string) => {
+    setSwitchOpen(false);
     // Context handoff: the next counselor starts from this session's summary + last 20 messages
     router.push(`/mindspark/chat?agent=${next}${sessionId ? `&handoff=${sessionId}` : ""}`);
   };
@@ -261,7 +267,7 @@ function ChatInterface() {
     try {
       const res = await httpsCallable<Record<string, unknown>, { quarantined: boolean }>(functions, "createPost")({
         postType: "Moment",
-        content: `${report.generatedTitle}\n\n${report.theVerdict}`,
+        content: `${stripMarkdown(report.generatedTitle)}\n\n${stripMarkdown(report.theVerdict)}`,
         linkedReportId: report.id,
         tags: [],
         media: [],
@@ -278,53 +284,60 @@ function ChatInterface() {
     }
   };
 
+  // Session list: the sidebar on larger screens, a "History" sheet on phones.
+  const sessionsPanel = (
+    <>
+    <div className="shrink-0 border-b border-border p-4">
+      <Button onClick={() => { setHistoryOpen(false); handleNewChat(); }} className="w-full">
+        <Plus data-icon="inline-start" /> New chat
+      </Button>
+    </div>
+    <div className="flex-1 overflow-y-auto p-4 space-y-2">
+      <p className="mb-2 px-2 text-xs font-semibold text-muted-foreground">{PERSONA_NAMES[agentType] || "MindSpark"} sessions</p>
+      {counselorSessions.length === 0 && <p className="px-2 text-sm text-muted-foreground">No sessions with {PERSONA_NAMES[agentType] || "this counselor"} yet.</p>}
+      {counselorSessions.map(s => (
+        <div key={s.id} onClick={() => { setHistoryOpen(false); router.push(`/mindspark/chat?agent=${s.aiPersona}&session=${s.id}`); }} className={`group relative cursor-pointer rounded-xl p-3 transition-colors ${sessionId === s.id ? "bg-muted" : "hover:bg-muted/60"}`}>
+          {editingSessionId === s.id ? (
+            <input
+              autoFocus
+              className="w-full text-sm font-bold bg-white border border-border rounded px-2 py-0.5 outline-hidden"
+              value={editTitle}
+              onChange={e => setEditTitle(e.target.value)}
+              onKeyDown={e => submitRename(e, s.id)}
+              onBlur={e => submitRename(e, s.id)}
+              onClick={e => e.stopPropagation()}
+            />
+          ) : (
+            <p className="truncate pr-12 text-sm font-semibold">{s.sessionTitle}</p>
+          )}
+          <p className="text-xs text-muted-foreground truncate">{s.lastMessagePreview || <span>{PERSONA_NAMES[s.aiPersona] || "MindSpark"}</span>}</p>
+          <div className="absolute top-1/2 right-2 flex -translate-y-1/2 gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100">
+            <button onClick={(e) => handleRenameSession(e, s.id, s.sessionTitle)} className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-white rounded-md transition-colors" title="Rename">
+              <Edit2 className="w-3.5 h-3.5" />
+            </button>
+            <button onClick={(e) => deleteSession(e, s.id)} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-white rounded-md transition-colors" title="Delete">
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+    </>
+  );
+
   return (
-    <div className="flex h-[calc(100vh-8rem)] gap-6 pb-6 w-full max-w-7xl mx-auto">
+    <div className="mx-auto flex h-[calc(100dvh-11rem)] w-full max-w-7xl gap-6 md:h-[calc(100dvh-8rem)] md:pb-6">
 
       {/* 1. Left Sidebar (History) */}
       <div className="hidden w-64 shrink-0 flex-col overflow-hidden rounded-2xl border border-border bg-card md:flex">
-        <div className="shrink-0 border-b border-border p-4">
-          <Button onClick={handleNewChat} className="w-full">
-            <Plus data-icon="inline-start" /> New chat
-          </Button>
-        </div>
-        <div className="flex-1 overflow-y-auto p-4 space-y-2">
-          <p className="mb-2 px-2 text-xs font-semibold text-muted-foreground">Recent sessions</p>
-          {sessions.length === 0 && <p className="px-2 text-sm text-muted-foreground">No sessions yet.</p>}
-          {sessions.map(s => (
-            <div key={s.id} onClick={() => router.push(`/mindspark/chat?agent=${s.aiPersona}&session=${s.id}`)} className={`group relative cursor-pointer rounded-xl p-3 transition-colors ${sessionId === s.id ? "bg-muted" : "hover:bg-muted/60"}`}>
-              {editingSessionId === s.id ? (
-                <input
-                  autoFocus
-                  className="w-full text-sm font-bold bg-white border border-border rounded px-2 py-0.5 outline-hidden"
-                  value={editTitle}
-                  onChange={e => setEditTitle(e.target.value)}
-                  onKeyDown={e => submitRename(e, s.id)}
-                  onBlur={e => submitRename(e, s.id)}
-                  onClick={e => e.stopPropagation()}
-                />
-              ) : (
-                <p className="truncate pr-12 text-sm font-semibold">{s.sessionTitle}</p>
-              )}
-              <p className="text-xs text-muted-foreground truncate">{s.lastMessagePreview || <span>{PERSONA_NAMES[s.aiPersona] || "MindSpark"}</span>}</p>
-              <div className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 flex gap-1 transition-opacity">
-                <button onClick={(e) => handleRenameSession(e, s.id, s.sessionTitle)} className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-white rounded-md transition-colors" title="Rename">
-                  <Edit2 className="w-3.5 h-3.5" />
-                </button>
-                <button onClick={(e) => deleteSession(e, s.id)} className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-white rounded-md transition-colors" title="Delete">
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+        {sessionsPanel}
       </div>
 
       {/* 2. Main Chat Area */}
       <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card">
 
         {/* Chat Header */}
-        <div className="z-10 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border px-4 md:px-5">
+        <div className="z-10 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-3 sm:h-16 sm:gap-3 md:px-5">
           <div className="flex min-w-0 items-center gap-3">
             <Link href="/mindspark">
               <Button variant="ghost" size="icon-sm" className="-ml-1 text-muted-foreground md:hidden" aria-label="Back to MindSpark">
@@ -332,24 +345,42 @@ function ChatInterface() {
               </Button>
             </Link>
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <div className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary sm:flex">
                 <Sparkles className="size-5" />
               </div>
               <div className="min-w-0">
                 <h2 className="text-base leading-tight font-bold">{PERSONA_NAMES[agentType] || "MindSpark"}</h2>
-                <p className="max-w-48 truncate text-xs text-muted-foreground">
+                <p className="hidden max-w-48 truncate text-xs text-muted-foreground sm:block">
                   {sessions.find(s => s.id === sessionId)?.sessionTitle || "AI Counselor"}
                 </p>
               </div>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <Button onClick={generateReport} disabled={generatingReport || !sessionId} variant="outline" size="sm" className="hidden lg:inline-flex" title="Turns this conversation into a saved report. Uses 2 Sparks.">
               <FileText data-icon="inline-start" /> {generatingReport ? "Generating…" : "Make report"}
             </Button>
-            <Button onClick={switchCounselor} variant="ghost" size="sm" className="hidden lg:inline-flex">
-              Switch counselor
-            </Button>
+            <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+              <DialogTrigger render={<Button variant="ghost" size="sm" className="md:hidden" aria-label="Sessions"><History data-icon="inline-start" /></Button>} />
+              <DialogContent className="flex max-h-[80dvh] flex-col gap-0 overflow-hidden p-0 pt-10 sm:max-w-sm">
+                <DialogTitle className="sr-only">{PERSONA_NAMES[agentType] || "MindSpark"} sessions</DialogTitle>
+                {sessionsPanel}
+              </DialogContent>
+            </Dialog>
+            <Popover open={switchOpen} onOpenChange={setSwitchOpen}>
+              <PopoverTrigger render={<Button variant="ghost" size="sm" aria-label="Switch counselor"><Repeat data-icon="inline-start" /><span className="hidden sm:inline">Switch</span></Button>} />
+              <PopoverContent align="end" className="w-72 p-1.5">
+                <p className="px-2.5 pt-1.5 pb-2 text-xs text-muted-foreground">
+                  {sessionId ? "The new counselor reads this conversation first." : "Talk to a different counselor."}
+                </p>
+                {Object.keys(PERSONA_NAMES).filter(k => k !== agentType).map(k => (
+                  <button key={k} type="button" onClick={() => switchCounselor(k)} className="flex w-full flex-col items-start rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted">
+                    <span className="text-sm font-semibold">{PERSONA_NAMES[k]}</span>
+                    <span className="text-xs text-muted-foreground">{PERSONA_BLURBS[k]}</span>
+                  </button>
+                ))}
+              </PopoverContent>
+            </Popover>
             <div className="flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1.5 text-sm" title={`${tokens} of ${SPARKS_PER_DAY} Sparks left today`}>
               <Zap className="size-4 text-primary" />
               <span className="font-semibold">{tokens}</span>
@@ -408,7 +439,7 @@ function ChatInterface() {
 
               {/* Blank State: Prompt Starters */}
               <div className="flex flex-col gap-3 w-full">
-                {["Review my extracurricular portfolio.", "Help me brainstorm a unique passion project.", "Compare Computer Science vs Data Science for me."].map(p => (
+                {(PERSONA_STARTERS[agentType] || PERSONA_STARTERS.activity).map(p => (
                   <Button key={p} onClick={() => handleSend(undefined, p)} disabled={tokens <= 0 || isGenerating} variant="outline" className="w-full justify-start h-auto py-4 whitespace-normal text-left">
                     &quot;{p}&quot;
                   </Button>
@@ -424,9 +455,13 @@ function ChatInterface() {
                   ? "bg-primary text-primary-foreground rounded-br-sm"
                   : "bg-secondary text-foreground rounded-bl-sm border border-border/50"
               }`}>
-                <p className="font-medium leading-relaxed whitespace-pre-wrap">
-                  {msg.id === animatingId ? <Typewriter text={msg.text} onDone={() => setAnimatingId(null)} /> : msg.text}
-                </p>
+                {msg.sender === "User" ? (
+                  <p className="leading-relaxed whitespace-pre-wrap">{msg.text}</p>
+                ) : msg.id === animatingId ? (
+                  <Typewriter text={msg.text} onDone={() => setAnimatingId(null)} />
+                ) : (
+                  <ChatMarkdown text={msg.text} />
+                )}
               </div>
 
               {/* ActivitySpark: server-validated project cards with a live Join button */}
@@ -507,16 +542,16 @@ function ChatInterface() {
                 <LayoutDashboard className="w-7 h-7" />
               </div>
               <div>
-                <h3 className="text-2xl font-bold leading-tight">{report.generatedTitle}</h3>
+                <h3 className="text-2xl font-bold leading-tight">{stripMarkdown(report.generatedTitle)}</h3>
                 <p className="text-xs font-bold text-muted-foreground mt-1">{new Date().toLocaleDateString()} · Saved to your Private Vault</p>
               </div>
             </div>
-            <p className="text-lg font-bold leading-snug">{report.theVerdict}</p>
+            <p className="text-lg font-bold leading-snug">{stripMarkdown(report.theVerdict)}</p>
             {report.reasoningBullets.length > 0 && (
               <div>
                 <h4 className="font-bold mb-2">Why</h4>
                 <ul className="list-disc pl-5 space-y-1 text-sm font-medium text-muted-foreground">
-                  {report.reasoningBullets.map((b, i) => <li key={i}>{b}</li>)}
+                  {report.reasoningBullets.map((b, i) => <li key={i}>{stripMarkdown(b)}</li>)}
                 </ul>
               </div>
             )}
@@ -527,7 +562,7 @@ function ChatInterface() {
                   {report.nextSteps.map((step, idx) => (
                     <li key={idx} className="flex gap-3 text-sm font-medium items-start">
                       <span className="w-7 h-7 rounded-xl bg-secondary flex items-center justify-center font-bold shrink-0">{idx + 1}</span>
-                      <span className="leading-relaxed">{step}</span>
+                      <span className="leading-relaxed">{stripMarkdown(step)}</span>
                     </li>
                   ))}
                 </ol>
@@ -549,6 +584,17 @@ function ChatInterface() {
 }
 
 const PERSONA_NAMES: Record<string, string> = { major: "MajorSpark", activity: "ActivitySpark", uni: "UniSpark" };
+// Suggested first messages, one set per counselor.
+const PERSONA_STARTERS: Record<string, string[]> = {
+  major: ["Which majors fit my interests?", "What careers does a Biology degree lead to?", "Compare Computer Science vs Data Science for me."],
+  activity: ["Review my extracurricular portfolio.", "Help me brainstorm a unique passion project.", "Which projects on SUper fit my goals?"],
+  uni: ["Help me build a balanced university list.", "What do top universities look for in applicants?", "Which universities are strong in my field?"],
+};
+const PERSONA_BLURBS: Record<string, string> = {
+  major: "Majors and career paths that fit your interests.",
+  activity: "Projects, clubs and events for your goals.",
+  uni: "A balanced list of reach, match and safety schools.",
+};
 
 export default function MindSparkChatPage() {
   return (
