@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
+// The SUper wordmark: Unbounded bold, "SU" in ruby. Text only, so it stays sharp at any size.
+export const WORDMARK_CLASS = "font-brand font-bold tracking-[-0.045em]";
+
 export function Wordmark({ className = "" }: { className?: string }) {
   return (
-    <span className={`font-black tracking-tight ${className}`}>
+    <span className={`${WORDMARK_CLASS} ${className}`}>
       <span className="text-primary">SU</span>per
     </span>
   );

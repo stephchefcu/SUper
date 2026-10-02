@@ -10,6 +10,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { ArrowLeft } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
+import { Wordmark } from "@/components/auth-shell";
 
 export type LegalKind = "terms" | "privacy";
 export const LEGAL_TITLES: Record<LegalKind, string> = { terms: "Terms of Service", privacy: "Privacy Policy" };
@@ -47,7 +48,7 @@ export function LegalDocument({ kind, initial }: { kind: LegalKind; initial?: Le
     <div className="min-h-screen bg-background px-4 py-10">
       <div className="max-w-3xl mx-auto space-y-8">
         <header className="space-y-6">
-          <Link href="/" className="text-2xl font-black tracking-tight"><span className="text-primary">SU</span>per</Link>
+          <Link href="/" aria-label="SUper home"><Wordmark className="text-xl" /></Link>
           <nav className="flex gap-2">
             {(Object.keys(LEGAL_TITLES) as LegalKind[]).map((k) => (
               <Link key={k} href={`/${k}`}>
