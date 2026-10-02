@@ -1040,6 +1040,59 @@ describe("@mentions (Flow: @Mentions Resolution & Notifications)", () => {
   });
 });
 
+describe("comment notifications", () => {
+  test("post author and replied-to author are told once per thread; mentions and prefs respected", async () => {
+    const [author, first, replier, quiet] = [id("c"), id("c"), id("c"), id("c")];
+    await createTestUser(author);
+    const firstToken = await createTestUser(first);
+    const replierToken = await createTestUser(replier);
+    const quietToken = await createTestUser(quiet, { account: { notificationPrefs: { comments: false } } });
+    await db.doc(`usernames/${author}`).set({ uid: author });
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    const postId = id("post");
+    await db.doc(`posts/${postId}`).set({ authorId: author, postType: "SUgram", content: "hi", isDeleted: false, isQuarantined: false });
+
+    // The emulator has no classifier, so comments are held; notifications go out on approval.
+    const comment = async (token, body) => {
+      const res = await call("createComment", { postId, ...body }, { token });
+      assert.ok(res.data, JSON.stringify(res.error));
+      const ok = await call("adminModerateContent", { postId, commentId: res.data.commentId, action: "approveQuarantine" }, { token: adminToken });
+      assert.ok(ok.data, JSON.stringify(ok.error));
+      return res.data.commentId;
+    };
+
+    const firstId = await comment(firstToken, { content: "Nice one" });
+    let [n] = await notificationsOf(author, "Comment");
+    assert.equal(n.message, `@${first} commented on your post`);
+    assert.equal(n.linkUrl, `/community?post=${postId}#comment-${firstId}`);
+    await db.doc(`notifications/comment_${postId}_${author}`).update({ isRead: true });
+
+    // A reply: the replied-to author gets "replied", the post author's notification is replaced (still one).
+    await comment(replierToken, { content: "Agreed", parentId: firstId, parentName: first });
+    const [reply] = await notificationsOf(first, "Comment");
+    assert.equal(reply.message, `@${replier} replied to your comment`);
+    const forAuthor = await notificationsOf(author, "Comment");
+    assert.equal(forAuthor.length, 1, "one notification per post");
+    assert.equal(forAuthor[0].message, `@${replier} commented on your post`);
+    assert.equal(forAuthor[0].isRead, false, "unread again");
+
+    // Mentioned in the comment: the Mention covers it, the Comment notification is left alone.
+    await comment(firstToken, { content: `@${author} look` });
+    assert.equal((await notificationsOf(author, "Mention")).length, 1);
+    assert.equal((await notificationsOf(author, "Comment"))[0].message, `@${replier} commented on your post`);
+
+    // Own comments and turned-off preferences send nothing.
+    const quietPost = id("post");
+    await db.doc(`posts/${quietPost}`).set({ authorId: quiet, postType: "SUgram", content: "hi", isDeleted: false, isQuarantined: false });
+    const res = await call("createComment", { postId: quietPost, content: "hello" }, { token: replierToken });
+    await call("adminModerateContent", { postId: quietPost, commentId: res.data.commentId, action: "approveQuarantine" }, { token: adminToken });
+    const own = await call("createComment", { postId: quietPost, content: "thanks" }, { token: quietToken });
+    await call("adminModerateContent", { postId: quietPost, commentId: own.data.commentId, action: "approveQuarantine" }, { token: adminToken });
+    assert.equal((await notificationsOf(quiet, "Comment")).length, 0);
+    assert.equal((await notificationsOf(replier, "Comment")).length, 0, "commenting on a post doesn't subscribe you");
+  });
+});
+
 describe("notification preferences (User Data Schema: notificationPrefs)", () => {
   test("application updates and Collab requests that are turned off are not sent", async () => {
     const author = id("a");

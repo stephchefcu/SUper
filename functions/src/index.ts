@@ -1180,12 +1180,13 @@ function requireMentionLimit(text: string, max: number): string[] {
   return handles;
 }
 
-async function notifyMentions(handles: string[], senderId: string, where: 'post' | 'comment', linkUrl: string) {
-  if (handles.length === 0) return;
+// Returns who was notified, so a comment's author/reply notification can skip them.
+async function notifyMentions(handles: string[], senderId: string, where: 'post' | 'comment', linkUrl: string): Promise<string[]> {
+  if (handles.length === 0) return [];
   const claims = await db.getAll(...handles.map((h) => db.collection('usernames').doc(h)));
   const uids = [...new Set(claims.map((c) => c.data()?.uid as string | undefined))]
     .filter((u): u is string => !!u && u !== senderId);
-  if (uids.length === 0) return;
+  if (uids.length === 0) return [];
   const [profiles, accounts, sender] = await Promise.all([
     db.getAll(...uids.map((u) => db.collection('users').doc(u))),
     db.getAll(...uids.map((u) => db.doc(`users/${u}/private/account`))),
@@ -1203,6 +1204,47 @@ async function notifyMentions(handles: string[], senderId: string, where: 'post'
     message: `@${sender.data()?.username || 'someone'} mentioned you in a ${where}`,
     linkUrl,
   });
+  return receivers;
+}
+
+// --- COMMENT NOTIFICATIONS ---
+// A post's author hears about new comments, and a comment's author about replies to it, unless they
+// were @mentioned in that comment (the Mention covers it) or wrote it. One notification per post (or
+// per replied-to comment) per person: a newer comment replaces it and makes it unread again, so a busy
+// thread doesn't flood the bell. Sent only for comments that passed screening.
+async function notifyComment(postId: string, commentId: string, comment: { authorId: string; parentId?: string | null }, skip: string[]) {
+  const [post, parent] = await Promise.all([
+    db.collection('posts').doc(postId).get(),
+    comment.parentId ? db.doc(`posts/${postId}/comments/${comment.parentId}`).get() : null,
+  ]);
+  const targets = new Map<string, { id: string; what: string }>();
+  const parentAuthor = parent?.data()?.isDeleted ? undefined : parent?.data()?.authorId;
+  if (parentAuthor) targets.set(parentAuthor, { id: `reply_${comment.parentId}_${parentAuthor}`, what: 'replied to your comment' });
+  const postAuthor = post.data()?.authorId;
+  if (postAuthor && !targets.has(postAuthor)) targets.set(postAuthor, { id: `comment_${postId}_${postAuthor}`, what: 'commented on your post' });
+  for (const u of [comment.authorId, ...skip]) targets.delete(u);
+  const uids = [...targets.keys()];
+  if (uids.length === 0) return;
+
+  const [profiles, accounts, sender] = await Promise.all([
+    db.getAll(...uids.map((u) => db.collection('users').doc(u))),
+    db.getAll(...uids.map((u) => accountRef(u))),
+    db.collection('users').doc(comment.authorId).get(),
+  ]);
+  const batch = db.batch();
+  uids.forEach((u, i) => {
+    const p = profiles[i].data();
+    if (!p || p.isSuspended || p.isPendingDeletion || p.isDeleted || !prefAllows(accounts[i], 'comments')) return;
+    const { id, what } = targets.get(u)!;
+    batch.set(db.collection('notifications').doc(id), notificationDoc({
+      receiverId: u,
+      senderId: comment.authorId,
+      type: 'Comment',
+      message: `@${sender.data()?.username || 'someone'} ${what}`,
+      linkUrl: `/community?post=${postId}#comment-${commentId}`,
+    }));
+  });
+  await batch.commit();
 }
 
 // --- ACCOUNT DELETION FLOW ---
@@ -2105,7 +2147,7 @@ function requireBoolean(value: unknown, field: string): boolean {
 }
 
 // Notification preferences (/private/account notificationPrefs): a type that is turned off is not sent.
-type NotificationPref = 'eventReminders' | 'applicationUpdates' | 'collabRequests' | 'mentions';
+type NotificationPref = 'eventReminders' | 'applicationUpdates' | 'collabRequests' | 'mentions' | 'comments';
 const accountRef = (uid: string) => db.doc(`users/${uid}/private/account`);
 const prefAllows = (account: FirebaseFirestore.DocumentSnapshot | undefined, pref: NotificationPref) =>
   account?.data()?.notificationPrefs?.[pref] !== false;
@@ -2527,6 +2569,7 @@ export const initAccount = functions.https.onCall(reported('initAccount', async 
           applicationUpdates: true,
           collabRequests: true,
           mentions: true,
+          comments: true,
         },
         dismissedAnnouncements: [],
       });
@@ -2854,7 +2897,8 @@ export const createComment = functions.https.onCall(reported('createComment', as
     createdAt: FieldValue.serverTimestamp(),
   });
   if (!screening.quarantine) {
-    await notifyMentions(mentions, uid, 'comment', `/community?post=${postId}#comment-${commentRef.id}`);
+    const mentioned = await notifyMentions(mentions, uid, 'comment', `/community?post=${postId}#comment-${commentRef.id}`);
+    await notifyComment(postId, commentRef.id, { authorId: uid, parentId: parentId || null }, mentioned);
   }
   return { commentId: commentRef.id, quarantined: screening.quarantine };
 }));
@@ -3703,9 +3747,11 @@ export const adminModerateContent = functions.https.onCall(reported('adminModera
   } else if (action === 'approveQuarantine') {
     const content = (await ref.get()).data() || {};
     await ref.update({ isQuarantined: false, quarantineReason: null, reviewedBy: adminId, reviewedAt: FieldValue.serverTimestamp() });
-    // The content has now passed review, so its mentions go out.
-    await notifyMentions(extractMentions(`${content.title || ''} ${content.content || ''}`), content.authorId,
+    // The content has now passed review, so its mentions (and, for a comment, its author/reply
+    // notifications) go out.
+    const mentioned = await notifyMentions(extractMentions(`${content.title || ''} ${content.content || ''}`), content.authorId,
       commentId ? 'comment' : 'post', commentId ? `/community?post=${postId}#comment-${commentId}` : `/community?post=${postId}`);
+    if (commentId) await notifyComment(postId, commentId, { authorId: content.authorId, parentId: content.parentId }, mentioned);
   } else {
     // Dismiss: the reports are closed and the item leaves the reported queue.
     await closeReports('Dismissed');
