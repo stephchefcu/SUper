@@ -6,7 +6,7 @@ import { CoverPlaceholder } from "@/components/event-card";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon } from "lucide-react";
+import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon, BarChart3 } from "lucide-react";
 import Link from "next/link";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { doc, onSnapshot, getDoc } from "firebase/firestore";
@@ -223,6 +223,11 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
           <p className="text-muted-foreground">
             Hosted by <Link href={`/projects/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>
           </p>
+          {(isOrganizer || user?.role === "SuperAdmin") && event.approvalStatus === "Approved" && (
+            <Link href={`/events/${event.id}/insights`} className={buttonVariants({ variant: "outline", size: "sm", className: "w-fit" })}>
+              <BarChart3 data-icon="inline-start" /> Insights
+            </Link>
+          )}
         </div>
 
         <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-secondary md:w-1/2">

@@ -213,6 +213,207 @@ export const getWaitlistPositions = functions.https.onCall(reported('getWaitlist
   return { positions };
 }));
 
+// ---- Attendance insights (project Leaders for their own events and projects; SuperAdmins for all) ----
+// Totals only: nobody's attendance or absence is listed by name. The one list is the CSV of people who
+// were checked in (name, @username, time), which the organizer saw at the door anyway. Majors and
+// skills seen fewer than INSIGHT_MIN_GROUP times are left out so a small group can't single anyone out.
+const INSIGHT_MIN_GROUP = 3;
+const millis = (v: unknown): number | null =>
+  (v as { toMillis?: () => number } | null)?.toMillis?.() ?? null;
+
+async function requireLeaderOrAdmin(projectId: string, context: functions.https.CallableContext): Promise<string> {
+  const uid = await requireActiveCaller(context);
+  if (context.auth?.token.role !== 'SuperAdmin') await requireLeader(projectId, uid);
+  return uid;
+}
+
+function topCounts(values: string[], limit: number) {
+  const counts = new Map<string, number>();
+  for (const raw of values) {
+    const v = String(raw || '').trim();
+    if (v) counts.set(v, (counts.get(v) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .filter(([, n]) => n >= INSIGHT_MIN_GROUP)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([label, count]) => ({ label, count }));
+}
+
+// Who checked in at each of a project's events (status CheckedIn), for returning/repeat counts.
+async function checkedInSets(eventIds: string[]): Promise<Map<string, Set<string>>> {
+  const sets = new Map<string, Set<string>>();
+  await Promise.all(eventIds.map(async (id) => {
+    const snap = await db.collection(`events/${id}/attendees`).where('status', '==', 'CheckedIn').select().get();
+    sets.set(id, new Set(snap.docs.map((d) => d.id)));
+  }));
+  return sets;
+}
+
+export const getEventInsights = functions.https.onCall(reported('getEventInsights', async (data, context) => {
+  const eventId = requireString(data?.eventId, 'eventId', 128);
+  const eventSnap = await db.collection('events').doc(eventId).get();
+  if (!eventSnap.exists) throw new functions.https.HttpsError('not-found', 'Event not found.');
+  const event = eventSnap.data() || {};
+  await requireLeaderOrAdmin(event.projectId, context);
+
+  const startMs = millis(event.startDateTime) ?? Date.now();
+  const endMs = millis(event.endDateTime) ?? startMs;
+  const publishedMs = millis(event.approvedAt) ?? millis(event.createdAt);
+
+  const attendees = (await eventSnap.ref.collection('attendees').get()).docs
+    .map((d) => ({ uid: d.id, ...(d.data() as { status?: string; joinedAt?: unknown; checkedInAt?: unknown; promotedFromWaitlist?: boolean }) }));
+  const seated = attendees.filter((a) => a.status === 'Registered' || a.status === 'CheckedIn');
+  const came = attendees.filter((a) => a.status === 'CheckedIn');
+  const capacity = typeof event.capacity === 'number' && event.capacity > 0 ? event.capacity : null;
+
+  // Registration times of everyone holding a seat now (cancelled registrations are deleted).
+  const joins = seated.map((a) => millis(a.joinedAt)).filter((m): m is number => m !== null).sort((a, b) => a - b);
+  const checkIns = came.map((a) => millis(a.checkedInAt)).filter((m): m is number => m !== null).sort((a, b) => a - b);
+  const filledAtMs = capacity && joins.length >= capacity ? joins[capacity - 1] : null;
+
+  // Audience: who came once check-in has been used, otherwise who is registered.
+  const audience = came.length > 0 ? came : seated;
+  const profiles = audience.length
+    ? (await db.getAll(...audience.map((a) => db.collection('users').doc(a.uid)))).map((p) => p.data() || {})
+    : [];
+
+  // Returning: checked in at an earlier event of the same project (last 20).
+  const earlier = await db.collection('events')
+    .where('projectId', '==', event.projectId)
+    .where('startDateTime', '<', Timestamp.fromMillis(startMs))
+    .orderBy('startDateTime', 'desc').limit(20).select().get();
+  const before = new Set<string>();
+  for (const set of (await checkedInSets(earlier.docs.map((d) => d.id))).values()) set.forEach((u) => before.add(u));
+  const returning = audience.filter((a) => before.has(a.uid)).length;
+
+  const [moments, newFollowers] = await Promise.all([
+    db.collection('posts').where('tags', 'array-contains', eventId).where('isDeleted', '==', false).count().get(),
+    db.collection(`projects/${event.projectId}/followers`)
+      .where('createdAt', '>=', Timestamp.fromMillis(startMs))
+      .where('createdAt', '<', Timestamp.fromMillis(endMs + 7 * DAY)).count().get(),
+  ]);
+
+  // CSV: only people who were checked in.
+  const cameProfiles = came.length
+    ? await db.getAll(...came.map((a) => db.collection('users').doc(a.uid)))
+    : [];
+  const checkedInList = came.map((a, i) => ({
+    name: cameProfiles[i]?.data()?.fullName || 'Student',
+    username: cameProfiles[i]?.data()?.username || '',
+    checkedInAt: millis(a.checkedInAt),
+  })).sort((a, b) => (a.checkedInAt ?? 0) - (b.checkedInAt ?? 0));
+
+  return {
+    event: {
+      id: eventId, title: event.title || '', projectId: event.projectId, organizerName: event.organizerName || '',
+      status: event.status, startMs, endMs, publishedMs, capacity,
+    },
+    registered: seated.length,
+    checkedIn: came.length,
+    waitlisted: attendees.filter((a) => a.status === 'Waitlisted').length,
+    cancelled: event.cancelledCount || 0,
+    promoted: attendees.filter((a) => a.promotedFromWaitlist).length,
+    joins,
+    checkIns,
+    filledAtMs,
+    audienceBasis: came.length > 0 ? 'checkedIn' : 'registered',
+    audienceSize: audience.length,
+    returning,
+    majors: topCounts(profiles.map((p) => p.intendedMajor), 6),
+    skills: topCounts(profiles.flatMap((p) => (Array.isArray(p.skills) ? p.skills : [])), 8),
+    moments: moments.data().count,
+    newFollowers: newFollowers.data().count,
+    checkedInList,
+  };
+}));
+
+export const getProjectInsights = functions.https.onCall(reported('getProjectInsights', async (data, context) => {
+  const projectId = requireString(data?.projectId, 'projectId', 128);
+  const projectSnap = await db.collection('projects').doc(projectId).get();
+  if (!projectSnap.exists) throw new functions.https.HttpsError('not-found', 'Project not found.');
+  await requireLeaderOrAdmin(projectId, context);
+  const project = projectSnap.data() || {};
+
+  const eventsSnap = await db.collection('events').where('projectId', '==', projectId)
+    .orderBy('startDateTime', 'desc').limit(50).get();
+  const now = Date.now();
+  const events = eventsSnap.docs
+    .map((d) => {
+      const e = d.data();
+      return {
+        id: d.id, title: e.title || '', status: e.status as string, approvalStatus: e.approvalStatus as string,
+        startMs: millis(e.startDateTime) ?? 0, capacity: e.capacity || null,
+        registered: e.registeredCount || 0, checkedIn: e.checkedInCount || 0,
+      };
+    })
+    .filter((e) => e.approvalStatus === 'Approved');
+  const held = events.filter((e) => e.startMs <= now && e.status !== 'Cancelled');
+
+  const sets = await checkedInSets(held.map((e) => e.id));
+  const timesSeen = new Map<string, number>();
+  for (const set of sets.values()) set.forEach((u) => timesSeen.set(u, (timesSeen.get(u) || 0) + 1));
+  // Turnout only where check-in was used (an event nobody scanned tells us nothing about turnout).
+  const scanned = held.filter((e) => e.checkedIn > 0 && e.registered > 0);
+  const turnouts = scanned.map((e) => e.checkedIn / e.registered);
+
+  return {
+    project: { id: projectId, name: project.name || '', followers: project.followerCount || 0, members: project.memberCount || 0 },
+    eventsHeld: held.length,
+    upcoming: events.filter((e) => e.startMs > now && e.status !== 'Cancelled').length,
+    totalCheckIns: held.reduce((s, e) => s + e.checkedIn, 0),
+    uniqueAttendees: timesSeen.size,
+    repeatAttendees: [...timesSeen.values()].filter((n) => n >= 2).length,
+    averageTurnout: turnouts.length ? turnouts.reduce((s, t) => s + t, 0) / turnouts.length : null,
+    events,
+  };
+}));
+
+// Platform overview for SuperAdmins: every approved event that started in the window, from the
+// counters on each event doc (no attendee reads).
+export const adminInsightsOverview = functions.https.onCall(reported('adminInsightsOverview', async (data, context) => {
+  requireSuperAdmin(context);
+  const days = [30, 90, 365].includes(data?.days) ? data.days : 30;
+  const now = Date.now();
+  const snap = await db.collection('events')
+    .where('startDateTime', '>=', Timestamp.fromMillis(now - days * DAY))
+    .where('startDateTime', '<=', Timestamp.fromMillis(now + 30 * DAY))
+    .orderBy('startDateTime', 'desc').limit(500).get();
+  const all = snap.docs.map((d) => {
+    const e = d.data();
+    return {
+      id: d.id, title: e.title || '', projectId: e.projectId || '', projectName: e.organizerName || '',
+      status: e.status as string, approvalStatus: e.approvalStatus as string, startMs: millis(e.startDateTime) ?? 0,
+      capacity: e.capacity || null, registered: e.registeredCount || 0, checkedIn: e.checkedInCount || 0,
+    };
+  }).filter((e) => e.approvalStatus === 'Approved');
+  const held = all.filter((e) => e.startMs <= now && e.status !== 'Cancelled');
+  const scanned = held.filter((e) => e.checkedIn > 0 && e.registered > 0);
+  const registrations = held.reduce((s, e) => s + e.registered, 0);
+  const checkIns = held.reduce((s, e) => s + e.checkedIn, 0);
+
+  const byProject = new Map<string, { projectId: string; name: string; events: number; checkIns: number; registered: number }>();
+  for (const e of held) {
+    const p = byProject.get(e.projectId) || { projectId: e.projectId, name: e.projectName, events: 0, checkIns: 0, registered: 0 };
+    p.events += 1; p.checkIns += e.checkedIn; p.registered += e.registered;
+    byProject.set(e.projectId, p);
+  }
+  return {
+    days,
+    eventsHeld: held.length,
+    cancelled: all.filter((e) => e.startMs <= now && e.status === 'Cancelled').length,
+    upcoming: all.filter((e) => e.startMs > now && e.status !== 'Cancelled').length,
+    registrations,
+    checkIns,
+    turnout: scanned.length
+      ? scanned.reduce((s, e) => s + e.checkedIn, 0) / scanned.reduce((s, e) => s + e.registered, 0)
+      : null,
+    eventsWithoutCheckIn: held.length - scanned.length,
+    topProjects: [...byProject.values()].sort((a, b) => b.checkIns - a.checkIns || b.registered - a.registered).slice(0, 8),
+    events: all,
+  };
+}));
+
 // Cancel a registration or waitlist spot in one transaction; a freed seat promotes the earliest
 // Waitlisted attendee. Shared by leaveEvent and suspendUser.
 async function removeAttendee(eventId: string, uid: string) {
@@ -262,7 +463,8 @@ async function removeAttendee(eventId: string, uid: string) {
         });
 
         t.update(eventRef, {
-          waitlistCount: Math.max(0, waitlistCount - 1)
+          waitlistCount: Math.max(0, waitlistCount - 1),
+          cancelledCount: FieldValue.increment(1),
         });
 
         // Create a notification for the promoted user
@@ -276,7 +478,8 @@ async function removeAttendee(eventId: string, uid: string) {
       } else {
         // No one on waitlist, just leave normally
         t.update(eventRef, {
-          registeredCount: Math.max(0, registeredCount - 1)
+          registeredCount: Math.max(0, registeredCount - 1),
+          cancelledCount: FieldValue.increment(1),
         });
         t.delete(attendeeRef);
       }

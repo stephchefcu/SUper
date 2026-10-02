@@ -1040,6 +1040,88 @@ describe("@mentions (Flow: @Mentions Resolution & Notifications)", () => {
   });
 });
 
+describe("attendance insights", () => {
+  // A project with two events: one ten days ago (2 came), one that started two hours ago.
+  async function scenario() {
+    const leader = id("lead"); const outsider = id("out"); const admin = id("admin");
+    const people = [id("a"), id("a"), id("a"), id("a"), id("a"), id("w")];
+    const leaderToken = await createTestUser(leader);
+    const outsiderToken = await createTestUser(outsider);
+    const adminToken = await createTestUser(admin, { claims: { role: "SuperAdmin" } });
+    for (const [i, u] of people.entries()) {
+      await createTestUser(u, { profile: { fullName: `Person ${i}`, intendedMajor: i < 3 ? "Computer Science" : "Medicine", skills: i < 3 ? ["Python"] : ["Biology"] } });
+    }
+    const [a1, a2, a3, a4, a5, w1] = people;
+    const projectId = await makeProject(leader);
+    const t = (ms) => Timestamp.fromMillis(ms);
+    const now = Date.now();
+    const past = await makeEvent(projectId, { startDateTime: t(now - 10 * 24 * HOUR), endDateTime: t(now - 10 * 24 * HOUR + 2 * HOUR), registeredCount: 2, checkedInCount: 2, status: "Completed" });
+    for (const u of [a1, a2]) await db.doc(`events/${past}/attendees/${u}`).set({ userId: u, status: "CheckedIn", joinedAt: t(now - 12 * 24 * HOUR), checkedInAt: t(now - 10 * 24 * HOUR) });
+    const recent = await makeEvent(projectId, { startDateTime: t(now - 2 * HOUR), endDateTime: t(now + HOUR), capacity: 5, registeredCount: 5, checkedInCount: 4, waitlistCount: 1, cancelledCount: 1, status: "Active" });
+    for (const [i, u] of [a1, a2, a3, a4].entries()) {
+      await db.doc(`events/${recent}/attendees/${u}`).set({ userId: u, status: "CheckedIn", joinedAt: t(now - (3 - i) * 24 * HOUR), checkedInAt: t(now - 2 * HOUR + i * 60e3) });
+    }
+    await db.doc(`events/${recent}/attendees/${a5}`).set({ userId: a5, status: "Registered", joinedAt: t(now - 24 * HOUR), promotedFromWaitlist: true });
+    await db.doc(`events/${recent}/attendees/${w1}`).set({ userId: w1, status: "Waitlisted", joinedAt: t(now - 20 * HOUR) });
+    return { leaderToken, outsiderToken, adminToken, projectId, past, recent, a5 };
+  }
+
+  test("event insights: Leaders and SuperAdmins only; totals, returning attendees, small groups hidden", async () => {
+    const s = await scenario();
+    const denied = await call("getEventInsights", { eventId: s.recent }, { token: s.outsiderToken });
+    assert.equal(denied.error?.status, "PERMISSION_DENIED");
+
+    const res = await call("getEventInsights", { eventId: s.recent }, { token: s.leaderToken });
+    assert.ok(res.data, JSON.stringify(res.error));
+    const d = res.data;
+    assert.deepEqual([d.registered, d.checkedIn, d.waitlisted, d.cancelled, d.promoted], [5, 4, 1, 1, 1]);
+    assert.equal(d.audienceBasis, "checkedIn");
+    assert.equal(d.returning, 2, "two came to the earlier event too");
+    assert.deepEqual(d.majors, [{ label: "Computer Science", count: 3 }], "Medicine (1 person) is not shown");
+    assert.deepEqual(d.skills, [{ label: "Python", count: 3 }]);
+    assert.equal(d.filledAtMs, d.joins[4], "full at the fifth registration");
+    // The attendee list is only the people who were checked in, in arrival order.
+    assert.deepEqual(d.checkedInList.map((r) => r.name), ["Person 0", "Person 1", "Person 2", "Person 3"]);
+    assert.ok(!JSON.stringify(d).includes(s.a5), "no ids of people who didn't come");
+
+    const asAdmin = await call("getEventInsights", { eventId: s.recent }, { token: s.adminToken });
+    assert.equal(asAdmin.data?.checkedIn, 4, JSON.stringify(asAdmin.error));
+  });
+
+  test("project insights: reach, repeat attendees and average turnout", async () => {
+    const s = await scenario();
+    assert.equal((await call("getProjectInsights", { projectId: s.projectId }, { token: s.outsiderToken })).error?.status, "PERMISSION_DENIED");
+    const res = await call("getProjectInsights", { projectId: s.projectId }, { token: s.leaderToken });
+    assert.ok(res.data, JSON.stringify(res.error));
+    assert.equal(res.data.eventsHeld, 2);
+    assert.equal(res.data.uniqueAttendees, 4);
+    assert.equal(res.data.repeatAttendees, 2);
+    assert.equal(res.data.totalCheckIns, 6);
+    assert.ok(Math.abs(res.data.averageTurnout - 0.9) < 1e-9, String(res.data.averageTurnout));
+  });
+
+  test("admin overview: SuperAdmins only; counts held events from their counters", async () => {
+    const s = await scenario();
+    assert.equal((await call("adminInsightsOverview", { days: 30 }, { token: s.leaderToken })).error?.status, "PERMISSION_DENIED");
+    const res = await call("adminInsightsOverview", { days: 30 }, { token: s.adminToken });
+    assert.ok(res.data, JSON.stringify(res.error));
+    const row = res.data.events.find((e) => e.id === s.recent);
+    assert.deepEqual([row?.registered, row?.checkedIn], [5, 4]);
+    assert.ok(res.data.topProjects.some((p) => p.projectId === s.projectId));
+  });
+
+  test("a cancelled registration is counted", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader));
+    const u = id("s");
+    const token = await createTestUser(u);
+    assert.ok((await call("joinEvent", { eventId }, { token })).data);
+    assert.ok((await call("leaveEvent", { eventId }, { token })).data);
+    assert.equal((await eventDoc(eventId)).cancelledCount, 1);
+  });
+});
+
 describe("safety classifier outage", () => {
   // The emulator has no classifier, which behaves like a provider outage.
   test("profile saves still work; the blocklist and contact filter still apply", async () => {
