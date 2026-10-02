@@ -75,10 +75,10 @@ const RATE_LIMITS = {
   submitEvent: { max: 5, windowMs: DAY },
   projectEdits: { max: 20, windowMs: HOUR }, // project / event edits, incl. roster changes
   updateProfile: { max: 20, windowMs: HOUR },
-  gameSubmission: { max: 10, windowMs: MINUTE },
+  gameSubmission: { max: 30, windowMs: MINUTE },
 
   eventCancellation: { max: 3, windowMs: MINUTE },
-  startGame: { max: 10, windowMs: MINUTE },
+  startGame: { max: 30, windowMs: MINUTE }, // quick games (a Pixel Sprint run can last seconds)
   claimUsername: { max: 3, windowMs: MINUTE },
   collabDecision: { max: 10, windowMs: MINUTE },
   checkIn: { max: 60, windowMs: MINUTE },
@@ -645,7 +645,7 @@ export const cleanupZombieProjects = functions.firestore
 interface GameLimits { minDuration: number; maxScorePerSecond: number; maxScore: number }
 const GAME_LIMITS: Record<string, GameLimits> = {
   snake: { minDuration: 1, maxScorePerSecond: 200, maxScore: 39900 },        // 100 per food, 150ms ticks, 20x20 grid
-  pixelsprint: { minDuration: 1.5, maxScorePerSecond: 80, maxScore: 1000000 }, // 100 per obstacle, ~1.8s apart
+  pixelsprint: { minDuration: 0.5, maxScorePerSecond: 110, maxScore: 1000000 }, // distance / 10; at most ~90/s at top speed
   grid2048: { minDuration: 2, maxScorePerSecond: 300, maxScore: 4000000 },
   brainmatch: { minDuration: 5, maxScorePerSecond: 600, maxScore: 3000 },     // 8 pairs, 3000 minus time and misses
   reflextester: { minDuration: 10, maxScorePerSecond: 100, maxScore: 900 },  // best of 5 (2-5 s waits); 1000 - avg ms; < 100 ms is a false start
@@ -749,16 +749,17 @@ export const submitGameScore = functions.https.onCall(reported('submitGameScore'
     throw new functions.https.HttpsError('permission-denied', 'Score rejected by the anti-cheat check.');
   }
 
-  await recordScore(uid, gameId, score);
-  return { success: true };
+  // The stored best can be higher than this score (an earlier run): the page shows the real one.
+  const best = await recordScore(uid, gameId, score);
+  return { success: true, best };
 }));
 
 // Personal best (server-only gameScores) and the top-50 leaderboard cache for one game.
-async function recordScore(uid: string, gameId: string, score: number) {
+async function recordScore(uid: string, gameId: string, score: number): Promise<number> {
   const lbRef = db.collection('leaderboardCache').doc(gameId);
   const userRef = db.collection('users').doc(uid);
 
-  await db.runTransaction(async (t) => {
+  return db.runTransaction(async (t) => {
     const [lbSnap, userSnap] = await Promise.all([t.get(lbRef), t.get(userRef)]);
     const profile = userSnap.data() || {};
 
@@ -775,6 +776,7 @@ async function recordScore(uid: string, gameId: string, score: number) {
     players.push(entry);
     players.sort((a, b) => b.score - a.score);
     t.set(lbRef, { gameId, topPlayers: players.slice(0, 50), lastUpdated: FieldValue.serverTimestamp() });
+    return best;
   });
 }
 
