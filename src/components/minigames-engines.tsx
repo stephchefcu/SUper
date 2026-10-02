@@ -1,14 +1,24 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import { BookOpen, Brain, FlaskConical, Lightbulb, Music, Palette, Rocket, Trophy, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { httpsCallable } from "firebase/functions";
 import { toast } from "sonner";
 import { functions } from "@/lib/firebase";
 import { errorText } from "@/lib/errors";
 
-// Phones have no arrow keys or Space bar: a swipe on a game board sends the matching arrow key and a
-// tap sends Space, so every game keeps a single keyboard handler.
+type GameProps = { onGameOver: (score: number) => void };
+
+// The latest onGameOver without restarting game loops when the parent re-renders.
+function useLatest<T>(value: T) {
+  const ref = useRef(value);
+  ref.current = value;
+  return ref;
+}
+
+// Phones have no arrow keys: a swipe on a board sends the matching arrow key, so every game keeps a
+// single keyboard handler.
 function pressKey(key: string, code = key) {
   window.dispatchEvent(new KeyboardEvent("keydown", { key, code }));
 }
@@ -33,88 +43,111 @@ function useSwipeKeys() {
   };
 }
 
-export function SnakeGame({ onGameOver }: { onGameOver: (score: number) => void }) {
-  const swipe = useSwipeKeys();
-  const [snake, setSnake] = useState([{ x: 10, y: 10 }]);
-  const [food, setFood] = useState({ x: 5, y: 5 });
-  const [dir, setDir] = useState({ x: 0, y: -1 });
-  const [score, setScore] = useState(0);
-  const [isDead, setIsDead] = useState(false);
-
-  const dirRef = useRef(dir);
-  dirRef.current = dir;
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      switch (e.key) {
-        case "ArrowUp": if (dirRef.current.y === 0) setDir({ x: 0, y: -1 }); break;
-        case "ArrowDown": if (dirRef.current.y === 0) setDir({ x: 0, y: 1 }); break;
-        case "ArrowLeft": if (dirRef.current.x === 0) setDir({ x: -1, y: 0 }); break;
-        case "ArrowRight": if (dirRef.current.x === 0) setDir({ x: 1, y: 0 }); break;
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
-
-  useEffect(() => {
-    if (isDead) return;
-    const interval = setInterval(() => {
-      setSnake((prev) => {
-        const head = prev[0];
-        const newHead = { x: head.x + dirRef.current.x, y: head.y + dirRef.current.y };
-
-        if (newHead.x < 0 || newHead.x >= 20 || newHead.y < 0 || newHead.y >= 20 || prev.some(seg => seg.x === newHead.x && seg.y === newHead.y)) {
-          setIsDead(true);
-          onGameOver(score);
-          return prev;
-        }
-
-        const newSnake = [newHead, ...prev];
-        if (newHead.x === food.x && newHead.y === food.y) {
-          setScore(s => s + 100);
-          setFood({ x: Math.floor(Math.random() * 20), y: Math.floor(Math.random() * 20) });
-        } else {
-          newSnake.pop();
-        }
-        return newSnake;
-      });
-    }, 150);
-    return () => clearInterval(interval);
-  }, [isDead, food, score, onGameOver]);
-
+function ScoreLine({ label, value, extra }: { label: string; value: React.ReactNode; extra?: React.ReactNode }) {
   return (
-    <div className="flex w-full flex-col items-center">
-      <div className="mb-4 text-lg font-semibold">Score: {score}</div>
-      <div {...swipe} className="relative size-[300px] touch-none overflow-hidden rounded-xl border border-border bg-muted sm:size-[400px]">
-        <div
-          className="absolute rounded-full bg-destructive"
-          style={{ width: '5%', height: '5%', left: `${food.x * 5}%`, top: `${food.y * 5}%` }}
-        />
-        {snake.map((seg, i) => (
-          <div
-            key={i}
-            className="absolute rounded-[3px] bg-primary"
-            style={{ width: '5%', height: '5%', left: `${seg.x * 5}%`, top: `${seg.y * 5}%` }}
-          />
-        ))}
-      </div>
-      <p className="mt-4 text-sm text-muted-foreground">Arrow keys or swipe to move.</p>
+    <div className="mb-4 flex items-baseline gap-4 text-sm text-muted-foreground">
+      <span>{label} <span className="text-lg font-bold text-foreground tabular-nums">{value}</span></span>
+      {extra}
     </div>
   );
 }
 
-// Reflex Tester: best of 5 rounds. Clicking before green, or a reaction under 100 ms (a false start
-// or a spoof), restarts that round. Score = 1000 - average reaction time. The server also checks that
-// the five rounds took a realistic amount of time.
+// ---------------------------------------------------------------------------------------------
+// Retro Snake: 20x20, 100 points per food, a little faster as it grows. Turns are queued (two at
+// most), so two quick presses can't reverse the snake into itself.
+const SNAKE_SIZE = 20;
+type Cell = { x: number; y: number };
+const DIRS: Record<string, Cell> = {
+  ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 }, ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
+  w: { x: 0, y: -1 }, s: { x: 0, y: 1 }, a: { x: -1, y: 0 }, d: { x: 1, y: 0 },
+};
+
+function freeCell(snake: Cell[]): Cell {
+  const taken = new Set(snake.map((c) => `${c.x},${c.y}`));
+  const free: Cell[] = [];
+  for (let x = 0; x < SNAKE_SIZE; x++) for (let y = 0; y < SNAKE_SIZE; y++) if (!taken.has(`${x},${y}`)) free.push({ x, y });
+  return free[Math.floor(Math.random() * free.length)] || { x: 0, y: 0 };
+}
+
+export function SnakeGame({ onGameOver }: GameProps) {
+  const swipe = useSwipeKeys();
+  const over = useLatest(onGameOver);
+  const start = [{ x: 10, y: 10 }, { x: 10, y: 11 }, { x: 10, y: 12 }];
+  const [snake, setSnake] = useState<Cell[]>(start);
+  const [food, setFood] = useState<Cell>(() => freeCell(start));
+  const [score, setScore] = useState(0);
+  const state = useRef({ snake: start, food, dir: { x: 0, y: -1 }, queue: [] as Cell[], score: 0, dead: false });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const d = DIRS[e.key] || DIRS[e.key.toLowerCase()];
+      if (!d) return;
+      e.preventDefault();
+      const s = state.current;
+      const last = s.queue[s.queue.length - 1] || s.dir;
+      if ((d.x === -last.x && d.y === -last.y) || (d.x === last.x && d.y === last.y) || s.queue.length >= 2) return;
+      s.queue.push(d);
+    };
+    window.addEventListener("keydown", onKey);
+
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const s = state.current;
+      if (s.dead) return;
+      s.dir = s.queue.shift() || s.dir;
+      const head = { x: s.snake[0].x + s.dir.x, y: s.snake[0].y + s.dir.y };
+      const eats = head.x === s.food.x && head.y === s.food.y;
+      const body = eats ? s.snake : s.snake.slice(0, -1);
+      if (head.x < 0 || head.x >= SNAKE_SIZE || head.y < 0 || head.y >= SNAKE_SIZE || body.some((c) => c.x === head.x && c.y === head.y)) {
+        s.dead = true;
+        over.current(s.score);
+        return;
+      }
+      s.snake = [head, ...body];
+      if (eats) {
+        s.score += 100;
+        s.food = freeCell(s.snake);
+        setScore(s.score);
+        setFood(s.food);
+      }
+      setSnake(s.snake);
+      timer = setTimeout(tick, Math.max(75, 140 - s.snake.length * 2));
+    };
+    timer = setTimeout(tick, 400);
+    return () => { clearTimeout(timer); window.removeEventListener("keydown", onKey); };
+  }, [over]);
+
+  return (
+    <div className="flex w-full flex-col items-center">
+      <ScoreLine label="Score" value={score} extra={<span>Length <span className="font-semibold text-foreground tabular-nums">{snake.length}</span></span>} />
+      <div {...swipe} className="relative size-[300px] touch-none overflow-hidden rounded-2xl border border-border bg-secondary sm:size-[400px]">
+        <div className="absolute rounded-full bg-foreground" style={{ width: "4%", height: "4%", left: `${food.x * 5 + 0.5}%`, top: `${food.y * 5 + 0.5}%` }} />
+        {snake.map((seg, i) => (
+          <div
+            key={i}
+            className={`absolute ${i === 0 ? "rounded-[5px] bg-primary" : "rounded-[3px] bg-primary/80"}`}
+            style={{ width: "4.5%", height: "4.5%", left: `${seg.x * 5 + 0.25}%`, top: `${seg.y * 5 + 0.25}%` }}
+          />
+        ))}
+      </div>
+      <p className="mt-4 text-sm text-muted-foreground">Arrow keys, WASD or swipe to turn.</p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reflex Tester: best of 5 rounds. Tapping before green, or a reaction under 100 ms (a false start or
+// a spoof), restarts that round. Score = 1000 - average reaction time. Measured on pointer down, not
+// on release, so a tap counts the moment the finger lands.
 const REFLEX_ROUNDS = 5;
 const MIN_HUMAN_REACTION_MS = 100;
 
-export function ReflexGame({ onGameOver }: { onGameOver: (score: number) => void }) {
+export function ReflexGame({ onGameOver }: GameProps) {
   const [state, setState] = useState<"waiting" | "ready" | "result" | "done">("waiting");
   const [times, setTimes] = useState<number[]>([]);
   const [message, setMessage] = useState("");
   const readyAt = useRef(0);
+  const over = useLatest(onGameOver);
 
   useEffect(() => {
     if (state !== "waiting") return;
@@ -125,9 +158,9 @@ export function ReflexGame({ onGameOver }: { onGameOver: (score: number) => void
     return () => clearTimeout(timer);
   }, [state, times.length]);
 
-  const handleClick = () => {
+  const press = () => {
     if (state === "waiting") {
-      setMessage("Too early! This round starts again.");
+      setMessage("Too early. This round starts again.");
       setState("result");
       setTimeout(() => setState("waiting"), 1000);
       return;
@@ -145,108 +178,131 @@ export function ReflexGame({ onGameOver }: { onGameOver: (score: number) => void
     setMessage(`${ms} ms`);
     if (next.length >= REFLEX_ROUNDS) {
       const avg = Math.round(next.reduce((sum, t) => sum + t, 0) / next.length);
-      setMessage(`Average: ${avg} ms`);
+      setMessage(`Average ${avg} ms`);
       setState("done");
-      onGameOver(Math.max(0, 1000 - avg));
+      over.current(Math.max(0, 1000 - avg));
     } else {
       setState("result");
       setTimeout(() => setState("waiting"), 1000);
     }
   };
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space" && e.key !== " ") return;
+      e.preventDefault();
+      if (!e.repeat) press();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const tone = state === "ready" ? "bg-success text-white" : state === "waiting" ? "bg-foreground text-background" : "bg-secondary text-foreground";
   return (
-    <div className="flex flex-col items-center">
-      <div className="text-xl font-bold mb-4 text-primary">Round {Math.min(times.length + 1, REFLEX_ROUNDS)} of {REFLEX_ROUNDS}</div>
-      <div
-        onClick={handleClick}
-        className={`w-full max-w-sm h-64 rounded-3xl flex items-center justify-center cursor-pointer transition-colors shadow-xs border border-border select-none ${state === "ready" ? "bg-green-500" : state === "waiting" ? "bg-red-500" : "bg-secondary"}`}
+    <div className="flex w-full flex-col items-center">
+      <ScoreLine label="Round" value={`${Math.min(times.length + 1, REFLEX_ROUNDS)} of ${REFLEX_ROUNDS}`} />
+      <button
+        type="button"
+        onPointerDown={(e) => { e.preventDefault(); press(); }}
+        className={`flex h-64 w-full max-w-sm touch-none items-center justify-center rounded-3xl p-4 text-center text-2xl font-bold transition-colors duration-75 select-none ${tone}`}
       >
-        <span className={`text-3xl font-black text-center p-4 ${state === "waiting" || state === "ready" ? "text-white" : "text-foreground"}`}>
-          {state === "waiting" ? "Wait for green…" : state === "ready" ? "CLICK NOW!" : message}
-        </span>
-      </div>
-      {times.length > 0 && (
-        <p className="mt-4 text-sm text-muted-foreground font-medium">{times.map(t => `${t} ms`).join("  ·  ")}</p>
-      )}
+        {state === "waiting" ? "Wait for green…" : state === "ready" ? "Tap now" : message}
+      </button>
+      <p className="mt-4 min-h-5 text-sm text-muted-foreground tabular-nums">
+        {times.length > 0 ? times.map((t) => `${t} ms`).join("  ·  ") : "Tap the box (or press Space) the moment it turns green."}
+      </p>
     </div>
   );
 }
 
-// Brain Match card faces: 8 pairs.
-const CARD_FACES = ["🚀", "🎨", "🧪", "📚", "🎵", "⚽", "🧠", "💡"];
+// ---------------------------------------------------------------------------------------------
+// Brain Match: 8 pairs. Score = 3000 minus time and misses (the server checks the bounds).
+const CARD_FACES: { name: string; Icon: LucideIcon }[] = [
+  { name: "Rocket", Icon: Rocket }, { name: "Palette", Icon: Palette }, { name: "Flask", Icon: FlaskConical },
+  { name: "Book", Icon: BookOpen }, { name: "Music", Icon: Music }, { name: "Trophy", Icon: Trophy },
+  { name: "Brain", Icon: Brain }, { name: "Light bulb", Icon: Lightbulb },
+];
 
-export function BrainMatchGame({ onGameOver }: { onGameOver: (score: number) => void }) {
-  const [cards, setCards] = useState<{id: number, val: string, flipped: boolean, matched: boolean}[]>([]);
+export function BrainMatchGame({ onGameOver }: GameProps) {
+  const [cards, setCards] = useState<{ id: number; face: number; flipped: boolean; matched: boolean }[]>([]);
   const [flippedIds, setFlippedIds] = useState<number[]>([]);
   const [misses, setMisses] = useState(0);
-  const [startTime, setStartTime] = useState(0);
+  const [seconds, setSeconds] = useState(0);
+  const startTime = useRef(0);
+  const over = useLatest(onGameOver);
+  const finished = useRef(false);
 
   useEffect(() => {
-    const deck = [...CARD_FACES, ...CARD_FACES].map((val, i) => ({ id: i, val, flipped: false, matched: false }));
-    deck.sort(() => Math.random() - 0.5);
+    const deck = [...CARD_FACES.keys(), ...CARD_FACES.keys()].map((face, i) => ({ id: i, face, flipped: false, matched: false }));
+    for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
     setCards(deck);
-    setStartTime(Date.now());
+    startTime.current = Date.now();
+    const timer = setInterval(() => !finished.current && setSeconds(Math.floor((Date.now() - startTime.current) / 1000)), 250);
+    return () => clearInterval(timer);
   }, []);
 
   const handleFlip = (id: number) => {
     if (flippedIds.length === 2) return;
-    const card = cards.find(c => c.id === id);
+    const card = cards.find((c) => c.id === id);
     if (!card || card.flipped || card.matched) return;
-
     const newFlipped = [...flippedIds, id];
     setFlippedIds(newFlipped);
-    setCards(prev => prev.map(c => c.id === id ? { ...c, flipped: true } : c));
+    setCards((prev) => prev.map((c) => (c.id === id ? { ...c, flipped: true } : c)));
+    if (newFlipped.length < 2) return;
 
-    if (newFlipped.length === 2) {
-      const [id1, id2] = newFlipped;
-      const c1 = cards.find(c => c.id === id1)!;
-      // use the value from initial cards array because state update is async
-      const val1 = c1.val;
-      const val2 = cards.find(c => c.id === id2)!.val;
-
-      if (val1 === val2) {
-        setTimeout(() => {
-          setCards(prev => {
-            const next = prev.map(c => c.id === id1 || c.id === id2 ? { ...c, matched: true, flipped: false } : c);
-            if (next.every(c => c.matched)) {
-              const timeSec = (Date.now() - startTime) / 1000;
-              onGameOver(Math.max(100, 3000 - Math.floor(timeSec * 10) - (misses * 50)));
-            }
-            return next;
-          });
-          setFlippedIds([]);
-        }, 500);
-      } else {
-        setTimeout(() => {
-          setCards(prev => prev.map(c => c.id === id1 || c.id === id2 ? { ...c, flipped: false } : c));
-          setFlippedIds([]);
-          setMisses(m => m + 1);
-        }, 1000);
-      }
+    const [a, b] = newFlipped.map((x) => cards.find((c) => c.id === x)!);
+    if (a.face === b.face) {
+      setTimeout(() => {
+        setCards((prev) => prev.map((c) => (c.id === a.id || c.id === b.id ? { ...c, matched: true, flipped: false } : c)));
+        setFlippedIds([]);
+      }, 350);
+    } else {
+      setTimeout(() => {
+        setCards((prev) => prev.map((c) => (c.id === a.id || c.id === b.id ? { ...c, flipped: false } : c)));
+        setFlippedIds([]);
+        setMisses((m) => m + 1);
+      }, 800);
     }
   };
 
+  // All pairs found: report once (outside a state updater).
+  useEffect(() => {
+    if (finished.current || cards.length === 0 || !cards.every((c) => c.matched)) return;
+    finished.current = true;
+    const timeSec = (Date.now() - startTime.current) / 1000;
+    over.current(Math.max(100, 3000 - Math.floor(timeSec * 10) - misses * 50));
+  }, [cards, misses, over]);
+
   return (
     <div className="flex w-full flex-col items-center">
-      <div className="mb-4 text-lg font-semibold">Misses: {misses}</div>
-      <div className="grid w-full max-w-[320px] grid-cols-4 gap-2 sm:max-w-[400px]">
-        {cards.map(c => (
-          <button
-            key={c.id}
-            type="button"
-            onClick={() => handleFlip(c.id)}
-            disabled={c.matched}
-            aria-label={c.flipped || c.matched ? c.val : "Hidden card"}
-            className={`flex aspect-square items-center justify-center rounded-xl text-3xl transition-all duration-300 sm:text-4xl ${c.matched ? "bg-success/10 opacity-60" : c.flipped ? "bg-primary/10" : "bg-primary hover:bg-primary/90"}`}
-          >
-            {(c.flipped || c.matched) ? c.val : ""}
-          </button>
-        ))}
+      <ScoreLine label="Misses" value={misses} extra={<span>Time <span className="font-semibold text-foreground tabular-nums">{seconds}s</span></span>} />
+      <div className="grid w-full max-w-[320px] grid-cols-4 gap-2 sm:max-w-[380px]">
+        {cards.map((c) => {
+          const { Icon, name } = CARD_FACES[c.face];
+          const shown = c.flipped || c.matched;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => handleFlip(c.id)}
+              disabled={c.matched}
+              aria-label={shown ? name : "Hidden card"}
+              className={`flex aspect-square items-center justify-center rounded-xl border transition-all duration-200 ${
+                c.matched ? "border-primary/20 bg-primary/5 text-primary/50"
+                  : c.flipped ? "border-primary bg-background text-primary shadow-sm"
+                  : "border-border bg-secondary hover:border-primary/40 hover:bg-primary/5 active:scale-95"}`}
+            >
+              {shown ? <Icon className="size-7 sm:size-8" /> : <span className="size-2 rounded-full bg-primary/30" />}
+            </button>
+          );
+        })}
       </div>
+      <p className="mt-4 text-sm text-muted-foreground">Find all 8 pairs. Fewer misses and less time score more.</p>
     </div>
   );
 }
 
+// ---------------------------------------------------------------------------------------------
 // WordSprint: the answer never reaches the browser. startGame / submitGuess run on the server, which
 // returns only per-letter feedback (the practice word is revealed once that game is over).
 type LetterResult = "correct" | "present" | "absent";
@@ -260,12 +316,12 @@ interface WordSprintView {
   word?: string;
 }
 const LETTER_STYLE: Record<LetterResult, string> = {
-  correct: "bg-green-600 text-white border-green-600",
+  correct: "bg-success text-white border-success",
   present: "bg-amber-500 text-white border-amber-500",
-  absent: "bg-gray-400 text-white border-gray-400",
+  absent: "bg-muted-foreground/60 text-white border-transparent",
 };
 
-export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => void }) {
+export function WordSprintGame({ onGameOver }: GameProps) {
   const [game, setGame] = useState<WordSprintView | null>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -277,7 +333,7 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
       setGame(res.data);
       setInput("");
     } catch (e) {
-      toast.error(errorText(e, "Could not start WordSprint."));
+      toast.error(errorText(e, "Couldn't start WordSprint. Try again."));
     } finally {
       setBusy(false);
     }
@@ -293,7 +349,7 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
       setInput("");
       if (res.data.finished && res.data.mode === "daily") setTimeout(() => onGameOver(res.data.score), 1200);
     } catch (e) {
-      toast.error(errorText(e, "Could not check that guess."));
+      toast.error(errorText(e, "Couldn't check that guess. Try again."));
     } finally {
       setBusy(false);
     }
@@ -307,15 +363,15 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
           <Button onClick={() => start("daily")} disabled={busy}>The daily word</Button>
           <Button onClick={() => start("practice")} disabled={busy} variant="outline">Endless practice</Button>
         </div>
-        <p className="text-sm text-muted-foreground">The Daily Word is the same for everyone and counts for the leaderboard. One try a day.</p>
+        <p className="text-sm text-muted-foreground">The daily word is the same for everyone and counts for the leaderboard. One try a day.</p>
       </div>
     );
   }
 
   const rows = Array.from({ length: 6 }, (_, i) => game.guesses[i] || (i === game.guesses.length && !game.finished ? { guess: input, feedback: null } : null));
   return (
-    <div className="flex flex-col items-center gap-4 w-full max-w-sm">
-      <p className="text-sm font-bold text-muted-foreground uppercase tracking-wider">{game.mode === "daily" ? "The Daily Word" : "Endless Practice"}</p>
+    <div className="flex w-full max-w-sm flex-col items-center gap-4">
+      <p className="text-sm font-semibold text-muted-foreground">{game.mode === "daily" ? "The daily word" : "Endless practice"}</p>
       <div className="grid gap-2">
         {rows.map((row, r) => (
           <div key={r} className="grid grid-cols-5 gap-2">
@@ -323,7 +379,7 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
               const letter = row?.guess?.[c] || "";
               const result = row?.feedback?.[c] as LetterResult | undefined;
               return (
-                <div key={c} className={`w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center text-2xl font-black uppercase rounded-xl border-2 ${result ? LETTER_STYLE[result] : letter ? "border-foreground" : "border-border"}`}>
+                <div key={c} className={`flex size-12 items-center justify-center rounded-xl border-2 text-2xl font-bold uppercase sm:size-14 ${result ? LETTER_STYLE[result] : letter ? "border-foreground" : "border-border"}`}>
                   {letter}
                 </div>
               );
@@ -333,24 +389,25 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
       </div>
 
       {game.finished ? (
-        <div className="text-center space-y-3">
-          <p className="font-bold text-lg">
-            {game.solved ? (game.mode === "daily" ? `Solved! ${game.score} points.` : "Solved!") : "Out of guesses."}
+        <div className="space-y-3 text-center">
+          <p className="text-lg font-bold">
+            {game.solved ? (game.mode === "daily" ? `Solved. ${game.score} points.` : "Solved.") : "Out of guesses."}
             {game.word && !game.solved ? ` The word was ${game.word.toUpperCase()}.` : ""}
           </p>
-          {game.mode === "daily" && <p className="text-sm text-muted-foreground">Come back tomorrow for a new Daily Word.</p>}
+          {game.mode === "daily" && <p className="text-sm text-muted-foreground">Come back tomorrow for a new daily word.</p>}
           <Button onClick={() => start("practice")} disabled={busy} variant="outline">
-            {game.mode === "practice" ? "Next practice word" : "Play Endless Practice"}
+            {game.mode === "practice" ? "Next practice word" : "Play endless practice"}
           </Button>
         </div>
       ) : (
-        <form onSubmit={submit} className="flex gap-2 w-full">
+        <form onSubmit={submit} className="flex w-full gap-2">
           <input
             autoFocus
             value={input}
-            onChange={e => setInput(e.target.value.toLowerCase().replace(/[^a-z]/g, "").slice(0, 5))}
+            onChange={(e) => setInput(e.target.value.toLowerCase().replace(/[^a-z]/g, "").slice(0, 5))}
             placeholder="Type a word"
-            className="flex-1 h-12 rounded-2xl border-2 border-primary px-4 text-lg font-bold uppercase tracking-widest focus:outline-hidden focus:ring-4 focus:ring-primary/20"
+            aria-label="Your guess"
+            className="h-11 flex-1 rounded-xl border border-input bg-background px-4 text-lg font-bold tracking-widest uppercase outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           />
           <Button type="submit" disabled={busy || input.length !== 5} loading={busy}>Guess</Button>
         </form>
@@ -359,70 +416,201 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
   );
 }
 
-export function PixelSprintGame({ onGameOver }: { onGameOver: (score: number) => void }) {
-  const [score, setScore] = useState(0);
-  const [isJumping, setIsJumping] = useState(false);
-  const [obstacleX, setObstacleX] = useState(100);
-  const [isDead, setIsDead] = useState(false);
+// ---------------------------------------------------------------------------------------------
+// Pixel Sprint: an endless runner on a canvas at the display's frame rate. Real jump physics with a
+// small input buffer and "coyote time" (a jump pressed just before landing, or just after running off
+// an edge, still counts); obstacles vary in size and spacing; speed rises over time. Score = distance
+// / 10, at most ~90 points a second at top speed (the server's limit for this game is 110).
+const PS = {
+  height: 260,
+  groundGap: 40,          // from the bottom of the canvas to the ground line
+  runnerX: 56,
+  runnerSize: 28,
+  gravity: 2400,          // px/s²
+  jumpVelocity: 760,      // px/s
+  startSpeed: 380,        // px/s
+  maxSpeed: 900,
+  acceleration: 14,       // px/s per second
+  jumpBufferMs: 120,
+  coyoteMs: 80,
+  hitForgiveness: 5,      // px, so a pixel-perfect graze doesn't end the run
+};
 
-  const jumpRef = useRef(false);
+export function PixelSprintGame({ onGameOver }: GameProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const jumpPressedAt = useRef(-Infinity);
+  const over = useLatest(onGameOver);
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.code === "Space" && !jumpRef.current && !isDead) {
-        jumpRef.current = true;
-        setIsJumping(true);
-        setTimeout(() => {
-          jumpRef.current = false;
-          setIsJumping(false);
-        }, 500);
+    const canvas = canvasRef.current!;
+    const wrap = wrapRef.current!;
+    const ctx = canvas.getContext("2d")!;
+    const css = getComputedStyle(document.documentElement);
+    const token = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+    const C = {
+      runner: token("--primary", "#9B111E"),
+      block: token("--foreground", "#16181D"),
+      line: token("--border", "#E4E6EA"),
+      text: token("--muted-foreground", "#6B7280"),
+      bg: token("--secondary", "#F4F5F7"),
+    };
+    const H = PS.height;
+    const GROUND = H - PS.groundGap;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let W = wrap.clientWidth;
+    const resize = () => {
+      W = wrap.clientWidth;
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+      canvas.style.width = `${W}px`;
+      canvas.style.height = `${H}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(wrap);
+
+    const runner = { y: GROUND - PS.runnerSize, vy: 0, onGround: true, lastGroundAt: 0, squash: 0 };
+    const obstacles: { x: number; w: number; h: number }[] = [];
+    const pebbles = Array.from({ length: 40 }, () => ({ x: Math.random() * 1600, y: GROUND + 8 + Math.random() * 22, r: Math.random() < 0.3 ? 1.6 : 1 }));
+    let speed = PS.startSpeed;
+    let distance = 0;
+    let elapsed = 0;
+    let nextGap = 0;
+    let dead = false;
+    let deadAt = 0;
+    let raf = 0;
+    let last = performance.now();
+
+    const spawn = () => {
+      const roll = Math.random();
+      const w = roll < 0.2 ? 44 + Math.random() * 10 : 16 + Math.random() * 16;   // sometimes a wide block
+      const h = roll > 0.7 ? 46 + Math.random() * 10 : 24 + Math.random() * 16;   // sometimes a tall one
+      obstacles.push({ x: W + 10, w, h });
+      // The gap grows with speed, so there's always room to land and jump again.
+      nextGap = speed * (0.55 + Math.random() * 0.6) + 140;
+    };
+
+    const roundRect = (x: number, y: number, w: number, h: number, r: number) => {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      ctx.fill();
+    };
+
+    const draw = (now: number) => {
+      ctx.clearRect(0, 0, W, H);
+      // Ground: a line and drifting pebbles.
+      ctx.fillStyle = C.line;
+      ctx.fillRect(0, GROUND, W, 2);
+      for (const p of pebbles) {
+        if (p.x > W) continue;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Obstacles.
+      ctx.fillStyle = C.block;
+      for (const o of obstacles) roundRect(o.x, GROUND - o.h, o.w, o.h, 4);
+      // Runner: squashes a little on landing, leans in the air.
+      const s = PS.runnerSize;
+      const squash = runner.squash;
+      ctx.save();
+      ctx.translate(PS.runnerX + s / 2, runner.y + s);
+      ctx.rotate(runner.onGround ? 0 : Math.max(-0.25, Math.min(0.25, runner.vy / 3000)));
+      ctx.scale(1 + squash * 0.25, 1 - squash * 0.25);
+      ctx.fillStyle = dead && Math.floor((now - deadAt) / 90) % 2 === 0 ? C.text : C.runner;
+      roundRect(-s / 2, -s, s, s, 7);
+      ctx.fillStyle = "#fff";
+      roundRect(s / 2 - 10, -s + 7, 5, 6, 2); // eye
+      ctx.restore();
+      // Score.
+      ctx.fillStyle = C.text;
+      ctx.font = "600 15px ui-sans-serif, system-ui, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(String(Math.floor(distance / 10)).padStart(5, "0"), W - 14, 26);
+    };
+
+    const frame = (now: number) => {
+      const dt = Math.min(0.033, (now - last) / 1000); // a hidden tab or a slow frame never teleports
+      last = now;
+      if (!dead) {
+        elapsed += dt;
+        speed = Math.min(PS.maxSpeed, PS.startSpeed + elapsed * PS.acceleration);
+        distance += speed * dt;
+
+        const buffered = now - jumpPressedAt.current <= PS.jumpBufferMs;
+        if (buffered && (runner.onGround || now - runner.lastGroundAt <= PS.coyoteMs) && runner.vy >= 0) {
+          runner.vy = -PS.jumpVelocity;
+          runner.onGround = false;
+          jumpPressedAt.current = -Infinity;
+        }
+        runner.vy += PS.gravity * dt;
+        runner.y += runner.vy * dt;
+        if (runner.y >= GROUND - PS.runnerSize) {
+          if (!runner.onGround) runner.squash = 1;
+          runner.y = GROUND - PS.runnerSize;
+          runner.vy = 0;
+          runner.onGround = true;
+          runner.lastGroundAt = now;
+        }
+        runner.squash = Math.max(0, runner.squash - dt * 8);
+
+        for (const o of obstacles) o.x -= speed * dt;
+        while (obstacles.length && obstacles[0].x + obstacles[0].w < -20) obstacles.shift();
+        const lastObstacle = obstacles[obstacles.length - 1];
+        if (!lastObstacle ? elapsed > 0.6 : W + 10 - (lastObstacle.x + lastObstacle.w) >= nextGap) spawn();
+        for (const p of pebbles) { p.x -= speed * dt; if (p.x < -4) p.x += Math.max(W, 800) + 8; }
+
+        const f = PS.hitForgiveness;
+        const top = runner.y, bottom = runner.y + PS.runnerSize;
+        for (const o of obstacles) {
+          if (PS.runnerX + f < o.x + o.w && PS.runnerX + PS.runnerSize - f > o.x && bottom - f > GROUND - o.h && top < GROUND) {
+            dead = true;
+            deadAt = now;
+            over.current(Math.floor(distance / 10));
+            break;
+          }
+        }
+      }
+      draw(now);
+      if (!dead || now - deadAt < 600) raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame((t) => { last = t; frame(t); });
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === "Space" || e.key === " " || e.key === "ArrowUp" || e.key.toLowerCase() === "w") {
+        e.preventDefault();
+        if (!e.repeat) jumpPressedAt.current = performance.now();
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isDead]);
-
-  useEffect(() => {
-    if (isDead) return;
-    const interval = setInterval(() => {
-      setObstacleX(prev => {
-        let next = prev - 3; // speed
-        if (next < -10) {
-           next = 100;
-           setScore(s => s + 100);
-        }
-
-        // collision roughly at x=10 to x=20
-        if (next > 5 && next < 15 && !jumpRef.current) {
-          setIsDead(true);
-          onGameOver(score);
-        }
-        return next;
-      });
-    }, 50);
-    return () => clearInterval(interval);
-  }, [isDead, score, onGameOver]);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [over]);
 
   return (
-    <div className="flex w-full max-w-lg flex-col items-center">
-      <div className="mb-4 text-lg font-semibold">Score: {score}</div>
-      <div onPointerDown={() => pressKey(" ", "Space")} className="relative h-48 w-full cursor-pointer touch-none overflow-hidden rounded-t-2xl border-b-4 border-foreground bg-muted select-none">
-        <div
-          className="absolute left-[10%] size-10 rounded-lg bg-primary transition-all duration-300 ease-out"
-          style={{ bottom: isJumping ? '80px' : '0px' }}
-        />
-        <div
-          className="absolute bottom-0 w-8 h-12 bg-destructive rounded-t-md"
-          style={{ left: `${obstacleX}%` }}
-        />
+    <div className="flex w-full max-w-2xl flex-col items-center">
+      <div
+        ref={wrapRef}
+        onPointerDown={(e) => { e.preventDefault(); jumpPressedAt.current = performance.now(); }}
+        className="w-full cursor-pointer touch-none overflow-hidden rounded-2xl border border-border bg-secondary select-none"
+      >
+        <canvas ref={canvasRef} className="block" aria-label="Pixel Sprint game" role="img" />
       </div>
-      <p className="mt-4 text-sm text-muted-foreground">Press Space or tap to jump.</p>
+      <p className="mt-4 text-sm text-muted-foreground">Tap, click, Space or ↑ to jump. It speeds up as you go.</p>
     </div>
   );
 }
 
+// ---------------------------------------------------------------------------------------------
+// Grid 2048: arrow keys or swipe. The game ends only when no move is possible (a full board can
+// still merge).
 function addRandomTile(currentGrid: number[]) {
-  const emptySpots = currentGrid.map((val, i) => val === 0 ? i : null).filter(val => val !== null) as number[];
+  const emptySpots = currentGrid.map((val, i) => (val === 0 ? i : null)).filter((val) => val !== null) as number[];
   if (emptySpots.length === 0) return currentGrid;
   const spot = emptySpots[Math.floor(Math.random() * emptySpots.length)];
   const newGrid = [...currentGrid];
@@ -430,80 +618,80 @@ function addRandomTile(currentGrid: number[]) {
   return newGrid;
 }
 
-export function Grid2048Game({ onGameOver }: { onGameOver: (score: number) => void }) {
+function canMove(grid: number[]) {
+  if (grid.includes(0)) return true;
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const v = grid[r * 4 + c];
+      if (c < 3 && grid[r * 4 + c + 1] === v) return true;
+      if (r < 3 && grid[(r + 1) * 4 + c] === v) return true;
+    }
+  }
+  return false;
+}
+
+export function Grid2048Game({ onGameOver }: GameProps) {
   const swipe = useSwipeKeys();
-  // Starts with two random tiles.
+  const over = useLatest(onGameOver);
   const [grid, setGrid] = useState<number[]>(() => addRandomTile(addRandomTile(Array(16).fill(0))));
   const [score, setScore] = useState(0);
-  const [isOver, setIsOver] = useState(false);
+  const state = useRef({ grid, score, over: false });
+  state.current.grid = grid;
+  state.current.score = score;
 
   useEffect(() => {
-    if (isOver) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+      e.preventDefault();
+      const s = state.current;
+      if (s.over) return;
       let moved = false;
-      let newGrid = [...grid];
-      let newScore = score;
+      let newGrid = [...s.grid];
+      let newScore = s.score;
 
       const slide = (row: number[]) => {
-        const arr = row.filter(val => val);
-        for(let i=0; i<arr.length-1; i++){
-          if(arr[i] === arr[i+1]){
+        const arr = row.filter((val) => val);
+        for (let i = 0; i < arr.length - 1; i++) {
+          if (arr[i] === arr[i + 1]) {
             arr[i] *= 2;
             newScore += arr[i];
-            arr.splice(i+1, 1);
+            arr.splice(i + 1, 1);
           }
         }
-        while(arr.length < 4) arr.push(0);
+        while (arr.length < 4) arr.push(0);
         return arr;
       };
-
-      if (e.key === "ArrowLeft") {
-        for(let i=0; i<4; i++) {
-          const row = [newGrid[i*4], newGrid[i*4+1], newGrid[i*4+2], newGrid[i*4+3]];
-          const slided = slide(row);
-          if (row.join(',') !== slided.join(',')) moved = true;
-          for(let j=0; j<4; j++) newGrid[i*4+j] = slided[j];
-        }
-      } else if (e.key === "ArrowRight") {
-        for(let i=0; i<4; i++) {
-          const row = [newGrid[i*4+3], newGrid[i*4+2], newGrid[i*4+1], newGrid[i*4+0]];
-          const slided = slide(row);
-          if (row.join(',') !== slided.join(',')) moved = true;
-          for(let j=0; j<4; j++) newGrid[i*4+(3-j)] = slided[j];
-        }
-      } else if (e.key === "ArrowUp") {
-        for(let j=0; j<4; j++) {
-          const col = [newGrid[j], newGrid[j+4], newGrid[j+8], newGrid[j+12]];
-          const slided = slide(col);
-          if (col.join(',') !== slided.join(',')) moved = true;
-          for(let i=0; i<4; i++) newGrid[j+i*4] = slided[i];
-        }
-      } else if (e.key === "ArrowDown") {
-        for(let j=0; j<4; j++) {
-          const col = [newGrid[j+12], newGrid[j+8], newGrid[j+4], newGrid[j]];
-          const slided = slide(col);
-          if (col.join(',') !== slided.join(',')) moved = true;
-          for(let i=0; i<4; i++) newGrid[j+(3-i)*4] = slided[i];
-        }
+      const lines = {
+        ArrowLeft: (i: number) => [i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 3],
+        ArrowRight: (i: number) => [i * 4 + 3, i * 4 + 2, i * 4 + 1, i * 4],
+        ArrowUp: (i: number) => [i, i + 4, i + 8, i + 12],
+        ArrowDown: (i: number) => [i + 12, i + 8, i + 4, i],
+      }[e.key as "ArrowLeft"];
+      for (let i = 0; i < 4; i++) {
+        const idx = lines(i);
+        const row = idx.map((k) => newGrid[k]);
+        const slid = slide(row);
+        if (row.join(",") !== slid.join(",")) moved = true;
+        idx.forEach((k, j) => { newGrid[k] = slid[j]; });
       }
 
-      if (moved) {
-        newGrid = addRandomTile(newGrid);
-        setGrid(newGrid);
-        setScore(newScore);
-        if (newGrid.filter(v => v === 0).length === 0) {
-          // crude game over check (no empty tiles) - doesn't check if merges are possible
-          setIsOver(true);
-          onGameOver(newScore);
-        }
+      if (!moved) return;
+      newGrid = addRandomTile(newGrid);
+      s.grid = newGrid;
+      s.score = newScore;
+      setGrid(newGrid);
+      setScore(newScore);
+      if (!canMove(newGrid)) {
+        s.over = true;
+        setTimeout(() => over.current(newScore), 400);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [grid, score, isOver, onGameOver]);
+  }, [over]);
 
   const colors: Record<number, string> = {
-    0: "bg-background/70",
+    0: "bg-background/60",
     2: "bg-background text-foreground shadow-sm",
     4: "bg-primary/10 text-primary",
     8: "bg-primary/20 text-primary",
@@ -514,17 +702,17 @@ export function Grid2048Game({ onGameOver }: { onGameOver: (score: number) => vo
     256: "bg-primary/90 text-white",
     512: "bg-primary text-white",
     1024: "bg-[#6b0020] text-white",
-    2048: "bg-foreground text-background"
+    2048: "bg-foreground text-background",
   };
 
   return (
     <div className="flex w-full flex-col items-center">
-      <div className="mb-4 text-lg font-semibold">Score: {score}</div>
-      <div {...swipe} className="grid size-[300px] touch-none grid-cols-4 gap-2 rounded-xl bg-muted p-2 sm:size-[340px]">
+      <ScoreLine label="Score" value={score} extra={<span>Best tile <span className="font-semibold text-foreground tabular-nums">{Math.max(...grid)}</span></span>} />
+      <div {...swipe} className="grid size-[300px] touch-none grid-cols-4 gap-2 rounded-2xl bg-secondary p-2 sm:size-[340px]">
         {grid.map((val, i) => (
           <div
             key={i}
-            className={`flex items-center justify-center rounded-lg font-black text-2xl transition-colors ${colors[val] || "bg-foreground text-background"}`}
+            className={`flex items-center justify-center rounded-lg font-bold transition-colors duration-150 ${val >= 1024 ? "text-xl" : "text-2xl"} ${colors[val] || "bg-foreground text-background"}`}
           >
             {val > 0 ? val : ""}
           </div>
