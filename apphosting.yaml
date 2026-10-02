@@ -10,8 +10,10 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  # The site's own domain (Google sign-in helper pages are proxied there, see next.config.mjs).
+  # Its https://<domain>/__/auth/handler must be an authorized redirect URI of the OAuth web client.
   - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
-    value: "super-satashkent.firebaseapp.com"
+    value: "super-test--super-satashkent.us-central1.hosted.app"
     availability:
       - BUILD
       - RUNTIME

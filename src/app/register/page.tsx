@@ -6,12 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { AuthShell, Field, GoogleButton, OrDivider } from "@/components/auth-shell";
-import { useAuth } from "@/components/auth-provider";
+import { useAuth, googleSignInError } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { normalizeUsername, usernameError } from "@/lib/username";
 
 export default function RegisterPage() {
-  const { signInWithGoogle, signUpWithEmail, user, loading } = useAuth();
+  const { signInWithGoogle, googleError, signUpWithEmail, user, loading } = useAuth();
   const router = useRouter();
 
   const [username, setUsername] = useState("");
@@ -35,10 +35,13 @@ export default function RegisterPage() {
       setError("");
       await signInWithGoogle();
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Google sign-in failed.";
-      setError(message);
+      setError(googleSignInError(err));
     }
   };
+
+  useEffect(() => {
+    if (googleError) setError(googleError);
+  }, [googleError]);
 
   const handleEmailRegister = async (e: React.FormEvent) => {
     e.preventDefault();
