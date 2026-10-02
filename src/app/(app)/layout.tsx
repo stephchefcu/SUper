@@ -207,7 +207,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         )}
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-x-hidden overflow-y-auto px-3 py-4">
+      <nav aria-label="Main" className="flex-1 space-y-1 overflow-x-hidden overflow-y-auto px-3 py-4">
         <NavItem isCollapsed={isCollapsed} href="/dashboard" icon={<LayoutDashboard size={20} />} label="Dashboard" pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/events" icon={<Calendar size={20} />} label="Events" pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/projects" icon={<Folder size={20} />} label="SU Projects" pathname={pathname} />
@@ -311,7 +311,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <GlobalSearchModal />
 
       {/* Mobile Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-border flex items-center justify-around pb-safe pt-2 px-2 z-40 shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)]">
+      <nav aria-label="Main (mobile)" className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-border flex items-center justify-around pb-safe pt-2 px-2 z-40 shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)]">
         <MobileNavItem href="/dashboard" icon={<LayoutDashboard size={24} />} label="Dashboard" pathname={pathname} />
         <MobileNavItem href="/events" icon={<Calendar size={24} />} label="Events" pathname={pathname} />
         <MobileNavItem href="/community" icon={<Users size={24} />} label="Community" pathname={pathname} />
