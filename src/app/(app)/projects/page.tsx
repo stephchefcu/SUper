@@ -87,7 +87,7 @@ export default function ProjectsPage() {
             <TabsTrigger value="my-projects">My projects</TabsTrigger>
           </TabsList>
 
-          <div className="flex w-full gap-3 sm:w-auto">
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
             <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input placeholder="Search projects" aria-label="Search projects" value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />

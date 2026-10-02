@@ -76,7 +76,7 @@ export function EmailVerificationBanner() {
     <div className="flex flex-wrap items-center gap-3 border-b border-border bg-secondary px-4 py-2.5 text-sm md:px-8">
       <p className="flex-1 min-w-[200px] font-medium">Please confirm your email so you can always recover your account.</p>
       <Button onClick={resend} disabled={sending} size="sm" variant="outline">
-        {sending ? "Sending..." : "Resend email"}
+        {sending ? "Sendin…" : "Resend email"}
       </Button>
       <Button onClick={dismiss} size="icon-sm" variant="ghost" aria-label="Dismiss">
         <X />

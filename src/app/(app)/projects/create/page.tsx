@@ -83,7 +83,7 @@ export default function CreateProjectPage() {
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Section 1: Basic Info */}
         <section className="space-y-5 rounded-2xl border border-border bg-card p-6 md:p-8">
-          <h2 className="text-lg font-bold">Basic Information</h2>
+          <h2 className="text-lg font-bold">Basic information</h2>
           
           <div className="space-y-4">
             <div>
@@ -112,7 +112,7 @@ export default function CreateProjectPage() {
             </div>
 
             <div>
-              <label className="text-sm font-bold mb-2 block">Project Logo</label>
+              <label className="text-sm font-bold mb-2 block">Project logo</label>
               <div className="w-32 h-32">
                 <ImageUpload 
                   value={logoUrl} 
@@ -130,7 +130,7 @@ export default function CreateProjectPage() {
 
         {/* Section 2: Details */}
         <section className="space-y-5 rounded-2xl border border-border bg-card p-6 md:p-8">
-          <h2 className="text-lg font-bold">Project Details</h2>
+          <h2 className="text-lg font-bold">Project details</h2>
           
           <div>
             <label className="text-sm font-bold mb-2 block">Description *</label>
@@ -142,7 +142,7 @@ export default function CreateProjectPage() {
           </div>
 
           <div>
-            <label className="text-sm font-bold mb-2 block">Social Links</label>
+            <label className="text-sm font-bold mb-2 block">Social links</label>
             <div className="space-y-3">
               {socialLinks.map((link, idx) => (
                 <div key={idx} className="flex gap-2">
@@ -200,7 +200,7 @@ export default function CreateProjectPage() {
         {/* Actions: stick to the bottom of the content column, above the mobile tab bar */}
         <div className="sticky bottom-20 z-20 flex justify-end gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
           <Link href="/projects" className={buttonVariants({ variant: "ghost" })}>Cancel</Link>
-          <Button disabled={loading} type="submit">
+          <Button disabled={loading} loading={loading} type="submit">
             {loading ? "Submitting…" : "Submit for review"}
           </Button>
         </div>

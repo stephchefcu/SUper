@@ -109,7 +109,7 @@ export function PublicProfile({ uid }: { uid: string }) {
     return (
       <div className="mx-auto max-w-md space-y-4 py-24 text-center">
         <h1 className="text-2xl font-bold">This account is unavailable</h1>
-        <Link href="/community" className={buttonVariants({ variant: "outline" })}>Back to Community</Link>
+        <Link href="/community" className={buttonVariants({ variant: "outline" })}>Back to community</Link>
       </div>
     );
   }

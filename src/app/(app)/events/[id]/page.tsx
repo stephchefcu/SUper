@@ -19,6 +19,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { confirmAction } from "@/components/app-dialogs";
 import { StorageImage } from "@/components/storage-image";
 import { errorText } from "@/lib/errors";
+import { Input } from "@/components/ui/input";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -110,7 +111,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
       .catch(() => setHasPendingEdit(false));
   }, [isOrganizer, params.id]);
 
-  if (!event) return <div className="text-center p-24 font-bold text-muted-foreground">Loading event...</div>;
+  if (!event) return <div className="text-center p-24 font-bold text-muted-foreground">Loading even…</div>;
 
   const registeredAttendees = event.registeredCount || 0;
   // Public "Who's Coming" stack, trigger-maintained; the attendee list itself is private
@@ -410,6 +411,7 @@ function QrScannerView({
   const scannerRef = useRef<HTMLDivElement>(null);
   const processingRef = useRef(false);
   const [manualCode, setManualCode] = useState("");
+  const [manualBusy, setManualBusy] = useState(false);
   // The parent passes a new callback on every render; keeping it in a ref stops the camera from
   // restarting each time the event updates (e.g. right after a check-in).
   const onResultRef = useRef(onResult);
@@ -496,16 +498,24 @@ function QrScannerView({
       </p>
       {/* Fallback when the camera is denied or fails: the code printed under the attendee's QR */}
       <form
-        onSubmit={(e) => { e.preventDefault(); if (manualCode.trim()) { handleScanSuccess(manualCode.trim()); setManualCode(""); } }}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!manualCode.trim() || manualBusy) return;
+          setManualBusy(true);
+          await handleScanSuccess(manualCode.trim());
+          setManualCode("");
+          setManualBusy(false);
+        }}
         className="flex gap-2 mt-4"
       >
-        <input
+        <Input
           value={manualCode}
           onChange={(e) => setManualCode(e.target.value)}
           placeholder="Enter code manually"
-          className="flex-1 h-11 rounded-xl border border-border px-3 font-mono text-sm"
+          aria-label="Ticket code"
+          className="flex-1 font-mono"
         />
-        <Button type="submit" disabled={!manualCode.trim()}>Check in</Button>
+        <Button type="submit" disabled={!manualCode.trim()} loading={manualBusy}>Check in</Button>
       </form>
     </div>
   );
@@ -542,7 +552,7 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
     <div className="space-y-4">
       <textarea 
         className="w-full p-4 border border-border rounded-xl resize-none focus:outline-hidden focus:ring-2 focus:ring-primary h-32"
-        placeholder={`Had a great time at ${eventTitle}! Share your thoughts...`}
+        placeholder={`Had a great time at ${eventTitle}! Share your thought…`}
         value={content}
         onChange={(e) => setContent(e.target.value)}
       />
@@ -551,7 +561,7 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
           Skip
         </Button>
         <Button onClick={handlePost} className="flex-1" disabled={loading}>
-          {loading ? 'Posting...' : 'Post Moment'}
+          {loading ? 'Postin…' : 'Post Moment'}
         </Button>
       </div>
     </div>

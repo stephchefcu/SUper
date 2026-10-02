@@ -76,7 +76,7 @@ export default function ClaimUsernamePage() {
           </span>
         </label>
 
-        <Button size="lg" type="submit" disabled={loading} className="w-full">
+        <Button size="lg" type="submit" disabled={loading} loading={loading} className="w-full">
           {loading ? "Saving…" : "Continue"}
         </Button>
       </form>

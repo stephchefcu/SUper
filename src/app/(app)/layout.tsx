@@ -134,15 +134,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return (
       <div className="flex h-screen flex-col items-center justify-center bg-background p-4 text-center">
         <Clock className="w-16 h-16 text-warning mb-4" />
-        <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-2">Account Pending Deletion</h1>
+        <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-2">Account pending deletion</h1>
         <p className="text-muted-foreground max-w-md">
           Your account is scheduled for permanent deletion
-          {deletionDate ? ` on ${deletionDate.toLocaleDateString()}` : " within 14 days"}.
+          {deletionDate ? ` on ${deletionDate.toLocaleDateString([], { dateStyle: "medium" })}` : " within 14 days"}.
           You can restore your account before then. Event registrations you had were cancelled and are not restored.
         </p>
         <div className="flex gap-3 mt-8">
           <Button onClick={restoreAccount} disabled={restoring}>
-            <RotateCcw className="w-4 h-4 mr-2" /> {restoring ? "Restoring..." : "Restore My Account"}
+            <RotateCcw className="w-4 h-4 mr-2" /> {restoring ? "Restoring…" : "Restore my account"}
           </Button>
           <Button onClick={logOut} variant="ghost" className="text-destructive hover:text-destructive hover:bg-destructive/10">
             <LogOut className="w-4 h-4 mr-2" /> Log Out
@@ -170,7 +170,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </p>
         <div className="flex gap-3 mt-8">
           <Button onClick={acceptTerms} disabled={acceptingTerms}>
-            {acceptingTerms ? "Saving..." : "Accept"}
+            {acceptingTerms ? "Savin…" : "Accept"}
           </Button>
           <Button onClick={logOut} variant="ghost" className="text-destructive hover:text-destructive hover:bg-destructive/10">
             <LogOut className="w-4 h-4 mr-2" /> Log Out
@@ -255,7 +255,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <NavItem href="/mindspark" icon={<Sparkles size={20} />} label="MindSpark" pathname={pathname} />
             <NavItem href="/profile" icon={<User size={20} />} label="Profile" pathname={pathname} />
             {(user.role || "Student") === "SuperAdmin" && (
-              <NavItem href="/admin" icon={<ShieldAlert size={20} />} label="Admin Portal" pathname={pathname} />
+              <NavItem href="/admin" icon={<ShieldAlert size={20} />} label="Admin portal" pathname={pathname} />
             )}
             <div className="flex gap-4 px-3 py-2.5 text-sm font-semibold text-muted-foreground">
               <Link href="/terms" className="hover:text-foreground">Terms</Link>

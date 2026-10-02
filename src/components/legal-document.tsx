@@ -57,7 +57,7 @@ export function LegalDocument({ kind, initial }: { kind: LegalKind; initial?: Le
           </nav>
           {data?.version && (
             <p className="text-sm text-muted-foreground font-medium">
-              Version {data.version}{data.lastUpdated ? ` - Last updated ${data.lastUpdated.toLocaleDateString()}` : ""}
+              Version {data.version}{data.lastUpdated ? ` · Last updated ${data.lastUpdated.toLocaleDateString([], { dateStyle: "medium" })}` : ""}
             </p>
           )}
         </header>
@@ -66,7 +66,7 @@ export function LegalDocument({ kind, initial }: { kind: LegalKind; initial?: Le
           {failed ? (
             <p className="text-muted-foreground font-medium">This page could not be loaded. Please try again later.</p>
           ) : !data ? (
-            <p className="text-muted-foreground font-medium">Loading...</p>
+            <p className="text-muted-foreground font-medium">Loadin…</p>
           ) : data.bodyMarkdown ? (
             <LegalMarkdown markdown={data.bodyMarkdown} />
           ) : (

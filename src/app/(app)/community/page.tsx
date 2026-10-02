@@ -366,7 +366,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
           )}
           <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
             <DialogTrigger render={<Button onClick={loadApplicants}>
-                <Users className="w-4 h-4 mr-2" /> Review Applicants
+                <Users className="w-4 h-4 mr-2" /> Review applicants
               </Button>} />
             <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white max-h-[80vh] overflow-y-auto">
               <DialogHeader>
@@ -384,7 +384,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
                       </div>
                       <div>
                         <p className="font-bold leading-tight">{app.profile.fullName || app.profile.username || "Student"}</p>
-                        <Link href={`/profile/${app.id}`} className="text-xs font-bold text-primary hover:underline">View Profile</Link>
+                        <Link href={`/profile/${app.id}`} className="text-xs font-bold text-primary hover:underline">View profile</Link>
                       </div>
                     </div>
                     <p className="text-sm font-medium mb-3">&ldquo;{app.pitch}&rdquo;</p>
@@ -414,7 +414,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
               </DialogHeader>
               <div className="space-y-4 py-4">
                 <p className="text-sm text-muted-foreground font-medium">Let them know why you are a good fit for this!</p>
-                <Textarea value={pitch} onChange={e=>setPitch(e.target.value)} maxLength={280} className="p-4 min-h-[120px] resize-none" placeholder="Short pitch..." />
+                <Textarea value={pitch} onChange={e=>setPitch(e.target.value)} maxLength={280} className="p-4 min-h-[120px] resize-none" placeholder="Short pitc…" />
                 <div className="flex justify-end gap-2">
                   <Button variant="ghost" onClick={()=>setModalOpen(false)}>Cancel</Button>
                   <Button onClick={handleApply} disabled={applying || !pitch}>
@@ -610,7 +610,7 @@ function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: bo
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button onClick={save} disabled={saving || !content.trim() || (post.postType === "Collab" && !title.trim())}>
-              {saving ? "Saving..." : "Save"}
+              {saving ? "Savin…" : "Save"}
             </Button>
           </div>
         </div>
@@ -767,7 +767,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
             </div>
           )}
           <div className="flex items-center gap-2">
-            <Input ref={inputRef} value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="Write a comment..." className="flex-1" onKeyDown={(e) => { if(e.key === 'Enter') handleSend(); }} />
+            <Input ref={inputRef} value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="Write a commen…" className="flex-1" onKeyDown={(e) => { if(e.key === 'Enter') handleSend(); }} />
             <Button onClick={handleSend} size="icon" className="w-12 h-12 rounded-2xl bg-primary text-primary-foreground hover:bg-primary/90 shrink-0">
               <Send className="w-5 h-5" />
             </Button>
@@ -845,7 +845,7 @@ function CreatePostModal() {
         </Button>} />
       <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white overflow-hidden">
         <DialogHeader className="p-6 pb-0">
-          <DialogTitle className="text-2xl font-bold">Create a New Post</DialogTitle>
+          <DialogTitle className="text-2xl font-bold">Create a new post</DialogTitle>
         </DialogHeader>
         <div className="p-6 space-y-6">
           <div className="grid grid-cols-2 gap-4">
@@ -856,7 +856,7 @@ function CreatePostModal() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="User">Personal Account</SelectItem>
+                  <SelectItem value="User">Personal account</SelectItem>
                   {ledProjects.map(p => (
                     <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
                   ))}
@@ -883,14 +883,14 @@ function CreatePostModal() {
             {postType === "Moment" && (
               <>
                 <MultiImageUpload value={mediaUrls} onChange={setMediaUrls} max={4} />
-                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Write a caption..." className="p-4 resize-none border-border" />
+                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Write a captio…" className="p-4 resize-none border-border" />
               </>
             )}
 
             {postType === "Collab" && (
               <>
-                <Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Collab Title (e.g. Need a Designer)" />
-                <Input value={tagsStr} onChange={e=>setTagsStr(e.target.value)} placeholder="Required Skills (comma separated)" />
+                <Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Collab title, e.g. Need a designer" />
+                <Input value={tagsStr} onChange={e=>setTagsStr(e.target.value)} placeholder="Skills you need, comma separated" />
                 <div className="flex items-center gap-4">
                   <label className="text-sm font-bold w-24">Expires in:</label>
                   <Select value={expiry} onValueChange={v => v && setExpiry(v)} items={{ "24h": "24 Hours", "48h": "48 Hours", "1w": "1 Week" }}>
@@ -904,19 +904,19 @@ function CreatePostModal() {
                     </SelectContent>
                   </Select>
                 </div>
-                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Project details..." className="p-4 min-h-[100px] resize-none" />
+                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Project detail…" className="p-4 min-h-[100px] resize-none" />
               </>
             )}
 
             {postType === "SUgram" && (
-              <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Start a discussion..." className="p-4 min-h-[150px] resize-none text-lg" />
+              <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Start a discussio…" className="p-4 min-h-[150px] resize-none text-lg" />
             )}
           </div>
 
           <div className="flex gap-2 justify-end pt-2">
             <Button variant="ghost" onClick={()=>setOpen(false)}>Cancel</Button>
             <Button disabled={loading} onClick={handlePost}>
-              {loading ? "Publishing..." : "Publish Post"}
+              {loading ? "Publishing…" : "Publish post"}
             </Button>
           </div>
         </div>

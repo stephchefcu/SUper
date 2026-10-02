@@ -250,7 +250,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
                           <Button type="button" variant="ghost" onClick={() => setModalOpen(false)}>
                             Cancel
                           </Button>
-                          <Button type="submit" disabled={applying}>
+                          <Button type="submit" disabled={applying} loading={applying}>
                             {applying ? "Sending…" : "Send application"}
                           </Button>
                         </div>

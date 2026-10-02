@@ -2,9 +2,10 @@ import * as React from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import { Loader2 } from "lucide-react"
 
 const buttonVariantsBase = cva(
-  "group/button btn-spring inline-flex shrink-0 items-center justify-center rounded-xl border border-transparent bg-clip-padding text-sm font-semibold whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button btn-spring inline-flex shrink-0 items-center justify-center rounded-xl border border-transparent bg-clip-padding text-sm font-semibold whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-busy:opacity-100! aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -43,17 +44,66 @@ function buttonVariants(props?: Parameters<typeof buttonVariantsBase>[0]) {
   return cn(buttonVariantsBase(props))
 }
 
+type ButtonProps = ButtonPrimitive.Props & VariantProps<typeof buttonVariantsBase> & {
+  loading?: boolean // shows the spinner and blocks clicks (for submit buttons driven by a form)
+}
+
+// Press feedback for actions that take a moment: when onClick returns a promise, the button ignores
+// further clicks until it settles, and shows a spinner (in place of its label, so the width holds)
+// if it takes longer than a blink. Nothing to wire up per button.
+const SPINNER_DELAY_MS = 150
+
 // forwardRef: base-ui triggers (Dialog, Popover) render a Button through their `render` prop and need
 // its DOM node to anchor popups and return focus.
-const Button = React.forwardRef<HTMLButtonElement, ButtonPrimitive.Props & VariantProps<typeof buttonVariantsBase>>(
-  function Button({ className, variant = "default", size = "default", ...props }, ref) {
+const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
+  function Button({ className, variant = "default", size = "default", loading = false, onClick, children, ...props }, ref) {
+    const [pending, setPending] = React.useState(false)
+    const [spinner, setSpinner] = React.useState(false)
+    const busy = React.useRef(false)
+    const mounted = React.useRef(true)
+    React.useEffect(() => {
+      mounted.current = true
+      return () => { mounted.current = false }
+    }, [])
+
+    const handleClick: ButtonPrimitive.Props["onClick"] = (event) => {
+      if (busy.current) {
+        event.preventDefault()
+        return
+      }
+      const result = onClick?.(event) as unknown
+      if (result && typeof (result as Promise<unknown>).then === "function") {
+        busy.current = true
+        setPending(true)
+        const timer = setTimeout(() => mounted.current && setSpinner(true), SPINNER_DELAY_MS)
+        ;(result as Promise<unknown>).finally(() => {
+          clearTimeout(timer)
+          busy.current = false
+          if (mounted.current) {
+            setPending(false)
+            setSpinner(false)
+          }
+        })
+      }
+    }
+
+    const showSpinner = loading || spinner
     return (
       <ButtonPrimitive
         ref={ref}
         data-slot="button"
-        className={buttonVariants({ variant, size, className })}
+        aria-busy={loading || pending || undefined}
+        className={buttonVariants({ variant, size, className: cn("relative", (loading || pending) && "pointer-events-none", className) })}
+        onClick={handleClick}
         {...props}
-      />
+      >
+        {showSpinner ? (
+          <>
+            <span className="invisible contents">{children}</span>
+            <Loader2 aria-hidden className="absolute inset-0 m-auto animate-spin" />
+          </>
+        ) : children}
+      </ButtonPrimitive>
     )
   }
 )

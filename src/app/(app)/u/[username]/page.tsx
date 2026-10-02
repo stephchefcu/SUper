@@ -19,7 +19,7 @@ export default function UsernameProfilePage({ params }: { params: { username: st
       .catch(() => setUid(null));
   }, [params.username, user]);
 
-  if (uid === undefined) return <div className="text-center py-24 font-bold text-muted-foreground">Loading...</div>;
+  if (uid === undefined) return <div className="text-center py-24 font-bold text-muted-foreground">Loadin…</div>;
   if (uid === null) return <div className="text-center py-24 font-bold">No student with that username.</div>;
   return <PublicProfile uid={uid} />;
 }
