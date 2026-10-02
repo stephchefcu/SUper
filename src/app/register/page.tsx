@@ -22,16 +22,13 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Redirect authenticated users away from registration
+  // Redirect signed-in users away from registration. While this page's own sign-up is running, the
+  // account exists a moment before its username is saved: wait instead of flashing /claim. If the
+  // username step fails, /claim is where the student picks another one.
   useEffect(() => {
-    if (!loading && user) {
-      if (!user.username) {
-        router.push("/claim");
-      } else {
-        router.push("/dashboard");
-      }
-    }
-  }, [user, loading, router]);
+    if (loading || !user || submitting) return;
+    router.push(user.username ? "/dashboard" : "/claim");
+  }, [user, loading, submitting, router]);
 
   const handleGoogleLogin = async () => {
     try {
