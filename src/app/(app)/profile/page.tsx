@@ -232,7 +232,7 @@ export default function ProfilePage() {
   const isAdmin = userData.role === "SuperAdmin" || user.role === "SuperAdmin";
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6 *:max-w-4xl">
       <ProfileCompletionCard score={completionScore} onAction={() => setTab("settings")} />
 
       {/* 1. Profile hero */}
@@ -288,17 +288,17 @@ export default function ProfilePage() {
 
       {/* 2. Tab Navigation Area */}
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="w-full gap-6">
-        <TabsList className="flex h-auto! w-full snap-x justify-start gap-2 overflow-x-auto bg-transparent p-0 no-scrollbar">
-          <TabsTrigger value="overview" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+        <TabsList className="w-full justify-start overflow-x-auto no-scrollbar sm:w-auto">
+          <TabsTrigger value="overview" className="flex-none [&_svg]:hidden sm:[&_svg]:block">
             Overview
           </TabsTrigger>
-          <TabsTrigger value="tickets" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+          <TabsTrigger value="tickets" className="flex-none [&_svg]:hidden sm:[&_svg]:block">
             <QrCode /> My tickets
           </TabsTrigger>
-          <TabsTrigger value="vault" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+          <TabsTrigger value="vault" className="flex-none [&_svg]:hidden sm:[&_svg]:block">
             <Bookmark /> Private Vault
           </TabsTrigger>
-          <TabsTrigger value="settings" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+          <TabsTrigger value="settings" className="flex-none [&_svg]:hidden sm:[&_svg]:block">
             <Settings /> Settings
           </TabsTrigger>
         </TabsList>

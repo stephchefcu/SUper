@@ -3198,23 +3198,27 @@ export const createComment = functions.https.onCall(reported('createComment', as
   const parentId = requireString(data?.parentId, 'parentId', 128, false);
   const parentName = requireString(data?.parentName, 'parentName', 100, false);
 
-  const post = await db.collection('posts').doc(postId).get();
+  // The lookups and the safety check don't depend on each other, so they run together (the check is
+  // the slow part).
+  const postRef = db.collection('posts').doc(postId);
+  const [post, parent, profileSnap, screening] = await Promise.all([
+    postRef.get(),
+    parentId ? postRef.collection('comments').doc(parentId).get() : Promise.resolve(null),
+    db.collection('users').doc(uid).get(),
+    screenText([content], { onBorderline: 'quarantine' }),
+  ]);
   if (!post.exists || post.data()?.isDeleted) {
     throw new functions.https.HttpsError('not-found', 'Post not found.');
   }
-  if (parentId) {
-    const parent = await post.ref.collection('comments').doc(parentId).get();
-    if (!parent.exists) throw new functions.https.HttpsError('not-found', 'Reply target not found.');
-  }
+  if (parent && !parent.exists) throw new functions.https.HttpsError('not-found', 'Reply target not found.');
 
-  const screening = await screenText([content], { onBorderline: 'quarantine' });
-
-  const profile = (await db.collection('users').doc(uid).get()).data() || {};
-  const commentRef = post.ref.collection('comments').doc();
+  const profile = profileSnap.data() || {};
+  const commentRef = postRef.collection('comments').doc();
   await commentRef.set({
     postId,
     authorId: uid,
     authorName: profile.fullName || profile.username || 'Student',
+    authorAvatar: profile.avatarUrl || null, // denormalized like authorName
     content,
     parentId: parentId || null,
     parentName: parentName || null,

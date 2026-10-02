@@ -179,10 +179,13 @@ function ChatInterface() {
     setEditingSessionId(null);
   };
 
+  // A ref, not just state: two Enters in the same moment would both see isGenerating === false.
+  const sendingRef = useRef(false);
   const handleSend = async (e?: React.FormEvent, presetPrompt?: string) => {
     if (e) e.preventDefault();
     const promptText = (presetPrompt || input).trim();
-    if (!promptText || tokens <= 0 || !user || isGenerating) return;
+    if (!promptText || tokens <= 0 || !user || isGenerating || sendingRef.current) return;
+    sendingRef.current = true;
 
     setInput("");
     setPendingText(promptText);
@@ -209,6 +212,7 @@ function ChatInterface() {
     } finally {
       setPendingText(null);
       setIsGenerating(false);
+      sendingRef.current = false;
     }
   };
 

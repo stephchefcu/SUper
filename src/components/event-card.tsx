@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { StorageImage } from "@/components/storage-image";
-import { Calendar as CalendarIcon, MapPin, QrCode, Video } from "lucide-react";
+import {
+  BookOpen, Calendar as CalendarIcon, CalendarDays, Code2, Cog, FlaskConical, HeartPulse, Landmark, MapPin,
+  MessagesSquare, Music, Palette, QrCode, Trophy, Users, Video, Wrench, type LucideIcon,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -24,10 +27,47 @@ export function eventPlace(event: EventLike) {
 }
 
 // Shown where an event or project has no cover image: a soft brand tint with the first letter.
-export function CoverPlaceholder({ label }: { label?: string }) {
+// Icon for an event without a cover photo, picked from words in its category (admin-editable list).
+const CATEGORY_ICONS: [RegExp, LucideIcon][] = [
+  [/robot|engineer|mechan/i, Cog],
+  [/tech|cod|program|software|comput|hack/i, Code2],
+  [/debate|speak|mun|discuss|talk/i, MessagesSquare],
+  [/workshop|build|make/i, Wrench],
+  [/sport|game|tournament|competi/i, Trophy],
+  [/art|design|photo|film/i, Palette],
+  [/music|band|choir|danc/i, Music],
+  [/science|research|bio|chem|physic|stem/i, FlaskConical],
+  [/health|medic|doctor/i, HeartPulse],
+  [/business|econom|finance|entrepren|law|politic/i, Landmark],
+  [/book|read|writ|literat|languag/i, BookOpen],
+  [/volunteer|social|community|meetup|network/i, Users],
+];
+
+// Three quiet patterns, chosen per title, so a page of photo-less events doesn't look copy-pasted.
+const PATTERNS = [
+  "radial-gradient(circle, var(--cover-ink) 1.4px, transparent 1.5px) 0 0 / 18px 18px",
+  "repeating-linear-gradient(135deg, var(--cover-ink) 0 1px, transparent 1px 13px)",
+  "linear-gradient(var(--cover-ink) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, var(--cover-ink) 1px, transparent 1px) 0 0 / 22px 22px",
+];
+
+function hash(text: string) {
+  let h = 0;
+  for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return Math.abs(h);
+}
+
+export function CoverPlaceholder({ label, category }: { label?: string; category?: string }) {
+  const Icon = CATEGORY_ICONS.find(([re]) => re.test(category || ""))?.[1] || CalendarDays;
+  const pattern = PATTERNS[hash(label || category || "") % PATTERNS.length];
   return (
-    <div className="absolute inset-0 flex items-center justify-center bg-linear-to-br from-primary/15 via-primary/5 to-secondary">
-      <span className="text-4xl font-bold text-primary/30 select-none">{(label || "S").trim().charAt(0).toUpperCase()}</span>
+    <div
+      aria-hidden
+      className="absolute inset-0 flex items-center justify-center"
+      style={{ ["--cover-ink" as string]: "color-mix(in oklab, var(--primary) 10%, transparent)", background: `${pattern}, color-mix(in oklab, var(--primary) 6%, var(--background))` }}
+    >
+      <span className="flex size-14 items-center justify-center rounded-2xl bg-background text-primary shadow-sm ring-1 ring-primary/10">
+        <Icon className="size-6" />
+      </span>
     </div>
   );
 }
@@ -48,7 +88,7 @@ export function EventCard({ event, ticketStatus, waitlistPosition, compact = fal
         {event.coverImageUrl ? (
           <StorageImage src={event.coverImageUrl} alt="" sizes="(max-width: 768px) 100vw, 400px" className="transition-transform duration-500 group-hover:scale-[1.03]" />
         ) : (
-          <CoverPlaceholder label={event.title} />
+          <CoverPlaceholder label={event.title} category={event.category} />
         )}
         {event.category && (
           <span className="absolute top-2.5 left-2.5 max-w-[80%] truncate rounded-full bg-background/90 px-2.5 py-1 text-xs font-semibold text-foreground backdrop-blur-xs">

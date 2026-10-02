@@ -124,7 +124,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
   };
 
   const handleJoin = async () => {
-    if (!user) return toast.error("Log in first!");
+    if (!user) return toast.error("Sign in first.");
     try {
       await httpsCallable(functions, "joinProject")({ projectId: params.id });
 
@@ -169,7 +169,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
   const visibleEvents = events.filter(ev => ev.status !== "Cancelled" && (ev.approvalStatus === "Approved" || userRole === "Leader"));
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 pb-16">
+    <div className="mx-auto max-w-6xl space-y-6 pb-16 *:max-w-4xl">
       <BackLink href="/projects" label="Projects" />
 
       {userRole === "Leader" && (

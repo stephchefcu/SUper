@@ -6,7 +6,8 @@ import { CoverPlaceholder } from "@/components/event-card";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon, BarChart3 } from "lucide-react";
+import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon, BarChart3, MoreHorizontal } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import Link from "next/link";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { doc, onSnapshot, getDoc } from "firebase/firestore";
@@ -36,6 +37,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
   const [waitlistStatus, setWaitlistStatus] = useState<boolean>(false);
   const [showMomentModal, setShowMomentModal] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [scanResult, setScanResult] = useState<{ success: boolean; message: string } | null>(null);
   const [isOrganizer, setIsOrganizer] = useState(false);
   const [hasPendingEdit, setHasPendingEdit] = useState(false);
@@ -199,7 +201,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
   const timeStr = dateObj.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
   return (
-    <div className="relative mx-auto max-w-5xl space-y-6">
+    <div className="relative mx-auto max-w-6xl space-y-6 *:max-w-5xl">
       <BackLink href="/events" label="Events" />
 
       {isOrganizer && event.approvalStatus === "Rejected" && (
@@ -231,10 +233,59 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
           <p className="text-muted-foreground">
             Hosted by <Link href={`/projects/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>
           </p>
-          {(isOrganizer || user?.role === "SuperAdmin") && event.approvalStatus === "Approved" && (
-            <Link href={`/events/${event.id}/insights`} className={buttonVariants({ variant: "outline", size: "sm", className: "w-fit" })}>
-              <BarChart3 data-icon="inline-start" /> Insights
-            </Link>
+          {/* Organizer tools: check-in first, then edit and insights; cancelling sits in the menu. */}
+          {(isOrganizer || user?.role === "SuperAdmin") && (
+            <div className="flex flex-wrap items-center gap-2">
+              {isOrganizer && event.status !== "Cancelled" && (
+                <Dialog open={scannerOpen} onOpenChange={setScannerOpen}>
+                  <DialogTrigger render={<Button size="sm">
+                      <Scan data-icon="inline-start" /> Check in guests
+                    </Button>} />
+                  <DialogContent className="overflow-hidden p-6 sm:max-w-md">
+                    <DialogHeader>
+                      <DialogTitle className="text-center text-lg font-bold">Scan a ticket</DialogTitle>
+                    </DialogHeader>
+                    {scannerOpen && (
+                      <QrScannerView
+                        eventId={event.id}
+                        onResult={(result) => setScanResult(result)}
+                      />
+                    )}
+                    {scanResult && (
+                      <div role="status" className={`rounded-xl p-3 text-center text-sm font-semibold ${scanResult.success ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
+                        {scanResult.message}
+                      </div>
+                    )}
+                  </DialogContent>
+                </Dialog>
+              )}
+              {isOrganizer && canEdit && (
+                <Link href={`/events/${event.id}/edit`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  {event.approvalStatus === "Rejected" ? "Edit and resubmit" : "Edit event"}
+                </Link>
+              )}
+              {event.approvalStatus === "Approved" && (
+                <Link href={`/events/${event.id}/insights`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  <BarChart3 data-icon="inline-start" /> Insights
+                </Link>
+              )}
+              {isOrganizer && event.status !== "Cancelled" && (
+                <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+                  <PopoverTrigger render={<Button variant="outline" size="icon-sm" className="size-9" aria-label="More actions">
+                      <MoreHorizontal />
+                    </Button>} />
+                  <PopoverContent align="end" className="w-52 p-1">
+                    <button
+                      type="button"
+                      onClick={() => { setMenuOpen(false); handleCancelEvent(); }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10"
+                    >
+                      <XCircle className="size-4" /> Cancel event
+                    </button>
+                  </PopoverContent>
+                </Popover>
+              )}
+            </div>
           )}
         </div>
 
@@ -242,7 +293,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
           {event.coverImageUrl ? (
             <StorageImage src={event.coverImageUrl} alt="" sizes="(max-width: 768px) 100vw, 480px" priority />
           ) : (
-            <CoverPlaceholder label={event.title} />
+            <CoverPlaceholder label={event.title} category={event.category} />
           )}
         </div>
       </div>
@@ -294,7 +345,8 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
         </section>
       </div>
 
-      {/* 4. Primary action: sticks to the bottom of the content column, above the mobile tab bar */}
+      {/* 4. Primary action for students: sticks to the bottom of the content column, above the mobile tab bar */}
+      {userContext !== "organizer" && event.status !== "Cancelled" && (
       <div className="sticky bottom-20 z-20 flex flex-wrap justify-center gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
 
         {user && checkingTicket ? (
@@ -359,44 +411,8 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
           </div>
         )}
 
-        {userContext === "organizer" && (
-          <>
-            <Dialog open={scannerOpen} onOpenChange={setScannerOpen}>
-              <DialogTrigger render={<Button size="lg" className="flex-1 sm:max-w-xs">
-                  <Scan data-icon="inline-start" /> Check in guests
-                </Button>} />
-              <DialogContent className="overflow-hidden p-6 sm:max-w-md">
-                <DialogHeader>
-                  <DialogTitle className="text-center text-lg font-bold">Scan a ticket</DialogTitle>
-                </DialogHeader>
-                {scannerOpen && (
-                  <QrScannerView
-                    eventId={event.id}
-                    onResult={(result) => setScanResult(result)}
-                  />
-                )}
-                {scanResult && (
-                  <div role="status" className={`rounded-xl p-3 text-center text-sm font-semibold ${scanResult.success ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
-                    {scanResult.message}
-                  </div>
-                )}
-              </DialogContent>
-            </Dialog>
-
-            {canEdit && (
-              <Link href={`/events/${event.id}/edit`} className={buttonVariants({ size: "lg", variant: "outline", className: "flex-1 sm:max-w-xs" })}>
-                {event.approvalStatus === "Rejected" ? "Edit and resubmit" : "Edit event"}
-              </Link>
-            )}
-
-            {event.status !== "Cancelled" && (
-              <Button size="lg" onClick={handleCancelEvent} variant="destructive" className="flex-1 sm:max-w-xs">
-                <XCircle data-icon="inline-start" /> Cancel event
-              </Button>
-            )}
-          </>
-        )}
       </div>
+      )}
 
       {/* Moment trigger modal on checkin */}
       <Dialog open={showMomentModal} onOpenChange={setShowMomentModal}>

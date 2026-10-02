@@ -46,7 +46,7 @@ export default function CreateProjectPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
-      toast.error("You must be logged in to create a project.");
+      toast.error("Sign in first.");
       return;
     }
     
@@ -76,7 +76,7 @@ export default function CreateProjectPage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6 *:max-w-3xl">
       <BackLink href="/projects" label="Projects" />
       <PageHeader title="Start a project" description="Launch your initiative. The SUper team reviews it before it goes live." />
 
