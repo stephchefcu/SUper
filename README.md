@@ -70,6 +70,7 @@ production only through the `deploy` job in `.github/workflows/ci.yml`, after th
 | Variable | Purpose |
 |---|---|
 | `NEXT_PUBLIC_FIREBASE_*` (API key, auth domain, project ID, storage bucket, sender ID, app ID) | Firebase web config (public by design) |
+| `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | The site's own domain (e.g. `super.example.org`), not `*.firebaseapp.com`: Google sign-in's helper pages are proxied there (`/__/auth`, see `next.config.mjs`), which phones need. For each environment, add `https://<domain>/__/auth/handler` to the authorized redirect URIs of the OAuth web client (Google Cloud console > APIs & Services > Credentials > Web client (auto created by Google Service)) and the domain to Firebase Auth > Settings > Authorized domains. |
 | `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | App Check (reCAPTCHA Enterprise). Without it every callable is rejected. |
 | `NEXT_PUBLIC_APPCHECK_DEBUG_TOKEN` | Local development only |
 | `NEXT_PUBLIC_SENTRY_DSN` | Browser and server error tracking (off when unset) |
