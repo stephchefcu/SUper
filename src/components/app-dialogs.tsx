@@ -29,7 +29,11 @@ export function confirmAction(options: ConfirmOptions): Promise<boolean> {
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 function fieldName(el: Field) {
-  const label = el.labels?.[0]?.textContent || el.getAttribute("aria-label") || el.getAttribute("placeholder") || "";
+  let label = el.labels?.[0]?.textContent || el.getAttribute("aria-label") || el.getAttribute("placeholder") || "";
+  // Hidden inputs behind custom controls (Select) have no label of their own: use the field's label.
+  for (let node = el.parentElement, depth = 0; !label && node && depth < 4; node = node.parentElement, depth++) {
+    label = node.querySelector("label")?.textContent || "";
+  }
   return label.replace(/\*/g, "").trim();
 }
 

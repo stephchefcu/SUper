@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { ImageUpload } from "@/components/image-upload";
 import { useSettings } from "@/lib/useSettings";
 import { BackLink, PageHeader } from "@/components/page-header";
+import { toPlainText } from "@/components/rich-text";
 
 export default function CreateProjectPage() {
   const { user } = useAuth();
@@ -44,10 +45,15 @@ export default function CreateProjectPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
-      toast.success("You must be logged in to create a project.");
+      toast.error("You must be logged in to create a project.");
       return;
     }
     
+    if (!toPlainText(description)) {
+      toast.error("Add a description: what the project is about and what you plan to do.");
+      return;
+    }
+
     setLoading(true);
     try {
       await startProject(user.uid, {
@@ -62,7 +68,7 @@ export default function CreateProjectPage() {
       router.push("/projects");
     } catch (error) {
       console.error(error);
-      toast.error("Failed to submit project.");
+      toast.error((error as Error)?.message || "Couldn't submit the project. Please try again.");
     } finally {
       setLoading(false);
     }

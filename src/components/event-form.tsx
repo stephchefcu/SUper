@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { ImageUpload } from "@/components/image-upload";
 import { useSettings } from "@/lib/useSettings";
 import { BackLink, PageHeader } from "@/components/page-header";
+import { toPlainText } from "@/components/rich-text";
 
 // View: Create Event Form. With editEventId it becomes the Edit Event form (Flow: Edit Event &
 // Re-approval): the host project is fixed and saving calls editEvent, which decides per field what
@@ -83,6 +84,11 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
       return;
     }
     
+    if (!toPlainText(description)) {
+      toast.error("Add a description: what happens at the event and who it's for.");
+      return;
+    }
+
     setLoading(true);
     try {
       if (!hostProjectId) {

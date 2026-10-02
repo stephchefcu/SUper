@@ -55,7 +55,7 @@ export default function ProfilePage() {
   const [avatarUrl, setAvatarUrl] = useState("");
   const [tab, setTab] = useState("overview");
   // notificationPrefs in /private/account; the server skips a notification type that is turned off
-  const [notificationPrefs, setNotificationPrefs] = useState({ eventReminders: true, applicationUpdates: true, collabRequests: true, mentions: true });
+  const [notificationPrefs, setNotificationPrefs] = useState({ eventReminders: true, applicationUpdates: true, collabRequests: true, mentions: true, comments: true });
   const [newPassword, setNewPassword] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState("");
@@ -119,6 +119,7 @@ export default function ProfilePage() {
         applicationUpdates: userData.notificationPrefs?.applicationUpdates ?? true,
         collabRequests: userData.notificationPrefs?.collabRequests ?? true,
         mentions: userData.notificationPrefs?.mentions ?? true,
+        comments: userData.notificationPrefs?.comments ?? true,
       });
     }
   }, [user, userData]);
@@ -440,6 +441,7 @@ export default function ProfilePage() {
                     ["applicationUpdates", "Application updates", "When a project accepts or declines your role application."],
                     ["collabRequests", "Collab requests", "When someone applies to one of your Collabs."],
                     ["mentions", "Mentions", "When someone @mentions you in a post or comment."],
+                    ["comments", "Comments and replies", "When someone comments on your post or replies to your comment."],
                   ] as const).map(([key, label, hint]) => (
                     <div key={key} className="flex items-center justify-between gap-4">
                       <div>
