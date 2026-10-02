@@ -5,6 +5,8 @@ import {
   onAuthStateChanged,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signInWithEmailAndPassword,
   setPersistence,
   browserLocalPersistence,
@@ -42,10 +44,35 @@ export interface AppUser {
  */
 export type AuthGateState = "loading" | "unauthenticated" | "suspended" | "pending_deletion" | "needs_username" | "needs_terms" | "ready";
 
+// Built-in browsers of other apps (Instagram, Facebook, TikTok, Android WebViews such as Telegram's,
+// iOS app web views): Google refuses to sign in there ("disallowed_useragent").
+function inAppBrowser() {
+  const ua = navigator.userAgent;
+  return /Instagram|FBAN|FBAV|FB_IAB|Line\/|Snapchat|musical_ly|TikTok|; wv\)/i.test(ua)
+    || (/iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua));
+}
+
+// Our own wording for Google sign-in failures, instead of Firebase's "auth/..." messages.
+export function googleSignInError(err: unknown): string {
+  const code = (err as { code?: string })?.code || "";
+  if (code === "app/in-app-browser") {
+    return "Google sign-in doesn't work in this app's built-in browser. Open the page in Chrome or Safari, or use your email.";
+  }
+  if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/user-cancelled") {
+    return "Google sign-in was closed before it finished. Try again.";
+  }
+  if (code === "auth/popup-blocked") return "Your browser blocked the Google window. Allow pop-ups for this site and try again.";
+  if (code === "auth/network-request-failed") return "No connection. Check your internet and try again.";
+  if (code === "auth/account-exists-with-different-credential") return "This email already has an account. Sign in with your email and password.";
+  if (code === "auth/user-disabled") return "This account has been disabled.";
+  return "Google sign-in didn't work. Try again, or use your email.";
+}
+
 interface AuthContextType {
   user: AppUser | null;
   loading: boolean;
   gateState: AuthGateState;
+  googleError: string; // from a phone's redirect sign-in, which reports back after the page reloads
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string, remember?: boolean) => Promise<void>;
   signUpWithEmail: (email: string, password: string, username: string) => Promise<void>;
@@ -57,6 +84,7 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
   gateState: "loading",
+  googleError: "",
   signInWithGoogle: async () => {},
   signInWithEmail: async () => {},
   signUpWithEmail: async () => {},
@@ -68,6 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [gateState, setGateState] = useState<AuthGateState>("loading");
+  const [googleError, setGoogleError] = useState("");
   const unsubUserDocRef = useRef<(() => void) | null>(null);
 
   /**
@@ -244,9 +273,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // A phone's redirect sign-in comes back here; the user itself arrives through onAuthStateChanged.
+  useEffect(() => {
+    getRedirectResult(auth).catch((err) => setGoogleError(googleSignInError(err)));
+  }, []);
+
+  // Phones and tablets: a full-page redirect. Their "pop-up" is a separate tab that often never
+  // reports back. Desktop keeps the pop-up. Either way the Google pages are served from our own
+  // domain (authDomain, proxied in next.config.mjs), so no third-party storage is involved.
   const signInWithGoogle = async () => {
+    if (inAppBrowser()) throw Object.assign(new Error("in-app browser"), { code: "app/in-app-browser" });
+    setGoogleError("");
     const provider = new GoogleAuthProvider();
-    await signInWithPopup(auth, provider);
+    provider.setCustomParameters({ prompt: "select_account" });
+    if (window.matchMedia("(pointer: coarse)").matches) await signInWithRedirect(auth, provider);
+    else await signInWithPopup(auth, provider);
   };
 
   // "Remember me" off: the session ends when the browser closes.
@@ -283,7 +324,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, gateState, signInWithGoogle, signInWithEmail, signUpWithEmail, logOut, reloadUser }}
+      value={{ user, loading, gateState, googleError, signInWithGoogle, signInWithEmail, signUpWithEmail, logOut, reloadUser }}
     >
       {children}
     </AuthContext.Provider>

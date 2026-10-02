@@ -14,7 +14,14 @@ const nextConfig = {
   // Shareable vanity URL (profileUrl = super.satashkent.uz/@username). A folder named @... would be a
   // parallel-route slot, so the route lives at /u/[username].
   async rewrites() {
-    return [{ source: '/@:username', destination: '/u/:username' }];
+    return [
+      { source: '/@:username', destination: '/u/:username' },
+      // Google sign-in runs on the site's own domain (NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN in
+      // apphosting.yaml): Firebase's sign-in helper pages are proxied from firebaseapp.com. With a
+      // firebaseapp.com authDomain, phones that partition third-party storage lose the result
+      // ("popup closed by user").
+      { source: '/__/auth/:path*', destination: `https://${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebaseapp.com/__/auth/:path*` },
+    ];
   },
   // Uploads are resized on demand to the displayed width and cached (see components/storage-image.tsx).
   // `unoptimized: false` must stay explicit: Firebase App Hosting's build adapter otherwise turns
