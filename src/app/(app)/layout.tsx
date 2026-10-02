@@ -15,6 +15,7 @@ import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
 import { toast } from "sonner";
 import { errorText } from "@/lib/errors";
+import { Wordmark, WORDMARK_CLASS } from "@/components/auth-shell";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, gateState, logOut, reloadUser } = useAuth();
@@ -195,7 +196,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <>
       <div className="relative flex h-16 shrink-0 items-center border-b border-border px-3">
         <Link href="/dashboard" aria-label="SUper home"
-          className={`px-2.5 text-2xl font-black tracking-tight whitespace-nowrap transition-opacity ${isCollapsed && canToggle ? "pointer-events-none opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>
+          className={`px-2.5 text-xl ${WORDMARK_CLASS} whitespace-nowrap transition-opacity ${isCollapsed && canToggle ? "pointer-events-none opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>
           <span className="text-primary">SU</span><span className={`transition-opacity ${isCollapsed ? "opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>per</span>
         </Link>
         {canToggle && (
@@ -272,8 +273,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top Header */}
         <header className="h-16 border-b border-border bg-white flex items-center justify-between md:justify-end px-4 md:px-6 gap-4">
-          <Link href="/dashboard" className="md:hidden text-xl font-black tracking-tight">
-            <span className="text-primary">SU</span>per
+          <Link href="/dashboard" aria-label="SUper home" className="md:hidden">
+            <Wordmark className="text-lg" />
           </Link>
           <div className="flex items-center gap-4">
             <Button 
@@ -331,7 +332,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 function FullScreenLoader() {
   return (
     <div className="flex h-screen items-center justify-center bg-background" aria-busy="true" aria-label="Loading">
-      <span className="animate-pulse text-3xl font-black tracking-tight"><span className="text-primary">SU</span>per</span>
+      <Wordmark className="animate-pulse text-3xl" />
     </div>
   );
 }

@@ -1,13 +1,21 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Unbounded } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+// The SUper wordmark only (see components/auth-shell.tsx Wordmark).
+const brand = Unbounded({ subsets: ["latin"], weight: "700", variable: "--font-unbounded" });
 
+const description = "Discover, build, and showcase your extracurricular portfolios.";
+
+// Link previews (Telegram, Instagram, iMessage) need absolute URLs: the site's own address.
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
   title: "SUper | Extracurriculars, reimagined",
-  description: "Discover, build, and showcase your extracurricular portfolios.",
+  description,
+  openGraph: { title: "SUper", description, siteName: "SUper", type: "website" },
+  twitter: { card: "summary_large_image", title: "SUper", description },
 };
 
 import { AuthProvider } from "@/components/auth-provider";
@@ -20,7 +28,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={cn("font-sans", inter.variable)}>
+    <html lang="en" className={cn("font-sans", inter.variable, brand.variable)}>
       <body className="antialiased min-h-screen bg-background text-foreground selection:bg-primary/20">
         <AuthProvider>
           {children}
