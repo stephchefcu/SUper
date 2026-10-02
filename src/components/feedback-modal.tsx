@@ -76,7 +76,7 @@ export function FeedbackModal({ open, onOpenChange }: { open: boolean, onOpenCha
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={isSubmitting || !category || !details}>
-            {isSubmitting ? "Submittin…" : "Submit Feedback"}
+            {isSubmitting ? "Submitting…" : "Send feedback"}
           </Button>
         </DialogFooter>
       </DialogContent>

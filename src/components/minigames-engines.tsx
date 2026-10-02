@@ -162,7 +162,7 @@ export function ReflexGame({ onGameOver }: { onGameOver: (score: number) => void
         className={`w-full max-w-sm h-64 rounded-3xl flex items-center justify-center cursor-pointer transition-colors shadow-xs border border-border select-none ${state === "ready" ? "bg-green-500" : state === "waiting" ? "bg-red-500" : "bg-secondary"}`}
       >
         <span className={`text-3xl font-black text-center p-4 ${state === "waiting" || state === "ready" ? "text-white" : "text-foreground"}`}>
-          {state === "waiting" ? "Wait for gree…" : state === "ready" ? "CLICK NOW!" : message}
+          {state === "waiting" ? "Wait for green…" : state === "ready" ? "CLICK NOW!" : message}
         </span>
       </div>
       {times.length > 0 && (

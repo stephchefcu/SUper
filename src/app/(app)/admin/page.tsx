@@ -263,7 +263,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
                 <>
                   <div className="bg-secondary/30 p-6 rounded-3xl border border-border">
                     <h3 className="mb-2 text-sm font-semibold text-muted-foreground">Admin pitch (private)</h3>
-                    <p className="font-medium whitespace-pre-wrap">{detail?.pitch || "Loadin…"}</p>
+                    <p className="font-medium whitespace-pre-wrap">{detail?.pitch || "Loading…"}</p>
                   </div>
                   <DetailRow label="Category" value={selected.category} />
                   <DetailRow label="Description" value={selected.description} html />
@@ -314,7 +314,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
                   value={note}
                   onChange={e => setNote(e.target.value)}
                   maxLength={2000}
-                  placeholder={mode === "reject" ? "Reason for rejection (sent to the student)..." : "Required fixes (sent to the student)..."}
+                  placeholder={mode === "reject" ? "Reason for rejection (sent to the student)…" : "Required fixes (sent to the student)…"}
                   className="p-4 min-h-[90px]"
                 />
               )}
@@ -482,7 +482,7 @@ function UserDirectory() {
             value={search}
             onChange={e => setSearch(e.target.value)}
             onKeyDown={e => e.key === "Enter" && runSearch()}
-            placeholder={searchMode === "name" ? "Search by full name (starts with)..." : "Search by exact emai…"}
+            placeholder={searchMode === "name" ? "Search by full name (starts with)…" : "Search by exact email…"}
             className="pl-12"
           />
         </div>
@@ -500,7 +500,7 @@ function UserDirectory() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {loading && <tr><td colSpan={5} className="p-8 text-center font-bold text-muted-foreground">Loading director…</td></tr>}
+            {loading && <tr><td colSpan={5} className="p-8 text-center font-bold text-muted-foreground">Loading directory…</td></tr>}
             {!loading && users.length === 0 && <tr><td colSpan={5} className="p-8 text-center font-bold text-muted-foreground">No users found.</td></tr>}
             {!loading && users.map(u => (
               <tr key={u.id} onClick={() => setSelected(u)} className="hover:bg-secondary/20 cursor-pointer">
@@ -598,7 +598,7 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
           </Button>
         ) : role !== "SuperAdmin" && (
           <div className="space-y-2">
-            <Textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder="Reason category (shown to the user on the suspended screen)..." />
+            <Textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder="Reason category (shown to the user on the suspended screen)…" />
             <Button onClick={suspend} disabled={busy || !reason.trim()} className="w-full bg-destructive text-white hover:bg-destructive/90">
               <Ban className="w-4 h-4 mr-2" /> Suspend Account
             </Button>
@@ -658,7 +658,7 @@ function ContentQueue({ mode }: { mode: "reported" | "quarantine" }) {
           ? "Posts and comments students have reported. Repeat offenders can be suspended from the User Directory."
           : "Posts and comments held by the automated safety pipeline. They are visible only to their author until you decide."}
       </p>
-      {loading ? <p className="text-center font-bold text-muted-foreground">Loadin…</p>
+      {loading ? <p className="text-center font-bold text-muted-foreground">Loading…</p>
         : items.length === 0 ? <p className="text-center font-bold text-muted-foreground py-8">Nothing to review.</p>
         : items.map(item => (
           <div key={`${item._kind}-${item.id}`} className="border border-border p-4 rounded-2xl space-y-3">
@@ -729,7 +729,7 @@ function SafetyAlertsView({ onChange }: { onChange: () => void }) {
         Follow the school&apos;s safeguarding procedure. Only the flagged message is shown, never the rest of the chat.
       </div>
       <Segmented value={status} onChange={setStatus} className="w-fit" options={[{ value: "Open", label: "Open" }, { value: "Reviewed", label: "Reviewed" }]} />
-      {loading ? <p className="text-center font-bold text-muted-foreground">Loadin…</p>
+      {loading ? <p className="text-center font-bold text-muted-foreground">Loading…</p>
         : alerts.length === 0 ? <p className="text-center font-bold text-muted-foreground py-8">No {status.toLowerCase()} alerts.</p>
         : (
           <div className="space-y-2">
@@ -761,7 +761,7 @@ function SafetyAlertsView({ onChange }: { onChange: () => void }) {
             </div>
             {opened.status === "Open" ? (
               <>
-                <Textarea value={note} onChange={e => setNote(e.target.value)} maxLength={2000} placeholder="Optional note (e.g. who was contacted)..." />
+                <Textarea value={note} onChange={e => setNote(e.target.value)} maxLength={2000} placeholder="Optional note (e.g. who was contacted)…" />
                 <Button onClick={markReviewed} className="w-full">Mark reviewed</Button>
               </>
             ) : opened.adminNote && (
@@ -865,7 +865,7 @@ function FeedbackInboxView() {
             </div>
             <div className="p-6 border-t border-border space-y-3">
               {selected.status !== "Resolved" && (
-                <Textarea value={reply} onChange={e => setReply(e.target.value)} maxLength={1000} placeholder="Reply (sent to the student's notifications)..." />
+                <Textarea value={reply} onChange={e => setReply(e.target.value)} maxLength={1000} placeholder="Reply (sent to the student's notifications)…" />
               )}
               <div className="flex justify-end gap-3">
                 {selected.status === "Resolved" ? (
@@ -1240,7 +1240,7 @@ function BroadcastCenterView() {
         </div>
         <Segmented value={type} onChange={setType} options={[{ value: "FeatureUpdate", label: "Update" }, { value: "Maintenance", label: "Maintenance" }, { value: "Alert", label: "Alert" }]} />
         <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={120} placeholder="Headline" />
-        <Textarea value={message} onChange={e => setMessage(e.target.value)} maxLength={2000} placeholder="Write your announcemen…" className="min-h-[120px]" />
+        <Textarea value={message} onChange={e => setMessage(e.target.value)} maxLength={2000} placeholder="Write your announcement…" className="min-h-[120px]" />
         <Input value={linkUrl} onChange={e => setLinkUrl(e.target.value)} maxLength={500} placeholder="Optional link (e.g. /events)" />
         <div className="flex flex-wrap items-center gap-6 text-sm font-bold">
           <label className="flex items-center gap-2">

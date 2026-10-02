@@ -170,7 +170,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </p>
         <div className="flex gap-3 mt-8">
           <Button onClick={acceptTerms} disabled={acceptingTerms}>
-            {acceptingTerms ? "Savin…" : "Accept"}
+            {acceptingTerms ? "Saving…" : "Accept"}
           </Button>
           <Button onClick={logOut} variant="ghost" className="text-destructive hover:text-destructive hover:bg-destructive/10">
             <LogOut className="w-4 h-4 mr-2" /> Log Out

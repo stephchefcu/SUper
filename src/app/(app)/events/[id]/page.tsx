@@ -111,7 +111,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
       .catch(() => setHasPendingEdit(false));
   }, [isOrganizer, params.id]);
 
-  if (!event) return <div className="text-center p-24 font-bold text-muted-foreground">Loading even…</div>;
+  if (!event) return <div className="text-center p-24 font-bold text-muted-foreground">Loading event…</div>;
 
   const registeredAttendees = event.registeredCount || 0;
   // Public "Who's Coming" stack, trigger-maintained; the attendee list itself is private
@@ -552,7 +552,7 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
     <div className="space-y-4">
       <textarea 
         className="w-full p-4 border border-border rounded-xl resize-none focus:outline-hidden focus:ring-2 focus:ring-primary h-32"
-        placeholder={`Had a great time at ${eventTitle}! Share your thought…`}
+        placeholder={`Had a great time at ${eventTitle}! Share your thoughts…`}
         value={content}
         onChange={(e) => setContent(e.target.value)}
       />
@@ -561,7 +561,7 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
           Skip
         </Button>
         <Button onClick={handlePost} className="flex-1" disabled={loading}>
-          {loading ? 'Postin…' : 'Post Moment'}
+          {loading ? 'Posting…' : 'Post Moment'}
         </Button>
       </div>
     </div>

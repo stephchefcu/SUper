@@ -518,7 +518,7 @@ function ChatInterface() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               maxLength={2000}
-              placeholder={tokens <= 0 ? "You have used all your AI Sparks for today." : "Message MindSpar…"}
+              placeholder={tokens <= 0 ? "You have used all your AI Sparks for today." : "Message MindSpark…"}
               className="h-16 pl-6 pr-16 bg-secondary border-transparent focus-visible:ring-primary focus-visible:bg-white transition-colors text-base font-medium shadow-inner"
               disabled={isGenerating || tokens <= 0}
             />
@@ -572,7 +572,7 @@ function ChatInterface() {
             )}
             <div className="flex gap-3 pt-2">
               <Button onClick={shareReport} disabled={sharing} className="flex-1">
-                {sharing ? "Sharin…" : "Share to Community Feed"}
+                {sharing ? "Sharing…" : "Share to Community"}
               </Button>
               <Button onClick={() => setReport(null)} variant="outline">
                 Close
@@ -600,7 +600,7 @@ const PERSONA_BLURBS: Record<string, string> = {
 
 export default function MindSparkChatPage() {
   return (
-    <Suspense fallback={<div className="flex items-center justify-center h-[calc(100vh-8rem)] text-muted-foreground font-bold">Loading A…</div>}>
+    <Suspense fallback={<div className="flex items-center justify-center h-[calc(100vh-8rem)] text-muted-foreground font-bold">Loading AI…</div>}>
       <ChatInterface />
     </Suspense>
   );

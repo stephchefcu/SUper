@@ -414,7 +414,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
               </DialogHeader>
               <div className="space-y-4 py-4">
                 <p className="text-sm text-muted-foreground font-medium">Let them know why you are a good fit for this!</p>
-                <Textarea value={pitch} onChange={e=>setPitch(e.target.value)} maxLength={280} className="p-4 min-h-[120px] resize-none" placeholder="Short pitc…" />
+                <Textarea value={pitch} onChange={e=>setPitch(e.target.value)} maxLength={280} className="p-4 min-h-[120px] resize-none" placeholder="Short pitch…" />
                 <div className="flex justify-end gap-2">
                   <Button variant="ghost" onClick={()=>setModalOpen(false)}>Cancel</Button>
                   <Button onClick={handleApply} disabled={applying || !pitch}>
@@ -610,7 +610,7 @@ function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: bo
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button onClick={save} disabled={saving || !content.trim() || (post.postType === "Collab" && !title.trim())}>
-              {saving ? "Savin…" : "Save"}
+              {saving ? "Saving…" : "Save"}
             </Button>
           </div>
         </div>
@@ -767,7 +767,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
             </div>
           )}
           <div className="flex items-center gap-2">
-            <Input ref={inputRef} value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="Write a commen…" className="flex-1" onKeyDown={(e) => { if(e.key === 'Enter') handleSend(); }} />
+            <Input ref={inputRef} value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="Write a comment…" className="flex-1" onKeyDown={(e) => { if(e.key === 'Enter') handleSend(); }} />
             <Button onClick={handleSend} size="icon" className="w-12 h-12 rounded-2xl bg-primary text-primary-foreground hover:bg-primary/90 shrink-0">
               <Send className="w-5 h-5" />
             </Button>
@@ -883,7 +883,7 @@ function CreatePostModal() {
             {postType === "Moment" && (
               <>
                 <MultiImageUpload value={mediaUrls} onChange={setMediaUrls} max={4} />
-                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Write a captio…" className="p-4 resize-none border-border" />
+                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Write a caption…" className="p-4 resize-none border-border" />
               </>
             )}
 
@@ -904,12 +904,12 @@ function CreatePostModal() {
                     </SelectContent>
                   </Select>
                 </div>
-                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Project detail…" className="p-4 min-h-[100px] resize-none" />
+                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Project details…" className="p-4 min-h-[100px] resize-none" />
               </>
             )}
 
             {postType === "SUgram" && (
-              <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Start a discussio…" className="p-4 min-h-[150px] resize-none text-lg" />
+              <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Start a discussion…" className="p-4 min-h-[150px] resize-none text-lg" />
             )}
           </div>
 

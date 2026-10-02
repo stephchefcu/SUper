@@ -66,7 +66,7 @@ export function LegalDocument({ kind, initial }: { kind: LegalKind; initial?: Le
           {failed ? (
             <p className="text-muted-foreground font-medium">This page could not be loaded. Please try again later.</p>
           ) : !data ? (
-            <p className="text-muted-foreground font-medium">Loadin…</p>
+            <p className="text-muted-foreground font-medium">Loading…</p>
           ) : data.bodyMarkdown ? (
             <LegalMarkdown markdown={data.bodyMarkdown} />
           ) : (

@@ -429,7 +429,7 @@ export default function ProfilePage() {
                     type="password"
                     value={newPassword}
                     onChange={e=>setNewPassword(e.target.value)}
-                    placeholder="Enter new password to chang…"
+                    placeholder="Enter new password to change…"
                     className="rounded-full"
                   />
                   <p className="text-xs text-muted-foreground font-medium pl-2">Leave blank if you don&apos;t want to change your password. Note: Only applies to email/password logins.</p>
@@ -471,7 +471,7 @@ export default function ProfilePage() {
             </div>
             <div className="space-y-2">
               <label className="text-sm font-bold">Bio</label>
-              <Textarea value={bio} onChange={e=>setBio(e.target.value)} placeholder="Aspiring software enginee…" className="p-4 min-h-[100px] resize-none" />
+              <Textarea value={bio} onChange={e=>setBio(e.target.value)} placeholder="Aspiring software engineer…" className="p-4 min-h-[100px] resize-none" />
             </div>
           </section>
 
@@ -605,7 +605,7 @@ export default function ProfilePage() {
                   disabled={deleting || deleteConfirm.trim().toLowerCase() !== (user?.username || "") || (usesPassword && !deletePassword)}
                   className="bg-destructive text-white hover:bg-destructive/90"
                 >
-                  {deleting ? "Deletin…" : usesPassword ? "Delete my account" : "Confirm with Google & delete"}
+                  {deleting ? "Deleting…" : usesPassword ? "Delete my account" : "Confirm with Google & delete"}
                 </Button>
               </DialogFooter>
             </DialogContent>
