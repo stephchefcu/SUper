@@ -18,6 +18,7 @@ import { ProjectTile, EmptyNote } from "@/components/project-tile";
 import { Badge } from "@/components/ui/badge";
 import { StorageImage } from "@/components/storage-image";
 import { MediaCarousel } from "@/components/media-carousel";
+import { errorText } from "@/lib/errors";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
@@ -97,7 +98,7 @@ export function PublicProfile({ uid }: { uid: string }) {
       setFollowing(res.data.following);
       setProfile(p => p && { ...p, followersCount: Math.max(0, (p.followersCount || 0) + (res.data.following ? 1 : -1)) });
     } catch (e) {
-      toast.error((e as Error).message || "Could not update follow.");
+      toast.error(errorText(e, "Could not update follow."));
     } finally {
       setFollowBusy(false);
     }

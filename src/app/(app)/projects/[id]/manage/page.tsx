@@ -18,6 +18,7 @@ import { confirmAction } from "@/components/app-dialogs";
 import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
 import { StorageImage } from "@/components/storage-image";
 import { ReviewStatus } from "@/components/review-status";
+import { errorText } from "@/lib/errors";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -124,7 +125,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
       return res.data || {};
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
-      toast.error(e?.message || "Something went wrong.");
+      toast.error(errorText(e, "Something went wrong."));
       return false;
     }
   };
@@ -236,7 +237,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
         toast.success("Project archived.");
         router.push("/projects");
       } catch (e) {
-        toast.error("Failed to archive: " + (e as Error).message);
+        toast.error(errorText(e, "Couldn't archive the project. Try again."));
       }
     }
   };

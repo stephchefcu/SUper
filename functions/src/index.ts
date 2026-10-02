@@ -2285,11 +2285,14 @@ interface ScreeningResult {
   quarantine: boolean;
   reason?: string;
   scores?: ModerationScores;
+  unchecked?: boolean; // the classifier was unavailable; only the blocklist and contact filter ran
 }
 
-// onBorderline 'quarantine' (posts, comments): scores 0.40-0.69 publish with isQuarantined for human
-// review, and a classifier outage also quarantines (fail closed). 'reject' (everything else): borderline
-// text and classifier outages are rejected. classify: false skips the classifier (structured links).
+// onBorderline 'quarantine' (posts, comments, public the moment they're saved): scores 0.40-0.69
+// publish with isQuarantined for human review, and a classifier outage also quarantines (fail closed).
+// 'reject' (everything else): borderline text is rejected, but a classifier outage does not block the
+// save. Those fields are short, or reviewed anyway (projects and events wait for admin approval), and
+// the blocklist and contact filter above still apply. classify: false skips the classifier (links).
 async function screenText(
   texts: string[],
   options: { allowContacts?: boolean; onBorderline?: 'quarantine' | 'reject'; classify?: boolean } = {},
@@ -2313,7 +2316,7 @@ async function screenText(
   } catch (e) {
     console.error('moderateText failed', e);
     if (quarantineMode) return { quarantine: true, reason: 'Classifier unavailable' };
-    throw new functions.https.HttpsError('unavailable', "We couldn't check this content right now. Please try again in a minute.");
+    return { quarantine: false, unchecked: true };
   }
 
   const top = topScore(scores);

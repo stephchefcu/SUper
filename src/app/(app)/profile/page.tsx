@@ -27,6 +27,7 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { StorageImage } from "@/components/storage-image";
 import { stripMarkdown } from "@/lib/text";
+import { errorText } from "@/lib/errors";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -87,7 +88,7 @@ export default function ProfilePage() {
       const err = e as { code?: string; message?: string; details?: { projects?: { id: string; name: string }[] } };
       if (err.details?.projects?.length) setBlockingProjects(err.details.projects);
       const wrongPassword = err.code === "auth/wrong-password" || err.code === "auth/invalid-credential";
-      toast.error(wrongPassword ? "That password is not correct." : err.message || "Could not delete your account.");
+      toast.error(wrongPassword ? "That password is not correct." : errorText(err, "Could not delete your account."));
     } finally {
       setDeleting(false);
     }
@@ -218,7 +219,7 @@ export default function ProfilePage() {
       if ((e as { code?: string })?.code === 'auth/requires-recent-login') {
         toast.error("Changing password requires a recent login. Please log out and log back in.");
       } else {
-        toast.error("Failed to save settings: " + (e as Error)?.message);
+        toast.error(errorText(e, "Couldn't save your settings. Try again in a minute."));
       }
     } finally {
       setSaving(false);
