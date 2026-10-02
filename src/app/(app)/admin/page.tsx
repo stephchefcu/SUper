@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { ShieldCheck, Users, MessageSquare, Settings as SettingsIcon, Megaphone, Check, Ban, Search, MessageCircle, AlertCircle, X, Plus, RotateCcw, Archive } from "lucide-react";
+import { BarChart3, ShieldCheck, Users, MessageSquare, Settings as SettingsIcon, Megaphone, Check, Ban, Search, MessageCircle, AlertCircle, X, Plus, RotateCcw, Archive } from "lucide-react";
 import { db, functions } from "@/lib/firebase";
 import {
   collection, collectionGroup, query, where, getDocs, doc, orderBy, getDoc, startAfter, limit as dbLimit,
@@ -22,6 +22,7 @@ import { LegalMarkdown } from "@/components/legal-document";
 import { confirmAction } from "@/components/app-dialogs";
 import { StorageImage } from "@/components/storage-image";
 import { errorText } from "@/lib/errors";
+import { AdminInsightsView } from "@/components/admin-insights";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDoc = { id: string; [key: string]: any };
@@ -43,7 +44,7 @@ async function callAdmin<T = unknown>(name: string, payload: Record<string, unkn
 const fmtDate = (v: unknown) => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ms = typeof v === "number" ? v : (v as any)?.toMillis?.();
-  return ms ? new Date(ms).toLocaleString() : "-";
+  return ms ? new Date(ms).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "-";
 };
 
 const TAB_CLASS = (active: boolean) =>
@@ -85,6 +86,7 @@ export default function AdminDashboardPage() {
 
   const tabs = [
     { id: "approvals", label: "Approvals", icon: ShieldCheck, badge: pendingCount },
+    { id: "insights", label: "Insights", icon: BarChart3, badge: 0 },
     { id: "users", label: "Users & safety", icon: Users, badge: openAlerts },
     { id: "feedback", label: "Feedback", icon: MessageSquare, badge: 0 },
     { id: "settings", label: "Settings", icon: SettingsIcon, badge: 0 },
@@ -109,6 +111,7 @@ export default function AdminDashboardPage() {
         {/* Content */}
         <div className="min-h-[70vh] min-w-0 overflow-hidden rounded-2xl border border-border bg-card">
           {activeTab === "approvals" && <ApprovalsView onChange={refreshBadges} />}
+          {activeTab === "insights" && <AdminInsightsView />}
           {activeTab === "users" && <UsersAndModerationView onChange={refreshBadges} />}
           {activeTab === "feedback" && <FeedbackInboxView />}
           {activeTab === "settings" && <SystemSettingsView />}
@@ -237,7 +240,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
               <p className="text-xs text-muted-foreground font-medium mt-1">{fmtDate(item.createdAt || item.submittedAt)}</p>
             </button>
           ))}
-          {hasMore && <Button variant="ghost" onClick={() => load(true)} className="w-full">Load More</Button>}
+          {hasMore && <Button variant="ghost" onClick={() => load(true)} className="w-full">Load more</Button>}
         </div>
       </div>
 
@@ -263,7 +266,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
                 <>
                   <div className="bg-secondary/30 p-6 rounded-3xl border border-border">
                     <h3 className="mb-2 text-sm font-semibold text-muted-foreground">Admin pitch (private)</h3>
-                    <p className="font-medium whitespace-pre-wrap">{detail?.pitch || "Loading..."}</p>
+                    <p className="font-medium whitespace-pre-wrap">{detail?.pitch || "Loading…"}</p>
                   </div>
                   <DetailRow label="Category" value={selected.category} />
                   <DetailRow label="Description" value={selected.description} html />
@@ -314,7 +317,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
                   value={note}
                   onChange={e => setNote(e.target.value)}
                   maxLength={2000}
-                  placeholder={mode === "reject" ? "Reason for rejection (sent to the student)..." : "Required fixes (sent to the student)..."}
+                  placeholder={mode === "reject" ? "Reason for rejection (sent to the student)…" : "Required fixes (sent to the student)…"}
                   className="p-4 min-h-[90px]"
                 />
               )}
@@ -323,7 +326,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
                   <>
                     <Button onClick={() => { setMode(null); setNote(""); }} variant="ghost">Cancel</Button>
                     <Button onClick={() => decide(mode)} disabled={busy || !note.trim()} className="flex-1">
-                      {mode === "reject" ? "Confirm Rejection" : "Send Request"}
+                      {mode === "reject" ? "Confirm rejection" : "Send request"}
                     </Button>
                   </>
                 ) : (
@@ -369,10 +372,10 @@ function DetailRow({ label, value, html }: { label: string; value?: string; html
 function UsersAndModerationView({ onChange }: { onChange: () => void }) {
   const [sub, setSub] = useState<"users" | "reported" | "quarantine" | "safety">("users");
   const subs = [
-    { id: "users", label: "User Directory" },
-    { id: "reported", label: "Reported Content" },
-    { id: "quarantine", label: "Quarantine Queue" },
-    { id: "safety", label: "Safety Alerts" },
+    { id: "users", label: "User directory" },
+    { id: "reported", label: "Reported content" },
+    { id: "quarantine", label: "Quarantine queue" },
+    { id: "safety", label: "Safety alerts" },
   ] as const;
   return (
     <div className="flex flex-col h-full">
@@ -482,7 +485,7 @@ function UserDirectory() {
             value={search}
             onChange={e => setSearch(e.target.value)}
             onKeyDown={e => e.key === "Enter" && runSearch()}
-            placeholder={searchMode === "name" ? "Search by full name (starts with)..." : "Search by exact email..."}
+            placeholder={searchMode === "name" ? "Search by full name (starts with)…" : "Search by exact email…"}
             className="pl-12"
           />
         </div>
@@ -500,7 +503,7 @@ function UserDirectory() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {loading && <tr><td colSpan={5} className="p-8 text-center font-bold text-muted-foreground">Loading directory...</td></tr>}
+            {loading && <tr><td colSpan={5} className="p-8 text-center font-bold text-muted-foreground">Loading directory…</td></tr>}
             {!loading && users.length === 0 && <tr><td colSpan={5} className="p-8 text-center font-bold text-muted-foreground">No users found.</td></tr>}
             {!loading && users.map(u => (
               <tr key={u.id} onClick={() => setSelected(u)} className="hover:bg-secondary/20 cursor-pointer">
@@ -598,7 +601,7 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
           </Button>
         ) : role !== "SuperAdmin" && (
           <div className="space-y-2">
-            <Textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder="Reason category (shown to the user on the suspended screen)..." />
+            <Textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder="Reason category (shown to the user on the suspended screen)…" />
             <Button onClick={suspend} disabled={busy || !reason.trim()} className="w-full bg-destructive text-white hover:bg-destructive/90">
               <Ban className="w-4 h-4 mr-2" /> Suspend Account
             </Button>
@@ -658,7 +661,7 @@ function ContentQueue({ mode }: { mode: "reported" | "quarantine" }) {
           ? "Posts and comments students have reported. Repeat offenders can be suspended from the User Directory."
           : "Posts and comments held by the automated safety pipeline. They are visible only to their author until you decide."}
       </p>
-      {loading ? <p className="text-center font-bold text-muted-foreground">Loading...</p>
+      {loading ? <p className="text-center font-bold text-muted-foreground">Loading…</p>
         : items.length === 0 ? <p className="text-center font-bold text-muted-foreground py-8">Nothing to review.</p>
         : items.map(item => (
           <div key={`${item._kind}-${item.id}`} className="border border-border p-4 rounded-2xl space-y-3">
@@ -678,7 +681,7 @@ function ContentQueue({ mode }: { mode: "reported" | "quarantine" }) {
             )}
             <div className="flex gap-2">
               {mode === "reported"
-                ? <Button size="sm" variant="outline" onClick={() => act(item, "dismissReports")}>Dismiss Reports</Button>
+                ? <Button size="sm" variant="outline" onClick={() => act(item, "dismissReports")}>Dismiss reports</Button>
                 : <Button size="sm" variant="outline" onClick={() => act(item, "approveQuarantine")}><Check className="w-4 h-4 mr-1" /> Approve</Button>}
               <Button size="sm" onClick={() => act(item, "delete")} className="bg-destructive text-white hover:bg-destructive/90">Delete</Button>
             </div>
@@ -729,7 +732,7 @@ function SafetyAlertsView({ onChange }: { onChange: () => void }) {
         Follow the school&apos;s safeguarding procedure. Only the flagged message is shown, never the rest of the chat.
       </div>
       <Segmented value={status} onChange={setStatus} className="w-fit" options={[{ value: "Open", label: "Open" }, { value: "Reviewed", label: "Reviewed" }]} />
-      {loading ? <p className="text-center font-bold text-muted-foreground">Loading...</p>
+      {loading ? <p className="text-center font-bold text-muted-foreground">Loading…</p>
         : alerts.length === 0 ? <p className="text-center font-bold text-muted-foreground py-8">No {status.toLowerCase()} alerts.</p>
         : (
           <div className="space-y-2">
@@ -761,8 +764,8 @@ function SafetyAlertsView({ onChange }: { onChange: () => void }) {
             </div>
             {opened.status === "Open" ? (
               <>
-                <Textarea value={note} onChange={e => setNote(e.target.value)} maxLength={2000} placeholder="Optional note (e.g. who was contacted)..." />
-                <Button onClick={markReviewed} className="w-full">Mark Reviewed</Button>
+                <Textarea value={note} onChange={e => setNote(e.target.value)} maxLength={2000} placeholder="Optional note (e.g. who was contacted)…" />
+                <Button onClick={markReviewed} className="w-full">Mark reviewed</Button>
               </>
             ) : opened.adminNote && (
               <p className="text-sm"><span className="font-bold">Note:</span> {opened.adminNote}</p>
@@ -865,7 +868,7 @@ function FeedbackInboxView() {
             </div>
             <div className="p-6 border-t border-border space-y-3">
               {selected.status !== "Resolved" && (
-                <Textarea value={reply} onChange={e => setReply(e.target.value)} maxLength={1000} placeholder="Reply (sent to the student's notifications)..." />
+                <Textarea value={reply} onChange={e => setReply(e.target.value)} maxLength={1000} placeholder="Reply (sent to the student's notifications)…" />
               )}
               <div className="flex justify-end gap-3">
                 {selected.status === "Resolved" ? (
@@ -891,20 +894,20 @@ function FeedbackInboxView() {
 // System Settings: taxonomy (Active / Retired), Safety Resources, AI Models, Blocklist
 // ---------------------------------------------------------
 const TAXONOMY_TABS = [
-  { id: "projectCategories", label: "Project Categories" },
-  { id: "eventTags", label: "Event Tags" },
-  { id: "majors", label: "Intended Majors" },
+  { id: "projectCategories", label: "Project categories" },
+  { id: "eventTags", label: "Event tags" },
+  { id: "majors", label: "Intended majors" },
   { id: "skills", label: "Skills" },
-  { id: "universities", label: "Dream Universities" },
+  { id: "universities", label: "Dream universities" },
 ];
 
 function SystemSettingsView() {
   const [tab, setTab] = useState("projectCategories");
-  const tabs = [...TAXONOMY_TABS, { id: "helplines", label: "Safety Resources" }, { id: "ai", label: "AI Models" }, { id: "moderation", label: "Blocklist" }, { id: "legal", label: "Legal" }];
+  const tabs = [...TAXONOMY_TABS, { id: "helplines", label: "Safety resources" }, { id: "ai", label: "AI models" }, { id: "moderation", label: "Blocklist" }, { id: "legal", label: "Legal" }];
   return (
     <div className="p-6 space-y-6">
       <div>
-        <h2 className="text-xl font-bold tracking-tight">System Settings</h2>
+        <h2 className="text-xl font-bold tracking-tight">System settings</h2>
         <p className="text-sm text-muted-foreground">Change the app&apos;s lists and safety settings without a release.</p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -1139,7 +1142,7 @@ function BlocklistEditor() {
         swaps (&quot;sh1t&quot;, &quot;a$$&quot;) and spelled-out words (&quot;f.u.c.k&quot;) are handled automatically.
       </p>
       <Textarea value={text} onChange={e => setText(e.target.value)} className="min-h-[300px] font-mono text-sm" />
-      <Button onClick={save}>Save Blocklist</Button>
+      <Button onClick={save}>Save blocklist</Button>
     </div>
   );
 }
@@ -1235,12 +1238,12 @@ function BroadcastCenterView() {
     <div className="flex flex-col xl:flex-row xl:divide-x divide-border">
       <div className="xl:w-1/2 p-8 space-y-5">
         <div>
-          <h2 className="mb-1 text-xl font-bold tracking-tight">Global Broadcasts</h2>
+          <h2 className="mb-1 text-xl font-bold tracking-tight">Global broadcasts</h2>
           <p className="text-muted-foreground font-medium text-sm">One announcement document that every app reads on startup.</p>
         </div>
         <Segmented value={type} onChange={setType} options={[{ value: "FeatureUpdate", label: "Update" }, { value: "Maintenance", label: "Maintenance" }, { value: "Alert", label: "Alert" }]} />
         <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={120} placeholder="Headline" />
-        <Textarea value={message} onChange={e => setMessage(e.target.value)} maxLength={2000} placeholder="Write your announcement..." className="min-h-[120px]" />
+        <Textarea value={message} onChange={e => setMessage(e.target.value)} maxLength={2000} placeholder="Write your announcement…" className="min-h-[120px]" />
         <Input value={linkUrl} onChange={e => setLinkUrl(e.target.value)} maxLength={500} placeholder="Optional link (e.g. /events)" />
         <div className="flex flex-wrap items-center gap-6 text-sm font-bold">
           <label className="flex items-center gap-2">
@@ -1252,7 +1255,7 @@ function BroadcastCenterView() {
             days
           </label>
         </div>
-        <Button onClick={push} disabled={!title.trim() || !message.trim()} className="w-full">Push to All Users</Button>
+        <Button onClick={push} disabled={!title.trim() || !message.trim()} className="w-full">Push to all users</Button>
 
         {active.length > 0 && (
           <div className="pt-4 space-y-2">
@@ -1271,7 +1274,7 @@ function BroadcastCenterView() {
 
       <div className="xl:w-1/2 p-8 space-y-6 bg-secondary/10">
         <div>
-          <h2 className="mb-1 text-xl font-bold tracking-tight">MindSpark Trends</h2>
+          <h2 className="mb-1 text-xl font-bold tracking-tight">MindSpark trends</h2>
           <p className="text-muted-foreground font-medium text-sm">
             Week {week}. Built only from topic tags on saved reports. No chat content, and no student can be identified.
           </p>

@@ -6,7 +6,7 @@ import { ReviewStatus } from "@/components/review-status";
 import { EventCard } from "@/components/event-card";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
-import { Globe, Users } from "lucide-react";
+import { BarChart3, Globe, Users } from "lucide-react";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { db, functions } from "@/lib/firebase";
@@ -250,7 +250,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
                           <Button type="button" variant="ghost" onClick={() => setModalOpen(false)}>
                             Cancel
                           </Button>
-                          <Button type="submit" disabled={applying}>
+                          <Button type="submit" disabled={applying} loading={applying}>
                             {applying ? "Sending…" : "Send application"}
                           </Button>
                         </div>
@@ -265,6 +265,11 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
               <Button onClick={handleLeave} variant="destructive">Leave project</Button>
             )}
 
+            {(userRole === "Leader" || user?.role === "SuperAdmin") && project.approvalStatus === "Approved" && (
+              <Link href={`/projects/${params.id}/insights`} className={buttonVariants({ variant: "outline" })}>
+                <BarChart3 data-icon="inline-start" /> Insights
+              </Link>
+            )}
             {userRole === "Leader" && (
               <>
                 <Link href={`/projects/${params.id}/manage`} className={buttonVariants()}>Manage project</Link>

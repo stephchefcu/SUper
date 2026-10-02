@@ -142,7 +142,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <section className="space-y-5 rounded-2xl border border-border bg-card p-6 md:p-8">
-          <h2 className="text-lg font-bold">Basic Information</h2>
+          <h2 className="text-lg font-bold">Basic information</h2>
           
           <div className="space-y-4">
             <div>
@@ -153,7 +153,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {editEventId ? (
               <div>
-                <label className="text-sm font-bold mb-2 block">Host Project</label>
+                <label className="text-sm font-bold mb-2 block">Host project</label>
                 <p className="h-12 px-6 flex items-center rounded-2xl bg-secondary font-medium">{editing?.organizerName}</p>
               </div>
               ) : (
@@ -167,7 +167,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                     {myProjects.map(p => (
                       <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
                     ))}
-                    {myProjects.length === 0 && <SelectItem value="personal">Personal Event</SelectItem>}
+                    {myProjects.length === 0 && <SelectItem value="personal">Personal event</SelectItem>}
                   </SelectContent>
                 </Select>
               </div>
@@ -189,7 +189,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
             </div>
             
             <div>
-              <label className="text-sm font-bold mb-2 block">Cover Image</label>
+              <label className="text-sm font-bold mb-2 block">Cover image</label>
               <ImageUpload 
                 value={coverImageUrl} 
                 onChange={setCoverImageUrl} 
@@ -204,7 +204,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
         </section>
 
         <section className="space-y-5 rounded-2xl border border-border bg-card p-6 md:p-8">
-          <h2 className="text-lg font-bold">When & Where</h2>
+          <h2 className="text-lg font-bold">When & where</h2>
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -219,7 +219,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
 
           <div className="space-y-4 pt-4 border-t border-border">
             <div>
-              <label className="text-sm font-bold mb-2 block">Location Type</label>
+              <label className="text-sm font-bold mb-2 block">Location type</label>
               <div className="flex bg-secondary p-1 rounded-full w-fit">
                 <button 
                   type="button"
@@ -254,7 +254,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
         </section>
 
         <section className="space-y-5 rounded-2xl border border-border bg-card p-6 md:p-8">
-          <h2 className="text-lg font-bold">Details & Capacity</h2>
+          <h2 className="text-lg font-bold">Details & capacity</h2>
           
           <div>
             <label className="text-sm font-bold mb-2 block">Event Description *</label>
@@ -290,7 +290,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
 
         <div className="sticky bottom-20 z-20 flex justify-end gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
           <Link href={editEventId ? `/events/${editEventId}` : "/events"} className={buttonVariants({ variant: "ghost" })}>Cancel</Link>
-          <Button disabled={loading} type="submit">
+          <Button disabled={loading} loading={loading} type="submit">
             {loading ? "Saving…" : !editEventId ? "Submit for review" : editing?.approvalStatus === "Rejected" ? "Resubmit for review" : "Save changes"}
           </Button>
         </div>

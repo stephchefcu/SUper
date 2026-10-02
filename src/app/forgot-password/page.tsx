@@ -44,7 +44,7 @@ export default function ForgotPasswordPage() {
             <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </Field>
           {status === "error" && <p role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{errorMessage}</p>}
-          <Button size="lg" type="submit" disabled={status === "loading"} className="w-full">
+          <Button size="lg" type="submit" disabled={status === "loading"} loading={status === "loading"} className="w-full">
             {status === "loading" ? "Sending…" : "Send reset link"}
           </Button>
         </form>

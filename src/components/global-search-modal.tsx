@@ -70,7 +70,7 @@ export function GlobalSearchModal() {
             autoFocus
             value={queryText}
             onChange={handleQueryChange}
-            placeholder="Search projects, events, or people..." 
+            placeholder="Search projects, events, or people…" 
             className="flex-1 border-0 bg-transparent text-lg focus-visible:ring-0 shadow-none px-0" 
           />
           {loading && <Loader2 className="w-5 h-5 animate-spin text-muted-foreground mr-2" />}

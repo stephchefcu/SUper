@@ -140,7 +140,7 @@ export default function SingleGamePage({ params }: { params: { id: string } }) {
       <div className="max-w-4xl mx-auto space-y-6 pb-24 flex items-center justify-center flex-col pt-32">
         <h1 className="text-2xl font-bold">Game not found.</h1>
         <Link href="/minigames">
-          <Button>Back to Arcade</Button>
+          <Button>Back to arcade</Button>
         </Link>
       </div>
     );

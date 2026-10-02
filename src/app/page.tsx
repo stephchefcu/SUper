@@ -92,7 +92,7 @@ export default function LoginPage() {
 
         {error && <p role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{error}</p>}
 
-        <Button size="lg" type="submit" disabled={submitting} className="w-full">
+        <Button size="lg" type="submit" disabled={submitting} loading={submitting} className="w-full">
           {submitting ? "Signing in…" : "Sign in"}
         </Button>
       </form>

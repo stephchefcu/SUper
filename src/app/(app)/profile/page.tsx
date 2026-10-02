@@ -293,7 +293,7 @@ export default function ProfilePage() {
             Overview
           </TabsTrigger>
           <TabsTrigger value="tickets" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
-            <QrCode /> My Tickets
+            <QrCode /> My tickets
           </TabsTrigger>
           <TabsTrigger value="vault" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
             <Bookmark /> Private Vault
@@ -306,7 +306,7 @@ export default function ProfilePage() {
         {/* Tab A: Overview */}
         <TabsContent value="overview" className="space-y-8 outline-hidden">
           <section>
-            <h2 className="mb-4 text-xl font-bold tracking-tight">Projects I Lead</h2>
+            <h2 className="mb-4 text-xl font-bold tracking-tight">Projects I lead</h2>
             {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : ledProjects.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border p-8 text-center">
                 <p className="text-sm text-muted-foreground">You aren&apos;t leading any projects yet.</p>
@@ -319,7 +319,7 @@ export default function ProfilePage() {
           </section>
 
           <section>
-            <h2 className="mb-4 text-xl font-bold tracking-tight">Projects I Joined</h2>
+            <h2 className="mb-4 text-xl font-bold tracking-tight">Projects I joined</h2>
             {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : joinedProjects.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border p-8 text-center">
                 <p className="text-sm text-muted-foreground">You haven&apos;t joined any projects yet.</p>
@@ -332,7 +332,7 @@ export default function ProfilePage() {
           </section>
 
           <section>
-            <h2 className="text-xl font-bold mb-4 flex items-center"><Activity className="w-5 h-5 mr-2" /> Activity Feed</h2>
+            <h2 className="text-xl font-bold mb-4 flex items-center"><Activity className="w-5 h-5 mr-2" /> Activity feed</h2>
             <div className="space-y-4">
                {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : activityFeed.length === 0 ? (
                 <div className="bg-white border border-border rounded-3xl p-8 text-center">
@@ -376,7 +376,7 @@ export default function ProfilePage() {
                 </div>
                 <Link href={`/events/${e.id}`}>
                   <Button className="w-full shrink-0 md:w-auto">
-                    <QrCode className="w-5 h-5 mr-2" /> {e.attendeeStatus === "Waitlisted" ? "View Event" : "View Ticket"}
+                    <QrCode className="w-5 h-5 mr-2" /> {e.attendeeStatus === "Waitlisted" ? "View event" : "View ticket"}
                   </Button>
                 </Link>
               </div>
@@ -402,7 +402,7 @@ export default function ProfilePage() {
                   </div>
                   <p className="text-sm font-medium text-muted-foreground line-clamp-3">{stripMarkdown(r.theVerdict)}</p>
                   <p className="text-xs font-bold text-muted-foreground mt-2">
-                    {r.createdAt?.toDate ? r.createdAt.toDate().toLocaleDateString() : "Just now"}
+                    {r.createdAt?.toDate ? r.createdAt.toDate().toLocaleDateString([], { dateStyle: "medium" }) : "Just now"}
                   </p>
                 </div>
               ))}
@@ -414,22 +414,22 @@ export default function ProfilePage() {
         <TabsContent value="settings" className="outline-hidden bg-white p-8 rounded-3xl border border-border space-y-8">
 
           <section className="space-y-4">
-            <h3 className="font-bold text-xl border-b border-border pb-4">Account & Security</h3>
+            <h3 className="font-bold text-xl border-b border-border pb-4">Account & security</h3>
 
             <div className="flex flex-col md:flex-row gap-8 items-start">
               <div className="space-y-2">
-                <label className="text-sm font-bold">Profile Picture</label>
+                <label className="text-sm font-bold">Profile picture</label>
                 <ImageUpload value={avatarUrl} onChange={setAvatarUrl} aspectRatio="1:1" />
               </div>
 
               <div className="flex-1 space-y-6 w-full">
                 <div className="space-y-2">
-                  <label className="text-sm font-bold">Change Password</label>
+                  <label className="text-sm font-bold">Change password</label>
                   <Input
                     type="password"
                     value={newPassword}
                     onChange={e=>setNewPassword(e.target.value)}
-                    placeholder="Enter new password to change..."
+                    placeholder="Enter new password to change…"
                     className="rounded-full"
                   />
                   <p className="text-xs text-muted-foreground font-medium pl-2">Leave blank if you don&apos;t want to change your password. Note: Only applies to email/password logins.</p>
@@ -458,10 +458,10 @@ export default function ProfilePage() {
           </section>
 
           <section className="space-y-4">
-            <h3 className="font-bold text-xl border-b border-border pb-4">Personal Details</h3>
+            <h3 className="font-bold text-xl border-b border-border pb-4">Personal details</h3>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div className="space-y-2">
-                <label className="text-sm font-bold">Display Name</label>
+                <label className="text-sm font-bold">Display name</label>
                 <Input value={displayName} onChange={e=>setDisplayName(e.target.value)} />
               </div>
               <div className="space-y-2">
@@ -471,18 +471,18 @@ export default function ProfilePage() {
             </div>
             <div className="space-y-2">
               <label className="text-sm font-bold">Bio</label>
-              <Textarea value={bio} onChange={e=>setBio(e.target.value)} placeholder="Aspiring software engineer..." className="p-4 min-h-[100px] resize-none" />
+              <Textarea value={bio} onChange={e=>setBio(e.target.value)} placeholder="Aspiring software engineer…" className="p-4 min-h-[100px] resize-none" />
             </div>
           </section>
 
           <section className="space-y-4">
-            <h3 className="font-bold text-xl border-b border-border pb-4">Academics & Skills</h3>
+            <h3 className="font-bold text-xl border-b border-border pb-4">Academics & skills</h3>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div className="space-y-2">
-                <label className="text-sm font-bold">Intended Major</label>
+                <label className="text-sm font-bold">Intended major</label>
                 <Select value={intendedMajor} onValueChange={val => setIntendedMajor(val ?? "")}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select Major" />
+                    <SelectValue placeholder="Select major" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Undecided / None</SelectItem>
@@ -493,10 +493,10 @@ export default function ProfilePage() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-bold">Dream University</label>
+                <label className="text-sm font-bold">Dream university</label>
                 <Select value={dreamUni} onValueChange={val => setDreamUni(val ?? "")}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select University" />
+                    <SelectValue placeholder="Select university" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Undecided / None</SelectItem>
@@ -537,7 +537,7 @@ export default function ProfilePage() {
 
           <div className="flex justify-end pt-4">
             <Button size="lg" onClick={handleSave} disabled={saving} className="px-10">
-              {saving ? "Saving..." : "Save Settings"}
+              {saving ? "Saving…" : "Save settings"}
             </Button>
           </div>
 
@@ -550,13 +550,13 @@ export default function ProfilePage() {
             {userData.termsVersion && (
               <p className="text-sm text-muted-foreground">
                 You accepted version {userData.termsVersion}
-                {userData.termsAcceptedAt?.toDate ? ` on ${userData.termsAcceptedAt.toDate().toLocaleDateString()}` : ""}.
+                {userData.termsAcceptedAt?.toDate ? ` on ${userData.termsAcceptedAt.toDate().toLocaleDateString([], { dateStyle: "medium" })}` : ""}.
               </p>
             )}
           </section>
 
           <section className="space-y-4 border border-destructive/30 rounded-3xl p-6">
-            <h3 className="font-bold text-xl text-destructive">Danger Zone</h3>
+            <h3 className="font-bold text-xl text-destructive">Danger zone</h3>
             <p className="text-sm text-muted-foreground">
               Deleting your account hides your profile right away and removes your data after 14 days.
               You can change your mind by signing in during that time.
@@ -605,7 +605,7 @@ export default function ProfilePage() {
                   disabled={deleting || deleteConfirm.trim().toLowerCase() !== (user?.username || "") || (usesPassword && !deletePassword)}
                   className="bg-destructive text-white hover:bg-destructive/90"
                 >
-                  {deleting ? "Deleting..." : usesPassword ? "Delete my account" : "Confirm with Google & delete"}
+                  {deleting ? "Deleting…" : usesPassword ? "Delete my account" : "Confirm with Google & delete"}
                 </Button>
               </DialogFooter>
             </DialogContent>

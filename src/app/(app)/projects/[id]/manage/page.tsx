@@ -207,7 +207,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
   // in one transaction (updateMember transferLeadership).
   const transferLeadership = async (memberId: string) => {
     const name = (usersCache[memberId]?.fullName || usersCache[memberId]?.username) || "this member";
-    if (!await confirmAction({ title: `Make ${name} the Leader?`, description: "You will stay on the project as a Member.", confirmLabel: "Make Leader" })) return;
+    if (!await confirmAction({ title: `Make ${name} the Leader?`, description: "You will stay on the project as a Member.", confirmLabel: "Make leader" })) return;
     if (await callFn("updateMember", { projectId: params.id, memberId, action: "transferLeadership" })) {
       toast.success(`${name} is now the Leader.`);
       router.push(`/projects/${params.id}`);
@@ -277,7 +277,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
         <div className="flex-1 bg-white border border-border rounded-3xl p-6 md:p-10 min-h-[500px]">
           
           <TabsContent value="general" className="mt-0 outline-hidden space-y-6">
-            <h2 className="text-2xl font-bold border-b border-border pb-4">General Details</h2>
+            <h2 className="text-2xl font-bold border-b border-border pb-4">General details</h2>
             <div className="max-w-2xl"><ReviewStatus status={project.approvalStatus} rejectionReason={project.rejectionReason} changesNote={project.changesRequested?.note} /></div>
             {hasPendingEdit && (
               <div className="max-w-2xl rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm font-medium">
@@ -286,7 +286,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
             )}
             <div className="space-y-4 max-w-2xl">
               <div>
-                <label className="text-sm font-bold mb-2 block">Project Name</label>
+                <label className="text-sm font-bold mb-2 block">Project name</label>
                 <Input value={name} onChange={e=>setName(e.target.value)} />
               </div>
               
@@ -300,7 +300,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
               </div>
 
               <div>
-                <label className="text-sm font-bold mb-2 block">Project Logo</label>
+                <label className="text-sm font-bold mb-2 block">Project logo</label>
                 <ImageUpload value={logoUrl} onChange={setLogoUrl} />
               </div>
               
@@ -310,7 +310,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
               </div>
 
               <div>
-                <label className="text-sm font-bold mb-2 block">Social Links</label>
+                <label className="text-sm font-bold mb-2 block">Social links</label>
                 <div className="space-y-3 mb-3">
                   {socialLinks.map((link, idx) => (
                     <div key={idx} className="flex gap-2">
@@ -319,7 +319,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
                     </div>
                   ))}
                 </div>
-                <Button variant="outline" onClick={handleAddLink} className="border-border bg-white text-foreground hover:bg-secondary"><Plus className="w-4 h-4 mr-2" /> Add Link</Button>
+                <Button variant="outline" onClick={handleAddLink} className="border-border bg-white text-foreground hover:bg-secondary"><Plus className="w-4 h-4 mr-2" /> Add link</Button>
               </div>
 
               <Button onClick={saveGeneral}>
@@ -330,9 +330,9 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
 
           <TabsContent value="recruitment" className="mt-0 outline-hidden space-y-6">
             <div className="flex items-center justify-between border-b border-border pb-4">
-              <h2 className="text-2xl font-bold">Recruitment Engine</h2>
+              <h2 className="text-2xl font-bold">Recruitment engine</h2>
               <label className="flex items-center gap-3 cursor-pointer">
-                <span className="font-bold">Actively Recruiting</span>
+                <span className="font-bold">Actively recruiting</span>
                 <input 
                   type="checkbox" 
                   checked={isRecruiting} 
@@ -343,7 +343,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
             </div>
             {isRecruiting && (
               <div className="space-y-4 max-w-2xl">
-                <h3 className="font-bold">Open Roles</h3>
+                <h3 className="font-bold">Open roles</h3>
                 {openRoles.map((role, idx) => (
                   <div key={idx} className="flex gap-2">
                     <Input 
@@ -374,7 +374,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
           </TabsContent>
 
           <TabsContent value="applications" className="mt-0 outline-hidden space-y-6">
-            <h2 className="text-2xl font-bold border-b border-border pb-4">Applications Inbox</h2>
+            <h2 className="text-2xl font-bold border-b border-border pb-4">Applications inbox</h2>
             <div className="space-y-4">
               {applications.length === 0 ? <p className="text-muted-foreground font-bold">No pending applications.</p> : applications.map(app => (
                 <div key={app.id} className="border border-border p-5 rounded-2xl space-y-3">
@@ -404,7 +404,7 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
           </TabsContent>
 
           <TabsContent value="roster" className="mt-0 outline-hidden space-y-6">
-            <h2 className="text-2xl font-bold border-b border-border pb-4">Roster & Members</h2>
+            <h2 className="text-2xl font-bold border-b border-border pb-4">Roster & members</h2>
             <div className="border border-border rounded-2xl overflow-hidden">
               <table className="w-full text-sm text-left">
                 <thead className="bg-secondary/50 font-bold text-muted-foreground">
@@ -429,16 +429,16 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
                       <td className="px-6 py-4 text-right">
                         {m.id === user?.uid ? (
                           members.filter(x => x.role === "Leader").length > 1 ? (
-                            <Button onClick={stepDown} variant="outline" size="sm">Step Down</Button>
+                            <Button onClick={stepDown} variant="outline" size="sm">Step down</Button>
                           ) : (
-                            <Button variant="ghost" size="sm" disabled>Only Leader</Button>
+                            <Button variant="ghost" size="sm" disabled>Only leader</Button>
                           )
                         ) : m.role === "Leader" ? (
                           <span className="text-xs font-bold text-muted-foreground">Leader</span>
                         ) : (
                           <div className="flex justify-end gap-2">
-                            <Button onClick={() => promoteLeader(m.id)} variant="outline" size="sm">Promote to Leader</Button>
-                            <Button onClick={() => transferLeadership(m.id)} variant="outline" size="sm">Transfer Leadership</Button>
+                            <Button onClick={() => promoteLeader(m.id)} variant="outline" size="sm">Promote to leader</Button>
+                            <Button onClick={() => transferLeadership(m.id)} variant="outline" size="sm">Transfer leadership</Button>
                             <Button onClick={() => removeMember(m.id)} variant="outline" size="sm" className="border-destructive text-destructive hover:bg-destructive/10">Remove</Button>
                           </div>
                         )}
@@ -451,10 +451,10 @@ export default function ManageProjectPage({ params }: { params: { id: string } }
           </TabsContent>
 
           <TabsContent value="danger" className="mt-0 outline-hidden space-y-6">
-            <h2 className="text-2xl font-bold border-b border-border pb-4 text-destructive">Danger Zone</h2>
+            <h2 className="text-2xl font-bold border-b border-border pb-4 text-destructive">Danger zone</h2>
             <div className="border border-destructive/20 bg-destructive/5 rounded-2xl p-6 space-y-4">
               <div>
-                <h3 className="font-bold text-lg">Archive Project</h3>
+                <h3 className="font-bold text-lg">Archive project</h3>
                 <p className="text-sm text-muted-foreground">
                   Instantly freeze the project, lock it to read-only, and hide it from the public Discover feed.
                 </p>

@@ -53,15 +53,15 @@ export function FeedbackModal({ open, onOpenChange }: { open: boolean, onOpenCha
                 <SelectValue placeholder="Select a category" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="Bug Report">Bug Report</SelectItem>
-                <SelectItem value="Feature Request">Feature Request</SelectItem>
-                <SelectItem value="General Feedback">General Feedback</SelectItem>
+                <SelectItem value="Bug Report">Bug report</SelectItem>
+                <SelectItem value="Feature Request">Feature request</SelectItem>
+                <SelectItem value="General Feedback">General feedback</SelectItem>
               </SelectContent>
             </Select>
           </div>
           
           <div className="space-y-2">
-            <label className="text-sm font-bold">The Details</label>
+            <label className="text-sm font-bold">The details</label>
             <Textarea 
               placeholder="What's on your mind? If reporting a bug, tell us how to reproduce it."
               value={details}
@@ -76,7 +76,7 @@ export function FeedbackModal({ open, onOpenChange }: { open: boolean, onOpenCha
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={isSubmitting || !category || !details}>
-            {isSubmitting ? "Submitting..." : "Submit Feedback"}
+            {isSubmitting ? "Submitting…" : "Send feedback"}
           </Button>
         </DialogFooter>
       </DialogContent>
