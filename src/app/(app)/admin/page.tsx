@@ -94,7 +94,7 @@ export default function AdminDashboardPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader title="Admin" description="Every action here is recorded in the audit log." />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[13rem_1fr]">

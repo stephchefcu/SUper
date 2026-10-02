@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { MessageSquare, Heart, Clock, MoreHorizontal, ArrowBigUp, ArrowBigDown, PenSquare, Share2, Send, Users, Flag, UserPlus } from "lucide-react";
-import { type DocumentData, collection, collectionGroup, query, orderBy, onSnapshot, doc, setDoc, serverTimestamp, limit, startAfter, QueryDocumentSnapshot, getDocs, where, getDoc, writeBatch, documentId } from "firebase/firestore";
+import { type DocumentData, collection, collectionGroup, query, orderBy, onSnapshot, doc, setDoc, serverTimestamp, limit, startAfter, QueryDocumentSnapshot, getDocs, where, getDoc, writeBatch, documentId, deleteDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
@@ -129,10 +129,12 @@ export default function CommunityPage() {
     return () => observer.unobserve(target);
   }, [fetchPosts, hasMore, loading]);
 
+  const voting = useRef(new Set<string>());
   const handleVote = async (postId: string, delta: number) => {
-    if (!user) return toast.error("Log in first");
+    if (!user) return toast.error("Sign in first.");
     const post = posts.find(p => p.id === postId);
-    if (!post) return;
+    if (!post || voting.current.has(postId)) return;
+    voting.current.add(postId);
 
     const currentVote = post.myVote || 0;
     const batch = writeBatch(db);
@@ -159,22 +161,30 @@ export default function CommunityPage() {
 
       batch.set(voteRef, { userId: user.uid, value: delta, createdAt: serverTimestamp() });
     }
-    await batch.commit();
+    try {
+      await batch.commit();
+    } catch {
+      setPosts(prev => prev.map(p => p.id === postId ? { ...p, upvotes: post.upvotes, downvotes: post.downvotes, myVote: currentVote } : p));
+      toast.error("Couldn't save your vote. Try again.");
+    } finally {
+      voting.current.delete(postId);
+    }
   };
 
   const handleFlag = async (postId: string) => {
-    if (!user) return toast.error("Log in first");
+    if (!user) return toast.error("Sign in first.");
+    if (!await confirmAction({ title: "Report this post?", description: "An admin reviews it. Thanks for keeping SUper safe.", confirmLabel: "Report", destructive: true })) return;
     try {
       // One report per student per post (rate limited); flagCount is maintained server-side
       await httpsCallable(functions, "reportContent")({ targetType: "Post", postId, reason: "Inappropriate content" });
-      toast.success("Post reported for moderation review.");
+      toast.success("Reported. An admin will review it.");
     } catch (e) {
       toast.error(errorText(e, "Failed to report post."));
     }
   };
 
   return (
-    <div className="relative mx-auto max-w-2xl space-y-6">
+    <div className="relative mx-auto max-w-6xl space-y-6 *:max-w-2xl">
       <PageHeader
         title="Community"
         description="Moments, Collabs and SUgrams from students and projects."
@@ -202,7 +212,7 @@ export default function CommunityPage() {
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="flex h-auto! w-full justify-start gap-2 overflow-x-auto bg-transparent p-0 no-scrollbar">
           <TabsTrigger value="foryou" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
-            For You
+            For you
           </TabsTrigger>
           <TabsTrigger value="all" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
             Everything
@@ -290,7 +300,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
   };
 
   const handleApply = async () => {
-    if (!user) return toast.error("Log in first");
+    if (!user) return toast.error("Sign in first.");
 
     // Hint only; applyToCollab enforces the 60% gate with the server-computed profileCompletion
     if ((user?.userData?.profileCompletion || 0) < 60) {
@@ -470,7 +480,7 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   const isAuthor = user?.uid === post.authorId;
 
   const handleFollow = async () => {
-    if (!user) return toast.error("Log in first");
+    if (!user) return toast.error("Sign in first.");
     try {
       const res = await httpsCallable<object, { following: boolean }>(functions, "toggleFollow")(
         post.authorType === "Project" && post.linkedProjectId
@@ -645,6 +655,13 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
   const [replyTo, setReplyTo] = useState<{id: string, name: string} | null>(null);
   const { user } = useAuth();
   const inputRef = useRef<HTMLInputElement>(null);
+  // Comments shown right away while the server checks and saves them.
+  const [pending, setPending] = useState<AnyDoc[]>([]);
+  const sendingRef = useRef(false);
+  const [sending, setSending] = useState(false);
+  // The viewer's comment votes: { value } plus the count seen when voting, for an instant update.
+  const [myVotes, setMyVotes] = useState<Record<string, number>>({});
+  const [voteBase, setVoteBase] = useState<Record<string, { up: number; down: number; dUp: number; dDown: number }>>({});
 
   useEffect(() => {
     if (!open) return;
@@ -666,42 +683,83 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
     return () => { unsubVisible(); unsubOwn(); };
   }, [open, post.id, user]);
 
+  // Load the viewer's votes for the comments on screen (once per comment).
+  useEffect(() => {
+    if (!user || !open) return;
+    const missing = comments.filter((c) => !(c.id in myVotes));
+    if (!missing.length) return;
+    Promise.all(missing.map((c) => getDoc(doc(db, `posts/${post.id}/comments/${c.id}/votes`, user.uid)).catch(() => null)))
+      .then((snaps) => setMyVotes((v) => {
+        const next = { ...v };
+        missing.forEach((c, i) => { next[c.id] = snaps[i]?.exists() ? snaps[i]!.data()!.value : 0; });
+        return next;
+      }));
+  }, [comments, user, open, post.id, myVotes]);
+
+  // The comment appears at once (marked "Sending…") and the box clears; a second Enter or tap while
+  // it's on its way does nothing. If it fails, the text comes back into the box.
   const handleSend = async () => {
-    if (!user || !commentText.trim()) return;
+    const text = commentText.trim();
+    if (!user || !text || sendingRef.current) return;
+    sendingRef.current = true;
+    setSending(true);
+    const tempId = `pending-${Date.now()}`;
+    const target = replyTo;
+    setPending((p) => [...p, { id: tempId, authorName: user.displayName || "You", authorAvatar: user.photoURL, content: text, parentId: target?.id || null, parentName: target?.name || null, _pending: true }]);
+    setCommentText("");
+    setReplyTo(null);
     try {
       await httpsCallable(functions, "createComment")({
         postId: post.id,
-        content: commentText,
-        parentId: replyTo ? replyTo.id : null,
-        parentName: replyTo ? replyTo.name : null,
+        content: text,
+        parentId: target ? target.id : null,
+        parentName: target ? target.name : null,
       });
-      setCommentText("");
-      setReplyTo(null);
     } catch (e) {
-      toast.error(errorText(e, "Error posting comment."));
+      setCommentText((current) => current || text);
+      setReplyTo((current) => current || target);
+      toast.error(errorText(e, "Couldn't post your comment. Try again."));
+    } finally {
+      setPending((p) => p.filter((c) => c.id !== tempId));
+      sendingRef.current = false;
+      setSending(false);
+      inputRef.current?.focus();
     }
   };
 
-  const handleCommentVote = async (commentId: string, val: number) => {
-    if (!user) return toast.error("Must be logged in.");
+  // Same behaviour as post votes: instant, and tapping your vote again removes it.
+  const handleCommentVote = async (c: AnyDoc, val: number) => {
+    if (!user) return toast.error("Sign in to vote.");
+    const current = myVotes[c.id] || 0;
+    const next = current === val ? 0 : val;
+    const dUp = (next === 1 ? 1 : 0) - (current === 1 ? 1 : 0);
+    const dDown = (next === -1 ? 1 : 0) - (current === -1 ? 1 : 0);
+    setMyVotes((v) => ({ ...v, [c.id]: next }));
+    setVoteBase((b) => ({ ...b, [c.id]: { up: c.upvotes || 0, down: c.downvotes || 0, dUp: (b[c.id]?.up === (c.upvotes || 0) ? b[c.id].dUp : 0) + dUp, dDown: (b[c.id]?.down === (c.downvotes || 0) ? b[c.id].dDown : 0) + dDown } }));
     try {
-      const voteRef = doc(db, `posts/${post.id}/comments/${commentId}/votes`, user.uid);
-      const voteDoc = await getDoc(voteRef);
-      const currentVote = voteDoc.exists() ? voteDoc.data().value : 0;
-      if (currentVote === val) return;
-
-      // onCommentVote applies the delta to upvotes/downvotes server-side
-      await setDoc(voteRef, { userId: user.uid, value: val, createdAt: serverTimestamp() });
+      const voteRef = doc(db, `posts/${post.id}/comments/${c.id}/votes`, user.uid);
+      // onCommentVote applies the change to upvotes/downvotes server-side
+      if (next === 0) await deleteDoc(voteRef);
+      else await setDoc(voteRef, { userId: user.uid, value: next, createdAt: serverTimestamp() });
     } catch {
-      toast.error("Failed to vote.");
+      setMyVotes((v) => ({ ...v, [c.id]: current }));
+      setVoteBase((b) => { const n = { ...b }; delete n[c.id]; return n; });
+      toast.error("Couldn't save your vote. Try again.");
     }
+  };
+
+  // Shown count: the server's, plus this viewer's change until the server count catches up.
+  const shownUpvotes = (c: AnyDoc) => {
+    const b = voteBase[c.id];
+    return b && b.up === (c.upvotes || 0) ? (c.upvotes || 0) + b.dUp : (c.upvotes || 0);
   };
 
   const handleCommentFlag = async (commentId: string) => {
-    if (!user) return toast.error("Must be logged in.");
+    if (!user) return toast.error("Sign in first.");
+    if (!await confirmAction({ title: "Report this comment?", description: "An admin reviews it. Thanks for keeping SUper safe.", confirmLabel: "Report", destructive: true })) return;
     try {
       await httpsCallable(functions, "reportContent")({ targetType: "Comment", postId: post.id, commentId, reason: "Inappropriate content" });
-      toast.success("Comment reported for moderation.");
+      toast.success("Reported. An admin will review it.");
     } catch (e) {
       toast.error(errorText(e, "Failed to report comment."));
     }
@@ -727,11 +785,11 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
           </div>
 
           <div className="space-y-4">
-            {comments.length === 0 && <p className="text-center text-muted-foreground font-medium">No comments yet.</p>}
-            {comments.map(c => (
-              <div key={c.id} className={`flex gap-3 ${c.parentId ? "ml-8" : ""}`}>
-                <div className="w-8 h-8 rounded-full bg-secondary shrink-0 overflow-hidden">
-                  {/* avatar logic can go here */}
+            {comments.length === 0 && pending.length === 0 && <p className="text-center text-muted-foreground font-medium">No comments yet. Start the conversation.</p>}
+            {[...comments, ...pending].map(c => (
+              <div key={c.id} id={`comment-${c.id}`} className={`flex gap-3 transition-opacity ${c.parentId ? "ml-8" : ""} ${c._pending ? "opacity-60" : ""}`}>
+                <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                  {c.authorAvatar ? <StorageImage src={c.authorAvatar} alt="" size={32} /> : (c.authorName || "?").charAt(0).toUpperCase()}
                 </div>
                 <div className="flex-1">
                   <div className="bg-secondary/50 p-3 rounded-2xl rounded-tl-none inline-block max-w-full">
@@ -744,15 +802,19 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
                       <span className="block text-xs font-bold text-primary mt-1">Pending safety review. Only you can see this.</span>
                     )}
                   </div>
+                  {c._pending ? (
+                    <p className="mt-1 ml-2 text-xs font-medium text-muted-foreground">Sending…</p>
+                  ) : (
                   <div className="flex items-center gap-4 mt-1 ml-2 text-xs font-bold text-muted-foreground">
                     <button className="hover:text-foreground transition-colors" onClick={() => handleReplyClick(c)}>Reply</button>
                     <div className="flex items-center gap-1">
-                      <button onClick={() => handleCommentVote(c.id, 1)} className="hover:text-primary transition-colors"><ArrowBigUp className="w-4 h-4" /></button>
-                      <span>{c.upvotes || 0}</span>
-                      <button onClick={() => handleCommentVote(c.id, -1)} className="hover:text-primary transition-colors"><ArrowBigDown className="w-4 h-4" /></button>
+                      <button onClick={() => handleCommentVote(c, 1)} aria-label="Upvote" aria-pressed={myVotes[c.id] === 1} className={`transition-colors hover:text-primary ${myVotes[c.id] === 1 ? "text-primary" : ""}`}><ArrowBigUp className={`w-4 h-4 ${myVotes[c.id] === 1 ? "fill-primary" : ""}`} /></button>
+                      <span className={`tabular-nums ${myVotes[c.id] === 1 ? "text-primary" : ""}`}>{shownUpvotes(c)}</span>
+                      <button onClick={() => handleCommentVote(c, -1)} aria-label="Downvote" aria-pressed={myVotes[c.id] === -1} className={`transition-colors hover:text-primary ${myVotes[c.id] === -1 ? "text-primary" : ""}`}><ArrowBigDown className={`w-4 h-4 ${myVotes[c.id] === -1 ? "fill-primary" : ""}`} /></button>
                     </div>
-                    <button onClick={() => handleCommentFlag(c.id)} className="hover:text-destructive transition-colors ml-auto flex items-center gap-1"><Flag className="w-3 h-3" /> Flag</button>
+                    <button onClick={() => handleCommentFlag(c.id)} className="hover:text-destructive transition-colors ml-auto flex items-center gap-1"><Flag className="w-3 h-3" /> Report</button>
                   </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -767,9 +829,10 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
             </div>
           )}
           <div className="flex items-center gap-2">
-            <Input ref={inputRef} value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="Write a comment…" className="flex-1" onKeyDown={(e) => { if(e.key === 'Enter') handleSend(); }} />
-            <Button onClick={handleSend} size="icon" className="w-12 h-12 rounded-2xl bg-primary text-primary-foreground hover:bg-primary/90 shrink-0">
-              <Send className="w-5 h-5" />
+            <Input ref={inputRef} value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="Write a comment…" aria-label="Write a comment" maxLength={2000} className="flex-1"
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); handleSend(); } }} />
+            <Button onClick={handleSend} size="icon" aria-label="Send comment" loading={sending} disabled={!commentText.trim() && !sending} className="size-11 shrink-0">
+              <Send />
             </Button>
           </div>
         </div>

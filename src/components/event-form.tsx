@@ -81,7 +81,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
-      toast.error("Must be logged in.");
+      toast.error("Sign in first.");
       return;
     }
     

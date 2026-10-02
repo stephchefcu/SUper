@@ -24,7 +24,8 @@ const BY_CODE: Record<string, string> = {
 export function errorText(e: unknown, fallback = GENERIC): string {
   const err = (e ?? {}) as { code?: unknown; message?: unknown };
   const code = typeof err.code === "string" ? err.code.replace(/^functions\//, "") : "";
-  const message = typeof err.message === "string" ? err.message.trim() : "";
+  // The Firebase Functions SDK appends the HTTP status to every message ("… [400]"): not for people.
+  const message = typeof err.message === "string" ? err.message.trim().replace(/\s*\[\d+\]$/, "") : "";
 
   if (code.startsWith("auth/")) return BY_CODE[code] || fallback;
   // A server sentence (our HttpsError) is more useful than any generic text.

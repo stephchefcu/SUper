@@ -134,7 +134,7 @@ export default function EventInsightsPage({ params }: { params: { id: string } }
   const who = data.audienceBasis === "checkedIn" ? "Who came" : "Who's coming";
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6 *:max-w-5xl">
       <BackLink href={`/events/${event.id}`} label={event.title || "Event"} />
       <PageHeader
         title="Insights"
