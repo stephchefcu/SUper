@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { AuthShell, Field } from "@/components/auth-shell";
 import { auth } from "@/lib/firebase";
 import { sendPasswordResetEmail } from "firebase/auth";
+import { errorText } from "@/lib/errors";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -23,7 +24,7 @@ export default function ForgotPasswordPage() {
       setStatus("success");
     } catch (error) {
       console.error(error);
-      setErrorMessage((error as Error)?.message || "Failed to send reset email");
+      setErrorMessage(errorText(error, "Failed to send reset email"));
       setStatus("error");
     }
   };

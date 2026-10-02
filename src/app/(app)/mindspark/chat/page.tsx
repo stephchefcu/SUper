@@ -18,6 +18,7 @@ import { stripMarkdown } from "@/lib/text";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { AnyDoc } from "@/lib/types";
+import { errorText } from "@/lib/errors";
 
 const SPARKS_PER_DAY = 20;
 const PAGE_SIZE = 30;
@@ -156,7 +157,7 @@ function ChatInterface() {
       if (sessionId === id) router.push(`/mindspark/chat?agent=${agentType}`);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
-      toast.error(err?.message || "Could not delete the session.");
+      toast.error(errorText(err, "Could not delete the session."));
     }
   };
 
@@ -204,7 +205,7 @@ function ChatInterface() {
     } catch (error: any) {
       console.error(error);
       setInput(promptText);
-      toast.error(error?.message || "Failed to connect to MindSpark.");
+      toast.error(errorText(error, "Failed to connect to MindSpark."));
     } finally {
       setPendingText(null);
       setIsGenerating(false);
@@ -219,7 +220,7 @@ function ChatInterface() {
       toast.success("Thanks. The SUper team will review this reply.");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
-      toast.error(err?.message || "Could not report this reply.");
+      toast.error(errorText(err, "Could not report this reply."));
     }
   };
 
@@ -229,7 +230,7 @@ function ChatInterface() {
       toast.success("Joined the project!");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
-      toast.error(err?.message || "Could not join the project.");
+      toast.error(errorText(err, "Could not join the project."));
     }
   };
 
@@ -256,7 +257,7 @@ function ChatInterface() {
       toast.success("Report saved to your Private Vault!");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
-      toast.error(e?.message || "Error generating report.");
+      toast.error(errorText(e, "Error generating report."));
     } finally {
       setGeneratingReport(false);
     }
@@ -279,7 +280,7 @@ function ChatInterface() {
       setReport(null);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
-      toast.error(e?.message || "Could not share the report.");
+      toast.error(errorText(e, "Could not share the report."));
     } finally {
       setSharing(false);
     }

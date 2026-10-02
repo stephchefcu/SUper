@@ -9,6 +9,7 @@ import { AuthShell, Field, GoogleButton, OrDivider } from "@/components/auth-she
 import { useAuth, googleSignInError } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { errorText } from "@/lib/errors";
 
 export default function LoginPage() {
   const { signInWithGoogle, googleError, signInWithEmail, user, loading } = useAuth();
@@ -58,8 +59,7 @@ export default function LoginPage() {
       } else if (code === "auth/too-many-requests") {
         setError("Too many failed attempts. Please try again later.");
       } else {
-        const message = err instanceof Error ? err.message : "Sign-in failed.";
-        setError(message);
+        setError(errorText(err, "Sign-in failed. Try again."));
       }
     } finally {
       setSubmitting(false);

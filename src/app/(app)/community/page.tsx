@@ -23,6 +23,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/app-dialogs";
 import type { AnyDoc } from "@/lib/types";
+import { errorText } from "@/lib/errors";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface PostData { id: string; [key: string]: any }
@@ -168,7 +169,7 @@ export default function CommunityPage() {
       await httpsCallable(functions, "reportContent")({ targetType: "Post", postId, reason: "Inappropriate content" });
       toast.success("Post reported for moderation review.");
     } catch (e) {
-      toast.error((e as Error).message || "Failed to report post.");
+      toast.error(errorText(e, "Failed to report post."));
     }
   };
 
@@ -284,7 +285,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
       updatePost(post.id, { collabStatus: "Closed" });
       toast.success("Collab closed.");
     } catch (e) {
-      toast.error((e as Error).message || "Could not close the Collab.");
+      toast.error(errorText(e, "Could not close the Collab."));
     }
   };
 
@@ -303,7 +304,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
       setModalOpen(false);
       setPitch("");
     } catch (e) {
-      toast.error((e as Error)?.message);
+      toast.error(errorText(e));
     } finally {
       setApplying(false);
     }
@@ -330,7 +331,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
       toast.success(`Applicant ${decision}!`);
       loadApplicants();
     } catch (e) {
-      toast.error((e as Error)?.message || "Failed to update applicant.");
+      toast.error(errorText(e, "Failed to update applicant."));
     }
   };
 
@@ -588,7 +589,7 @@ function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: bo
       toast.success(res.data.quarantined ? "Saved. Your post is waiting for a safety review." : "Post updated.");
       onOpenChange(false);
     } catch (e) {
-      toast.error((e as Error).message || "Could not save your changes.");
+      toast.error(errorText(e, "Could not save your changes."));
     } finally {
       setSaving(false);
     }
@@ -677,7 +678,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
       setCommentText("");
       setReplyTo(null);
     } catch (e) {
-      toast.error((e as Error)?.message || "Error posting comment.");
+      toast.error(errorText(e, "Error posting comment."));
     }
   };
 
@@ -702,7 +703,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
       await httpsCallable(functions, "reportContent")({ targetType: "Comment", postId: post.id, commentId, reason: "Inappropriate content" });
       toast.success("Comment reported for moderation.");
     } catch (e) {
-      toast.error((e as Error).message || "Failed to report comment.");
+      toast.error(errorText(e, "Failed to report comment."));
     }
   };
 
@@ -831,7 +832,7 @@ function CreatePostModal() {
       setTitle("");
       setMediaUrls([]);
     } catch (e) {
-      toast.error("Failed to post: " + (e as Error)?.message);
+      toast.error(errorText(e, "Couldn't post. Try again."));
     } finally {
       setLoading(false);
     }

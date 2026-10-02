@@ -18,6 +18,7 @@ import { joinEvent, leaveEvent, checkInTicket, getWaitlistPositions } from "@/li
 import { QRCodeSVG } from "qrcode.react";
 import { confirmAction } from "@/components/app-dialogs";
 import { StorageImage } from "@/components/storage-image";
+import { errorText } from "@/lib/errors";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -141,7 +142,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
       }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
-      toast.error("Registration failed: " + e.message);
+      toast.error(errorText(e, "Couldn't register you. Try again."));
     } finally {
       setLoading(false);
     }
@@ -158,7 +159,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
       await leaveEvent(user.uid, event.id);
       toast.success(waitlistStatus ? "Left waitlist." : "Registration cancelled successfully!");
     } catch (e) {
-      toast.error("Cancellation failed: " + (e as Error)?.message);
+      toast.error(errorText(e, "Couldn't cancel your registration. Try again."));
     } finally {
       setLoading(false);
     }
@@ -172,7 +173,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
       toast.success("Event cancelled and notifications sent.");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
-      toast.error("Error: " + e.message);
+      toast.error(errorText(e, "Couldn't cancel the event. Try again."));
     }
   };
 
@@ -442,7 +443,7 @@ function QrScannerView({
       }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
-      report({ success: false, message: e?.message || "Check-in failed." });
+      report({ success: false, message: errorText(e, "Check-in failed. Try again.") });
     }
 
     // Allow next scan after a brief delay
@@ -531,7 +532,7 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
       toast.success('Moment shared with the community!');
       onDone();
     } catch (e) {
-      toast.error('Failed to post: ' + (e as Error)?.message);
+      toast.error(errorText(e, "Couldn't post. Try again."));
     } finally {
       setLoading(false);
     }

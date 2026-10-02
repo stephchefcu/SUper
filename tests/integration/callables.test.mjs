@@ -1040,6 +1040,19 @@ describe("@mentions (Flow: @Mentions Resolution & Notifications)", () => {
   });
 });
 
+describe("safety classifier outage", () => {
+  // The emulator has no classifier, which behaves like a provider outage.
+  test("profile saves still work; the blocklist and contact filter still apply", async () => {
+    const u = id("p");
+    const token = await createTestUser(u);
+    const ok = await call("updateProfile", { fullName: "Ada Lovelace", bio: "I like engines.", skills: [], languages: [] }, { token });
+    assert.ok(ok.data, JSON.stringify(ok.error));
+    assert.equal((await db.doc(`users/${u}`).get()).data().bio, "I like engines.");
+    const phone = await call("updateProfile", { fullName: "Ada", bio: "Call me on +998 90 123 45 67", skills: [], languages: [] }, { token });
+    assert.equal(phone.error?.status, "INVALID_ARGUMENT", JSON.stringify(phone));
+  });
+});
+
 describe("comment notifications", () => {
   test("post author and replied-to author are told once per thread; mentions and prefs respected", async () => {
     const [author, first, replier, quiet] = [id("c"), id("c"), id("c"), id("c")];

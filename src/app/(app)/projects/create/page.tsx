@@ -16,6 +16,7 @@ import { ImageUpload } from "@/components/image-upload";
 import { useSettings } from "@/lib/useSettings";
 import { BackLink, PageHeader } from "@/components/page-header";
 import { toPlainText } from "@/components/rich-text";
+import { errorText } from "@/lib/errors";
 
 export default function CreateProjectPage() {
   const { user } = useAuth();
@@ -68,7 +69,7 @@ export default function CreateProjectPage() {
       router.push("/projects");
     } catch (error) {
       console.error(error);
-      toast.error((error as Error)?.message || "Couldn't submit the project. Please try again.");
+      toast.error(errorText(error, "Couldn't submit the project. Please try again."));
     } finally {
       setLoading(false);
     }

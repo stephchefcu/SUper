@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { httpsCallable } from "firebase/functions";
 import { toast } from "sonner";
 import { functions } from "@/lib/firebase";
+import { errorText } from "@/lib/errors";
 
 // Phones have no arrow keys or Space bar: a swipe on a game board sends the matching arrow key and a
 // tap sends Space, so every game keeps a single keyboard handler.
@@ -276,7 +277,7 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
       setGame(res.data);
       setInput("");
     } catch (e) {
-      toast.error((e as Error).message || "Could not start WordSprint.");
+      toast.error(errorText(e, "Could not start WordSprint."));
     } finally {
       setBusy(false);
     }
@@ -292,7 +293,7 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
       setInput("");
       if (res.data.finished && res.data.mode === "daily") setTimeout(() => onGameOver(res.data.score), 1200);
     } catch (e) {
-      toast.error((e as Error).message || "Could not check that guess.");
+      toast.error(errorText(e, "Could not check that guess."));
     } finally {
       setBusy(false);
     }

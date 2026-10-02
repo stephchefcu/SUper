@@ -10,6 +10,7 @@ import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
 import { normalizeUsername, usernameError } from "@/lib/username";
 import Link from "next/link";
+import { errorText } from "@/lib/errors";
 
 export default function ClaimUsernamePage() {
   const { user, reloadUser, gateState, loading: authLoading } = useAuth();
@@ -48,7 +49,7 @@ export default function ClaimUsernamePage() {
       await reloadUser();
       window.location.href = "/dashboard";
     } catch (err) {
-      setError((err as Error)?.message || "Failed to claim username");
+      setError(errorText(err, "Failed to claim username"));
       setLoading(false);
     }
   };

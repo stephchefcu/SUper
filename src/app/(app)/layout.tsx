@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
 import { toast } from "sonner";
+import { errorText } from "@/lib/errors";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, gateState, logOut, reloadUser } = useAuth();
@@ -26,7 +27,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       await httpsCallable(functions, "acceptTerms")();
       await reloadUser();
     } catch (e) {
-      toast.error((e as Error).message || "Could not save your answer. Please try again.");
+      toast.error(errorText(e, "Could not save your answer. Please try again."));
     } finally {
       setAcceptingTerms(false);
     }
@@ -39,7 +40,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       await reloadUser();
       toast.success("Welcome back! Your account has been restored.");
     } catch (e) {
-      toast.error((e as Error).message || "Could not restore your account.");
+      toast.error(errorText(e, "Could not restore your account."));
     } finally {
       setRestoring(false);
     }

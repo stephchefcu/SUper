@@ -16,6 +16,7 @@ import { ImageUpload } from "@/components/image-upload";
 import { useSettings } from "@/lib/useSettings";
 import { BackLink, PageHeader } from "@/components/page-header";
 import { toPlainText } from "@/components/rich-text";
+import { errorText } from "@/lib/errors";
 
 // View: Create Event Form. With editEventId it becomes the Edit Event form (Flow: Edit Event &
 // Re-approval): the host project is fixed and saving calls editEvent, which decides per field what
@@ -123,7 +124,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
       console.error(err);
-      toast.error(err?.message || "Failed to create event.");
+      toast.error(errorText(err, "Failed to create event."));
     } finally {
       setLoading(false);
     }

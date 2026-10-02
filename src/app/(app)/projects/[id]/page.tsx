@@ -38,6 +38,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StorageImage } from "@/components/storage-image";
 import type { AnyDoc } from "@/lib/types";
+import { errorText } from "@/lib/errors";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -118,7 +119,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
       setFollowing(res.data.following);
       setProject(p => p && { ...p, followerCount: Math.max(0, (p.followerCount || 0) + (res.data.following ? 1 : -1)) });
     } catch (e) {
-      toast.error((e as Error).message || "Could not update follow.");
+      toast.error(errorText(e, "Could not update follow."));
     }
   };
 
@@ -130,7 +131,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
       setUserRole("Member");
       toast.success("Joined successfully!");
     } catch (e) {
-      toast.error((e as Error)?.message);
+      toast.error(errorText(e));
     }
   };
 
@@ -142,7 +143,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
       setUserRole("none");
       toast.success("Left project.");
     } catch (e) {
-      toast.error((e as Error)?.message);
+      toast.error(errorText(e));
     }
   };
 
@@ -157,7 +158,7 @@ export default function ProjectDetailsPage({ params }: { params: { id: string } 
       setPitch("");
       setTargetRole("");
     } catch (err) {
-      toast.error((err as Error)?.message);
+      toast.error(errorText(err));
     } finally {
       setApplying(false);
     }

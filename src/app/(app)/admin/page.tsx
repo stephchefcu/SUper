@@ -21,6 +21,7 @@ import { useRouter } from "next/navigation";
 import { LegalMarkdown } from "@/components/legal-document";
 import { confirmAction } from "@/components/app-dialogs";
 import { StorageImage } from "@/components/storage-image";
+import { errorText } from "@/lib/errors";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDoc = { id: string; [key: string]: any };
@@ -34,7 +35,7 @@ async function callAdmin<T = unknown>(name: string, payload: Record<string, unkn
     return res.data;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } catch (e: any) {
-    toast.error(e?.message || "Action failed.");
+    toast.error(errorText(e, "Action failed."));
     return null;
   }
 }

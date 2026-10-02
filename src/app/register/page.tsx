@@ -9,6 +9,7 @@ import { AuthShell, Field, GoogleButton, OrDivider } from "@/components/auth-she
 import { useAuth, googleSignInError } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { normalizeUsername, usernameError } from "@/lib/username";
+import { errorText } from "@/lib/errors";
 
 export default function RegisterPage() {
   const { signInWithGoogle, googleError, signUpWithEmail, user, loading } = useAuth();
@@ -79,8 +80,7 @@ export default function RegisterPage() {
       } else if (code === "auth/invalid-email") {
         setError("Please enter a valid email address.");
       } else {
-        const message = err instanceof Error ? err.message : "Registration failed.";
-        setError(message);
+        setError(errorText(err, "Registration failed. Try again."));
       }
     } finally {
       setSubmitting(false);
