@@ -634,10 +634,15 @@ function ContentQueue({ mode }: { mode: "reported" | "quarantine" }) {
       const commentQ = mode === "reported"
         ? query(collectionGroup(db, "comments"), where("flagCount", ">", 0), orderBy("flagCount", "desc"), dbLimit(50))
         : query(collectionGroup(db, "comments"), where("isQuarantined", "==", true), dbLimit(50));
-      const [posts, comments] = await Promise.all([getDocs(postQ), getDocs(commentQ)]);
+      const ratingQ = mode === "reported"
+        ? query(collectionGroup(db, "ratings"), where("flagCount", ">", 0), orderBy("flagCount", "desc"), dbLimit(50))
+        : query(collectionGroup(db, "ratings"), where("isQuarantined", "==", true), dbLimit(50));
+      const [posts, comments, ratings] = await Promise.all([getDocs(postQ), getDocs(commentQ), getDocs(ratingQ)]);
       setItems([
         ...posts.docs.map(d => ({ id: d.id, _kind: "post", postId: d.id, ...d.data() }) as AnyDoc),
         ...comments.docs.map(d => ({ id: d.id, _kind: "comment", postId: d.ref.parent.parent?.id, ...d.data() }) as AnyDoc),
+        // Event rating comments: anonymous to organizers, but admins see who wrote them.
+        ...ratings.docs.map(d => ({ ...d.data(), id: d.id, _kind: "rating", eventId: d.ref.parent.parent?.id, content: `${d.data().score}/5 · ${d.data().comment || ""}` }) as AnyDoc),
       ].filter(i => !i.isDeleted));
       setLoading(false);
     })().catch(e => { console.error(e); setLoading(false); });
@@ -645,9 +650,14 @@ function ContentQueue({ mode }: { mode: "reported" | "quarantine" }) {
 
   const act = async (item: AnyDoc, action: "delete" | "dismissReports" | "approveQuarantine") => {
     if (action === "delete" && !await confirmAction({ title: "Delete this content?", description: "It is hidden everywhere. The record is kept for the audit log.", confirmLabel: "Delete", destructive: true })) return;
-    const ok = await callAdmin("adminModerateContent", {
-      postId: item.postId, commentId: item._kind === "comment" ? item.id : null, action,
-    });
+    const ok = item._kind === "rating"
+      ? await callAdmin("adminModerateRating", {
+        eventId: item.eventId, ratingId: item.id,
+        action: action === "approveQuarantine" ? "approve" : action === "dismissReports" ? "dismiss" : "delete",
+      })
+      : await callAdmin("adminModerateContent", {
+        postId: item.postId, commentId: item._kind === "comment" ? item.id : null, action,
+      });
     if (ok) {
       setItems(prev => prev.filter(i => !(i.id === item.id && i._kind === item._kind)));
       toast.success("Done.");
@@ -658,8 +668,8 @@ function ContentQueue({ mode }: { mode: "reported" | "quarantine" }) {
     <div className="p-6 space-y-4">
       <p className="text-sm font-medium text-muted-foreground">
         {mode === "reported"
-          ? "Posts and comments students have reported. Repeat offenders can be suspended from the User Directory."
-          : "Posts and comments held by the automated safety pipeline. They are visible only to their author until you decide."}
+          ? "Posts, comments and event rating comments that were reported. Repeat offenders can be suspended from the user directory."
+          : "Posts, comments and event rating comments held by the automated safety pipeline. Only their author sees them until you decide."}
       </p>
       {loading ? <p className="text-center font-bold text-muted-foreground">Loading…</p>
         : items.length === 0 ? <p className="text-center font-bold text-muted-foreground py-8">Nothing to review.</p>

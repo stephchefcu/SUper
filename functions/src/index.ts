@@ -91,6 +91,7 @@ const RATE_LIMITS = {
   postEdits: { max: 20, windowMs: HOUR }, // editPost, closeCollab
   waitlistLookup: { max: 60, windowMs: MINUTE },
   wordGuess: { max: 30, windowMs: MINUTE },
+  rateEvent: { max: 10, windowMs: HOUR },
 };
 type RateLimitAction = keyof typeof RATE_LIMITS;
 
@@ -218,6 +219,8 @@ export const getWaitlistPositions = functions.https.onCall(reported('getWaitlist
 // were checked in (name, @username, time), which the organizer saw at the door anyway. Majors and
 // skills seen fewer than INSIGHT_MIN_GROUP times are left out so a small group can't single anyone out.
 const INSIGHT_MIN_GROUP = 3;
+const RATING_MIN_SHOWN = 5; // ratings stay hidden from organizers until this many people have rated
+const RATING_WINDOW_MS = 7 * DAY;
 const millis = (v: unknown): number | null =>
   (v as { toMillis?: () => number } | null)?.toMillis?.() ?? null;
 
@@ -287,6 +290,22 @@ export const getEventInsights = functions.https.onCall(reported('getEventInsight
   for (const set of (await checkedInSets(earlier.docs.map((d) => d.id))).values()) set.forEach((u) => before.add(u));
   const returning = audience.filter((a) => before.has(a.uid)).length;
 
+  // Ratings: no names, nothing until RATING_MIN_SHOWN people have rated, comments dated by day only.
+  const ratingDocs = (await eventSnap.ref.collection('ratings').get()).docs.map((d) => d.data());
+  const ratingCount = ratingDocs.length;
+  const ratings = ratingCount >= RATING_MIN_SHOWN
+    ? {
+      count: ratingCount,
+      minimum: RATING_MIN_SHOWN,
+      average: ratingDocs.reduce((s, r) => s + (r.score || 0), 0) / ratingCount,
+      distribution: [1, 2, 3, 4, 5].map((n) => ratingDocs.filter((r) => r.score === n).length),
+      comments: ratingDocs
+        .filter((r) => r.comment && !r.isQuarantined && !(r.flagCount > 0))
+        .map((r) => ({ id: r.publicId as string, comment: r.comment as string, score: r.score as number, day: Math.floor((millis(r.createdAt) ?? 0) / DAY) * DAY }))
+        .sort((a, b) => b.day - a.day),
+    }
+    : { count: ratingCount, minimum: RATING_MIN_SHOWN };
+
   const [moments, newFollowers] = await Promise.all([
     db.collection('posts').where('tags', 'array-contains', eventId).where('isDeleted', '==', false).count().get(),
     db.collection(`projects/${event.projectId}/followers`)
@@ -324,6 +343,7 @@ export const getEventInsights = functions.https.onCall(reported('getEventInsight
     skills: topCounts(profiles.flatMap((p) => (Array.isArray(p.skills) ? p.skills : [])), 8),
     moments: moments.data().count,
     newFollowers: newFollowers.data().count,
+    ratings,
     checkedInList,
   };
 }));
@@ -412,6 +432,94 @@ export const adminInsightsOverview = functions.https.onCall(reported('adminInsig
     topProjects: [...byProject.values()].sort((a, b) => b.checkIns - a.checkIns || b.registered - a.registered).slice(0, 8),
     events: all,
   };
+}));
+
+// ---- Event ratings (post-event feedback) ----
+// Safeguards against bad-faith reviews: only people checked in at the door can rate, once each, from
+// the end of the event for 7 days. Ratings are never public: organizers see them through
+// getEventInsights without names, and only once RATING_MIN_SHOWN people have rated, so no rater can be
+// identified and one person can't sink an event. Comments are screened and held for admin review like
+// posts; organizers can report one. The rating doc id is the rater's uid (one per person); organizers
+// only ever see its random publicId. Admins see who wrote it (Admin > Users & safety queues).
+export const rateEvent = functions.https.onCall(reported('rateEvent', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'rateEvent');
+  const eventId = requireString(data?.eventId, 'eventId', 128);
+  const score = data?.score;
+  if (!Number.isInteger(score) || score < 1 || score > 5) {
+    throw new functions.https.HttpsError('invalid-argument', 'Pick from 1 to 5 stars.');
+  }
+  const comment = requireString(data?.comment, 'comment', 500, false).trim();
+
+  const eventRef = db.collection('events').doc(eventId);
+  const [eventSnap, attendeeSnap] = await Promise.all([eventRef.get(), eventRef.collection('attendees').doc(uid).get()]);
+  if (!eventSnap.exists) throw new functions.https.HttpsError('not-found', 'Event not found.');
+  const event = eventSnap.data() || {};
+  if (attendeeSnap.data()?.status !== 'CheckedIn') {
+    throw new functions.https.HttpsError('permission-denied', 'Only people checked in at the event can rate it.');
+  }
+  const endMs = millis(event.endDateTime) ?? 0;
+  const now = Date.now();
+  if (event.status === 'Cancelled' || now < endMs) {
+    throw new functions.https.HttpsError('failed-precondition', 'You can rate the event once it has ended.');
+  }
+  if (now > endMs + RATING_WINDOW_MS) {
+    throw new functions.https.HttpsError('failed-precondition', 'Ratings close 7 days after the event.');
+  }
+
+  const ref = eventRef.collection('ratings').doc(uid);
+  if ((await ref.get()).exists) throw new functions.https.HttpsError('already-exists', "You've already rated this event.");
+  const screening: ScreeningResult = comment ? await screenText([comment], { onBorderline: 'quarantine' }) : { quarantine: false };
+  const profile = (await db.collection('users').doc(uid).get()).data() || {};
+  await db.runTransaction(async (t) => {
+    if ((await t.get(ref)).exists) throw new functions.https.HttpsError('already-exists', "You've already rated this event.");
+    t.set(ref, {
+      userId: uid,
+      authorName: profile.fullName || profile.username || 'Student', // for admins only
+      eventId,
+      projectId: event.projectId,
+      publicId: crypto.randomUUID(),
+      score,
+      comment: comment || null,
+      isQuarantined: screening.quarantine,
+      quarantineReason: screening.reason || null,
+      moderationScores: screening.scores || null,
+      flagCount: 0,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  });
+  return { success: true, held: screening.quarantine };
+}));
+
+// An organizer reports a rating comment (by its publicId): it leaves their view and goes to the admins.
+export const reportEventRating = functions.https.onCall(reported('reportEventRating', async (data, context) => {
+  const eventId = requireString(data?.eventId, 'eventId', 128);
+  const publicId = requireString(data?.ratingId, 'ratingId', 64);
+  const event = (await db.collection('events').doc(eventId).get()).data();
+  if (!event) throw new functions.https.HttpsError('not-found', 'Event not found.');
+  const uid = await requireLeaderOrAdmin(event.projectId, context);
+  await enforceRateLimit(uid, 'report');
+  const match = await db.collection(`events/${eventId}/ratings`).where('publicId', '==', publicId).limit(1).get();
+  if (match.empty) throw new functions.https.HttpsError('not-found', 'That comment no longer exists.');
+  await match.docs[0].ref.update({ flagCount: FieldValue.increment(1), reportedBy: uid, reportedAt: FieldValue.serverTimestamp() });
+  return { success: true };
+}));
+
+// Admin decision on a held or reported rating: approve (held comment shown), dismiss (report closed),
+// or delete (the whole rating, score included: an abusive comment marks a bad-faith rating).
+export const adminModerateRating = functions.https.onCall(reported('adminModerateRating', async (data, context) => {
+  const adminId = requireSuperAdmin(context);
+  const eventId = requireString(data?.eventId, 'eventId', 128);
+  const ratingId = requireString(data?.ratingId, 'ratingId', 128);
+  const action = requireString(data?.action, 'action', 20);
+  if (!['approve', 'dismiss', 'delete'].includes(action)) throw new functions.https.HttpsError('invalid-argument', 'Invalid action.');
+  const ref = db.doc(`events/${eventId}/ratings/${ratingId}`);
+  if (!(await ref.get()).exists) throw new functions.https.HttpsError('not-found', 'Rating not found.');
+  if (action === 'delete') await ref.delete();
+  else if (action === 'approve') await ref.update({ isQuarantined: false, quarantineReason: null, reviewedBy: adminId, reviewedAt: FieldValue.serverTimestamp() });
+  else await ref.update({ flagCount: 0, reportsDismissedAt: FieldValue.serverTimestamp() });
+  await writeAudit(adminId, `rating_${action}`, 'rating', ratingId, { eventId });
+  return { success: true };
 }));
 
 // Cancel a registration or waitlist spot in one transaction; a freed seat promotes the earliest
@@ -836,6 +944,22 @@ export const updateEventStatuses = functions.pubsub.schedule('every 15 minutes')
   ];
   await commitInChunks(ops);
   console.log(`Event statuses: ${ops.length - endedIds.size} active, ${endedIds.size} completed.`);
+
+  // Ask the people who were checked in how it went (off together with event reminders).
+  for (const d of ended.docs) {
+    const event = d.data();
+    if (event.approvalStatus !== 'Approved') continue;
+    const came = await d.ref.collection('attendees').where('status', '==', 'CheckedIn').select().get();
+    if (came.empty) continue;
+    const uids = came.docs.map((a) => a.id);
+    const accounts = await db.getAll(...uids.map((u) => accountRef(u)));
+    await notifyMany(uids.filter((_, i) => prefAllows(accounts[i], 'eventReminders')), {
+      senderId: event.projectId || 'system',
+      type: 'RateEvent',
+      message: `How was "${event.title}"? Rate it in a few seconds.`,
+      linkUrl: `/events/${d.id}#rate`,
+    });
+  }
   return null;
 }));
 
@@ -1578,6 +1702,7 @@ async function purgeAccount(uid: string, deletePosts: boolean) {
   // Event registrations: open seats are freed through removeAttendee, then every attendee doc goes.
   await cancelActiveRegistrations(uid);
   await deleteAll((await db.collectionGroup('attendees').where('userId', '==', uid).get()).docs);
+  await deleteAll((await db.collectionGroup('ratings').where('userId', '==', uid).get()).docs);
 
   // Memberships, votes, role and Collab applications (triggers adjust the counters).
   await deleteAll((await db.collectionGroup('members').where('userId', '==', uid).get()).docs);

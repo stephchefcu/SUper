@@ -1122,6 +1122,83 @@ describe("attendance insights", () => {
   });
 });
 
+describe("event ratings", () => {
+  // An event that ended an hour ago, with `came` people checked in and one who registered but didn't come.
+  async function endedEvent(came, { endedAgoMs = HOUR } = {}) {
+    const leader = id("lead");
+    const leaderToken = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const now = Date.now();
+    const eventId = await makeEvent(projectId, {
+      startDateTime: Timestamp.fromMillis(now - endedAgoMs - 2 * HOUR), endDateTime: Timestamp.fromMillis(now - endedAgoMs), status: "Completed",
+    });
+    const tokens = [];
+    for (let i = 0; i < came; i++) {
+      const u = id("r");
+      tokens.push({ uid: u, token: await createTestUser(u) });
+      await db.doc(`events/${eventId}/attendees/${u}`).set({ userId: u, status: "CheckedIn", checkedInAt: Timestamp.now() });
+    }
+    const noShow = id("r");
+    const noShowToken = await createTestUser(noShow);
+    await db.doc(`events/${eventId}/attendees/${noShow}`).set({ userId: noShow, status: "Registered" });
+    return { leaderToken, eventId, tokens, noShowToken };
+  }
+
+  test("only checked-in attendees, once, after the end and within 7 days", async () => {
+    const s = await endedEvent(1);
+    const [{ token }] = s.tokens;
+    assert.equal((await call("rateEvent", { eventId: s.eventId, score: 4 }, { token: s.noShowToken })).error?.status, "PERMISSION_DENIED");
+    assert.equal((await call("rateEvent", { eventId: s.eventId, score: 6 }, { token })).error?.status, "INVALID_ARGUMENT");
+    assert.ok((await call("rateEvent", { eventId: s.eventId, score: 4 }, { token })).data);
+    assert.equal((await call("rateEvent", { eventId: s.eventId, score: 1 }, { token })).error?.status, "ALREADY_EXISTS");
+
+    const late = await endedEvent(1, { endedAgoMs: 8 * 24 * HOUR });
+    assert.equal((await call("rateEvent", { eventId: late.eventId, score: 5 }, { token: late.tokens[0].token })).error?.status, "FAILED_PRECONDITION");
+    const early = await endedEvent(1, { endedAgoMs: -HOUR }); // still running
+    assert.equal((await call("rateEvent", { eventId: early.eventId, score: 5 }, { token: early.tokens[0].token })).error?.status, "FAILED_PRECONDITION");
+  });
+
+  test("organizers see nothing until 5 ratings, then totals and approved comments without names; reports go to admins", async () => {
+    const s = await endedEvent(5);
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    const scores = [5, 4, 4, 2, 5];
+    for (const [i, { token }] of s.tokens.slice(0, 4).entries()) {
+      assert.ok((await call("rateEvent", { eventId: s.eventId, score: scores[i], comment: i === 0 ? "Loved the robots" : "" }, { token })).data);
+    }
+    let d = (await call("getEventInsights", { eventId: s.eventId }, { token: s.leaderToken })).data;
+    assert.deepEqual(d.ratings, { count: 4, minimum: 5 }, "hidden below 5");
+
+    assert.ok((await call("rateEvent", { eventId: s.eventId, score: 5 }, { token: s.tokens[4].token })).data);
+    d = (await call("getEventInsights", { eventId: s.eventId }, { token: s.leaderToken })).data;
+    assert.equal(d.ratings.count, 5);
+    assert.equal(d.ratings.average, 4);
+    assert.deepEqual(d.ratings.distribution, [0, 1, 0, 2, 2]);
+    // The emulator has no classifier, so the comment is held until an admin approves it.
+    assert.deepEqual(d.ratings.comments, []);
+    const raterIds = s.tokens.map((t) => t.uid);
+    assert.ok(!raterIds.some((u) => JSON.stringify(d.ratings).includes(u)), "ratings carry no rater ids");
+
+    const held = (await db.collection(`events/${s.eventId}/ratings`).where("isQuarantined", "==", true).get()).docs;
+    assert.equal(held.length, 1);
+    assert.ok((await call("adminModerateRating", { eventId: s.eventId, ratingId: held[0].id, action: "approve" }, { token: adminToken })).data);
+    d = (await call("getEventInsights", { eventId: s.eventId }, { token: s.leaderToken })).data;
+    assert.equal(d.ratings.comments.length, 1);
+    assert.equal(d.ratings.comments[0].comment, "Loved the robots");
+
+    // Report: gone from the organizer's view, waiting for an admin.
+    assert.ok((await call("reportEventRating", { eventId: s.eventId, ratingId: d.ratings.comments[0].id }, { token: s.leaderToken })).data);
+    d = (await call("getEventInsights", { eventId: s.eventId }, { token: s.leaderToken })).data;
+    assert.equal(d.ratings.comments.length, 0);
+    assert.equal((await db.doc(`events/${s.eventId}/ratings/${held[0].id}`).get()).data().flagCount, 1);
+    // Only organizers and admins can report, and only admins decide.
+    assert.equal((await call("reportEventRating", { eventId: s.eventId, ratingId: "x" }, { token: s.tokens[1].token })).error?.status, "PERMISSION_DENIED");
+    assert.equal((await call("adminModerateRating", { eventId: s.eventId, ratingId: held[0].id, action: "delete" }, { token: s.leaderToken })).error?.status, "PERMISSION_DENIED");
+    assert.ok((await call("adminModerateRating", { eventId: s.eventId, ratingId: held[0].id, action: "delete" }, { token: adminToken })).data);
+    d = (await call("getEventInsights", { eventId: s.eventId }, { token: s.leaderToken })).data;
+    assert.deepEqual(d.ratings, { count: 4, minimum: 5 }, "a deleted rating no longer counts");
+  });
+});
+
 describe("safety classifier outage", () => {
   // The emulator has no classifier, which behaves like a provider outage.
   test("profile saves still work; the blocklist and contact filter still apply", async () => {

@@ -20,6 +20,7 @@ import { confirmAction } from "@/components/app-dialogs";
 import { StorageImage } from "@/components/storage-image";
 import { errorText } from "@/lib/errors";
 import { Input } from "@/components/ui/input";
+import { RateEventCard } from "@/components/rate-event";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -29,6 +30,7 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
   const [event, setEvent] = useState<GenericDoc | null>(null);
   const [loading, setLoading] = useState(false);
   const [ticketStatus, setTicketStatus] = useState<string | null>(null);
+  const lastTicketStatus = useRef<string | undefined>(undefined);
   const [checkingTicket, setCheckingTicket] = useState(true);
   const [ticketId, setTicketId] = useState<string | null>(null);
   const [waitlistStatus, setWaitlistStatus] = useState<boolean>(false);
@@ -65,9 +67,15 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
             setWaitlistStatus(false);
             setTicketStatus(s);
             setTicketId(snap.data().ticketId || null);
-            if (s === 'CheckedIn') {
+            // "Share a moment" only right after being scanned in: on the change to CheckedIn while
+            // the page is open, or a check-in from the last 2 minutes when it was just opened.
+            const prev = lastTicketStatus.current;
+            const checkedInMs = snap.data().checkedInAt?.toMillis?.() ?? 0;
+            if (s === 'CheckedIn' && prev !== 'CheckedIn'
+              && (prev !== undefined || Date.now() - checkedInMs < 2 * 60 * 1000)) {
               setShowMomentModal(true);
             }
+            lastTicketStatus.current = s;
           }
         } else {
           setWaitlistStatus(false);
@@ -253,6 +261,10 @@ export default function EventDetailsPage({ params }: { params: { id: string } })
           detail={capacity > 0 ? `${registeredAttendees} of ${capacity} registered` : `${registeredAttendees} registered`}
         />
       </div>
+
+      {ticketStatus === "CheckedIn" && user && event.endDateTime?.toMillis && (
+        <RateEventCard eventId={event.id} uid={user.uid} endMs={event.endDateTime.toMillis()} />
+      )}
 
       {/* 3. Content Area */}
       <div className="space-y-8 rounded-3xl border border-border bg-card p-6 md:p-8">

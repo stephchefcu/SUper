@@ -19,7 +19,21 @@ export interface EventInsights {
   skills: { label: string; count: number }[];
   moments: number;
   newFollowers: number;
+  ratings: EventRatings;
   checkedInList: { name: string; username: string; checkedInAt: number | null }[];
+}
+
+// Hidden (count and minimum only) until `minimum` people have rated; comments carry no names.
+export interface EventRatings {
+  count: number;
+  minimum: number;
+  average?: number;
+  distribution?: number[]; // index 0 = 1 star
+  comments?: { id: string; comment: string; score: number; day: number }[];
+}
+
+export async function reportEventRating(eventId: string, ratingId: string) {
+  await httpsCallable(functions, "reportEventRating")({ eventId, ratingId });
 }
 
 export interface InsightsEventRow {

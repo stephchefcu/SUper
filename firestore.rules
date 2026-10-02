@@ -125,6 +125,10 @@ service cloud.firestore {
     match /{path=**}/comments/{commentId} {
       allow read: if isSuperAdmin();
     }
+    // Admin Portal: held / reported event rating comments
+    match /{path=**}/ratings/{raterId} {
+      allow read: if isSuperAdmin();
+    }
 
     // ---------- Events ----------
     match /events/{eventId} {
@@ -141,6 +145,13 @@ service cloud.firestore {
 
       match /private/{docId} {
         allow read: if isLeaderOf(get(/databases/$(database)/documents/events/$(eventId)).data.projectId);
+        allow write: if false;
+      }
+
+      // Ratings: written only by rateEvent. The rater sees their own, admins all; organizers get them
+      // without names through getEventInsights, never by reading these docs.
+      match /ratings/{raterId} {
+        allow read: if isSelf(raterId) || isSuperAdmin();
         allow write: if false;
       }
     }

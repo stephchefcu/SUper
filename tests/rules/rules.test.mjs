@@ -158,6 +158,21 @@ describe("projects", () => {
   });
 });
 
+describe("event ratings", () => {
+  test("only the rater and admins read a rating; organizers and others can't; nobody writes", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "events/e1/ratings", BOB), { userId: BOB, score: 2, comment: "meh", publicId: "r1" });
+    });
+    await assertSucceeds(getDoc(doc(as(BOB), "events/e1/ratings", BOB)));
+    await assertSucceeds(getDoc(doc(admin(), "events/e1/ratings", BOB)));
+    await assertFails(getDoc(doc(as(ALICE), "events/e1/ratings", BOB)), "the organizer");
+    await assertFails(getDocs(collection(as(ALICE), "events/e1/ratings")));
+    await assertFails(getDocs(collectionGroup(as(BOB), "ratings")));
+    await assertSucceeds(getDocs(query(collectionGroup(admin(), "ratings"), where("isQuarantined", "==", true))));
+    await assertFails(setDoc(doc(as(BOB), "events/e1/ratings", BOB), { score: 5 }));
+  });
+});
+
 describe("events & attendees", () => {
   const newEvent = (over = {}) => ({
     title: "Hack", projectId: "p1", description: "d", category: "Tech",

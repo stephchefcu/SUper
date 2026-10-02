@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import { Download, Star } from "lucide-react";
+import { toast } from "sonner";
 import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { BarList, Columns, InsightCard, SplitBar, StatTile } from "@/components/insights-charts";
-import { downloadCheckInCsv, getEventInsights, percent, type EventInsights } from "@/lib/insights";
+import { downloadCheckInCsv, getEventInsights, percent, reportEventRating, type EventInsights } from "@/lib/insights";
+import { confirmAction } from "@/components/app-dialogs";
 import { errorText } from "@/lib/errors";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -48,6 +50,67 @@ function peakWindow(bins: { label: string; count: number }[]) {
   if (bins.length === 0) return null;
   const i = bins.reduce((best, b, j) => (b.count > bins[best].count ? j : best), 0);
   return bins[i].label;
+}
+
+function RatingsCard({ eventId, ratings, ended }: { eventId: string; ratings: EventInsights["ratings"]; ended: boolean }) {
+  const [comments, setComments] = useState(ratings.comments || []);
+  const report = async (id: string) => {
+    const ok = await confirmAction({
+      title: "Report this comment?",
+      description: "It's hidden from you right away and an admin reviews it. Admins can see who wrote it.",
+      confirmLabel: "Report",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await reportEventRating(eventId, id);
+      setComments((c) => c.filter((x) => x.id !== id));
+      toast.success("Reported. An admin will review it.");
+    } catch (e) {
+      toast.error(errorText(e, "Couldn't report the comment. Try again."));
+    }
+  };
+
+  if (ratings.average === undefined || !ratings.distribution) {
+    return (
+      <InsightCard title="Ratings" description="From people who were checked in, without names.">
+        <p className="text-sm text-muted-foreground">
+          {ended ? `${ratings.count} of ${ratings.minimum} ratings so far. ` : "Attendees can rate the event for 7 days after it ends. "}
+          Scores appear once {ratings.minimum} people have rated, so nobody can be identified.
+        </p>
+      </InsightCard>
+    );
+  }
+  const dist = ratings.distribution;
+  return (
+    <InsightCard title="Ratings" description={`${ratings.count} ratings from people who were checked in, without names.`}>
+      <div className="flex items-center gap-5">
+        <div className="text-center">
+          <p className="text-4xl font-bold tracking-tight">{ratings.average.toFixed(1)}</p>
+          <div className="mt-1 flex justify-center" aria-label={`${ratings.average.toFixed(1)} out of 5`}>
+            {[1, 2, 3, 4, 5].map((n) => <Star key={n} className={`size-4 ${n <= Math.round(ratings.average!) ? "fill-primary text-primary" : "text-muted-foreground/40"}`} />)}
+          </div>
+        </div>
+        <div className="flex-1">
+          <BarList items={[5, 4, 3, 2, 1].map((n) => ({ label: `${n} star${n === 1 ? "" : "s"}`, count: dist[n - 1] }))} empty="" />
+        </div>
+      </div>
+      {comments.length > 0 && (
+        <ul className="mt-5 space-y-3 border-t border-border pt-4">
+          {comments.map((c) => (
+            <li key={c.id} className="text-sm">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span className="font-semibold text-foreground">{c.score}/5</span>
+                <span>{new Date(c.day).toLocaleDateString([], { dateStyle: "medium" })}</span>
+                <button type="button" onClick={() => report(c.id)} className="ml-auto hover:text-destructive">Report</button>
+              </div>
+              <p className="mt-1 whitespace-pre-wrap">{c.comment}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </InsightCard>
+  );
 }
 
 export default function EventInsightsPage({ params }: { params: { id: string } }) {
@@ -133,6 +196,8 @@ export default function EventInsightsPage({ params }: { params: { id: string } }
             </div>
           </div>
         </InsightCard>
+
+        <RatingsCard eventId={event.id} ratings={data.ratings} ended={event.endMs <= Date.now()} />
 
         <InsightCard title="After the event" description="Within a week of the start.">
           <div className="grid grid-cols-2 gap-3">
