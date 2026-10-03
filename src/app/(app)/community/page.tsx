@@ -453,11 +453,11 @@ function SUgramCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
 
       <div className="flex items-center gap-4 border-t border-border pt-4">
         <div className="flex items-center gap-1 bg-secondary rounded-full p-1">
-          <Button variant="ghost" size="icon" onClick={() => onVote(1)} className={`h-8 w-8 rounded-2xl hover:bg-white transition-colors btn-spring ${myVote === 1 ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
+          <Button variant="ghost" size="icon" aria-label="Upvote" aria-pressed={myVote === 1} onClick={() => onVote(1)} className={`h-8 w-8 rounded-2xl hover:bg-white transition-colors btn-spring ${myVote === 1 ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
             <ArrowBigUp className={`w-5 h-5 ${myVote === 1 ? "fill-primary text-primary" : ""}`} />
           </Button>
           <span className="font-bold text-sm px-1">{netScore}</span>
-          <Button variant="ghost" size="icon" onClick={() => onVote(-1)} className={`h-8 w-8 rounded-2xl hover:bg-white transition-colors btn-spring ${myVote === -1 ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
+          <Button variant="ghost" size="icon" aria-label="Downvote" aria-pressed={myVote === -1} onClick={() => onVote(-1)} className={`h-8 w-8 rounded-2xl hover:bg-white transition-colors btn-spring ${myVote === -1 ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
             <ArrowBigDown className={`w-5 h-5 ${myVote === -1 ? "fill-primary text-primary" : ""}`} />
           </Button>
         </div>
@@ -517,7 +517,7 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
         )}
       </div>
       <div className="ml-auto relative">
-        <Button variant="ghost" size="icon" onClick={() => setMenuOpen(!menuOpen)} className="text-muted-foreground hover:bg-secondary" title="More">
+        <Button variant="ghost" size="icon" aria-label="More actions" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} className="text-muted-foreground hover:bg-secondary">
           <MoreHorizontal className="w-5 h-5" />
         </Button>
         {menuOpen && (
@@ -634,15 +634,15 @@ function PostActions({ post, onVote }: { post: PostData, onVote: (d: number) => 
 
   return (
     <div className="flex gap-2 mb-3">
-      <Button variant="ghost" size="icon" onClick={() => onVote(1)} className={`rounded-2xl hover:bg-secondary transition-colors btn-spring ${hasLiked ? "text-primary hover:text-primary" : "text-muted-foreground hover:text-foreground"}`}>
+      <Button variant="ghost" size="icon" aria-label={hasLiked ? "Unlike" : "Like"} aria-pressed={hasLiked} onClick={() => onVote(1)} className={`rounded-2xl hover:bg-secondary transition-colors btn-spring ${hasLiked ? "text-primary hover:text-primary" : "text-muted-foreground hover:text-foreground"}`}>
         <Heart className={`w-6 h-6 ${hasLiked ? "fill-primary text-primary" : ""}`} />
       </Button>
       <SinglePostModal post={post}>
-        <Button variant="ghost" size="icon" className="hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors">
+        <Button variant="ghost" size="icon" aria-label="Comments" className="hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors">
           <MessageSquare className="w-6 h-6" />
         </Button>
       </SinglePostModal>
-      <Button variant="ghost" size="icon" className="ml-auto hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors" onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(window.location.origin + "/community?post=" + post.id); toast.success("Post link copied!"); }}><Share2 className="w-6 h-6" /></Button>
+      <Button variant="ghost" size="icon" aria-label="Copy link to post" className="ml-auto hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors" onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(window.location.origin + "/community?post=" + post.id); toast.success("Post link copied!"); }}><Share2 className="w-6 h-6" /></Button>
     </div>
   );
 }

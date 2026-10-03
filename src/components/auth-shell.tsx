@@ -22,7 +22,7 @@ export function AuthShell({ title, subtitle, children, footer = true }: {
 }) {
   return (
     <div className="flex min-h-screen bg-background">
-      <div className="hidden w-1/2 flex-col justify-between border-r border-border bg-secondary/60 p-12 lg:flex">
+      <aside className="hidden w-1/2 flex-col justify-between border-r border-border bg-secondary/60 p-12 lg:flex">
         <Link href="/"><Wordmark className="text-2xl" /></Link>
         <div className="max-w-md space-y-4">
           <p className="text-4xl leading-tight font-bold tracking-tight">Extracurriculars, reimagined.</p>
@@ -33,9 +33,9 @@ export function AuthShell({ title, subtitle, children, footer = true }: {
           {" · "}
           <Link href="/privacy" className="hover:text-foreground">Privacy Policy</Link>
         </p>
-      </div>
+      </aside>
 
-      <div className="flex w-full flex-col justify-center px-6 py-10 sm:px-12 lg:w-1/2">
+      <main className="flex w-full flex-col justify-center px-6 py-10 sm:px-12 lg:w-1/2">
         <div className="mx-auto w-full max-w-sm space-y-7">
           <Link href="/" className="inline-block lg:hidden"><Wordmark className="text-3xl" /></Link>
           <div className="space-y-1.5">
@@ -51,7 +51,7 @@ export function AuthShell({ title, subtitle, children, footer = true }: {
             </p>
           )}
         </div>
-      </div>
+      </main>
     </div>
   );
 }

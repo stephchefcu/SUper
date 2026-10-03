@@ -92,6 +92,7 @@ const RATE_LIMITS = {
   waitlistLookup: { max: 60, windowMs: MINUTE },
   wordGuess: { max: 30, windowMs: MINUTE },
   rateEvent: { max: 10, windowMs: HOUR },
+  insights: { max: 60, windowMs: HOUR }, // getEventInsights / getProjectInsights read whole attendee lists
 };
 type RateLimitAction = keyof typeof RATE_LIMITS;
 
@@ -258,7 +259,8 @@ export const getEventInsights = functions.https.onCall(reported('getEventInsight
   const eventSnap = await db.collection('events').doc(eventId).get();
   if (!eventSnap.exists) throw new functions.https.HttpsError('not-found', 'Event not found.');
   const event = eventSnap.data() || {};
-  await requireLeaderOrAdmin(event.projectId, context);
+  const caller = await requireLeaderOrAdmin(event.projectId, context);
+  await enforceRateLimit(caller, 'insights');
 
   const startMs = millis(event.startDateTime) ?? Date.now();
   const endMs = millis(event.endDateTime) ?? startMs;
@@ -352,7 +354,7 @@ export const getProjectInsights = functions.https.onCall(reported('getProjectIns
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const projectSnap = await db.collection('projects').doc(projectId).get();
   if (!projectSnap.exists) throw new functions.https.HttpsError('not-found', 'Project not found.');
-  await requireLeaderOrAdmin(projectId, context);
+  await enforceRateLimit(await requireLeaderOrAdmin(projectId, context), 'insights');
   const project = projectSnap.data() || {};
 
   const eventsSnap = await db.collection('events').where('projectId', '==', projectId)

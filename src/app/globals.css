@@ -21,15 +21,15 @@
   --secondary-foreground: #0A0A0A;
 
   --muted: #F4F4F5;
-  --muted-foreground: #6B7280;
+  --muted-foreground: #636977;
 
   --accent: #F4F4F5;
   --accent-foreground: #0A0A0A;
 
-  --destructive: #DC2626;
+  --destructive: #B91C1C;
   --destructive-foreground: #FFFFFF;
 
-  --success: #15803D;
+  --success: #137538;
   --warning: #B45309;
 
   --border: #E5E7EB;

@@ -2,6 +2,22 @@ import { withSentryConfig } from '@sentry/nextjs/config';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Don't advertise the framework in every response.
+  poweredByHeader: false,
+  // Security headers on every page. Framing is allowed only from the site itself (Firebase sign-in
+  // uses a same-origin helper iframe); the camera is used by the check-in scanner.
+  async headers() {
+    return [{
+      source: '/:path*',
+      headers: [
+        { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+        { key: 'Content-Security-Policy', value: "frame-ancestors 'self'; object-src 'none'; base-uri 'self'" },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()' },
+      ],
+    }];
+  },
   // Next 14 runs src/instrumentation.ts (server-side Sentry) only with this flag.
   experimental: {
     instrumentationHook: true,
@@ -28,7 +44,9 @@ const nextConfig = {
   // optimization off. Upload URLs are immutable (unique file names), so copies are cached for 30 days.
   images: {
     unoptimized: false,
-    formats: ['image/avif', 'image/webp'],
+    // No AVIF until Next.js is upgraded: Next < 15.5.24 has a remote-code-execution advisory for
+    // AVIF in the image optimizer.
+    formats: ['image/webp'],
     minimumCacheTTL: 60 * 60 * 24 * 30,
     remotePatterns: [
       {
