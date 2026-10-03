@@ -16,7 +16,7 @@ import {
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { useAuth } from "@/components/auth-provider";
-import { RichText } from "@/components/rich-text";
+import { RichText, toPlainText } from "@/components/rich-text";
 import { useRouter } from "next/navigation";
 import { LegalMarkdown } from "@/components/legal-document";
 import { confirmAction } from "@/components/app-dialogs";
@@ -158,7 +158,13 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
     if (!more) {
       const editKind = tab === "projects" ? "projectEdit" : "eventEdit";
       const editSnap = await getDocs(query(collectionGroup(db, "private"), where("type", "==", editKind), dbLimit(25)));
-      edits = editSnap.docs.map(d => ({ ...d.data(), id: d.data().projectId || d.data().eventId, kind: editKind }) as QueueItem);
+      const liveDocs = await Promise.all(editSnap.docs.map(d => d.ref.parent.parent ? getDoc(d.ref.parent.parent).catch(() => null) : null));
+      edits = editSnap.docs.map((d, i) => ({
+        ...d.data(),
+        id: d.data().projectId || d.data().eventId,
+        kind: editKind,
+        liveName: liveDocs[i]?.data()?.name || liveDocs[i]?.data()?.title || "",
+      }) as QueueItem);
     }
     setItems(prev => [...(more ? prev : []), ...edits, ...pending]);
     setCursor(snap.docs[snap.docs.length - 1] || null);
@@ -212,8 +218,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
     onChange();
   };
 
-  const title = (i: AnyDoc) => i.kind === "projectEdit" ? (i.fields?.name || "Project edit")
-    : i.kind === "eventEdit" ? (i.fields?.title || "Event edit") : (i.name || i.title);
+  const title = (i: QueueItem) => isEdit(i) ? (i.liveName || i.fields?.name || i.fields?.title || "Untitled") : (i.name || i.title);
 
   return (
     <div className="flex flex-col md:flex-row h-full min-h-[70vh] md:divide-x divide-border">
@@ -249,13 +254,13 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
           <div className="hidden flex-1 flex-col items-center justify-center p-8 text-center md:flex">
             <ShieldCheck className="w-16 h-16 text-muted-foreground/20 mb-4" />
             <h3 className="text-xl font-bold">Select an item from the queue</h3>
-            <p className="text-sm text-muted-foreground">Read the Admin Pitch carefully before approving.</p>
+            <p className="text-sm text-muted-foreground">Read the admin pitch carefully before approving.</p>
           </div>
         ) : (
           <>
             <div className="flex-1 overflow-y-auto p-8 space-y-6 max-h-[60vh]">
               <div>
-                <Badge className="mb-2">{selected.kind === "projectEdit" ? "PROJECT EDIT" : selected.kind === "eventEdit" ? "EVENT EDIT" : selected.kind.toUpperCase()}</Badge>
+                <Badge className="mb-2">{{ project: "New project", event: "New event", projectEdit: "Project edit", eventEdit: "Event edit" }[selected.kind]}</Badge>
                 <h2 className="text-3xl font-bold">{title(selected)}</h2>
                 {selected.changesRequested?.note && (
                   <p className="mt-2 text-sm font-bold text-primary">Changes requested: {selected.changesRequested.note}</p>
@@ -268,6 +273,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
                     <h3 className="mb-2 text-sm font-semibold text-muted-foreground">Admin pitch (private)</h3>
                     <p className="font-medium whitespace-pre-wrap">{detail?.pitch || "Loading…"}</p>
                   </div>
+                  {selected.logoUrl && <ImageRow label="Logo" src={selected.logoUrl} square />}
                   <DetailRow label="Category" value={selected.category} />
                   <DetailRow label="Description" value={selected.description} html />
                   <DetailRow label="Social links" value={(selected.socialLinks || []).join("\n")} />
@@ -276,38 +282,17 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
 
               {selected.kind === "event" && (
                 <>
+                  {selected.coverImageUrl && <ImageRow label="Cover image" src={selected.coverImageUrl} />}
                   <DetailRow label="Host project" value={detail?.projectName} />
                   <DetailRow label="When" value={`${fmtDate(selected.startDateTime)} to ${fmtDate(selected.endDateTime)}`} />
-                  <DetailRow label="Where" value={`${selected.locationType}: ${selected.location}`} />
+                  <DetailRow label="Where" value={`${selected.locationType === "Virtual" ? "Online" : "In person"} · ${selected.location}`} />
                   <DetailRow label="Capacity" value={selected.capacity ? String(selected.capacity) : "Unlimited"} />
                   <DetailRow label="Category / tags" value={[selected.category, ...(selected.tags || [])].filter(Boolean).join(", ")} />
                   <DetailRow label="Description" value={selected.description} html />
                 </>
               )}
 
-              {isEdit(selected) && detail?.live && (
-                <div className="border border-border rounded-2xl overflow-hidden">
-                  <table className="w-full text-sm">
-                    <thead className="bg-secondary/50 font-bold text-muted-foreground">
-                      <tr><th className="px-4 py-3 text-left">Field</th><th className="px-4 py-3 text-left">Live</th><th className="px-4 py-3 text-left">Proposed</th></tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {Object.entries(selected.fields || {}).map(([k, v]) => {
-                        const live = detail.live[k];
-                        const fmt = (x: unknown) => Array.isArray(x) ? x.join("\n") : String(x ?? "");
-                        const changed = fmt(live) !== fmt(v);
-                        return (
-                          <tr key={k} className={changed ? "bg-primary/5" : ""}>
-                            <td className="px-4 py-3 font-bold align-top">{k}</td>
-                            <td className="px-4 py-3 whitespace-pre-wrap align-top text-muted-foreground">{fmt(live)}</td>
-                            <td className={`px-4 py-3 whitespace-pre-wrap align-top ${changed ? "font-bold" : "text-muted-foreground"}`}>{fmt(v)}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              {isEdit(selected) && detail?.live && <EditDiff fields={selected.fields || {}} live={detail.live} />}
             </div>
 
             <div className="p-4 border-t border-border space-y-3">
@@ -336,7 +321,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
                     </Button>
                     {!isEdit(selected) && (
                       <Button onClick={() => setMode("requestChanges")} disabled={busy} variant="outline" className="flex-1">
-                        <AlertCircle className="w-4 h-4 mr-2" /> Request Changes
+                        <AlertCircle className="w-4 h-4 mr-2" /> Request changes
                       </Button>
                     )}
                     <Button onClick={() => decide("approve")} disabled={busy} className="flex-1">
@@ -348,6 +333,90 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
             </div>
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+// Field names as people read them, in the order a reviewer expects.
+const FIELD_LABELS: Record<string, string> = {
+  name: "Name", title: "Title", category: "Category", tags: "Tags", description: "Description",
+  logoUrl: "Logo", coverImageUrl: "Cover image", socialLinks: "Social links",
+  locationType: "Location type", location: "Location", startDateTime: "Starts", endDateTime: "Ends", capacity: "Capacity",
+};
+const isImageField = (k: string) => k === "logoUrl" || k === "coverImageUrl";
+const isTimestamp = (v: unknown): v is { toDate: () => Date } => !!v && typeof (v as { toDate?: unknown }).toDate === "function";
+
+// Comparable form of a value: descriptions by their text (the editor re-wraps unchanged text in tags).
+function comparable(k: string, v: unknown) {
+  if (k === "description") return toPlainText(String(v || "")).replace(/\s+/g, " ").trim();
+  if (isTimestamp(v)) return v.toDate().getTime();
+  return JSON.stringify(v ?? "");
+}
+
+function FieldValue({ k, v }: { k: string; v: unknown }) {
+  if (v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0)) {
+    return <p className="text-sm text-muted-foreground italic">Empty</p>;
+  }
+  if (isImageField(k)) {
+    return (
+      <div className={`relative overflow-hidden rounded-xl border border-border bg-secondary ${k === "logoUrl" ? "size-24" : "aspect-video w-full max-w-sm"}`}>
+        <StorageImage src={String(v)} alt="" sizes="384px" />
+      </div>
+    );
+  }
+  if (k === "description") return <RichText html={String(v)} className="text-sm" />;
+  if (isTimestamp(v)) return <p className="text-sm">{fmtDate(v)}</p>;
+  if (k === "locationType") return <p className="text-sm">{v === "Virtual" ? "Online" : "In person"}</p>;
+  if (Array.isArray(v)) {
+    return (
+      <div className="flex flex-wrap gap-1.5">
+        {v.map((x) => <span key={String(x)} className="max-w-full truncate rounded-full bg-secondary px-2.5 py-1 text-xs">{String(x)}</span>)}
+      </div>
+    );
+  }
+  return <p className="text-sm break-words whitespace-pre-wrap">{String(v)}</p>;
+}
+
+function EditDiff({ fields, live }: { fields: AnyDoc; live: AnyDoc }) {
+  const order = Object.keys(FIELD_LABELS);
+  const changed = Object.keys(fields)
+    .filter((k) => comparable(k, fields[k]) !== comparable(k, live[k]))
+    .sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+  const unchanged = Object.keys(fields).length - changed.length;
+  if (changed.length === 0) return <p className="text-sm text-muted-foreground">This edit doesn&apos;t change anything visible.</p>;
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        {changed.length} {changed.length === 1 ? "change" : "changes"} waiting for review
+        {unchanged > 0 ? ` · ${unchanged} unchanged ${unchanged === 1 ? "field" : "fields"} hidden` : ""}. The live version stays as it is until you approve.
+      </p>
+      {changed.map((k) => (
+        <section key={k} className="overflow-hidden rounded-2xl border border-border">
+          <h3 className="border-b border-border bg-secondary/50 px-4 py-2.5 text-sm font-semibold">{FIELD_LABELS[k] || k}</h3>
+          <div className="grid gap-px bg-border sm:grid-cols-2">
+            <div className="min-w-0 space-y-2 bg-card p-4">
+              <p className="text-xs font-semibold text-muted-foreground">Before</p>
+              <FieldValue k={k} v={live[k]} />
+            </div>
+            {/* Solid tint: a see-through one would show the grey divider colour underneath. */}
+            <div className="min-w-0 space-y-2 bg-[color-mix(in_oklab,var(--primary)_5%,var(--card))] p-4">
+              <p className="text-xs font-semibold text-primary">After</p>
+              <FieldValue k={k} v={fields[k]} />
+            </div>
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function ImageRow({ label, src, square = false }: { label: string; src: string; square?: boolean }) {
+  return (
+    <div>
+      <h3 className="mb-2 font-bold">{label}</h3>
+      <div className={`relative overflow-hidden rounded-xl border border-border bg-secondary ${square ? "size-24" : "aspect-video w-full max-w-sm"}`}>
+        <StorageImage src={src} alt="" sizes="384px" />
       </div>
     </div>
   );
@@ -513,7 +582,7 @@ function UserDirectory() {
                       {(u.avatarUrl || u.photoURL) && <StorageImage src={u.avatarUrl || u.photoURL} alt="" size={36} />}
                     </div>
                     <div>
-                      <p className="font-bold">{u.fullName || u.displayName || "Unnamed"}</p>
+                      <p className="font-bold">{u.fullName || u.displayName || (u.username ? `@${u.username}` : "No name yet")}</p>
                       <p className="text-xs text-muted-foreground">@{u.username || u.id.slice(0, 8)}</p>
                     </div>
                   </div>
@@ -589,7 +658,7 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
       <div className="w-full max-w-md bg-white rounded-3xl border border-border p-6 space-y-4" onClick={e => e.stopPropagation()}>
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="text-xl font-bold">{user.fullName || user.displayName || "Unnamed"}</h3>
+            <h3 className="text-xl font-bold">{user.fullName || user.displayName || (user.username ? `@${user.username}` : "No name yet")}</h3>
             <p className="text-sm text-muted-foreground">@{user.username || user.id}</p>
           </div>
           <button onClick={onClose} className="p-1 text-muted-foreground"><X className="w-4 h-4" /></button>
@@ -1272,9 +1341,11 @@ function BroadcastCenterView() {
             <h3 className="font-bold">Live now</h3>
             {active.map(a => (
               <div key={a.id} className="flex items-center gap-3 border border-border rounded-2xl p-3">
-                <Badge variant="outline">{a.type}</Badge>
-                <span className="font-bold text-sm truncate flex-1">{a.title}</span>
-                <span className="text-xs text-muted-foreground">until {fmtDate(a.activeUntil)}</span>
+                <Badge variant="outline">{({ FeatureUpdate: "Update", Maintenance: "Maintenance", Alert: "Alert" } as Record<string, string>)[a.type] || a.type}</Badge>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold">{a.title}</p>
+                  <p className="text-xs text-muted-foreground">Until {fmtDate(a.activeUntil)}</p>
+                </div>
                 <Button size="sm" variant="ghost" onClick={() => end(a.id)}>End</Button>
               </div>
             ))}
@@ -1289,8 +1360,8 @@ function BroadcastCenterView() {
             Week {week}. Built only from topic tags on saved reports. No chat content, and no student can be identified.
           </p>
         </div>
-        <TopList label="Top 5 Most Discussed Majors this Week" rows={topMajors} />
-        <TopList label="Top 5 Most Requested Skills" rows={topSkills} />
+        <TopList label="Most discussed majors this week" rows={topMajors} />
+        <TopList label="Most requested skills this week" rows={topSkills} />
       </div>
     </div>
   );

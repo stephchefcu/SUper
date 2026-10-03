@@ -42,7 +42,7 @@ export function FeedbackModal({ open, onOpenChange }: { open: boolean, onOpenCha
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>Help us improve SUper!</DialogTitle>
+          <DialogTitle>Send feedback</DialogTitle>
         </DialogHeader>
         
         <div className="space-y-4 py-4">

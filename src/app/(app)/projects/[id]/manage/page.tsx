@@ -19,6 +19,7 @@ import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
 import { StorageImage } from "@/components/storage-image";
 import { ReviewStatus } from "@/components/review-status";
 import { errorText } from "@/lib/errors";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -256,20 +257,20 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
         <div className="w-full md:w-64 shrink-0">
           <TabsList className="flex h-auto! w-full gap-1 overflow-x-auto bg-transparent p-0 no-scrollbar md:flex-col md:items-stretch">
             <TabsTrigger value="general" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-muted data-active:shadow-none">
-              <Settings className="w-4 h-4 mr-3" /> General Details
+              <Settings className="w-4 h-4 mr-3" /> General details
             </TabsTrigger>
             <TabsTrigger value="recruitment" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-muted data-active:shadow-none">
-              <UserPlus className="w-4 h-4 mr-3" /> Recruitment Engine
+              <UserPlus className="w-4 h-4 mr-3" /> Recruiting
             </TabsTrigger>
             <TabsTrigger value="applications" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-muted data-active:shadow-none">
-              <Inbox className="w-4 h-4 mr-3" /> Applications Inbox
+              <Inbox className="w-4 h-4 mr-3" /> Applications
               {applications.length > 0 && <span className="ml-auto bg-primary text-primary-foreground text-xs px-2 py-0.5 rounded-2xl">{applications.length}</span>}
             </TabsTrigger>
             <TabsTrigger value="roster" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-muted data-active:shadow-none">
-              <Users className="w-4 h-4 mr-3" /> Roster & Members
+              <Users className="w-4 h-4 mr-3" /> Members
             </TabsTrigger>
             <TabsTrigger value="danger" className="h-10 flex-none justify-start rounded-xl px-3.5 text-destructive hover:bg-destructive/5 hover:text-destructive data-active:bg-destructive/10 data-active:text-destructive data-active:shadow-none">
-              <AlertTriangle className="w-4 h-4 mr-3" /> Danger Zone
+              <AlertTriangle className="w-4 h-4 mr-3" /> Danger zone
             </TabsTrigger>
           </TabsList>
         </div>
@@ -293,11 +294,12 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
               
               <div>
                 <label className="text-sm font-bold mb-2 block">Category</label>
-                <select value={category} onChange={e=>setCategory(e.target.value)} className="w-full h-12 rounded-2xl border border-border px-6 bg-white outline-hidden focus:ring-2 focus:ring-primary/50 text-sm font-medium">
-                  {settings.projectCategories.map(cat => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}
-                </select>
+                <Select value={settings.projectCategories.find(c => c.toLowerCase() === category.toLowerCase()) || category} onValueChange={val => setCategory(String(val || ""))}>
+                  <SelectTrigger className="w-full"><SelectValue placeholder="Select a category" /></SelectTrigger>
+                  <SelectContent>
+                    {settings.projectCategories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div>
@@ -324,7 +326,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
               </div>
 
               <Button onClick={saveGeneral}>
-                Save Changes
+                Save changes
               </Button>
             </div>
           </TabsContent>
@@ -354,10 +356,9 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
                         newRoles[idx] = e.target.value;
                         setOpenRoles(newRoles);
                       }}
-                      placeholder="e.g. Marketing Lead" 
-                      className="rounded-full"
+                      placeholder="e.g. Marketing lead"
                     />
-                    <Button type="button" variant="outline" size="icon" onClick={() => setOpenRoles(openRoles.filter((_, i) => i !== idx))} className="rounded-2xl h-12 w-12 shrink-0 border-border text-muted-foreground hover:text-destructive">
+                    <Button type="button" variant="outline" size="icon" onClick={() => setOpenRoles(openRoles.filter((_, i) => i !== idx))} className="size-11 shrink-0 text-muted-foreground hover:text-destructive">
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
