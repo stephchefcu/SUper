@@ -1,11 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import "react-quill/dist/quill.snow.css";
+import "react-quill-new/dist/quill.snow.css";
 import { useMemo } from "react";
 
-// Dynamically import react-quill with SSR disabled
-const ReactQuill = dynamic(() => import("react-quill"), { ssr: false });
+// react-quill-new (Quill 2), loaded only in the browser
+const ReactQuill = dynamic(() => import("react-quill-new"), { ssr: false });
 
 interface RichTextEditorProps {
   value: string;

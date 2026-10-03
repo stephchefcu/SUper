@@ -1,7 +1,11 @@
 import { withSentryConfig } from '@sentry/nextjs/config';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // This folder is the project root (not a parent checkout with its own lockfile).
+  outputFileTracingRoot: path.dirname(fileURLToPath(import.meta.url)),
   // Don't advertise the framework in every response.
   poweredByHeader: false,
   // Security headers on every page. Framing is allowed only from the site itself (Firebase sign-in
@@ -18,12 +22,8 @@ const nextConfig = {
       ],
     }];
   },
-  // Next 14 runs src/instrumentation.ts (server-side Sentry) only with this flag.
-  experimental: {
-    instrumentationHook: true,
-    // Server-only Admin SDK (health check, server-rendered Terms pages) stays a Node dependency.
-    serverComponentsExternalPackages: ['firebase-admin'],
-  },
+  // Server-only Admin SDK (health check, server-rendered Terms pages) stays a Node dependency.
+  serverExternalPackages: ['firebase-admin'],
   eslint: {
     ignoreDuringBuilds: true,
   },

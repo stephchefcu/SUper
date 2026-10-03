@@ -190,6 +190,10 @@ export default function ProfilePage() {
       if (auth.currentUser && avatarUrl !== user.photoURL) {
         await updateProfile(auth.currentUser, { photoURL: avatarUrl });
       }
+      if (newPassword && newPassword.length < 8) {
+        toast.error("Use a password of at least 8 characters.");
+        return;
+      }
       if (auth.currentUser && newPassword) {
         await updatePassword(auth.currentUser, newPassword);
         setNewPassword("");

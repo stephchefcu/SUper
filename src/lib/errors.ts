@@ -14,6 +14,7 @@ const BY_CODE: Record<string, string> = {
   "auth/too-many-requests": "Too many attempts. Wait a few minutes and try again.",
   "auth/requires-recent-login": "For your security, sign out and sign back in, then try again.",
   "auth/weak-password": "Use a stronger password, at least 8 characters.",
+  "auth/password-does-not-meet-requirements": "Use a password of at least 8 characters.",
   "auth/email-already-in-use": "An account with this email already exists.",
   "auth/invalid-email": "Enter a valid email address.",
   "auth/user-not-found": "No account uses this email.",

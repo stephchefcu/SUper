@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
 import { EventRow, InsightCard, StatTile } from "@/components/insights-charts";
 import { getProjectInsights, percent, type ProjectInsights } from "@/lib/insights";
 import { errorText } from "@/lib/errors";
 
-export default function ProjectInsightsPage({ params }: { params: { id: string } }) {
+export default function ProjectInsightsPage(props: { params: Promise<{ id: string }> }) {
+  const params = use(props.params);
   const [data, setData] = useState<ProjectInsights | null>(null);
   const [error, setError] = useState("");
 
