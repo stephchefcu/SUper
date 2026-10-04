@@ -433,8 +433,7 @@ export default function ProfilePage() {
                     type="password"
                     value={newPassword}
                     onChange={e=>setNewPassword(e.target.value)}
-                    placeholder="Enter new password to change…"
-                    className="rounded-full"
+                    placeholder="New password (at least 8 characters)"
                   />
                   <p className="text-xs text-muted-foreground font-medium pl-2">Leave blank if you don&apos;t want to change your password. Note: Only applies to email/password logins.</p>
                 </div>
@@ -489,7 +488,7 @@ export default function ProfilePage() {
                     <SelectValue placeholder="Select major" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">Undecided / None</SelectItem>
+                    <SelectItem value="none">Undecided</SelectItem>
                     {settings.majors.map(m => (
                       <SelectItem key={m} value={m}>{m}</SelectItem>
                     ))}
@@ -503,7 +502,7 @@ export default function ProfilePage() {
                     <SelectValue placeholder="Select university" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">Undecided / None</SelectItem>
+                    <SelectItem value="none">Undecided</SelectItem>
                     {settings.universities.map(u => (
                       <SelectItem key={u} value={u}>{u}</SelectItem>
                     ))}

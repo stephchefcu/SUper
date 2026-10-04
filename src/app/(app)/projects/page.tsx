@@ -68,7 +68,7 @@ export default function ProjectsPage() {
     const needle = search.trim().toLowerCase();
     const matchesSearch = !needle
       || [p.name, p.category, toPlainText(p.description)].some(v => String(v || "").toLowerCase().includes(needle));
-    const matchesCat = category ? p.category === category : true;
+    const matchesCat = category ? String(p.category || "").toLowerCase() === category.toLowerCase() : true;
     return matchesSearch && matchesCat;
   });
 

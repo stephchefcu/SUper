@@ -132,7 +132,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <BackLink href={editEventId ? `/events/${editEventId}` : "/events"} label={editEventId ? "Event" : "Events"} />
+      <BackLink href={editEventId ? `/events/${editEventId}` : "/events"} label={editEventId ? "Back to event" : "Events"} />
       <PageHeader
         title={editEventId ? "Edit event" : "Create an event"}
         description={editing?.approvalStatus === "Approved"
@@ -146,7 +146,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
           
           <div className="space-y-4">
             <div>
-              <label className="text-sm font-bold mb-2 block">Event Title *</label>
+              <label className="text-sm font-bold mb-2 block">Title *</label>
               <Input required value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Intro to Algorithms" />
             </div>
 
@@ -158,7 +158,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
               </div>
               ) : (
               <div>
-                <label className="text-sm font-bold mb-2 block">Host Project *</label>
+                <label className="text-sm font-bold mb-2 block">Host project *</label>
                 <Select required value={hostProjectId} onValueChange={val => setHostProjectId(val || "")}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select project" />
@@ -196,9 +196,6 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                 aspectRatio="16:9"
                 maxSizeMB={5}
               />
-              <p className="text-xs text-muted-foreground mt-2 px-2">
-                Upload a cover image for your event (Max 5MB).
-              </p>
             </div>
           </div>
         </section>
@@ -208,11 +205,11 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-sm font-bold mb-2 block">Start Date & Time *</label>
+              <label className="text-sm font-bold mb-2 block">Starts *</label>
               <Input required type="datetime-local" value={dateStr} onChange={e => setDateStr(e.target.value)} />
             </div>
             <div>
-              <label className="text-sm font-bold mb-2 block">End Date & Time *</label>
+              <label className="text-sm font-bold mb-2 block">Ends *</label>
               <Input required type="datetime-local" value={endDateStr} onChange={e => setEndDateStr(e.target.value)} />
             </div>
           </div>
@@ -226,28 +223,27 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                   onClick={() => setLocationType("physical")}
                   className={`px-6 py-2 rounded-full font-bold text-sm transition-colors ${locationType === "physical" ? "bg-white text-foreground" : "text-muted-foreground hover:text-foreground"}`}
                 >
-                  Physical Location
+                  In person
                 </button>
                 <button 
                   type="button"
                   onClick={() => setLocationType("virtual")}
                   className={`px-6 py-2 rounded-full font-bold text-sm transition-colors ${locationType === "virtual" ? "bg-white text-foreground" : "text-muted-foreground hover:text-foreground"}`}
                 >
-                  Virtual / Online
+                  Online
                 </button>
               </div>
             </div>
 
             <div>
               <label className="text-sm font-bold mb-2 block">
-                {locationType === "physical" ? "Address / Room Number *" : "Meeting Link (Zoom, Meet, etc.) *"}
+                {locationType === "physical" ? "Address or room *" : "Meeting link (Zoom, Meet…) *"}
               </label>
               <Input 
                 required 
                 value={location}
                 onChange={e => setLocation(e.target.value)}
                 placeholder={locationType === "physical" ? "e.g. Room 204, Main Building" : "https://zoom.us/j/..."} 
-                className="rounded-full" 
               />
             </div>
           </div>
@@ -257,13 +253,13 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
           <h2 className="text-lg font-bold">Details & capacity</h2>
           
           <div>
-            <label className="text-sm font-bold mb-2 block">Event Description *</label>
+            <label className="text-sm font-bold mb-2 block">Description *</label>
             <RichTextEditor value={description} onChange={setDescription} placeholder="What is this event about?" />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-sm font-bold mb-2 block">Max Capacity (Optional)</label>
+              <label className="text-sm font-bold mb-2 block">Capacity (optional)</label>
               <Input value={capacity} onChange={e => setCapacity(e.target.value)} type="number" placeholder="Leave empty for unlimited" min={1} />
             </div>
             <div>

@@ -87,13 +87,12 @@ export default function CreateProjectPage() {
           
           <div className="space-y-4">
             <div>
-              <label className="text-sm font-bold mb-2 block">Project Name *</label>
+              <label className="text-sm font-bold mb-2 block">Project name *</label>
               <Input 
                 required 
                 value={name} 
                 onChange={e => setName(e.target.value)} 
                 placeholder="e.g. Robotics Club" 
-                className="rounded-full" 
               />
             </div>
 
@@ -105,7 +104,7 @@ export default function CreateProjectPage() {
                 </SelectTrigger>
                 <SelectContent>
                   {settings.projectCategories.map(cat => (
-                    <SelectItem key={cat} value={cat.toLowerCase()}>{cat}</SelectItem>
+                    <SelectItem key={cat} value={cat}>{cat}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -150,7 +149,6 @@ export default function CreateProjectPage() {
                     value={link}
                     onChange={e => handleLinkChange(idx, e.target.value)}
                     placeholder="https://instagram.com/..." 
-                    className="rounded-full"
                   />
                   {socialLinks.length > 1 && (
                     <Button 
