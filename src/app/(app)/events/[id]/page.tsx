@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon, BarChart3, MoreHorizontal } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import Link from "next/link";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { use, useState, useEffect, useRef, useCallback } from "react";
 import { doc, onSnapshot, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
@@ -26,7 +26,8 @@ import { RateEventCard } from "@/components/rate-event";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
 
-export default function EventDetailsPage({ params }: { params: { id: string } }) {
+export default function EventDetailsPage(props: { params: Promise<{ id: string }> }) {
+  const params = use(props.params);
   const { user } = useAuth();
   const [event, setEvent] = useState<GenericDoc | null>(null);
   const [loading, setLoading] = useState(false);

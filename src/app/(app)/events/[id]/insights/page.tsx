@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { Download, Star } from "lucide-react";
 import { toast } from "sonner";
 import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
@@ -113,7 +113,8 @@ function RatingsCard({ eventId, ratings, ended }: { eventId: string; ratings: Ev
   );
 }
 
-export default function EventInsightsPage({ params }: { params: { id: string } }) {
+export default function EventInsightsPage(props: { params: Promise<{ id: string }> }) {
+  const params = use(props.params);
   const [data, setData] = useState<EventInsights | null>(null);
   const [error, setError] = useState("");
 

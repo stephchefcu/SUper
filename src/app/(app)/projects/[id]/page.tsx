@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { BarChart3, Globe, Users } from "lucide-react";
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import { use, useState, useEffect } from "react";
 import { db, functions } from "@/lib/firebase";
 import { httpsCallable } from "firebase/functions";
 import { doc, getDoc, collection, query, where, getDocs, orderBy, limit, onSnapshot, documentId } from "firebase/firestore";
@@ -43,7 +43,8 @@ import { errorText } from "@/lib/errors";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
 
-export default function ProjectDetailsPage({ params }: { params: { id: string } }) {
+export default function ProjectDetailsPage(props: { params: Promise<{ id: string }> }) {
+  const params = use(props.params);
   const { user } = useAuth();
 
   const [project, setProject] = useState<GenericDoc | null>(null);

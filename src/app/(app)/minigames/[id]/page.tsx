@@ -5,7 +5,7 @@ import { BackLink, PageMessage } from "@/components/page-header";
 import { toast } from "sonner";
 import { Trophy, Play, Share2 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import { SnakeGame, ReflexGame, BrainMatchGame, WordSprintGame, PixelSprintGame, Grid2048Game } from "@/components/minigames-engines";
 
 import { useAuth } from "@/components/auth-provider";
@@ -27,7 +27,8 @@ const GAMES: Record<string, { name: string; howTo: string }> = {
   reflextester: { name: "Reflex Tester", howTo: "Tap the moment the box turns green. Five rounds; your average counts." },
 };
 
-export default function SingleGamePage({ params }: { params: { id: string } }) {
+export default function SingleGamePage(props: { params: Promise<{ id: string }> }) {
+  const params = use(props.params);
   const { user } = useAuth();
   const game = GAMES[params.id];
 

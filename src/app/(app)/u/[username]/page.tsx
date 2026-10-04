@@ -1,13 +1,14 @@
 "use client";
 
 // Vanity URL: /@username is rewritten here (next.config.mjs) and resolved through /usernames.
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { PublicProfile } from "@/components/public-profile";
 
-export default function UsernameProfilePage({ params }: { params: { username: string } }) {
+export default function UsernameProfilePage(props: { params: Promise<{ username: string }> }) {
+  const params = use(props.params);
   const { user } = useAuth();
   const [uid, setUid] = useState<string | null | undefined>(undefined);
 

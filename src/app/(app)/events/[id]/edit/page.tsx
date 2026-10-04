@@ -1,5 +1,6 @@
 import { EventForm } from "@/components/event-form";
 
-export default function EditEventPage({ params }: { params: { id: string } }) {
+export default async function EditEventPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   return <EventForm editEventId={params.id} />;
 }
