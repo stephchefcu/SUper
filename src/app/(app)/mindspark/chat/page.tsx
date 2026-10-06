@@ -83,6 +83,10 @@ function ChatInterface() {
   const [pageCount, setPageCount] = useState(1);
   const [hasOlder, setHasOlder] = useState(false);
   const [pendingText, setPendingText] = useState<string | null>(null);
+  // The exchange just answered, shown from the server's reply until the saved messages arrive
+  // through the listener (up to a second later); without it the chat blinks empty in between.
+  // `navigating`: a first message, while the address still has no session in it.
+  const [justSent, setJustSent] = useState<{ sessionId: string; messages: ChatMessage[]; navigating: boolean } | null>(null);
   const [sessions, setSessions] = useState<AnyDoc[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [animatingId, setAnimatingId] = useState<string | null>(null);
@@ -139,9 +143,20 @@ function ChatInterface() {
 
   useEffect(() => {
     if (pageCount === 1) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, pendingText, isGenerating, pageCount]);
+  }, [messages.length, justSent, pendingText, isGenerating, pageCount]);
 
-  const inCrisis = messages.some(m => m.safetyFlag === "CrisisMode");
+  useEffect(() => {
+    if (justSent?.navigating && sessionId === justSent.sessionId) setJustSent({ ...justSent, navigating: false });
+  }, [sessionId, justSent]);
+
+  const replyId = justSent?.messages[justSent.messages.length - 1]?.id;
+  const shownMessages = justSent
+    && (justSent.sessionId === sessionId || (justSent.navigating && !sessionId))
+    && !messages.some(m => m.id === replyId)
+    ? [...messages, ...justSent.messages]
+    : messages;
+
+  const inCrisis = shownMessages.some(m => m.safetyFlag === "CrisisMode");
   const counselorSessions = sessions.filter(s => s.aiPersona === agentType);
 
   const handleNewChat = () => {
@@ -194,6 +209,7 @@ function ChatInterface() {
       // The server checks the message, generates the full reply, checks it again, then saves both
       const res = await httpsCallable<Record<string, unknown>, {
         sessionId: string; messageId: string; sparksLeft: number; crisis: boolean;
+        reply: string; safetyFlag: string; projectCards: ProjectCard[];
       }>(functions, "sendMindsparkMessage")({
         sessionId: sessionId || null,
         handoffSessionId: sessionId ? null : handoffSessionId,
@@ -201,6 +217,14 @@ function ChatInterface() {
         text: promptText,
       });
       setTokens(res.data.sparksLeft);
+      setJustSent({
+        sessionId: res.data.sessionId,
+        navigating: !sessionId,
+        messages: [
+          { id: `sent-${res.data.messageId}`, sender: "User", text: promptText, safetyFlag: res.data.crisis ? "CrisisMode" : "None" },
+          { id: res.data.messageId, sender: "AI", text: res.data.reply, safetyFlag: res.data.safetyFlag, projectCards: res.data.projectCards || [] },
+        ],
+      });
       setAnimatingId(res.data.messageId);
       if (res.data.crisis) setCrisisDismissed(false);
       if (!sessionId) router.replace(`/mindspark/chat?agent=${agentType}&session=${res.data.sessionId}`);
@@ -433,7 +457,7 @@ function ChatInterface() {
             </div>
           )}
 
-          {messages.length === 0 && !pendingText && (
+          {shownMessages.length === 0 && !pendingText && (
             <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto">
               <div className="w-16 h-16 bg-primary/10 rounded-3xl flex items-center justify-center mb-6">
                 <Sparkles className="w-8 h-8 text-primary" />
@@ -454,7 +478,7 @@ function ChatInterface() {
             </div>
           )}
 
-          {messages.map((msg) => (
+          {shownMessages.map((msg) => (
             <div key={msg.id} className={`flex flex-col ${msg.sender === "User" ? "items-end" : "items-start"}`}>
               <div className={`max-w-[80%] rounded-3xl px-6 py-4 shadow-xs ${
                 msg.sender === "User"

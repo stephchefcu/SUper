@@ -29,7 +29,8 @@ export function RichText({ html, className = "" }: { html?: string; className?: 
     setClean(container.innerHTML);
   }, [value]);
 
-  const style = `leading-relaxed space-y-3 [&_a]:text-primary [&_a]:underline [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_li[data-list=bullet]]:list-disc [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:text-xl [&_h2]:font-bold [&_h3]:font-bold ${className}`;
+  // overflow-wrap: a long pasted link or word wraps instead of widening its container.
+  const style = `leading-relaxed space-y-3 [overflow-wrap:anywhere] [&_img]:max-w-full [&_a]:text-primary [&_a]:underline [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_li[data-list=bullet]]:list-disc [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:text-xl [&_h2]:font-bold [&_h3]:font-bold ${className}`;
   if (clean === null) return <div className={`${style} whitespace-pre-wrap`}>{toPlainText(value)}</div>;
   return <div className={style} dangerouslySetInnerHTML={{ __html: clean }} />;
 }

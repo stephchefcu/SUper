@@ -47,6 +47,53 @@ const fmtDate = (v: unknown) => {
   return ms ? new Date(ms).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "-";
 };
 
+// What is waiting for an admin, shown as badges on every section and sub-tab.
+type AttentionCounts = {
+  projects: number; events: number; reported: number; quarantine: number; safety: number; feedback: number;
+};
+const NO_COUNTS: AttentionCounts = { projects: 0, events: 0, reported: 0, quarantine: 0, safety: 0, feedback: 0 };
+
+async function loadAttentionCounts(): Promise<AttentionCounts> {
+  // Each count on its own: one failing query must not hide the others.
+  const count = (q: Parameters<typeof getCountFromServer>[0]) =>
+    getCountFromServer(q).then(s => s.data().count).catch((e) => { console.error(e); return 0; });
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const pendingEdits = (type: string) => count(query(collectionGroup(db, "private"), where("type", "==", type)));
+  const [projects, events, reported, quarantine, feedback, alerts] = await Promise.all([
+    Promise.all([
+      count(query(collection(db, "projects"), where("approvalStatus", "==", "Pending"))),
+      pendingEdits("projectEdit"),
+    ]).then(sum),
+    Promise.all([
+      count(query(collection(db, "events"), where("approvalStatus", "==", "Pending"))),
+      pendingEdits("eventEdit"),
+    ]).then(sum),
+    Promise.all([
+      count(query(collection(db, "posts"), where("isDeleted", "==", false), where("flagCount", ">", 0))),
+      count(query(collectionGroup(db, "comments"), where("isDeleted", "==", false), where("flagCount", ">", 0))),
+      count(query(collectionGroup(db, "ratings"), where("flagCount", ">", 0))),
+    ]).then(sum),
+    Promise.all([
+      count(query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", true))),
+      count(query(collectionGroup(db, "comments"), where("isDeleted", "==", false), where("isQuarantined", "==", true))),
+      count(query(collectionGroup(db, "ratings"), where("isQuarantined", "==", true))),
+    ]).then(sum),
+    count(query(collection(db, "feedback"), where("status", "==", "Open"))),
+    httpsCallable<Record<string, unknown>, { openCount: number }>(functions, "adminListSafetyAlerts")({ status: "Open" })
+      .then(r => r.data.openCount || 0).catch((e) => { console.error(e); return 0; }),
+  ]);
+  return { projects, events, reported, quarantine, safety: alerts, feedback };
+}
+
+function CountBadge({ n, onPrimary = false }: { n: number; onPrimary?: boolean }) {
+  if (n <= 0) return null;
+  return (
+    <span className={`ml-auto min-w-5 rounded-full px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums ${onPrimary ? "bg-primary-foreground text-primary" : "bg-primary text-primary-foreground"}`}>
+      {n > 99 ? "99+" : n}
+    </span>
+  );
+}
+
 const TAB_CLASS = (active: boolean) =>
   `flex h-10 shrink-0 items-center gap-3 rounded-xl px-3.5 text-sm font-semibold whitespace-nowrap transition-colors lg:w-full ${active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"}`;
 
@@ -54,8 +101,7 @@ export default function AdminDashboardPage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const [activeTab, setActiveTab] = useState("approvals");
-  const [pendingCount, setPendingCount] = useState(0);
-  const [openAlerts, setOpenAlerts] = useState(0);
+  const [counts, setCounts] = useState<AttentionCounts>(NO_COUNTS);
 
   // Hiding the portal is cosmetic: every admin read rule and callable re-checks the claim server-side.
   const isAdmin = user?.role === "SuperAdmin";
@@ -64,18 +110,7 @@ export default function AdminDashboardPage() {
   }, [isAdmin, authLoading, router]);
 
   const refreshBadges = useCallback(async () => {
-    try {
-      const [p, e, edits] = await Promise.all([
-        getCountFromServer(query(collection(db, "projects"), where("approvalStatus", "==", "Pending"))),
-        getCountFromServer(query(collection(db, "events"), where("approvalStatus", "==", "Pending"))),
-        getCountFromServer(query(collectionGroup(db, "private"), where("type", "in", ["projectEdit", "eventEdit"]))),
-      ]);
-      setPendingCount(p.data().count + e.data().count + edits.data().count);
-    } catch (err) {
-      console.error(err);
-    }
-    const alerts = await callAdmin<{ openCount: number }>("adminListSafetyAlerts", { status: "Open" });
-    if (alerts) setOpenAlerts(alerts.openCount);
+    setCounts(await loadAttentionCounts());
   }, []);
 
   useEffect(() => {
@@ -85,10 +120,10 @@ export default function AdminDashboardPage() {
   if (authLoading || !isAdmin) return <PageMessage>Checking admin access…</PageMessage>;
 
   const tabs = [
-    { id: "approvals", label: "Approvals", icon: ShieldCheck, badge: pendingCount },
+    { id: "approvals", label: "Approvals", icon: ShieldCheck, badge: counts.projects + counts.events },
     { id: "insights", label: "Insights", icon: BarChart3, badge: 0 },
-    { id: "users", label: "Users & safety", icon: Users, badge: openAlerts },
-    { id: "feedback", label: "Feedback", icon: MessageSquare, badge: 0 },
+    { id: "users", label: "Users & safety", icon: Users, badge: counts.reported + counts.quarantine + counts.safety },
+    { id: "feedback", label: "Feedback", icon: MessageSquare, badge: counts.feedback },
     { id: "settings", label: "Settings", icon: SettingsIcon, badge: 0 },
     { id: "broadcast", label: "Broadcasts", icon: Megaphone, badge: 0 },
   ];
@@ -103,17 +138,18 @@ export default function AdminDashboardPage() {
             <button key={t.id} onClick={() => setActiveTab(t.id)} className={TAB_CLASS(activeTab === t.id)} aria-current={activeTab === t.id ? "page" : undefined}>
               <t.icon className="size-4 shrink-0" />
               {t.label}
-              {t.badge > 0 && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">{t.badge}</span>}
+              <CountBadge n={t.badge} />
             </button>
           ))}
         </nav>
 
-        {/* Content */}
-        <div className="min-h-[70vh] min-w-0 overflow-hidden rounded-2xl border border-border bg-card">
-          {activeTab === "approvals" && <ApprovalsView onChange={refreshBadges} />}
+        {/* Content. overflow-clip (not hidden) keeps the rounded corners without becoming a scroll
+            container, so the Approvals action bar can stick to the bottom of the window. */}
+        <div className="min-h-[70vh] min-w-0 overflow-clip rounded-2xl border border-border bg-card">
+          {activeTab === "approvals" && <ApprovalsView counts={counts} onChange={refreshBadges} />}
           {activeTab === "insights" && <AdminInsightsView />}
-          {activeTab === "users" && <UsersAndModerationView onChange={refreshBadges} />}
-          {activeTab === "feedback" && <FeedbackInboxView />}
+          {activeTab === "users" && <UsersAndModerationView counts={counts} onChange={refreshBadges} />}
+          {activeTab === "feedback" && <FeedbackInboxView onChange={refreshBadges} />}
           {activeTab === "settings" && <SystemSettingsView />}
           {activeTab === "broadcast" && <BroadcastCenterView />}
         </div>
@@ -128,7 +164,7 @@ export default function AdminDashboardPage() {
 type QueueItem = AnyDoc & { kind: "project" | "event" | "projectEdit" | "eventEdit" };
 const isEdit = (i: { kind: string }) => i.kind === "projectEdit" || i.kind === "eventEdit";
 
-function ApprovalsView({ onChange }: { onChange: () => void }) {
+function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange: () => void }) {
   const [tab, setTab] = useState<"projects" | "events">("projects");
   const [items, setItems] = useState<QueueItem[]>([]);
   const [cursor, setCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
@@ -224,7 +260,10 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
     <div className="flex flex-col md:flex-row h-full min-h-[70vh] md:divide-x divide-border">
       <div className="flex flex-col md:w-80 md:shrink-0">
         <div className="border-b border-border p-3">
-          <Segmented value={tab} onChange={setTab} options={[{ value: "projects", label: "Projects" }, { value: "events", label: "Events" }]} />
+          <Segmented value={tab} onChange={setTab} options={[
+            { value: "projects", label: counts.projects ? `Projects (${counts.projects})` : "Projects" },
+            { value: "events", label: counts.events ? `Events (${counts.events})` : "Events" },
+          ]} />
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[70vh]">
           {loading && items.length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">Loading…</p>}
@@ -249,7 +288,9 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
         </div>
       </div>
 
-      <div ref={detailRef} className="flex flex-1 scroll-mt-20 flex-col">
+      {/* min-w-0: a long link in the content must wrap, not widen the pane past the card
+          (which pushed Approve off screen). */}
+      <div ref={detailRef} className="flex min-w-0 flex-1 scroll-mt-20 flex-col">
         {!selected ? (
           <div className="hidden flex-1 flex-col items-center justify-center p-8 text-center md:flex">
             <ShieldCheck className="w-16 h-16 text-muted-foreground/20 mb-4" />
@@ -258,7 +299,7 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
           </div>
         ) : (
           <>
-            <div className="flex-1 overflow-y-auto p-8 space-y-6 max-h-[60vh]">
+            <div className="flex-1 space-y-6 p-5 md:p-8">
               <div>
                 <Badge className="mb-2">{{ project: "New project", event: "New event", projectEdit: "Project edit", eventEdit: "Event edit" }[selected.kind]}</Badge>
                 <h2 className="text-3xl font-bold">{title(selected)}</h2>
@@ -295,7 +336,9 @@ function ApprovalsView({ onChange }: { onChange: () => void }) {
               {isEdit(selected) && detail?.live && <EditDiff fields={selected.fields || {}} live={detail.live} />}
             </div>
 
-            <div className="p-4 border-t border-border space-y-3">
+            {/* Always in view on larger screens while the reviewer scrolls through a long submission */}
+            <div className="z-10 space-y-3 border-t border-border bg-card p-4 md:sticky md:bottom-0">
+
               {mode && (
                 <Textarea
                   autoFocus
@@ -430,7 +473,7 @@ function DetailRow({ label, value, html }: { label: string; value?: string; html
       {html
         // Descriptions come from the rich-text editor; RichText sanitizes them before rendering
         ? <RichText html={value} className="text-muted-foreground" />
-        : <p className="text-muted-foreground whitespace-pre-wrap">{value}</p>}
+        : <p className="text-muted-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">{value}</p>}
     </div>
   );
 }
@@ -438,27 +481,30 @@ function DetailRow({ label, value, html }: { label: string; value?: string; html
 // ---------------------------------------------------------
 // User Directory & Moderation
 // ---------------------------------------------------------
-function UsersAndModerationView({ onChange }: { onChange: () => void }) {
-  const [sub, setSub] = useState<"users" | "reported" | "quarantine" | "safety">("users");
+function UsersAndModerationView({ counts, onChange }: { counts: AttentionCounts; onChange: () => void }) {
+  // Open on whatever needs attention first: safety alerts, then held content, then reports.
+  const [sub, setSub] = useState<"users" | "reported" | "quarantine" | "safety">(() =>
+    counts.safety ? "safety" : counts.quarantine ? "quarantine" : counts.reported ? "reported" : "users");
   const subs = [
-    { id: "users", label: "User directory" },
-    { id: "reported", label: "Reported content" },
-    { id: "quarantine", label: "Quarantine queue" },
-    { id: "safety", label: "Safety alerts" },
+    { id: "users", label: "User directory", n: 0 },
+    { id: "reported", label: "Reported content", n: counts.reported },
+    { id: "quarantine", label: "Quarantine queue", n: counts.quarantine },
+    { id: "safety", label: "Safety alerts", n: counts.safety },
   ] as const;
   return (
     <div className="flex flex-col h-full">
       <div className="flex gap-2 overflow-x-auto border-b border-border p-3 no-scrollbar">
         {subs.map(s => (
           <button key={s.id} type="button" onClick={() => setSub(s.id)} aria-pressed={sub === s.id}
-            className={`shrink-0 h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${sub === s.id ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"}`}>
+            className={`flex shrink-0 h-9 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition-colors ${sub === s.id ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"}`}>
             {s.label}
+            <CountBadge n={s.n} onPrimary={sub === s.id} />
           </button>
         ))}
       </div>
       {sub === "users" && <UserDirectory />}
-      {sub === "reported" && <ContentQueue mode="reported" />}
-      {sub === "quarantine" && <ContentQueue mode="quarantine" />}
+      {sub === "reported" && <ContentQueue mode="reported" onChange={onChange} />}
+      {sub === "quarantine" && <ContentQueue mode="quarantine" onChange={onChange} />}
       {sub === "safety" && <SafetyAlertsView onChange={onChange} />}
     </div>
   );
@@ -631,19 +677,29 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
 
   const suspend = async () => {
     if (!reason.trim()) return toast.error("A reason is required.");
-    if (!await confirmAction({ title: `Suspend ${user.fullName || "this user"}?`, description: "Their registrations are cancelled and projects they lead alone are archived.", confirmLabel: "Suspend", destructive: true })) return;
+    if (!await confirmAction({
+      title: `Suspend ${user.fullName || "this user"}?`,
+      description: "They are signed out, can't post or join anything, and are hidden from others until you unsuspend them. Nothing of theirs is deleted. Their upcoming event registrations are cancelled so the seats go to the waitlist.",
+      confirmLabel: "Suspend", destructive: true,
+    })) return;
     setBusy(true);
-    const res = await callAdmin<{ cancelledRegistrations: number; archivedProjects: string[] }>("suspendUser", { uid: user.id, reason: reason.trim() });
+    const res = await callAdmin<{ cancelledRegistrations: number; soleLedProjects: { id: string; name: string }[] }>("suspendUser", { uid: user.id, reason: reason.trim() });
     setBusy(false);
     if (!res) return;
-    toast.success(`Suspended. ${res.cancelledRegistrations} registrations cancelled, ${res.archivedProjects.length} projects archived.`);
+    const regs = res.cancelledRegistrations === 1 ? "1 registration" : `${res.cancelledRegistrations} registrations`;
+    if (res.soleLedProjects.length) {
+      // Those projects keep running for their members, with no active Leader until the suspension ends.
+      toast.warning(`Suspended. ${regs} cancelled. They were the only Leader of ${res.soleLedProjects.map(p => p.name).join(", ")}, which keeps running without a Leader for now.`, { duration: 12000 });
+    } else {
+      toast.success(`Suspended. ${regs} cancelled.`);
+    }
     onChanged(user.id, { isSuspended: true });
   };
   const unsuspend = async () => {
     setBusy(true);
     const res = await callAdmin("unsuspendUser", { uid: user.id });
     setBusy(false);
-    if (res) { toast.success("Account restored."); onChanged(user.id, { isSuspended: false }); }
+    if (res) { toast.success("Account restored, with their scores back on the leaderboards."); onChanged(user.id, { isSuspended: false }); }
   };
   const setRole = async (newRole: "Student" | "SuperAdmin") => {
     if (!await confirmAction({ confirmLabel: newRole === "SuperAdmin" ? "Make SuperAdmin" : "Remove access", destructive: newRole !== "SuperAdmin", title: newRole === "SuperAdmin" ? "Give this user full admin access?" : "Remove SuperAdmin access?" })) return;
@@ -690,19 +746,21 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
 }
 
 // Reported content (flagCount > 0) and the automated Quarantine Queue, for posts AND comments
-function ContentQueue({ mode }: { mode: "reported" | "quarantine" }) {
+function ContentQueue({ mode, onChange }: { mode: "reported" | "quarantine"; onChange: () => void }) {
   const [items, setItems] = useState<AnyDoc[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setLoading(true);
     (async () => {
+      // Deleted content keeps its flags and hold for the record; filtering it in the query (not after)
+      // keeps it from using up the 50 slots and hiding newer items.
       const postQ = mode === "reported"
-        ? query(collection(db, "posts"), where("flagCount", ">", 0), orderBy("flagCount", "desc"), dbLimit(50))
-        : query(collection(db, "posts"), where("isQuarantined", "==", true), dbLimit(50));
+        ? query(collection(db, "posts"), where("isDeleted", "==", false), where("flagCount", ">", 0), orderBy("flagCount", "desc"), dbLimit(50))
+        : query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", true), dbLimit(50));
       const commentQ = mode === "reported"
-        ? query(collectionGroup(db, "comments"), where("flagCount", ">", 0), orderBy("flagCount", "desc"), dbLimit(50))
-        : query(collectionGroup(db, "comments"), where("isQuarantined", "==", true), dbLimit(50));
+        ? query(collectionGroup(db, "comments"), where("isDeleted", "==", false), where("flagCount", ">", 0), orderBy("flagCount", "desc"), dbLimit(50))
+        : query(collectionGroup(db, "comments"), where("isDeleted", "==", false), where("isQuarantined", "==", true), dbLimit(50));
       const ratingQ = mode === "reported"
         ? query(collectionGroup(db, "ratings"), where("flagCount", ">", 0), orderBy("flagCount", "desc"), dbLimit(50))
         : query(collectionGroup(db, "ratings"), where("isQuarantined", "==", true), dbLimit(50));
@@ -730,6 +788,7 @@ function ContentQueue({ mode }: { mode: "reported" | "quarantine" }) {
     if (ok) {
       setItems(prev => prev.filter(i => !(i.id === item.id && i._kind === item._kind)));
       toast.success("Done.");
+      onChange();
     }
   };
 
@@ -859,7 +918,7 @@ function SafetyAlertsView({ onChange }: { onChange: () => void }) {
 // ---------------------------------------------------------
 // Feedback Inbox (ticket system)
 // ---------------------------------------------------------
-function FeedbackInboxView() {
+function FeedbackInboxView({ onChange }: { onChange: () => void }) {
   const [tickets, setTickets] = useState<AnyDoc[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<"Open" | "Resolved">("Open");
@@ -895,6 +954,7 @@ function FeedbackInboxView() {
       toast.success(action === "resolve" ? "Marked as resolved." : "Reopened.");
       setTickets(prev => prev.filter(t => t.id !== selected.id));
       setSelected(null);
+      onChange();
     }
   };
 
@@ -918,7 +978,9 @@ function FeedbackInboxView() {
         </div>
       </div>
 
-      <div ref={detailRef} className="flex flex-1 scroll-mt-20 flex-col">
+      {/* min-w-0: a long link in the content must wrap, not widen the pane past the card
+          (which pushed Approve off screen). */}
+      <div ref={detailRef} className="flex min-w-0 flex-1 scroll-mt-20 flex-col">
         {!selected ? (
           <div className="hidden flex-1 flex-col items-center justify-center p-8 text-center md:flex">
             <MessageSquare className="w-16 h-16 text-muted-foreground/20 mb-4" />

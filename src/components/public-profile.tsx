@@ -19,22 +19,10 @@ import { Badge } from "@/components/ui/badge";
 import { StorageImage } from "@/components/storage-image";
 import { MediaCarousel } from "@/components/media-carousel";
 import { errorText } from "@/lib/errors";
+import { profileLinkHref } from "@/lib/links";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
-
-const LINK_BASES: Record<string, string> = {
-  linkedin: "https://www.linkedin.com/in/",
-  github: "https://github.com/",
-  instagram: "https://instagram.com/",
-  telegram: "https://t.me/",
-};
-
-// externalLinks hold either a full URL or a bare handle.
-function linkHref(kind: string, value: string) {
-  if (/^https?:\/\//i.test(value)) return value;
-  return LINK_BASES[kind] + value.replace(/^@/, "");
-}
 
 export function PublicProfile({ uid }: { uid: string }) {
   const { user } = useAuth();
@@ -114,7 +102,9 @@ export function PublicProfile({ uid }: { uid: string }) {
     );
   }
 
-  const links = Object.entries((profile.externalLinks || {}) as Record<string, string>).filter(([k, v]) => v && LINK_BASES[k]);
+  const links = Object.entries((profile.externalLinks || {}) as Record<string, string>)
+    .map(([kind, value]) => [kind, typeof value === "string" ? profileLinkHref(kind, value) : null] as const)
+    .filter((l): l is readonly [string, string] => !!l[1]);
 
   return (
     <div className="mx-auto max-w-4xl space-y-8">
@@ -154,8 +144,8 @@ export function PublicProfile({ uid }: { uid: string }) {
             <Button onClick={toggleFollow} disabled={followBusy} size="sm" variant={following ? "secondary" : "default"}>
               {following ? <><UserCheck data-icon="inline-start" /> Following</> : <><UserPlus data-icon="inline-start" /> Follow</>}
             </Button>
-            {links.map(([kind, value]) => (
-              <a key={kind} href={linkHref(kind, value)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "ghost", size: "sm", className: "capitalize" })}>
+            {links.map(([kind, href]) => (
+              <a key={kind} href={href} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "ghost", size: "sm", className: "capitalize" })}>
                 <ExternalLink data-icon="inline-start" /> {kind}
               </a>
             ))}
