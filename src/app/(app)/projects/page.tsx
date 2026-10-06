@@ -79,7 +79,7 @@ export default function ProjectsPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       <PageHeader
-        title="SU Projects"
+        title="Projects"
         description="Discover, join, or lead student initiatives."
         actions={<Link href="/projects/create" className={buttonVariants()}><Plus data-icon="inline-start" />Start a project</Link>}
       />
