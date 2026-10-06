@@ -4,7 +4,7 @@ import "./globals.css";
 import { cn } from "@/lib/utils";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
-// The SUper wordmark only (see components/auth-shell.tsx Wordmark).
+// The SUper wordmark, page titles, dates and scores (font-brand); everything you read is Inter.
 const brand = Unbounded({ subsets: ["latin"], weight: "700", variable: "--font-unbounded" });
 
 const description = "Discover, build, and showcase your extracurricular portfolios.";

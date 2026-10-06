@@ -138,7 +138,7 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col space-y-4">
-      <BackLink href="/minigames" label="Mini Games" />
+      <BackLink href="/minigames" label="Games" />
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-bold tracking-tight md:text-4xl">{game.name}</h1>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">

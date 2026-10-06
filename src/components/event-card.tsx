@@ -1,10 +1,8 @@
 import Link from "next/link";
 import { StorageImage } from "@/components/storage-image";
-import {
-  BookOpen, Calendar as CalendarIcon, CalendarDays, Code2, Cog, FlaskConical, HeartPulse, Landmark, MapPin,
-  MessagesSquare, Music, Palette, QrCode, Trophy, Users, Video, Wrench, type LucideIcon,
-} from "lucide-react";
+import { MapPin, QrCode, Video } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { categoryStyle } from "@/lib/category-style";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type EventLike = { id: string; [key: string]: any };
@@ -22,56 +20,81 @@ export function formatEventWhen(event: EventLike) {
   return `${day} · ${time}`;
 }
 
+export function formatTime(d: Date) {
+  return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
 export function eventPlace(event: EventLike) {
   return event.locationType === "Virtual" ? "Online" : event.location || "Location to be announced";
 }
 
-// Shown where an event or project has no cover image: a soft brand tint with the first letter.
-// Icon for an event without a cover photo, picked from words in its category (admin-editable list).
-const CATEGORY_ICONS: [RegExp, LucideIcon][] = [
-  [/robot|engineer|mechan/i, Cog],
-  [/tech|cod|program|software|comput|hack/i, Code2],
-  [/debate|speak|mun|discuss|talk/i, MessagesSquare],
-  [/workshop|build|make/i, Wrench],
-  [/sport|game|tournament|competi/i, Trophy],
-  [/art|design|photo|film/i, Palette],
-  [/music|band|choir|danc/i, Music],
-  [/science|research|bio|chem|physic|stem/i, FlaskConical],
-  [/health|medic|doctor/i, HeartPulse],
-  [/business|econom|finance|entrepren|law|politic/i, Landmark],
-  [/book|read|writ|literat|languag/i, BookOpen],
-  [/volunteer|social|community|meetup|network/i, Users],
-];
-
-// Three quiet patterns, chosen per title, so a page of photo-less events doesn't look copy-pasted.
-const PATTERNS = [
-  "radial-gradient(circle, var(--cover-ink) 1.4px, transparent 1.5px) 0 0 / 18px 18px",
-  "repeating-linear-gradient(135deg, var(--cover-ink) 0 1px, transparent 1px 13px)",
-  "linear-gradient(var(--cover-ink) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, var(--cover-ink) 1px, transparent 1px) 0 0 / 22px 22px",
-];
-
-function hash(text: string) {
-  let h = 0;
-  for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) | 0;
-  return Math.abs(h);
-}
-
-export function CoverPlaceholder({ label, category }: { label?: string; category?: string }) {
-  const Icon = CATEGORY_ICONS.find(([re]) => re.test(category || ""))?.[1] || CalendarDays;
-  const pattern = PATTERNS[hash(label || category || "") % PATTERNS.length];
+// In place of a photo: the category's color with one word set huge (CODE, DEBATE, BUILD…), so a
+// page of events without photos still looks different card to card. Fills its positioned parent.
+export function CoverArt({ category, word, color }: { category?: string; word?: string; color?: string }) {
+  const style = categoryStyle(category);
+  const text = (word || style.word).toUpperCase();
   return (
-    <div
-      aria-hidden
-      className="absolute inset-0 flex items-center justify-center"
-      style={{ ["--cover-ink" as string]: "color-mix(in oklab, var(--primary) 10%, transparent)", background: `${pattern}, color-mix(in oklab, var(--primary) 6%, var(--background))` }}
-    >
-      <span className="flex size-14 items-center justify-center rounded-2xl bg-background text-primary shadow-sm ring-1 ring-primary/10">
-        <Icon className="size-6" />
+    <div aria-hidden className="@container absolute inset-0 overflow-hidden" style={{ background: color || style.color }}>
+      <span
+        className="absolute -bottom-[0.22em] -left-[0.04em] font-brand leading-none font-bold tracking-[-0.06em] whitespace-nowrap text-white/[0.17] select-none"
+        style={{ fontSize: `${Math.min(40, 122 / Math.max(3, text.length))}cqw` }}
+      >
+        {text}
       </span>
     </div>
   );
 }
 
+// A category as a small tag in its own color.
+export function CategoryTag({ category }: { category: string }) {
+  const color = categoryStyle(category).color;
+  return (
+    <span className="inline-block max-w-full truncate rounded-full px-2.5 py-1 text-xs font-semibold" style={{ color, background: `color-mix(in srgb, ${color} 11%, white)` }}>
+      {category}
+    </span>
+  );
+}
+
+// Kept for older call sites: the same art, picked from the category.
+export function CoverPlaceholder({ category }: { label?: string; category?: string }) {
+  return <CoverArt category={category} />;
+}
+
+// White date chip on a cover: "FRI / 9".
+function DateChip({ date }: { date: Date }) {
+  return (
+    <div className="absolute top-3 left-3 rounded-xl bg-white px-2.5 py-1.5 text-center leading-none text-foreground shadow-sm">
+      <span className="block text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+        {date.toLocaleDateString(undefined, { weekday: "short" })}
+      </span>
+      <span className="mt-1 block font-brand text-lg font-bold tracking-tight">{date.getDate()}</span>
+    </div>
+  );
+}
+
+// Date block for list rows: "OCT / 9 / FRI". Ruby for events that are yours (ticket or hosting).
+export function DateBlock({ date, highlight = false }: { date: Date | null; highlight?: boolean }) {
+  return (
+    <div className={`w-14 shrink-0 rounded-xl py-2 text-center leading-none ${highlight ? "bg-primary text-primary-foreground" : "bg-secondary"}`}>
+      {date ? (
+        <>
+          <span className={`block text-[10px] font-bold tracking-wider uppercase ${highlight ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
+            {date.toLocaleDateString(undefined, { month: "short" })}
+          </span>
+          <span className="my-1 block font-brand text-xl font-bold tracking-tight">{date.getDate()}</span>
+          <span className={`block text-[10px] font-bold tracking-wider uppercase ${highlight ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
+            {date.toLocaleDateString(undefined, { weekday: "short" })}
+          </span>
+        </>
+      ) : (
+        <span className="block py-3 text-xs font-semibold text-muted-foreground">TBA</span>
+      )}
+    </div>
+  );
+}
+
+// An event as a card: the cover (photo or category art) with the date on it, then the title and
+// where. No border: the cover carries the card.
 export function EventCard({ event, ticketStatus, waitlistPosition, compact = false }: {
   event: EventLike;
   ticketStatus?: string;
@@ -79,47 +102,46 @@ export function EventCard({ event, ticketStatus, waitlistPosition, compact = fal
   compact?: boolean;
 }) {
   const virtual = event.locationType === "Virtual";
+  const start = eventStart(event);
+  const going = event.registeredCount || 0;
   return (
-    <Link
-      href={`/events/${event.id}`}
-      className={`group flex h-full flex-col rounded-2xl border border-border bg-card p-3 transition-colors hover:border-foreground/20 hover:shadow-sm ${compact ? "w-72 shrink-0 snap-start" : ""}`}
-    >
-      <div className={`relative w-full overflow-hidden rounded-xl bg-secondary ${compact ? "h-32" : "h-40"}`}>
+    <Link href={`/events/${event.id}`} className={`group flex min-w-0 flex-col gap-3 ${compact ? "w-72 shrink-0 snap-start" : ""}`}>
+      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-secondary">
         {event.coverImageUrl ? (
           <StorageImage src={event.coverImageUrl} alt="" sizes="(max-width: 768px) 100vw, 400px" className="transition-transform duration-500 group-hover:scale-[1.03]" />
         ) : (
-          <CoverPlaceholder label={event.title} category={event.category} />
+          <CoverArt category={event.category} />
         )}
+        {start && <DateChip date={start} />}
         {event.category && (
-          <span className="absolute top-2.5 left-2.5 max-w-[80%] truncate rounded-full bg-background/90 px-2.5 py-1 text-xs font-semibold text-foreground backdrop-blur-xs">
+          <span className="absolute top-3 right-3 max-w-[55%] truncate rounded-full bg-black/30 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-sm">
             {event.category}
           </span>
         )}
       </div>
 
-      <div className="flex flex-1 flex-col gap-1.5 px-1.5 pt-3 pb-1">
-        <p className="flex items-center gap-1.5 text-sm font-semibold text-primary">
-          <CalendarIcon className="size-4 shrink-0" />
-          {formatEventWhen(event)}
+      <div className="flex flex-col gap-1 px-0.5">
+        <h3 className="line-clamp-2 text-base leading-snug font-bold transition-colors group-hover:text-primary">{event.title}</h3>
+        <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
+          {start && <span>{formatTime(start)}</span>}
+          <span className="flex min-w-0 items-center gap-1.5">
+            {virtual ? <Video className="size-3.5 shrink-0" /> : <MapPin className="size-3.5 shrink-0" />}
+            <span className="truncate">{eventPlace(event)}</span>
+          </span>
         </p>
-        <h3 className="line-clamp-2 text-lg leading-snug font-bold transition-colors group-hover:text-primary">{event.title}</h3>
-        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          {virtual ? <Video className="size-4 shrink-0" /> : <MapPin className="size-4 shrink-0" />}
-          <span className="truncate">{eventPlace(event)}</span>
-        </p>
+        {going > 0 && <p className="text-xs text-muted-foreground">{going} going</p>}
+        {ticketStatus && (
+          <div className="pt-1.5">
+            {ticketStatus === "Waitlisted" ? (
+              <Badge variant="secondary">{waitlistPosition ? `Waitlist #${waitlistPosition}` : "Waitlisted"}</Badge>
+            ) : (
+              <Badge>
+                <QrCode data-icon="inline-start" /> {ticketStatus === "CheckedIn" ? "Checked in" : "Ticket ready"}
+              </Badge>
+            )}
+          </div>
+        )}
       </div>
-
-      {ticketStatus && (
-        <div className="mx-1.5 mt-3 border-t border-border pt-3 pb-1">
-          {ticketStatus === "Waitlisted" ? (
-            <Badge variant="secondary">{waitlistPosition ? `Waitlist #${waitlistPosition}` : "Waitlisted"}</Badge>
-          ) : (
-            <Badge>
-              <QrCode data-icon="inline-start" /> {ticketStatus === "CheckedIn" ? "Checked in" : "Ticket ready"}
-            </Badge>
-          )}
-        </div>
-      )}
     </Link>
   );
 }

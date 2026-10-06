@@ -1,26 +1,31 @@
 import Link from "next/link";
 import { StorageImage } from "@/components/storage-image";
+import { categoryStyle } from "@/lib/category-style";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type ProjectLike = { id?: string; [key: string]: any };
+
+// A project's logo, or its first letter on its category's color.
+export function ProjectLogo({ project, size = 40, className = "" }: { project: ProjectLike; size?: number; className?: string }) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden font-brand font-bold text-white ${className}`}
+      style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), fontSize: Math.round(size * 0.42), background: project.logoUrl ? "var(--secondary)" : categoryStyle(project.category).color }}
+    >
+      {project.logoUrl ? <StorageImage src={project.logoUrl} alt="" size={size} /> : (project.name || "?").charAt(0).toUpperCase()}
+    </span>
+  );
+}
 
 // Compact project row (logo, name, role or category) for profile pages.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function ProjectTile({ project, subtitle }: { project: { id: string; [key: string]: any }; subtitle?: string }) {
+export function ProjectTile({ project, subtitle }: { project: ProjectLike & { id: string }; subtitle?: string }) {
   return (
     <Link href={`/projects/${project.id}`} className="group flex h-full items-center gap-3.5 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-foreground/20 hover:shadow-sm">
-      <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary/10 font-bold text-primary">
-        {project.logoUrl ? (
-          <StorageImage src={project.logoUrl} alt="" size={44} />
-        ) : (
-          (project.name || "?").charAt(0).toUpperCase()
-        )}
-      </div>
+      <ProjectLogo project={project} size={44} />
       <div className="min-w-0">
         <h3 className="truncate font-semibold transition-colors group-hover:text-primary">{project.name}</h3>
         <p className="truncate text-sm text-muted-foreground">{subtitle || project.category}</p>
       </div>
     </Link>
   );
-}
-
-export function EmptyNote({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{children}</div>;
 }
