@@ -51,9 +51,9 @@ so choose it when creating `super-prod`:
 - **Cloud Functions:** they default to `us-central1`. Set one region in code, e.g. add
   `.region('europe-west3')` to every function (or wrap `functions` in `functions/src/index.ts`), and
   call `getFunctions(app, 'europe-west3')` in `src/lib/firebase.ts`.
-- **Cold starts:** App Hosting runs with `minInstances: 0`, so the first visit after a quiet period
-  waits a few seconds while the server starts. For launch, set `runConfig.minInstances: 1` in
-  `apphosting.yaml` (roughly $8–10 a month for one always-on instance).
+- **Cold starts:** App Hosting runs with `runConfig.minInstances: 1` in `apphosting.yaml` (roughly
+  $8–10 a month); with 0, the first visit after a quiet period waited ~28 s. `sendMindsparkMessage`
+  and `createPost` also keep one warm instance each (`INTERACTIVE_AI` in `functions/src/index.ts`).
 
 Developers never write to production from a laptop. Rules, indexes, Storage rules and functions reach
 production only through the `deploy` job in `.github/workflows/ci.yml`, after the tests pass on
