@@ -570,7 +570,7 @@ describe("admin callables", () => {
     assert.ok(reject.data, JSON.stringify(reject.error));
   });
 
-  test("suspendUser: claim set, registration cancelled with waitlist promoted, sole-led project archived", async () => {
+  test("suspendUser: claim set, registration cancelled with waitlist promoted, sole-led project kept and listed", async () => {
     const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
     const bad = id("bad");
     const badToken = await createTestUser(bad);
@@ -590,9 +590,9 @@ describe("admin callables", () => {
     assert.equal((await db.doc(`users/${bad}`).get()).data().isSuspended, true);
     assert.equal(await attendee(eventId, bad), undefined);
     assert.equal((await attendee(eventId, waiting)).status, "Registered");
-    const project = (await db.doc(`projects/${ledProject}`).get()).data();
-    assert.equal(project.approvalStatus, "Archived");
-    assert.equal(project.archivedBy, "Admin");
+    // Archiving would cancel the project's events for everyone else: it keeps running instead.
+    assert.equal((await db.doc(`projects/${ledProject}`).get()).data().approvalStatus, "Approved");
+    assert.deepEqual(res.data.soleLedProjects.map((p) => p.id), [ledProject]);
 
     // The suspended student's next write is refused.
     const blocked = await call("createPost", { postType: "SUgram", content: "hi" }, { token: badToken });
@@ -1535,7 +1535,7 @@ describe("follow graph (Architecture: Follow Graph & Social Relations)", () => {
     assert.equal((await call("toggleFollow", { targetId: pendingProject, targetType: "project" }, { token })).error?.status, "FAILED_PRECONDITION");
   });
 
-  test("suspending a student removes their user and project follows", async () => {
+  test("suspending a student keeps their user and project follows", async () => {
     const [me, them] = [id("f"), id("f")];
     const token = await createTestUser(me);
     await createTestUser(them);
@@ -1547,9 +1547,26 @@ describe("follow graph (Architecture: Follow Graph & Social Relations)", () => {
     const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
 
     assert.ok((await call("suspendUser", { uid: me, reason: "Spam" }, { token: admin })).data);
-    assert.equal((await db.doc(`projects/${projectId}`).get()).data().followerCount, 0);
-    assert.equal((await db.doc(`projects/${projectId}/followers/${me}`).get()).exists, false);
-    assert.equal((await db.doc(`users/${them}`).get()).data().followersCount, 0);
+    assert.equal((await db.doc(`projects/${projectId}`).get()).data().followerCount, 1);
+    assert.equal((await db.doc(`projects/${projectId}/followers/${me}`).get()).exists, true);
+    assert.equal((await db.doc(`users/${them}`).get()).data().followersCount, 1);
+  });
+
+  test("a suspended student leaves the leaderboards and comes back on unsuspend", async () => {
+    const me = id("player");
+    await createTestUser(me);
+    await db.doc(`users/${me}`).set({ username: "player_one", gameScores: { "pixel-sprint": 420 } }, { merge: true });
+    const board = db.doc("leaderboardCache/pixel-sprint");
+    await board.set({ gameId: "pixel-sprint", topPlayers: [{ userId: me, username: "player_one", avatarUrl: "", score: 420 }] });
+    const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+
+    assert.ok((await call("suspendUser", { uid: me, reason: "Spam" }, { token: admin })).data);
+    assert.equal((await board.get()).data().topPlayers.some((p) => p.userId === me), false);
+    assert.equal((await db.doc(`users/${me}`).get()).data().gameScores["pixel-sprint"], 420);
+
+    assert.ok((await call("unsuspendUser", { uid: me }, { token: admin })).data);
+    const entry = (await board.get()).data().topPlayers.find((p) => p.userId === me);
+    assert.equal(entry?.score, 420);
   });
 });
 

@@ -14,7 +14,18 @@ function optimizable(src: string) {
   }
 }
 
-export function StorageImage({ src, alt, sizes, size, className = "", priority }: {
+// Google sign-in photos come as 96px (".../photo=s96-c"), stretched and blurry at profile size.
+// The same URL serves any size: ask for 512px and let the optimizer scale it down.
+function fullSizeGooglePhoto(src: string) {
+  try {
+    if (new URL(src).hostname !== "lh3.googleusercontent.com") return src;
+  } catch {
+    return src;
+  }
+  return src.replace(/=s\d+(-c)?$/, "=s512-c");
+}
+
+export function StorageImage({ src: original, alt, sizes, size, className = "", priority }: {
   src: string;
   alt: string;
   /** Rendered width hint for responsive images (fills the positioned parent). */
@@ -24,6 +35,7 @@ export function StorageImage({ src, alt, sizes, size, className = "", priority }
   className?: string;
   priority?: boolean;
 }) {
+  const src = fullSizeGooglePhoto(original);
   const unoptimized = !optimizable(src);
   if (size) {
     return <Image src={src} alt={alt} width={size} height={size} unoptimized={unoptimized} priority={priority} className={`size-full object-cover ${className}`} />;

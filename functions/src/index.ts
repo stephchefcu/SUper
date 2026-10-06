@@ -3975,8 +3975,11 @@ async function removeFromLeaderboards(uid: string) {
   }
 }
 
-// Suspended Account & Effects: claim + token revoke, public flag, registrations cancelled (waitlists
-// promoted), sole-led projects archived, removed from leaderboards and the follow graph.
+// Suspended Account & Effects. A suspension is reversible: the account is signed out, blocked from
+// every write and hidden (profile unavailable, off the leaderboards), but nothing of theirs is deleted.
+// Follows, memberships, posts and scores stay; unsuspendUser puts them back on the leaderboards.
+// Only upcoming registrations are cancelled, so their seats go to the waitlist. Projects they lead
+// alone keep running (archiving would cancel events for everyone else); the admin sees which.
 export const suspendUser = functions.runWith({ timeoutSeconds: 300 }).https.onCall(reported('suspendUser', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const uid = requireString(data?.uid, 'uid', 128);
@@ -4015,9 +4018,9 @@ export const suspendUser = functions.runWith({ timeoutSeconds: 300 }).https.onCa
     }
   }
 
-  // 4. Projects they lead with no other Leader: archive cascade
+  // 4. Projects they lead with no other Leader keep running; listed so the admin can promote someone.
   const memberships = await db.collectionGroup('members').where('userId', '==', uid).get();
-  const archivedProjects: string[] = [];
+  const soleLedProjects: Array<{ id: string; name: string }> = [];
   for (const m of memberships.docs) {
     if (m.data().role !== 'Leader') continue;
     const projectId = m.data().projectId || m.ref.parent.parent?.id;
@@ -4025,24 +4028,20 @@ export const suspendUser = functions.runWith({ timeoutSeconds: 300 }).https.onCa
     const otherLeaders = (await projectLeaderIds(projectId)).filter((id) => id !== uid);
     const project = (await db.collection('projects').doc(projectId).get()).data();
     if (otherLeaders.length === 0 && project && project.approvalStatus !== 'Archived') {
-      await db.collection('projects').doc(projectId).update({
-        approvalStatus: 'Archived', isRecruiting: false, archivedAt: FieldValue.serverTimestamp(), archivedBy: 'Admin',
-      });
-      await runArchiveCascade(projectId);
-      archivedProjects.push(projectId);
+      soleLedProjects.push({ id: projectId, name: project.name || 'Untitled project' });
     }
   }
 
-  // 5. Leaderboards (search skips suspended users on its own)
+  // 5. Off the leaderboards while suspended (their scores are kept and come back on unsuspend).
+  // Search skips suspended users on its own.
   await removeFromLeaderboards(uid);
-  // 6. Follow docs in both directions, counters adjusted
-  await removeFollowGraph(uid);
 
-  await writeAudit(adminId, 'suspendUser', 'user', uid, { reason, cancelledRegistrations, archivedProjects });
-  return { success: true, cancelledRegistrations, archivedProjects };
+  await writeAudit(adminId, 'suspendUser', 'user', uid, { reason, cancelledRegistrations, soleLedProjects: soleLedProjects.map((p) => p.id) });
+  return { success: true, cancelledRegistrations, soleLedProjects };
 }));
 
-// Unsuspend does NOT un-archive projects, restore registrations or restore follows.
+// Lifts the suspension and puts their best scores back on the leaderboards. Registrations cancelled
+// by the suspension are not restored (those seats went to the waitlist).
 export const unsuspendUser = functions.https.onCall(reported('unsuspendUser', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const uid = requireString(data?.uid, 'uid', 128);
@@ -4054,6 +4053,10 @@ export const unsuspendUser = functions.https.onCall(reported('unsuspendUser', as
   await db.doc(`users/${uid}/private/account`).set({
     suspensionReason: FieldValue.delete(), suspendedAt: FieldValue.delete(), suspendedBy: FieldValue.delete(),
   }, { merge: true });
+  const scores = ((await db.collection('users').doc(uid).get()).data()?.gameScores || {}) as Record<string, number>;
+  for (const [gameId, best] of Object.entries(scores)) {
+    if (typeof best === 'number' && best > 0) await recordScore(uid, gameId, best);
+  }
   await writeAudit(adminId, 'unsuspendUser', 'user', uid);
   return { success: true };
 }));

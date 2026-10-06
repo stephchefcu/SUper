@@ -13,6 +13,7 @@ import { db, functions } from "@/lib/firebase";
 import { httpsCallable } from "firebase/functions";
 import { doc, getDoc, collection, query, where, getDocs, orderBy, limit, onSnapshot, documentId } from "firebase/firestore";
 import { RichText } from "@/components/rich-text";
+import { externalHref } from "@/lib/links";
 
 // "Telegram", "Instagram", ... for a social link button
 function socialLabel(link: string) {
@@ -308,8 +309,8 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
 
           {project.socialLinks && project.socialLinks.length > 0 && (
             <div className="mt-5 flex flex-wrap gap-2">
-              {project.socialLinks.map((link: string) => (
-                <a key={link} href={link} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
+              {project.socialLinks.map((value: string) => externalHref(String(value))).filter((l: string | null): l is string => !!l).map((link: string) => (
+                <a key={link} href={link} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
                   <Globe data-icon="inline-start" />
                   {socialLabel(link)}
                 </a>

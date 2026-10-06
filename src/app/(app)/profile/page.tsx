@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { StorageImage } from "@/components/storage-image";
 import { stripMarkdown } from "@/lib/text";
 import { errorText } from "@/lib/errors";
+import { profileLinkHref } from "@/lib/links";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -281,8 +282,11 @@ export default function ProfilePage() {
             <Button variant="outline" size="sm" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/@${user.username}`); toast.success("Profile link copied"); }}>
               <Share2 data-icon="inline-start" /> Share
             </Button>
-            {Object.entries(userData.externalLinks || {}).filter(([, url]) => !!url).map(([key, url]) => (
-              <a key={key} href={String(url)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+            {Object.entries(userData.externalLinks || {})
+              .map(([key, value]) => [key, typeof value === "string" ? profileLinkHref(key, value) : null] as const)
+              .filter((l): l is readonly [string, string] => !!l[1])
+              .map(([key, url]) => (
+              <a key={key} href={url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "ghost", size: "sm" })}>
                 <ExternalLink data-icon="inline-start" /> {LINK_LABELS[key] || key}
               </a>
             ))}

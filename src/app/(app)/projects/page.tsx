@@ -10,7 +10,7 @@ import { Search, Plus, Users } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { useState, useEffect } from "react";
-import { collection, query, where, onSnapshot, limit, getDocs, collectionGroup, getDoc } from "firebase/firestore";
+import { collection, query, where, onSnapshot, limit, orderBy, getDocs, collectionGroup, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { EmptyState } from "@/components/empty-state";
 import { useAuth } from "@/components/auth-provider";
@@ -29,9 +29,11 @@ export default function ProjectsPage() {
   const { settings } = useSettings();
 
   useEffect(() => {
+    // Newest first: without an order Firestore returns documents by ID, which looks random, and
+    // oldest-first would push new projects past the limit.
     const q = query(
       collection(db, "projects"),
-      where("approvalStatus", "==", "Approved"), limit(50)
+      where("approvalStatus", "==", "Approved"), orderBy("createdAt", "desc"), limit(50)
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -57,7 +59,9 @@ export default function ProjectsPage() {
       const projectDocs = await Promise.all(projectPromises);
       const validProjects = projectDocs
         .filter(d => d && d.exists())
-        .map(d => ({ id: d!.id, ...d!.data() }));
+        .map(d => ({ id: d!.id, ...d!.data() }))
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .sort((a: any, b: any) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
         
       setMyProjects(validProjects);
     }
