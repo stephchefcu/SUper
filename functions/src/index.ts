@@ -1,4 +1,4 @@
-import { GoogleGenAI, HarmBlockThreshold, HarmCategory, Type } from '@google/genai';
+import { GoogleGenAI, HarmBlockThreshold, HarmCategory, ThinkingLevel, Type } from '@google/genai';
 import * as functions from 'firebase-functions/v1';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
@@ -1357,6 +1357,14 @@ const SAFETY_CATEGORIES = [
   HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
   HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
 ];
+// MindSpark replies and reports: low thinking. The default spends ~400 thought tokens per reply,
+// several seconds the student waits for, with no visible gain for mentoring-style answers.
+const CHAT_THINKING = { thinkingLevel: ThinkingLevel.LOW };
+
+// Speed for the functions students wait on: more memory also means a faster CPU (gen1), and one
+// instance kept warm skips the cold start (a few dollars a month each).
+const INTERACTIVE_AI = { memory: '512MB', minInstances: 1 } as const;
+
 // Chat replies to minors: strictest blocking on every category.
 const STRICT_SAFETY = SAFETY_CATEGORIES.map((category) => ({ category, threshold: HarmBlockThreshold.BLOCK_LOW_AND_ABOVE }));
 // The classifier only returns numbers, and it must still answer for the worst inputs
@@ -2032,7 +2040,7 @@ async function resolveProjectCards(text: string) {
 }
 
 export const sendMindsparkMessage = functions
-  .runWith({ timeoutSeconds: 120, maxInstances: 20, secrets: TELEGRAM_SECRETS })
+  .runWith({ timeoutSeconds: 120, maxInstances: 20, secrets: TELEGRAM_SECRETS, ...INTERACTIVE_AI })
   .https.onCall(reported('sendMindsparkMessage', async (data, context) => {
     const uid = await requireActiveCaller(context);
     await enforceRateLimit(uid, 'mindsparkMessage');
@@ -2042,6 +2050,13 @@ export const sendMindsparkMessage = functions
     if (!PERSONA_IDS.includes(persona)) throw new functions.https.HttpsError('invalid-argument', 'Invalid persona.');
     const requestedSessionId = requireString(data?.sessionId, 'sessionId', 128, false);
     const handoffSessionId = requireString(data?.handoffSessionId, 'handoffSessionId', 128, false);
+
+    // 2. Input check, started first so it runs while the session and history load.
+    // Never rejects: a student in crisis must not see "Content flagged".
+    const inputScoresPromise: Promise<ModerationScores | null> = moderateText(text).catch((e) => {
+      console.error('MindSpark input classification failed', e);
+      return null;
+    });
 
     // 1. Session (created server-side on the first message)
     let sessionRef: FirebaseFirestore.DocumentReference;
@@ -2061,14 +2076,15 @@ export const sendMindsparkMessage = functions
       }
     }
     const activePersona = isNewSession ? persona : (session.aiPersona || persona);
+    const messagesRef = sessionRef.collection('messages');
 
-    // 2. Input check (never rejects: a student in crisis must not see "Content flagged")
-    let inputScores: ModerationScores | null = null;
-    try {
-      inputScores = await moderateText(text);
-    } catch (e) {
-      console.error('MindSpark input classification failed', e);
-    }
+    // Context (step 5) loads alongside the input check
+    const [inputScores, history, projects] = await Promise.all([
+      inputScoresPromise,
+      isNewSession ? Promise.resolve(handoffHistory)
+        : messagesRef.orderBy('timestamp', 'desc').limit(CONTEXT_WINDOW).get().then((s) => s.docs.reverse().map((d) => d.data())),
+      activePersona === 'activity' ? approvedProjectsForPrompt() : Promise.resolve([]),
+    ]);
     const riskScore = inputScores ? Math.max(inputScores.self_harm, inputScores.threat) : 0;
     const crisis = riskScore >= 0.7;
     const gentleCheckIn = !crisis && riskScore >= 0.4;
@@ -2078,7 +2094,6 @@ export const sendMindsparkMessage = functions
     const cost = crisis ? 0 : 1;
     const sparksLeft = await spendSparks(uid, cost);
 
-    const messagesRef = sessionRef.collection('messages');
     const userMsgRef = messagesRef.doc();
     const aiMsgRef = messagesRef.doc();
 
@@ -2091,11 +2106,8 @@ export const sendMindsparkMessage = functions
     }
 
     // 5. Context window: persona prompt + guardrails + rolling summary + last 20 messages
-    const history = isNewSession ? handoffHistory : (await messagesRef.orderBy('timestamp', 'desc').limit(CONTEXT_WINDOW).get())
-      .docs.reverse().map((d) => d.data());
     const instructions = [PERSONA_PROMPTS[activePersona], MINDSPARK_GUARDRAILS];
     if (activePersona === 'activity') {
-      const projects = await approvedProjectsForPrompt();
       if (projects.length) {
         instructions.push(
           'Approved SUper projects you may recommend (use ONLY these IDs, never invent projects, IDs or links):\n' +
@@ -2126,7 +2138,10 @@ export const sendMindsparkMessage = functions
           ...history.map((m) => ({ role: m.sender === 'User' ? 'user' : 'model', parts: [{ text: String(m.text || '') }] })),
           { role: 'user', parts: [{ text }] },
         ],
-        config: { systemInstruction: instructions.join('\n\n'), safetySettings: STRICT_SAFETY, temperature: 0.7, maxOutputTokens: 1500 },
+        config: {
+          systemInstruction: instructions.join('\n\n'), safetySettings: STRICT_SAFETY, temperature: 0.7, maxOutputTokens: 1500,
+          thinkingConfig: CHAT_THINKING,
+        },
       });
       const finish = String(response.candidates?.[0]?.finishReason || '');
       const blocked = !!response.promptFeedback?.blockReason || ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII'].includes(finish);
@@ -2245,7 +2260,7 @@ export const deleteMindsparkSession = functions.https.onCall(reported('deleteMin
 
 // [ Generate Report ]: structured JSON report (MindSpark Report Schema), 2 Sparks.
 export const generateMindsparkReport = functions
-  .runWith({ timeoutSeconds: 120, maxInstances: 20 })
+  .runWith({ timeoutSeconds: 120, maxInstances: 20, memory: '512MB' })
   .https.onCall(reported('generateMindsparkReport', async (data, context) => {
     const uid = await requireActiveCaller(context);
     await enforceRateLimit(uid, 'mindsparkReport');
@@ -2291,6 +2306,7 @@ export const generateMindsparkReport = functions
           safetySettings: STRICT_SAFETY,
           temperature: 0.4,
           maxOutputTokens: 1500,
+          thinkingConfig: CHAT_THINKING,
         },
       });
       const report = JSON.parse(response.text || '');
@@ -3040,7 +3056,7 @@ async function ledProjectName(uid: string): Promise<string | null> {
   return null;
 }
 
-export const createPost = functions.https.onCall(reported('createPost', async (data, context) => {
+export const createPost = functions.runWith(INTERACTIVE_AI).https.onCall(reported('createPost', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'createPost');
 
@@ -3192,7 +3208,7 @@ export const expireCollabs = functions.pubsub.schedule('every 15 minutes').onRun
 }));
 
 // ---- Community: comments ----
-export const createComment = functions.https.onCall(reported('createComment', async (data, context) => {
+export const createComment = functions.runWith({ memory: '512MB' }).https.onCall(reported('createComment', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'createComment');
 
