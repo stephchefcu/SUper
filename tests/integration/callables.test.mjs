@@ -601,6 +601,69 @@ describe("admin callables", () => {
 });
 
 // ---------------------------------------------------------------------------------------
+describe("joining a project needs a Leader's approval", () => {
+  const member = async (projectId, uid) => (await db.doc(`projects/${projectId}/members/${uid}`).get()).data();
+  const notificationsFor = async (uid) => (await db.collection("notifications").where("receiverId", "==", uid).get()).docs.map((d) => d.data());
+
+  test("a request is pending (not a member) and the Leaders are notified; accepting makes a Member", async () => {
+    const leader = id("leader");
+    const leaderToken = await createTestUser(leader);
+    const student = id("s");
+    const token = await createTestUser(student);
+    const projectId = await makeProject(leader);
+
+    const res = await call("joinProject", { projectId }, { token });
+    assert.equal(res.data?.status, "Pending", JSON.stringify(res.error));
+    assert.equal(await member(projectId, student), undefined);
+    const request = (await db.doc(`projects/${projectId}/applicants/${student}`).get()).data();
+    assert.equal(request.type, "Join");
+    assert.equal(request.status, "Pending");
+    await eventually(async () => (await notificationsFor(leader)).some((n) => n.type === "JoinRequest"));
+
+    // A second request while one is open is refused.
+    assert.equal((await call("joinProject", { projectId }, { token })).error?.status, "ALREADY_EXISTS");
+
+    const decided = await call("decideRoleApplication", { projectId, applicantId: student, decision: "Accepted" }, { token: leaderToken });
+    assert.ok(decided.data, JSON.stringify(decided.error));
+    const m = await member(projectId, student);
+    assert.equal(m.role, "Member");
+    assert.equal(m.roleTitle, undefined);
+    assert.ok((await notificationsFor(student)).some((n) => n.type === "ApplicationAccepted"));
+  });
+
+  test("after a decline the student is not a member and can ask again only after 7 days", async () => {
+    const leader = id("leader");
+    const leaderToken = await createTestUser(leader);
+    const student = id("s");
+    const token = await createTestUser(student);
+    const projectId = await makeProject(leader);
+
+    assert.ok((await call("joinProject", { projectId }, { token })).data);
+    assert.ok((await call("decideRoleApplication", { projectId, applicantId: student, decision: "Declined" }, { token: leaderToken })).data);
+    assert.equal(await member(projectId, student), undefined);
+    assert.equal((await call("joinProject", { projectId }, { token })).error?.status, "RESOURCE_EXHAUSTED");
+
+    await db.doc(`projects/${projectId}/applicants/${student}`).update({ decidedAt: Timestamp.fromMillis(Date.now() - 8 * 24 * HOUR) });
+    assert.equal((await call("joinProject", { projectId }, { token })).data?.status, "Pending");
+  });
+
+  test("only a Leader can decide a join request", async () => {
+    const leader = id("leader");
+    await createTestUser(leader);
+    const student = id("s");
+    const token = await createTestUser(student);
+    const other = id("s");
+    const otherToken = await createTestUser(other);
+    const projectId = await makeProject(leader);
+
+    assert.ok((await call("joinProject", { projectId }, { token })).data);
+    const res = await call("decideRoleApplication", { projectId, applicantId: student, decision: "Accepted" }, { token: otherToken });
+    assert.equal(res.error?.status, "PERMISSION_DENIED");
+    assert.equal(await member(projectId, student), undefined);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
 describe("rate limiting (Security: Platform-Wide Rate Limiting)", () => {
   test("event registrations: 3 per minute, counted in Firestore, with a retry hint", async () => {
     const leader = id("leader");

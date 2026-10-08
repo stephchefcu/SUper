@@ -29,6 +29,7 @@ import { StorageImage } from "@/components/storage-image";
 import { stripMarkdown } from "@/lib/text";
 import { errorText } from "@/lib/errors";
 import { profileLinkHref } from "@/lib/links";
+import { SearchSelect, SearchMultiSelect } from "@/components/search-select";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -50,7 +51,7 @@ export default function ProfilePage() {
   const [bio, setBio] = useState("");
   const [intendedMajor, setIntendedMajor] = useState("");
   const [dreamUni, setDreamUni] = useState("");
-  const [skillsStr, setSkillsStr] = useState("");
+  const [skills, setSkills] = useState<string[]>([]);
   const [languagesStr, setLanguagesStr] = useState("");
   // Structured social links (the only place contact handles are allowed; no DMs in SUper)
   const [links, setLinks] = useState({ linkedin: "", github: "", instagram: "", telegram: "" });
@@ -107,7 +108,7 @@ export default function ProfilePage() {
       setBio(userData.bio || "");
       setIntendedMajor(userData.intendedMajor || "");
       setDreamUni(userData.dreamUniversity || "");
-      setSkillsStr((userData.skills || []).join(", "));
+      setSkills(Array.isArray(userData.skills) ? userData.skills : []);
       setLanguagesStr((userData.languages || []).join(", "));
       setLinks({
         linkedin: userData.externalLinks?.linkedin || "",
@@ -207,7 +208,7 @@ export default function ProfilePage() {
         avatarUrl,
         intendedMajor: intendedMajor === "none" ? "" : intendedMajor,
         dreamUniversity: dreamUni === "none" ? "" : dreamUni,
-        skills: skillsStr.split(",").map(s => s.trim()).filter(Boolean),
+        skills,
         languages: languagesStr.split(",").map(s => s.trim()).filter(Boolean),
         externalLinks: links
       });
@@ -486,36 +487,19 @@ export default function ProfilePage() {
             <h3 className="font-bold text-xl border-b border-border pb-4">Academics & skills</h3>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div className="space-y-2">
-                <label className="text-sm font-bold">Intended major</label>
-                <Select value={intendedMajor} onValueChange={val => setIntendedMajor(val ?? "")}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select major" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Undecided</SelectItem>
-                    {settings.majors.map(m => (
-                      <SelectItem key={m} value={m}>{m}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <label htmlFor="profile-major" className="text-sm font-bold">Intended major</label>
+                <SearchSelect id="profile-major" value={intendedMajor === "none" ? "" : intendedMajor} onChange={setIntendedMajor}
+                  options={settings.majors} placeholder="Type to search, or leave empty if undecided" />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-bold">Dream university</label>
-                <Select value={dreamUni} onValueChange={val => setDreamUni(val ?? "")}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select university" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Undecided</SelectItem>
-                    {settings.universities.map(u => (
-                      <SelectItem key={u} value={u}>{u}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <label htmlFor="profile-university" className="text-sm font-bold">Dream university</label>
+                <SearchSelect id="profile-university" value={dreamUni === "none" ? "" : dreamUni} onChange={setDreamUni}
+                  options={settings.universities} placeholder="Type to search, or leave empty if undecided" />
               </div>
-              <div className="space-y-2">
-                <label className="text-sm font-bold">Skills (comma separated)</label>
-                <Input value={skillsStr} onChange={e=>setSkillsStr(e.target.value)} placeholder="Python, React, UI Design" />
+              <div className="space-y-2 md:col-span-2">
+                <label htmlFor="profile-skills" className="text-sm font-bold">Skills</label>
+                <SearchMultiSelect id="profile-skills" values={skills} onChange={setSkills} options={settings.skills}
+                  max={30} allowCustom placeholder={skills.length ? "Add another" : "Type a skill, e.g. Python"} />
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-bold">Languages (comma separated)</label>
