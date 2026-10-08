@@ -20,6 +20,7 @@ import { StorageImage } from "@/components/storage-image";
 import { ReviewStatus } from "@/components/review-status";
 import { errorText } from "@/lib/errors";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/search-select";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -181,12 +182,14 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
     const app = applications.find(a => a.id === appId);
     setApplications(prev => prev.filter(a => a.id !== appId));
     if (decision === "Accepted") {
-      // New members join with the role title; existing members get the title on their row.
+      // New members join (with the role title, for a role application); existing members get the title on their row.
+      const roleTitle = app?.targetRole || undefined;
       setMembers(prev => prev.some(m => m.id === applicantId)
-        ? prev.map(m => m.id === applicantId ? { ...m, roleTitle: app?.targetRole } : m)
-        : [...prev, { id: applicantId, role: "Member", roleTitle: app?.targetRole }]);
+        ? prev.map(m => m.id === applicantId && roleTitle ? { ...m, roleTitle } : m)
+        : [...prev, { id: applicantId, role: "Member", roleTitle }]);
     }
-    toast.success(decision === "Accepted" ? "Application accepted." : "Application declined.");
+    const what = app?.targetRole ? "Application" : "Join request";
+    toast.success(decision === "Accepted" ? `${what} accepted.` : `${what} declined.`);
   };
 
   const removeMember = async (memberId: string) => {
@@ -263,7 +266,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
               <UserPlus className="w-4 h-4 mr-3" /> Recruiting
             </TabsTrigger>
             <TabsTrigger value="applications" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-muted data-active:shadow-none">
-              <Inbox className="w-4 h-4 mr-3" /> Applications
+              <Inbox className="w-4 h-4 mr-3" /> Requests
               {applications.length > 0 && <span className="ml-auto bg-primary text-primary-foreground text-xs px-2 py-0.5 rounded-2xl">{applications.length}</span>}
             </TabsTrigger>
             <TabsTrigger value="roster" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-muted data-active:shadow-none">
@@ -293,13 +296,9 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
               </div>
               
               <div>
-                <label className="text-sm font-bold mb-2 block">Category</label>
-                <Select value={settings.projectCategories.find(c => c.toLowerCase() === category.toLowerCase()) || category} onValueChange={val => setCategory(String(val || ""))}>
-                  <SelectTrigger className="w-full"><SelectValue placeholder="Select a category" /></SelectTrigger>
-                  <SelectContent>
-                    {settings.projectCategories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <label htmlFor="manage-category" className="text-sm font-bold mb-2 block">Category</label>
+                <SearchSelect id="manage-category" value={settings.projectCategories.find(c => c.toLowerCase() === category.toLowerCase()) || category}
+                  onChange={setCategory} options={settings.projectCategories} placeholder="Type to search categories" />
               </div>
 
               <div>
@@ -376,9 +375,12 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
           </TabsContent>
 
           <TabsContent value="applications" className="mt-0 outline-hidden space-y-6">
-            <h2 className="text-2xl font-bold border-b border-border pb-4">Applications inbox</h2>
+            <div className="space-y-1 border-b border-border pb-4">
+              <h2 className="text-2xl font-bold">Requests and applications</h2>
+              <p className="text-sm text-muted-foreground">Students who asked to join, and applications for open roles. Nobody joins until a Leader accepts.</p>
+            </div>
             <div className="space-y-4">
-              {applications.length === 0 ? <p className="text-muted-foreground font-bold">No pending applications.</p> : applications.map(app => (
+              {applications.length === 0 ? <p className="text-muted-foreground font-bold">Nothing waiting.</p> : applications.map(app => (
                 <div key={app.id} className="border border-border p-5 rounded-2xl space-y-3">
                   <div className="flex justify-between items-start">
                     <div className="flex items-center gap-3">
@@ -387,11 +389,11 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
                       </div>
                       <div>
                         <p className="font-bold">{(usersCache[app.userId]?.fullName || usersCache[app.userId]?.username) || app.userId}</p>
-                        <p className="text-sm font-medium text-primary">{app.targetRole}</p>
+                        <p className="text-sm font-medium text-primary">{app.targetRole ? `Applied as ${app.targetRole}` : "Asked to join"}</p>
                       </div>
                     </div>
                   </div>
-                  <p className="text-sm text-foreground bg-secondary/50 p-4 rounded-xl">{app.pitch}</p>
+                  {app.pitch && <p className="text-sm text-foreground bg-secondary/50 p-4 rounded-xl whitespace-pre-wrap [overflow-wrap:anywhere]">{app.pitch}</p>}
                   <div className="flex justify-end gap-2 pt-2">
                     <Button onClick={() => handleApp(app.id, app.userId, "Rejected")} variant="outline" className="border-destructive text-destructive hover:bg-destructive/10">
                       <X className="mr-2 h-4 w-4" /> Decline

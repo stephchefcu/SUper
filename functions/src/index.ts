@@ -2821,32 +2821,64 @@ export const submitProject = functions.https.onCall(reported('submitProject', as
   return { projectId: projectRef.id };
 }));
 
+// Joining is a request the project's Leaders approve: an application (type 'Join', no role) decided
+// with decideRoleApplication, like a role application. One open request per student per project
+// (doc ID = UID); after a decline they can ask again in 7 days.
 export const joinProject = functions.https.onCall(reported('joinProject', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'projectMembership');
 
   const projectId = requireString(data?.projectId, 'projectId', 128);
+  const message = requireString(data?.message, 'message', 300, false) || '';
+  if (message) await screenText([message]);
   const projectRef = db.collection('projects').doc(projectId);
   const memberRef = projectRef.collection('members').doc(uid);
+  const requestRef = projectRef.collection('applicants').doc(uid);
 
-  await db.runTransaction(async (t) => {
-    const projectSnap = await t.get(projectRef);
+  const projectName = await db.runTransaction(async (t) => {
+    const [projectSnap, memberSnap, requestSnap] = await Promise.all([t.get(projectRef), t.get(memberRef), t.get(requestRef)]);
     if (!projectSnap.exists || projectSnap.data()?.approvalStatus !== 'Approved') {
       throw new functions.https.HttpsError('failed-precondition', 'You can only join approved projects.');
     }
-    const memberSnap = await t.get(memberRef);
     if (memberSnap.exists) {
       throw new functions.https.HttpsError('already-exists', 'Already a member.');
     }
-    t.set(memberRef, {
-      userId: uid,
+    const existing = requestSnap.data();
+    if (existing?.status === 'Pending') {
+      throw new functions.https.HttpsError('already-exists', 'Your request is waiting for a Leader.');
+    }
+    const decidedMs = existing?.decidedAt?.toMillis?.() ?? 0;
+    if (existing?.status === 'Declined' && Date.now() - decidedMs < 7 * 24 * 3600e3) {
+      throw new functions.https.HttpsError('resource-exhausted', 'You can ask to join this project again 7 days after a decline.');
+    }
+    t.set(requestRef, {
       projectId,
-      role: 'Member',
-      joinedAt: FieldValue.serverTimestamp(),
+      userId: uid,
+      type: 'Join',
+      targetRole: null,
+      pitch: message,
+      status: 'Pending',
+      createdAt: FieldValue.serverTimestamp(),
+      decidedAt: null,
     });
+    return String(projectSnap.data()?.name || 'your project');
   });
-  return { success: true };
+
+  await notifyLeadersOfRequest(projectId, projectName, uid, null);
+  return { success: true, status: 'Pending' };
 }));
+
+// Leaders hear about every new join request and role application.
+async function notifyLeadersOfRequest(projectId: string, projectName: string, uid: string, targetRole: string | null) {
+  const profile = (await db.collection('users').doc(uid).get()).data() || {};
+  const who = profile.fullName || (profile.username ? `@${profile.username}` : 'A student');
+  await notifyMany((await projectLeaderIds(projectId)).filter((id) => id !== uid), {
+    senderId: uid,
+    type: targetRole ? 'RoleApplication' : 'JoinRequest',
+    message: targetRole ? `${who} applied to ${projectName} as ${targetRole}.` : `${who} asked to join ${projectName}.`,
+    linkUrl: `/projects/${projectId}/manage#applications`,
+  });
+}
 
 export const leaveProject = functions.https.onCall(reported('leaveProject', async (data, context) => {
   const uid = await requireActiveCaller(context);
@@ -3313,7 +3345,7 @@ export const applyForRole = functions.https.onCall(reported('applyForRole', asyn
   const projectRef = db.collection('projects').doc(projectId);
   const applicationRef = projectRef.collection('applicants').doc(uid);
 
-  await db.runTransaction(async (t) => {
+  const projectName = await db.runTransaction(async (t) => {
     const [projectSnap, applicationSnap] = await Promise.all([t.get(projectRef), t.get(applicationRef)]);
     const project = projectSnap.data();
     if (!project || project.approvalStatus !== 'Approved') {
@@ -3326,20 +3358,24 @@ export const applyForRole = functions.https.onCall(reported('applyForRole', asyn
     if (existing?.status === 'Pending') {
       throw new functions.https.HttpsError('already-exists', 'Application pending.');
     }
+    // The cooldown follows a decline; a member accepted through a join request can apply for a role.
     const lastMs = existing?.createdAt?.toMillis?.() ?? 0;
-    if (existing && Date.now() - lastMs < 7 * 24 * 3600e3) {
+    if (existing && existing.status !== 'Accepted' && Date.now() - lastMs < 7 * 24 * 3600e3) {
       throw new functions.https.HttpsError('resource-exhausted', 'You can re-apply to this project once every 7 days.');
     }
     t.set(applicationRef, {
       projectId,
       userId: uid,
+      type: 'Role',
       targetRole,
       pitch,
       status: 'Pending',
       createdAt: FieldValue.serverTimestamp(),
       decidedAt: null,
     });
+    return String(project.name || 'your project');
   });
+  await notifyLeadersOfRequest(projectId, projectName, uid, targetRole);
   return { success: true };
 }));
 
@@ -3369,28 +3405,31 @@ export const decideRoleApplication = functions.https.onCall(reported('decideRole
     }
     const projectName = projectSnap.data()?.name || 'the project';
 
+    // A join request (no role) makes a plain Member; a role application also sets the role title.
+    const role: string | null = application.targetRole || null;
     t.update(applicationRef, { status: decision, decidedAt: FieldValue.serverTimestamp() });
     if (decision === 'Accepted') {
       if (memberSnap.exists) {
         // Existing members get the titled role on their current doc.
-        t.update(memberRef, { roleTitle: application.targetRole });
+        if (role) t.update(memberRef, { roleTitle: role });
       } else {
         t.set(memberRef, {
           userId: applicantId,
           projectId,
           role: 'Member',
-          roleTitle: application.targetRole,
+          ...(role ? { roleTitle: role } : {}),
           joinedAt: FieldValue.serverTimestamp(),
         });
       }
     }
+    const accepted = decision === 'Accepted';
     if (prefAllows(applicantAccount, 'applicationUpdates')) t.set(db.collection('notifications').doc(), notificationDoc({
       receiverId: applicantId,
       senderId: projectId,
-      type: decision === 'Accepted' ? 'ApplicationAccepted' : 'ApplicationDeclined',
-      message: decision === 'Accepted'
-        ? `${projectName} accepted your application for ${application.targetRole}!`
-        : `${projectName} has moved forward with other applicants.`,
+      type: accepted ? 'ApplicationAccepted' : 'ApplicationDeclined',
+      message: role
+        ? (accepted ? `${projectName} accepted your application for ${role}!` : `${projectName} has moved forward with other applicants.`)
+        : (accepted ? `You're in! ${projectName} accepted your request to join.` : `${projectName} didn't accept your request to join this time.`),
       linkUrl: `/projects/${projectId}`,
     }));
   });

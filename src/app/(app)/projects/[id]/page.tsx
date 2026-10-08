@@ -11,7 +11,7 @@ import Link from "next/link";
 import { use, useState, useEffect } from "react";
 import { db, functions } from "@/lib/firebase";
 import { httpsCallable } from "firebase/functions";
-import { doc, getDoc, collection, query, where, getDocs, orderBy, limit, onSnapshot, documentId } from "firebase/firestore";
+import { doc, getDoc, deleteDoc, collection, query, where, getDocs, orderBy, limit, onSnapshot, documentId } from "firebase/firestore";
 import { RichText } from "@/components/rich-text";
 import { externalHref } from "@/lib/links";
 
@@ -61,19 +61,26 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
   const [modalOpen, setModalOpen] = useState(false);
   const [events, setEvents] = useState<AnyDoc[]>([]);
   const [myRoleTitle, setMyRoleTitle] = useState("");
+  // My open join request or role application (applicants/{uid}), decided by a Leader
+  const [myRequest, setMyRequest] = useState<GenericDoc | null>(null);
+  const [joinOpen, setJoinOpen] = useState(false);
+  const [joinNote, setJoinNote] = useState("");
+  const [joining, setJoining] = useState(false);
 
   useEffect(() => {
     // Everything the page needs to render is read in one parallel round trip; the team roster
     // (members, then their profiles) fills in afterwards without holding the page.
     async function fetchProject() {
       try {
-        const [pSnap, memSnap, uMemSnap, followSnap] = await Promise.all([
+        const [pSnap, memSnap, uMemSnap, followSnap, requestSnap] = await Promise.all([
           getDoc(doc(db, "projects", params.id)),
           getDocs(query(collection(db, `projects/${params.id}/members`), limit(60))),
           user ? getDoc(doc(db, `projects/${params.id}/members`, user.uid)) : Promise.resolve(null),
           user ? getDoc(doc(db, "users", user.uid, "following", `project_${params.id}`)) : Promise.resolve(null),
+          user ? getDoc(doc(db, `projects/${params.id}/applicants`, user.uid)).catch(() => null) : Promise.resolve(null),
         ]);
         if (pSnap.exists()) setProject({ id: pSnap.id, ...pSnap.data() });
+        setMyRequest(requestSnap?.exists() && requestSnap.data().status === "Pending" ? { id: requestSnap.id, ...requestSnap.data() } : null);
         if (uMemSnap?.exists()) {
           setUserRole(uMemSnap.data().role === "Leader" ? "Leader" : "Member");
           setMyRoleTitle(uMemSnap.data().roleTitle || "");
@@ -125,15 +132,32 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
     }
   };
 
-  const handleJoin = async () => {
+  // Joining is a request: the project's Leaders accept or decline it, and the student is notified.
+  const handleJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!user) return toast.error("Sign in first.");
+    setJoining(true);
     try {
-      await httpsCallable(functions, "joinProject")({ projectId: params.id });
+      await httpsCallable(functions, "joinProject")({ projectId: params.id, message: joinNote.trim() });
+      setMyRequest({ id: user.uid, type: "Join", status: "Pending" });
+      setJoinOpen(false);
+      setJoinNote("");
+      toast.success("Request sent. You'll get a notification when a Leader answers.");
+    } catch (err) {
+      toast.error(errorText(err));
+    } finally {
+      setJoining(false);
+    }
+  };
 
-      setUserRole("Member");
-      toast.success("Joined successfully!");
-    } catch (e) {
-      toast.error(errorText(e));
+  const withdrawRequest = async () => {
+    if (!user) return;
+    try {
+      await deleteDoc(doc(db, `projects/${params.id}/applicants`, user.uid));
+      setMyRequest(null);
+      toast.success("Request withdrawn.");
+    } catch (err) {
+      toast.error(errorText(err, "Could not withdraw the request."));
     }
   };
 
@@ -155,7 +179,8 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
     setApplying(true);
     try {
       await httpsCallable(functions, "applyForRole")({ projectId: params.id, targetRole, pitch });
-      toast.success("Application submitted!");
+      setMyRequest({ id: user.uid, type: "Role", targetRole, status: "Pending" });
+      toast.success("Application sent. You'll get a notification when a Leader answers.");
       setModalOpen(false);
       setPitch("");
       setTargetRole("");
@@ -209,12 +234,40 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
 
           {/* 2. Smart Action Bar */}
           <div className="flex flex-wrap items-center justify-center gap-2 border-t border-border pt-4 md:justify-start">
-            {userRole === "none" && project.approvalStatus === "Approved" && (
-              <Button onClick={handleJoin}>Join project</Button>
+            {myRequest && userRole !== "Leader" && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="secondary" className="h-9 px-3 text-sm">
+                  {myRequest.targetRole ? `Applied as ${myRequest.targetRole}` : "Request sent"} · waiting for a Leader
+                </Badge>
+                <Button variant="ghost" size="sm" onClick={withdrawRequest}>Withdraw</Button>
+              </div>
+            )}
+
+            {userRole === "none" && !myRequest && project.approvalStatus === "Approved" && (
+              <Dialog open={joinOpen} onOpenChange={setJoinOpen}>
+                <DialogTrigger render={<Button>Ask to join</Button>} />
+                <DialogContent className="gap-0 p-6 sm:max-w-md">
+                  <DialogHeader>
+                    <DialogTitle className="text-lg font-bold">Ask to join {project.name}</DialogTitle>
+                  </DialogHeader>
+                  <form onSubmit={handleJoin} className="grid gap-4 py-4">
+                    <p className="text-sm text-muted-foreground">The project&apos;s Leaders will accept or decline your request. You&apos;ll get a notification either way.</p>
+                    <div className="space-y-2">
+                      <label htmlFor="join-note" className="text-sm font-semibold">Message to the Leaders (optional)</label>
+                      <Textarea id="join-note" value={joinNote} onChange={e => setJoinNote(e.target.value)} maxLength={300}
+                        placeholder="Why do you want to join?" className="min-h-24 resize-none" />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <Button type="button" variant="ghost" onClick={() => setJoinOpen(false)}>Cancel</Button>
+                      <Button type="submit" disabled={joining} loading={joining}>{joining ? "Sending…" : "Send request"}</Button>
+                    </div>
+                  </form>
+                </DialogContent>
+              </Dialog>
             )}
 
             {/* A titled role (roleTitle) is what distinguishes applying from a plain Join */}
-            {userRole !== "Leader" && !myRoleTitle && project.approvalStatus === "Approved" && (
+            {userRole !== "Leader" && !myRoleTitle && !myRequest && project.approvalStatus === "Approved" && (
               <>
                 {project.isRecruiting && (project.openRoles || []).length > 0 && (
                   <Dialog open={modalOpen} onOpenChange={setModalOpen}>

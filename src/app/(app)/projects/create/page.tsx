@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/search-select";
 import { Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -50,6 +51,11 @@ export default function CreateProjectPage() {
       return;
     }
     
+    if (!category) {
+      toast.error("Choose a category.");
+      document.getElementById("project-category")?.focus();
+      return;
+    }
     if (!toPlainText(description)) {
       toast.error("Add a description: what the project is about and what you plan to do.");
       return;
@@ -97,17 +103,9 @@ export default function CreateProjectPage() {
             </div>
 
             <div>
-              <label className="text-sm font-bold mb-2 block">Category *</label>
-              <Select required value={category} onValueChange={val => setCategory(val || "")}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a category" />
-                </SelectTrigger>
-                <SelectContent>
-                  {settings.projectCategories.map(cat => (
-                    <SelectItem key={cat} value={cat}>{cat}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <label htmlFor="project-category" className="text-sm font-bold mb-2 block">Category *</label>
+              <SearchSelect id="project-category" value={category} onChange={setCategory}
+                options={settings.projectCategories} placeholder="Type to search categories" />
             </div>
 
             <div>
