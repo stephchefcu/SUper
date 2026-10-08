@@ -3,19 +3,19 @@
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
-import { FilterSelect } from "@/components/filter-select";
+import { CategoryFilter } from "@/components/category-filter";
+import { CoverArt } from "@/components/event-card";
+import { ProjectLogo } from "@/components/project-tile";
 import { toPlainText } from "@/components/rich-text";
 import { Input } from "@/components/ui/input";
-import { Search, Plus, Users } from "lucide-react";
+import { Search, Plus } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
 import { useState, useEffect } from "react";
 import { collection, query, where, onSnapshot, limit, orderBy, getDocs, collectionGroup, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { EmptyState } from "@/components/empty-state";
 import { useAuth } from "@/components/auth-provider";
 import { useSettings } from "@/lib/useSettings";
-import { StorageImage } from "@/components/storage-image";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface ProjectDoc { id: string; [key: string]: any }
@@ -85,34 +85,29 @@ export default function ProjectsPage() {
       />
 
       <Tabs defaultValue="discover" className="w-full gap-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <TabsList className="w-full sm:w-auto">
-            <TabsTrigger value="discover">Discover</TabsTrigger>
-            <TabsTrigger value="my-projects">My projects</TabsTrigger>
-          </TabsList>
-
-          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
-            <div className="relative w-full sm:w-64">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <TabsList className="w-full sm:w-auto">
+              <TabsTrigger value="discover">Discover</TabsTrigger>
+              <TabsTrigger value="my-projects">My projects{myProjects.length > 0 ? ` (${myProjects.length})` : ""}</TabsTrigger>
+            </TabsList>
+            <div className="relative w-full sm:w-72">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input placeholder="Search projects" aria-label="Search projects" value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />
             </div>
-            <FilterSelect
-              label="Category"
-              value={category}
-              onChange={setCategory}
-              options={[{ value: "", label: "All categories" }, ...settings.projectCategories.map(cat => ({ value: cat.toLowerCase(), label: cat }))]}
-            />
           </div>
+          <CategoryFilter categories={settings.projectCategories} value={category} onChange={setCategory} />
         </div>
 
         <TabsContent value="discover">
           {filteredProjects.length === 0 ? (
-            <EmptyState 
-              title="No projects found"
-              description="We couldn't find any projects matching your search criteria."
+            <EmptyState
+              title={search || category ? "No projects match" : "No projects yet"}
+              description={search || category ? "Try another word or category." : "Be the first: start a project and invite your friends."}
+              action={search || category ? undefined : { href: "/projects/create", label: "Start a project" }}
             />
           ) : (
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">
               {filteredProjects.map((project) => (
                 <ProjectCard key={project.id} project={project} />
               ))}
@@ -122,12 +117,13 @@ export default function ProjectsPage() {
 
         <TabsContent value="my-projects">
           {myProjects.length === 0 ? (
-            <EmptyState 
-              title="No projects yet"
-              description="You haven't joined or started any projects yet. Go to Discover to find one!"
+            <EmptyState
+              title="You're not in a project yet"
+              description="Join one from Discover, or start your own."
+              action={{ href: "/projects/create", label: "Start a project" }}
             />
           ) : (
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">
               {myProjects.map((project) => (
                 <ProjectCard key={project.id} project={project} />
               ))}
@@ -142,30 +138,23 @@ export default function ProjectsPage() {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface ProjectData { id: string; [key: string]: any }
 
+// A project as a card: its banner (category color and its first word) with the logo on it,
+// then the name and what it's about. No border: the banner carries the card.
 function ProjectCard({ project }: { project: ProjectData }) {
   const members = project.memberCount || 1;
   return (
-    <Link href={`/projects/${project.id}`} className="group flex h-full flex-col rounded-2xl border border-border bg-card p-5 transition-colors hover:border-foreground/20 hover:shadow-sm">
-      <div className="flex items-start gap-3.5">
-        <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary/10 text-lg font-bold text-primary">
-          {project.logoUrl ? (
-            <StorageImage src={project.logoUrl} alt="" size={48} />
-          ) : (
-            project.name?.charAt(0).toUpperCase()
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate font-bold transition-colors group-hover:text-primary">{project.name}</h3>
-          <p className="truncate text-sm text-muted-foreground">{project.category}</p>
-        </div>
+    <Link href={`/projects/${project.id}`} className="group flex min-w-0 flex-col">
+      <div className="relative aspect-[16/7] overflow-hidden rounded-2xl bg-secondary">
+        <CoverArt category={project.category} word={String(project.name || "").split(/\s+/)[0]} />
+        {project.isRecruiting && (project.openRoles || []).length > 0 && (
+          <span className="absolute top-3 right-3 rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground shadow-sm">Recruiting</span>
+        )}
       </div>
-
-      <p className="mt-4 line-clamp-3 flex-1 text-sm text-muted-foreground">{toPlainText(project.description)}</p>
-
-      <div className="mt-4 flex items-center gap-2 border-t border-border pt-4 text-sm text-muted-foreground">
-        <Users className="size-4" />
-        {members} {members === 1 ? "member" : "members"}
-        {project.isRecruiting && <Badge className="ml-auto bg-primary/10 text-primary">Recruiting</Badge>}
+      <ProjectLogo project={project} size={56} className="relative -mt-7 ml-3 border-[3px] border-background" />
+      <div className="mt-2 space-y-1 px-0.5">
+        <h3 className="truncate text-base font-bold transition-colors group-hover:text-primary">{project.name}</h3>
+        <p className="truncate text-sm text-muted-foreground">{[project.category, `${members} ${members === 1 ? "member" : "members"}`].filter(Boolean).join(" · ")}</p>
+        <p className="line-clamp-2 text-sm text-foreground/75">{toPlainText(project.description)}</p>
       </div>
     </Link>
   );

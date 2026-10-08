@@ -16,7 +16,8 @@ import { ImageUpload } from "@/components/image-upload";
 import { useSettings } from "@/lib/useSettings";
 import { confirmAction } from "@/components/app-dialogs";
 import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
-import { StorageImage } from "@/components/storage-image";
+import { PersonAvatar } from "@/components/person-avatar";
+import { Switch } from "@/components/ui/switch";
 import { ReviewStatus } from "@/components/review-status";
 import { errorText } from "@/lib/errors";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -251,35 +252,35 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
       <BackLink href={`/projects/${params.id}`} label={project.name} />
       <PageHeader title="Project settings" description="Members, applications, recruiting and project details." />
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col md:flex-row gap-8">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-8 md:data-[orientation=horizontal]:flex-row">
         
         {/* Left Navigation Menu */}
         <div className="w-full md:w-64 shrink-0">
           <TabsList className="flex h-auto! w-full gap-1 overflow-x-auto bg-transparent p-0 no-scrollbar md:flex-col md:items-stretch">
-            <TabsTrigger value="general" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-muted data-active:shadow-none">
-              <Settings className="w-4 h-4 mr-3" /> General details
+            <TabsTrigger value="general" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+              <Settings className="mr-3 size-4" /> General details
             </TabsTrigger>
-            <TabsTrigger value="recruitment" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-muted data-active:shadow-none">
-              <UserPlus className="w-4 h-4 mr-3" /> Recruiting
+            <TabsTrigger value="recruitment" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+              <UserPlus className="mr-3 size-4" /> Recruiting
             </TabsTrigger>
-            <TabsTrigger value="applications" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-muted data-active:shadow-none">
-              <Inbox className="w-4 h-4 mr-3" /> Applications
-              {applications.length > 0 && <span className="ml-auto bg-primary text-primary-foreground text-xs px-2 py-0.5 rounded-2xl">{applications.length}</span>}
+            <TabsTrigger value="applications" className="group h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+              <Inbox className="mr-3 size-4" /> Applications
+              {applications.length > 0 && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground group-data-active:bg-white group-data-active:text-primary">{applications.length}</span>}
             </TabsTrigger>
-            <TabsTrigger value="roster" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-muted data-active:shadow-none">
-              <Users className="w-4 h-4 mr-3" /> Members
+            <TabsTrigger value="roster" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+              <Users className="mr-3 size-4" /> Members
             </TabsTrigger>
             <TabsTrigger value="danger" className="h-10 flex-none justify-start rounded-xl px-3.5 text-destructive hover:bg-destructive/5 hover:text-destructive data-active:bg-destructive/10 data-active:text-destructive data-active:shadow-none">
-              <AlertTriangle className="w-4 h-4 mr-3" /> Danger zone
+              <AlertTriangle className="mr-3 size-4" /> Danger zone
             </TabsTrigger>
           </TabsList>
         </div>
 
         {/* Right Active Panel */}
-        <div className="flex-1 bg-white border border-border rounded-3xl p-6 md:p-10 min-h-[500px]">
+        <div className="min-w-0 flex-1">
           
           <TabsContent value="general" className="mt-0 outline-hidden space-y-6">
-            <h2 className="text-2xl font-bold border-b border-border pb-4">General details</h2>
+            <h2 className="text-lg font-bold tracking-tight">General details</h2>
             <div className="max-w-2xl"><ReviewStatus status={project.approvalStatus} rejectionReason={project.rejectionReason} changesNote={project.changesRequested?.note} /></div>
             {hasPendingEdit && (
               <div className="max-w-2xl rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm font-medium">
@@ -288,12 +289,12 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
             )}
             <div className="space-y-4 max-w-2xl">
               <div>
-                <label className="text-sm font-bold mb-2 block">Project name</label>
+                <label className="mb-2 block text-sm font-semibold">Project name</label>
                 <Input value={name} onChange={e=>setName(e.target.value)} />
               </div>
               
               <div>
-                <label className="text-sm font-bold mb-2 block">Category</label>
+                <label className="mb-2 block text-sm font-semibold">Category</label>
                 <Select value={settings.projectCategories.find(c => c.toLowerCase() === category.toLowerCase()) || category} onValueChange={val => setCategory(String(val || ""))}>
                   <SelectTrigger className="w-full"><SelectValue placeholder="Select a category" /></SelectTrigger>
                   <SelectContent>
@@ -303,26 +304,26 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
               </div>
 
               <div>
-                <label className="text-sm font-bold mb-2 block">Project logo</label>
+                <label className="mb-2 block text-sm font-semibold">Project logo</label>
                 <ImageUpload value={logoUrl} onChange={setLogoUrl} />
               </div>
               
               <div>
-                <label className="text-sm font-bold mb-2 block">Description</label>
+                <label className="mb-2 block text-sm font-semibold">Description</label>
                 <RichTextEditor value={description} onChange={setDescription} />
               </div>
 
               <div>
-                <label className="text-sm font-bold mb-2 block">Social links</label>
+                <label className="mb-2 block text-sm font-semibold">Social links</label>
                 <div className="space-y-3 mb-3">
                   {socialLinks.map((link, idx) => (
                     <div key={idx} className="flex gap-2">
                       <Input value={link} onChange={e => handleLinkChange(idx, e.target.value)} placeholder="https://..." className="flex-1" />
-                      <Button variant="outline" size="icon" onClick={() => handleRemoveLink(idx)} className="h-12 w-12 rounded-2xl shrink-0 border-border text-muted-foreground hover:text-destructive"><Trash2 className="w-4 h-4" /></Button>
+                      <Button variant="outline" size="icon" aria-label="Remove link" onClick={() => handleRemoveLink(idx)} className="shrink-0 text-muted-foreground hover:text-destructive"><Trash2 /></Button>
                     </div>
                   ))}
                 </div>
-                <Button variant="outline" onClick={handleAddLink} className="border-border bg-white text-foreground hover:bg-secondary"><Plus className="w-4 h-4 mr-2" /> Add link</Button>
+                <Button variant="ghost" onClick={handleAddLink} className="-ml-2 text-primary hover:text-primary"><Plus data-icon="inline-start" /> Add link</Button>
               </div>
 
               <Button onClick={saveGeneral}>
@@ -332,21 +333,19 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
           </TabsContent>
 
           <TabsContent value="recruitment" className="mt-0 outline-hidden space-y-6">
-            <div className="flex items-center justify-between border-b border-border pb-4">
-              <h2 className="text-2xl font-bold">Recruitment engine</h2>
-              <label className="flex items-center gap-3 cursor-pointer">
-                <span className="font-bold">Actively recruiting</span>
-                <input 
-                  type="checkbox" 
-                  checked={isRecruiting} 
-                  onChange={(e) => setIsRecruiting(e.target.checked)} 
-                  className="w-5 h-5 rounded border-border text-primary focus:ring-primary"
-                />
+            <div className="flex max-w-2xl items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold tracking-tight">Recruiting</h2>
+                <p className="text-sm text-muted-foreground">Open roles show on your project page, each with its own Apply.</p>
+              </div>
+              <label className="flex cursor-pointer items-center gap-3">
+                <span className="text-sm font-semibold">Recruiting</span>
+                <Switch checked={isRecruiting} onCheckedChange={(v) => setIsRecruiting(!!v)} />
               </label>
             </div>
             {isRecruiting && (
               <div className="space-y-4 max-w-2xl">
-                <h3 className="font-bold">Open roles</h3>
+                <h3 className="text-sm font-semibold">Open roles</h3>
                 {openRoles.map((role, idx) => (
                   <div key={idx} className="flex gap-2">
                     <Input 
@@ -358,17 +357,17 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
                       }}
                       placeholder="e.g. Marketing lead"
                     />
-                    <Button type="button" variant="outline" size="icon" onClick={() => setOpenRoles(openRoles.filter((_, i) => i !== idx))} className="size-11 shrink-0 text-muted-foreground hover:text-destructive">
-                      <Trash2 className="h-4 w-4" />
+                    <Button type="button" variant="outline" size="icon" aria-label="Remove role" onClick={() => setOpenRoles(openRoles.filter((_, i) => i !== idx))} className="shrink-0 text-muted-foreground hover:text-destructive">
+                      <Trash2 />
                     </Button>
                   </div>
                 ))}
-                <Button type="button" variant="ghost" onClick={() => setOpenRoles([...openRoles, ""])} className="text-primary hover:bg-primary/10 mt-2">
-                  <Plus className="mr-2 h-4 w-4" /> Add Role
+                <Button type="button" variant="ghost" onClick={() => setOpenRoles([...openRoles, ""])} className="-ml-2 text-primary hover:text-primary">
+                  <Plus data-icon="inline-start" /> Add role
                 </Button>
-                <div className="pt-4 border-t border-border">
+                <div className="pt-2">
                   <Button onClick={saveRecruitment}>
-                    Save Roles
+                    Save roles
                   </Button>
                 </div>
               </div>
@@ -376,28 +375,26 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
           </TabsContent>
 
           <TabsContent value="applications" className="mt-0 outline-hidden space-y-6">
-            <h2 className="text-2xl font-bold border-b border-border pb-4">Applications inbox</h2>
-            <div className="space-y-4">
-              {applications.length === 0 ? <p className="text-muted-foreground font-bold">No pending applications.</p> : applications.map(app => (
-                <div key={app.id} className="border border-border p-5 rounded-2xl space-y-3">
-                  <div className="flex justify-between items-start">
+            <h2 className="text-lg font-bold tracking-tight">Applications</h2>
+            <div className="max-w-2xl divide-y divide-border">
+              {applications.length === 0 ? <p className="text-sm text-muted-foreground">No applications waiting. When someone applies for an open role, it shows up here.</p> : applications.map(app => (
+                <div key={app.id} className="space-y-3 py-5 first:pt-0">
+                  <div className="flex items-start justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-secondary overflow-hidden">
-                        {usersCache[app.userId]?.avatarUrl ? <StorageImage src={usersCache[app.userId].avatarUrl} alt="" size={40} /> : null}
-                      </div>
+                      <PersonAvatar name={usersCache[app.userId]?.fullName || usersCache[app.userId]?.username} src={usersCache[app.userId]?.avatarUrl} size={40} />
                       <div>
-                        <p className="font-bold">{(usersCache[app.userId]?.fullName || usersCache[app.userId]?.username) || app.userId}</p>
-                        <p className="text-sm font-medium text-primary">{app.targetRole}</p>
+                        <p className="font-semibold">{(usersCache[app.userId]?.fullName || usersCache[app.userId]?.username) || app.userId}</p>
+                        <p className="text-sm text-muted-foreground">Applied for <span className="font-semibold text-primary">{app.targetRole}</span></p>
                       </div>
                     </div>
                   </div>
-                  <p className="text-sm text-foreground bg-secondary/50 p-4 rounded-xl">{app.pitch}</p>
-                  <div className="flex justify-end gap-2 pt-2">
-                    <Button onClick={() => handleApp(app.id, app.userId, "Rejected")} variant="outline" className="border-destructive text-destructive hover:bg-destructive/10">
-                      <X className="mr-2 h-4 w-4" /> Decline
+                  <p className="border-l-[3px] border-primary pl-3 text-sm">{app.pitch}</p>
+                  <div className="flex justify-end gap-2">
+                    <Button onClick={() => handleApp(app.id, app.userId, "Rejected")} variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
+                      <X data-icon="inline-start" /> Decline
                     </Button>
                     <Button onClick={() => handleApp(app.id, app.userId, "Accepted")}>
-                      <Check className="mr-2 h-4 w-4" /> Accept
+                      <Check data-icon="inline-start" /> Accept
                     </Button>
                   </div>
                 </div>
@@ -406,29 +403,27 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
           </TabsContent>
 
           <TabsContent value="roster" className="mt-0 outline-hidden space-y-6">
-            <h2 className="text-2xl font-bold border-b border-border pb-4">Roster & members</h2>
+            <h2 className="text-lg font-bold tracking-tight">Members</h2>
             <div className="border border-border rounded-2xl overflow-hidden">
               <table className="w-full text-sm text-left">
-                <thead className="bg-secondary/50 font-bold text-muted-foreground">
+                <thead className="bg-secondary/60 text-xs font-semibold text-muted-foreground">
                   <tr>
-                    <th className="px-6 py-4">Member</th>
-                    <th className="px-6 py-4">Role</th>
-                    <th className="px-6 py-4">Title</th>
-                    <th className="px-6 py-4 text-right">Actions</th>
+                    <th className="px-4 py-3">Member</th>
+                    <th className="px-4 py-3">Role</th>
+                    <th className="px-4 py-3">Title</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {members.map(m => (
                     <tr key={m.id}>
-                      <td className="px-6 py-4 font-bold flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-secondary overflow-hidden">
-                          {usersCache[m.id]?.avatarUrl ? <StorageImage src={usersCache[m.id].avatarUrl} alt="" size={32} /> : null}
-                        </div>
+                      <td className="flex items-center gap-3 px-4 py-3 font-semibold">
+                        <PersonAvatar name={usersCache[m.id]?.fullName || usersCache[m.id]?.username} src={usersCache[m.id]?.avatarUrl} size={32} />
                         {(usersCache[m.id]?.fullName || usersCache[m.id]?.username) || m.id}
                       </td>
-                      <td className="px-6 py-4 font-medium">{m.role}</td>
-                      <td className="px-6 py-4 text-muted-foreground">{m.roleTitle || "-"}</td>
-                      <td className="px-6 py-4 text-right">
+                      <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${m.role === "Leader" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>{m.role}</span></td>
+                      <td className="px-4 py-3 text-muted-foreground">{m.roleTitle || "–"}</td>
+                      <td className="px-4 py-3 text-right">
                         {m.id === user?.uid ? (
                           members.filter(x => x.role === "Leader").length > 1 ? (
                             <Button onClick={stepDown} variant="outline" size="sm">Step down</Button>
@@ -436,12 +431,12 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
                             <Button variant="ghost" size="sm" disabled>Only leader</Button>
                           )
                         ) : m.role === "Leader" ? (
-                          <span className="text-xs font-bold text-muted-foreground">Leader</span>
+                          <span className="text-xs text-muted-foreground">Co-leader</span>
                         ) : (
                           <div className="flex justify-end gap-2">
                             <Button onClick={() => promoteLeader(m.id)} variant="outline" size="sm">Promote to leader</Button>
                             <Button onClick={() => transferLeadership(m.id)} variant="outline" size="sm">Transfer leadership</Button>
-                            <Button onClick={() => removeMember(m.id)} variant="outline" size="sm" className="border-destructive text-destructive hover:bg-destructive/10">Remove</Button>
+                            <Button onClick={() => removeMember(m.id)} variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive">Remove</Button>
                           </div>
                         )}
                       </td>
@@ -453,26 +448,21 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
           </TabsContent>
 
           <TabsContent value="danger" className="mt-0 outline-hidden space-y-6">
-            <h2 className="text-2xl font-bold border-b border-border pb-4 text-destructive">Danger zone</h2>
-            <div className="border border-destructive/20 bg-destructive/5 rounded-2xl p-6 space-y-4">
+            <div className="max-w-2xl space-y-3 rounded-2xl border border-destructive/30 p-5">
               <div>
-                <h3 className="font-bold text-lg">Archive project</h3>
+                <h2 className="text-lg font-bold tracking-tight text-destructive">Archive project</h2>
                 <p className="text-sm text-muted-foreground">
-                  Instantly freeze the project, lock it to read-only, and hide it from the public Discover feed.
+                  Freezes the project right away: it becomes read-only and leaves Discover. Its events are cancelled.
                 </p>
               </div>
               {project.approvalStatus === "Archived" ? (
                 project.archivedBy === "Leader" ? (
-                  <Button onClick={restoreProject}>
-                    Restore Project
-                  </Button>
+                  <Button onClick={restoreProject}>Restore project</Button>
                 ) : (
-                  <p className="text-sm font-bold text-muted-foreground">This project was archived by an admin or the system. Contact an admin to restore it.</p>
+                  <p className="text-sm text-muted-foreground">An admin or the system archived this project. Contact an admin to restore it.</p>
                 )
               ) : (
-                <Button onClick={archiveProject} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                  Archive Project
-                </Button>
+                <Button onClick={archiveProject} variant="outline" className="border-destructive text-destructive hover:bg-destructive hover:text-white">Archive project</Button>
               )}
             </div>
           </TabsContent>

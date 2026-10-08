@@ -17,6 +17,26 @@ export function ProjectLogo({ project, size = 40, className = "" }: { project: P
   );
 }
 
+// A project in a list: logo, name and category, and the person's role on the right (Leader in ruby).
+export function ProjectRow({ project, role, roleTitle }: { project: ProjectLike & { id: string }; role?: string; roleTitle?: string }) {
+  return (
+    <Link href={`/projects/${project.id}`} className="group flex items-center gap-3.5 py-3 first:pt-0">
+      <ProjectLogo project={project} size={44} />
+      <span className="min-w-0 flex-1 leading-tight">
+        <span className="block truncate font-semibold transition-colors group-hover:text-primary">{project.name}</span>
+        <span className="block truncate text-sm text-muted-foreground">
+          {project.category}{project.approvalStatus && project.approvalStatus !== "Approved" ? ` · ${project.approvalStatus === "Pending" ? "In review" : project.approvalStatus}` : ""}
+        </span>
+      </span>
+      {role && (
+        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${role === "Leader" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>
+          {role === "Leader" ? "Leader" : roleTitle || "Member"}
+        </span>
+      )}
+    </Link>
+  );
+}
+
 // Compact project row (logo, name, role or category) for profile pages.
 export function ProjectTile({ project, subtitle }: { project: ProjectLike & { id: string }; subtitle?: string }) {
   return (

@@ -79,9 +79,9 @@ export function NotificationsDropdown() {
             <span className="absolute top-2 right-2 w-2 h-2 bg-primary rounded-full animate-pulse" />
           )}
         </Button>} />
-      <PopoverContent className="w-80 p-0 rounded-3xl border-border mr-6" align="end">
-        <div className="p-4 border-b border-border bg-secondary/50 rounded-t-3xl flex items-center justify-between">
-          <h4 className="font-bold">Notifications</h4>
+      <PopoverContent className="mr-6 w-80 overflow-hidden p-0" align="end">
+        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+          <h4 className="font-bold tracking-tight">Notifications</h4>
           {unreadCount > 0 && (
              <Button variant="ghost" size="sm" onClick={markAllAsRead} className="h-8 text-xs text-muted-foreground hover:text-foreground">
                <Check className="w-3 h-3 mr-1" /> Mark all read
@@ -90,21 +90,21 @@ export function NotificationsDropdown() {
         </div>
         <div className="max-h-[60vh] overflow-y-auto">
           {notifications.length === 0 ? (
-            <div className="p-8 text-center text-muted-foreground">
-              <Bell className="w-12 h-12 mx-auto mb-2 opacity-20" />
-              <p className="font-bold text-sm">You&apos;re all caught up!</p>
+            <div className="p-8 text-center">
+              <p className="text-sm font-semibold">You&apos;re all caught up</p>
+              <p className="mt-1 text-xs text-muted-foreground">New activity on your posts, events and projects shows up here.</p>
             </div>
           ) : (
             notifications.map((n) => (
               <div
                 key={n.id}
                 onClick={() => markAsReadAndNavigate(n)}
-                className={`p-4 border-b border-border hover:bg-secondary/50 cursor-pointer transition-colors flex gap-3 ${!n.isRead ? 'bg-primary/5' : ''}`}
+                className="flex cursor-pointer gap-3 border-b border-border px-4 py-3 transition-colors last:border-b-0 hover:bg-muted"
               >
-                {!n.isRead && <div className="w-2 h-2 rounded-full bg-primary mt-2 shrink-0" />}
+                <span className={`mt-1.5 size-2 shrink-0 rounded-full ${n.isRead ? "bg-border" : "bg-primary"}`} />
                 <div>
-                  <p className="text-sm font-medium">{n.message}</p>
-                  <p className={`text-xs mt-1 ${!n.isRead ? 'text-primary font-bold' : 'text-muted-foreground'}`}>
+                  <p className={`text-sm ${n.isRead ? "text-foreground/80" : "font-medium"}`}>{n.message}</p>
+                  <p className={`mt-0.5 text-xs ${!n.isRead ? 'font-semibold text-primary' : 'text-muted-foreground'}`}>
                     {formatTimeAgo(n.createdAt)}
                   </p>
                 </div>

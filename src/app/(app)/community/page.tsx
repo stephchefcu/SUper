@@ -2,20 +2,23 @@
 
 import { useState, useEffect, useRef, useCallback, createContext, useContext } from "react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { MessageSquare, Heart, Clock, MoreHorizontal, ArrowBigUp, ArrowBigDown, PenSquare, Share2, Send, Users, Flag, UserPlus } from "lucide-react";
+import { MessageSquare, Heart, Clock, MoreHorizontal, ArrowBigUp, ArrowBigDown, PenSquare, Share2, Send, Users, Flag, UserPlus, ImageIcon, Plus } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PersonAvatar } from "@/components/person-avatar";
+import { ProjectLogo } from "@/components/project-tile";
+import { FilterChips } from "@/components/category-filter";
+import { timeAgo } from "@/lib/time";
 import { type DocumentData, collection, collectionGroup, query, orderBy, onSnapshot, doc, setDoc, serverTimestamp, limit, startAfter, QueryDocumentSnapshot, getDocs, where, getDoc, writeBatch, documentId, deleteDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { MultiImageUpload } from "@/components/image-upload";
 import { MediaCarousel } from "@/components/media-carousel";
-import { StorageImage } from "@/components/storage-image";
 import { loadForYouPool } from "@/lib/for-you";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
@@ -39,6 +42,8 @@ export default function CommunityPage() {
   const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);
+  // The composer, opened from the share bar (with a type picked) or the phone button.
+  const [composer, setComposer] = useState<{ open: boolean; type: string }>({ open: false, type: "Moment" });
 
   const observerTarget = useRef<HTMLDivElement>(null);
   const forYouPool = useRef<PostData[] | null>(null);
@@ -184,65 +189,69 @@ export default function CommunityPage() {
   };
 
   return (
-    <div className="relative mx-auto max-w-6xl space-y-6 *:max-w-2xl">
-      <PageHeader
-        title="Community"
-        description="Moments, Collabs and SUgrams from students and projects."
-        actions={
-          /* For You is ranked by forYouScore, so the sort toggle is hidden there */
-          <div className={`flex rounded-xl bg-muted p-1 ${activeTab === "foryou" ? "invisible" : ""}`}>
-            <button
-              onClick={() => setActiveSort("trending")}
-              aria-pressed={activeSort === "trending"}
-              className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${activeSort === "trending" ? "bg-background text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              Trending
-            </button>
-            <button
-              onClick={() => setActiveSort("latest")}
-              aria-pressed={activeSort === "latest"}
-              className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${activeSort === "latest" ? "bg-background text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              Latest
-            </button>
-          </div>
-        }
-      />
+    <div className="relative mx-auto max-w-2xl space-y-6">
+      <PageHeader title="Community" description="Moments, Collabs and SUgrams from students and projects." />
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="flex h-auto! w-full justify-start gap-2 overflow-x-auto bg-transparent p-0 no-scrollbar">
-          <TabsTrigger value="foryou" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
-            For you
-          </TabsTrigger>
-          <TabsTrigger value="all" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
-            Everything
-          </TabsTrigger>
-          <TabsTrigger value="Moment" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
-            Moments
-          </TabsTrigger>
-          <TabsTrigger value="Collab" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
-            Collabs
-          </TabsTrigger>
-          <TabsTrigger value="SUgram" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
-            SUgram
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
-
-      <div className="space-y-6">
-        <PostUpdateContext.Provider value={(id, changes) => setPosts(prev => prev.map(p => p.id === id ? { ...p, ...changes } : p))}>
-          {posts.map((post) => (
-            <FeedPost key={post.id} post={post} onVote={(d) => handleVote(post.id, d)} onFlag={() => handleFlag(post.id)} />
+      {/* Share something: opens the composer, already on the type you picked */}
+      <div className="flex items-center gap-3 rounded-2xl border border-border p-2.5 pl-3.5">
+        <PersonAvatar name={user?.displayName || user?.username} src={user?.photoURL} size={36} />
+        <button type="button" onClick={() => setComposer({ open: true, type: "Moment" })}
+          className="min-w-0 flex-1 truncate py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground">
+          Share a moment, start a Collab or ask something…
+        </button>
+        <div className="hidden items-center gap-0.5 sm:flex">
+          {([["Moment", ImageIcon], ["Collab", Users], ["SUgram", MessageSquare]] as const).map(([type, Icon]) => (
+            <Button key={type} variant="ghost" size="sm" onClick={() => setComposer({ open: true, type })} className="text-muted-foreground hover:text-foreground">
+              <Icon data-icon="inline-start" /> {type}
+            </Button>
           ))}
-        </PostUpdateContext.Provider>
-        {loading && <div className="py-4 text-center text-sm text-muted-foreground">Loading posts…</div>}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <FilterChips label="Show" value={activeTab} onChange={setActiveTab} options={[
+          { value: "foryou", label: "For you" }, { value: "all", label: "Everything" },
+          { value: "Moment", label: "Moments" }, { value: "Collab", label: "Collabs" }, { value: "SUgram", label: "SUgrams" },
+        ]} />
+        {/* For You is ranked by forYouScore, so it has no sort */}
+        {activeTab !== "foryou" && (
+          <Tabs value={activeSort} onValueChange={(v) => setActiveSort(String(v))}>
+            <TabsList>
+              <TabsTrigger value="trending">Trending</TabsTrigger>
+              <TabsTrigger value="latest">Latest</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )}
+      </div>
+
+      <div>
+        <div className="divide-y divide-border">
+          <PostUpdateContext.Provider value={(id, changes) => setPosts(prev => prev.map(p => p.id === id ? { ...p, ...changes } : p))}>
+            {posts.map((post) => (
+              <FeedPost key={post.id} post={post} onVote={(d) => handleVote(post.id, d)} onFlag={() => handleFlag(post.id)} />
+            ))}
+          </PostUpdateContext.Provider>
+        </div>
+        {loading && (
+          <div className="space-y-4 py-6">
+            {[1, 2].map(i => <div key={i} className="h-32 animate-pulse rounded-2xl bg-secondary" />)}
+          </div>
+        )}
         {!loading && posts.length === 0 && (
-          <EmptyState title="No posts found" description="Be the first to share something!" />
+          <EmptyState
+            title={activeTab === "foryou" ? "Nothing for you yet" : "No posts yet"}
+            description={activeTab === "foryou" ? "Follow people and projects, and their posts show up here." : "Be the first to share something."}
+          />
         )}
         <div ref={observerTarget} className="h-10" />
       </div>
 
-      <CreatePostModal />
+      {/* Phones: a button to post that stays in reach */}
+      <Button size="icon-lg" aria-label="Create post" onClick={() => setComposer({ open: true, type: "Moment" })}
+        className="fixed right-5 bottom-24 z-30 size-14 rounded-2xl shadow-lg shadow-primary/30 md:hidden">
+        <Plus className="size-6" />
+      </Button>
+      <CreatePostModal open={composer.open} initialType={composer.type} onOpenChange={(open) => setComposer(c => ({ ...c, open }))} />
       <DeepLinkedPost />
     </div>
   );
@@ -258,15 +267,16 @@ function FeedPost({ post, onVote, onFlag }: { post: PostData, onVote: (d: number
 
 function MomentCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: number) => void, onFlag: () => void }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card">
-      <div className="p-4 pb-3"><PostHeader post={post} onFlag={onFlag} /></div>
-      {post.media && post.media.length > 0 && <MediaCarousel media={post.media} />}
-      <div className="p-4">
-        <PostActions post={post} onVote={onVote} />
-        <p className="text-sm font-bold mb-1">{post.upvotes || 0} likes</p>
-        <p className="text-sm"><span className="font-bold mr-2">{post.authorName}</span><MentionText text={post.content} /></p>
-      </div>
-    </div>
+    <article className="space-y-3 py-6 first:pt-0">
+      <PostHeader post={post} onFlag={onFlag} />
+      {post.content && <p className="whitespace-pre-wrap"><MentionText text={post.content} /></p>}
+      {post.media && post.media.length > 0 && (
+        <div className="overflow-hidden rounded-2xl">
+          <MediaCarousel media={post.media} />
+        </div>
+      )}
+      <PostActions post={post} onVote={onVote} />
+    </article>
   );
 }
 
@@ -346,22 +356,24 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
   };
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-5">
+    <article className="py-6 first:pt-0">
       <PostHeader post={post} onFlag={onFlag} />
-      <div className="mt-4 mb-6">
-        <h3 className="font-bold text-xl mb-2">{post.title}</h3>
-        <p className="text-muted-foreground whitespace-pre-wrap"><MentionText text={post.content} /></p>
+      <div className="mt-3 rounded-2xl border border-border p-5">
+      <p className="text-xs font-bold tracking-wider text-primary uppercase">Collab</p>
+      <div className="mt-1.5 mb-4">
+        <h3 className="mb-2 font-brand text-xl leading-tight font-bold tracking-tight">{post.title}</h3>
+        <p className="whitespace-pre-wrap text-foreground/80"><MentionText text={post.content} /></p>
       </div>
 
       {post.tags && post.tags.length > 0 && (
-        <div className="flex flex-wrap gap-2 mb-6">
+        <div className="mb-4 flex flex-wrap gap-1.5">
           {post.tags.map((tag: string) => (
-            <Badge key={tag} variant="secondary" className="bg-secondary text-muted-foreground font-bold">{tag}</Badge>
+            <span key={tag} className="rounded-full bg-secondary px-3 py-1 text-sm font-medium">{tag}</span>
           ))}
         </div>
       )}
 
-      <div className="pt-4 border-t border-border flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col justify-between gap-4 border-t border-border pt-4 md:flex-row md:items-center">
         <div className={`flex items-center gap-2 text-sm font-semibold ${status === "Open" && hoursLeft !== null && hoursLeft < 6 ? "text-destructive" : status === "Open" ? "text-foreground" : "text-muted-foreground"}`}>
           <Clock className="w-4 h-4" />
           {status === "Open"
@@ -378,28 +390,24 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
             <DialogTrigger render={<Button onClick={loadApplicants}>
                 <Users className="w-4 h-4 mr-2" /> Review applicants
               </Button>} />
-            <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white max-h-[80vh] overflow-y-auto">
+            <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-md">
               <DialogHeader>
-                <DialogTitle className="text-xl font-bold">Applicants for {post.title}</DialogTitle>
+                <DialogTitle className="text-lg font-bold">Applicants for {post.title}</DialogTitle>
               </DialogHeader>
-              <div className="space-y-4 py-4">
-                {applicants.length === 0 && <p className="text-muted-foreground">No applicants yet.</p>}
+              <div className="divide-y divide-border">
+                {applicants.length === 0 && <p className="py-4 text-sm text-muted-foreground">No applicants yet.</p>}
                 {applicants.map(app => (
-                  <div key={app.id} className="bg-secondary p-4 rounded-xl">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-9 h-9 rounded-full bg-background overflow-hidden shrink-0 flex items-center justify-center font-bold text-muted-foreground">
-                        {app.profile.avatarUrl
-                          ? <StorageImage src={app.profile.avatarUrl} alt="" size={36} />
-                          : (app.profile.fullName || "?").charAt(0)}
-                      </div>
+                  <div key={app.id} className="space-y-3 py-4">
+                    <div className="flex items-center gap-3">
+                      <PersonAvatar name={app.profile.fullName || app.profile.username} src={app.profile.avatarUrl} size={36} />
                       <div>
-                        <p className="font-bold leading-tight">{app.profile.fullName || app.profile.username || "Student"}</p>
-                        <Link href={`/profile/${app.id}`} className="text-xs font-bold text-primary hover:underline">View profile</Link>
+                        <p className="leading-tight font-semibold">{app.profile.fullName || app.profile.username || "Student"}</p>
+                        <Link href={`/profile/${app.id}`} className="text-xs font-semibold text-primary hover:underline">View profile</Link>
                       </div>
                     </div>
-                    <p className="text-sm font-medium mb-3">&ldquo;{app.pitch}&rdquo;</p>
+                    <p className="border-l-[3px] border-primary pl-3 text-sm">{app.pitch}</p>
                     <div className="flex items-center justify-between">
-                      <Badge variant="secondary">{app.status || "Pending"}</Badge>
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${app.status === "Accepted" ? "bg-success/10 text-success" : "bg-secondary text-muted-foreground"}`}>{app.status || "Pending"}</span>
                       {(!app.status || app.status === 'Pending') && (
                         <div className="space-x-2">
                           <Button size="sm" variant="outline" onClick={() => handleDecide(app.id, 'Declined')} className="text-destructive">Decline</Button>
@@ -416,19 +424,19 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
         ) : (
           <Dialog open={modalOpen} onOpenChange={setModalOpen}>
             <DialogTrigger render={<Button disabled={status !== "Open"} className="disabled:opacity-50">
-                {status === "Open" ? "I'm Interested" : "Closed"}
+                {status === "Open" ? "I'm interested" : "Closed"}
               </Button>} />
-            <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white">
+            <DialogContent className="sm:max-w-md">
               <DialogHeader>
-                <DialogTitle className="text-xl font-bold">Connect with {post.authorName}</DialogTitle>
+                <DialogTitle className="text-lg font-bold">Connect with {post.authorName}</DialogTitle>
               </DialogHeader>
-              <div className="space-y-4 py-4">
-                <p className="text-sm text-muted-foreground font-medium">Let them know why you are a good fit for this!</p>
-                <Textarea value={pitch} onChange={e=>setPitch(e.target.value)} maxLength={280} className="p-4 min-h-[120px] resize-none" placeholder="Short pitch…" />
+              <div className="space-y-4 py-2">
+                <p className="text-sm text-muted-foreground">Tell them in a few lines why you&apos;re a good fit.</p>
+                <Textarea value={pitch} onChange={e=>setPitch(e.target.value)} maxLength={280} className="min-h-[120px] resize-none" placeholder="Short pitch…" />
                 <div className="flex justify-end gap-2">
                   <Button variant="ghost" onClick={()=>setModalOpen(false)}>Cancel</Button>
                   <Button onClick={handleApply} disabled={applying || !pitch}>
-                    Send Request
+                    Send request
                   </Button>
                 </div>
               </div>
@@ -436,7 +444,8 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
           </Dialog>
         )}
       </div>
-    </div>
+      </div>
+    </article>
   );
 }
 
@@ -445,31 +454,26 @@ function SUgramCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
   const netScore = (post.upvotes || 0) - (post.downvotes || 0);
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-5">
+    <article className="space-y-3 py-6 first:pt-0">
       <PostHeader post={post} onFlag={onFlag} />
-      <p className="my-4 whitespace-pre-wrap">
-        <MentionText text={post.content} />
-      </p>
-
-      <div className="flex items-center gap-4 border-t border-border pt-4">
-        <div className="flex items-center gap-1 bg-secondary rounded-full p-1">
-          <Button variant="ghost" size="icon" aria-label="Upvote" aria-pressed={myVote === 1} onClick={() => onVote(1)} className={`h-8 w-8 rounded-2xl hover:bg-white transition-colors btn-spring ${myVote === 1 ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
-            <ArrowBigUp className={`w-5 h-5 ${myVote === 1 ? "fill-primary text-primary" : ""}`} />
+      <p className="text-[15px] whitespace-pre-wrap"><MentionText text={post.content} /></p>
+      <div className="flex items-center gap-2">
+        <div className="flex items-center gap-0.5 rounded-full bg-secondary p-0.5">
+          <Button variant="ghost" size="icon" aria-label="Upvote" aria-pressed={myVote === 1} onClick={() => onVote(1)} className={`size-8 rounded-full hover:bg-background btn-spring ${myVote === 1 ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
+            <ArrowBigUp className={`size-5 ${myVote === 1 ? "fill-primary text-primary" : ""}`} />
           </Button>
-          <span className="font-bold text-sm px-1">{netScore}</span>
-          <Button variant="ghost" size="icon" aria-label="Downvote" aria-pressed={myVote === -1} onClick={() => onVote(-1)} className={`h-8 w-8 rounded-2xl hover:bg-white transition-colors btn-spring ${myVote === -1 ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
-            <ArrowBigDown className={`w-5 h-5 ${myVote === -1 ? "fill-primary text-primary" : ""}`} />
+          <span className={`min-w-5 text-center text-sm font-bold tabular-nums ${myVote === 1 ? "text-primary" : ""}`}>{netScore}</span>
+          <Button variant="ghost" size="icon" aria-label="Downvote" aria-pressed={myVote === -1} onClick={() => onVote(-1)} className={`size-8 rounded-full hover:bg-background btn-spring ${myVote === -1 ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
+            <ArrowBigDown className={`size-5 ${myVote === -1 ? "fill-primary text-primary" : ""}`} />
           </Button>
         </div>
-
         <SinglePostModal post={post}>
-          <Button variant="ghost" className="hover:bg-secondary text-muted-foreground hover:text-foreground">
-            <MessageSquare className="w-4 h-4 mr-2" />
-            Reply
+          <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+            <MessageSquare data-icon="inline-start" /> {post.commentCount ? `${post.commentCount} ${post.commentCount === 1 ? "reply" : "replies"}` : "Reply"}
           </Button>
         </SinglePostModal>
       </div>
-    </div>
+    </article>
   );
 }
 
@@ -492,62 +496,55 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
     }
   };
 
+  const isProject = post.authorType === "Project";
+  const menuItem = "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors [&_svg]:size-4";
   return (
     <div className="flex items-center gap-3">
-      <div className="relative size-10 shrink-0 overflow-hidden rounded-full bg-secondary">
-         {post.authorAvatar ? <StorageImage src={post.authorAvatar} alt="" size={40} /> : <span className="flex size-full items-center justify-center bg-primary/10 text-sm font-semibold text-primary">{(post.authorName || "?").charAt(0).toUpperCase()}</span>}
-      </div>
+      {isProject
+        ? <ProjectLogo project={{ name: post.authorName, logoUrl: post.authorAvatar }} size={40} />
+        : <PersonAvatar name={post.authorName} src={post.authorAvatar} size={40} />}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {post.authorType === "User" && post.authorName !== "Deleted user" ? (
-            <Link href={`/profile/${post.authorId}`} className="font-bold text-sm leading-tight hover:underline">{post.authorName}</Link>
+            <Link href={`/profile/${post.authorId}`} className="text-sm leading-tight font-semibold hover:underline">{post.authorName}</Link>
+          ) : isProject && post.linkedProjectId ? (
+            <Link href={`/projects/${post.linkedProjectId}`} className="text-sm leading-tight font-semibold hover:underline">{post.authorName}</Link>
           ) : (
-            <p className="font-bold text-sm leading-tight">{post.authorName}</p>
+            <p className="text-sm leading-tight font-semibold">{post.authorName}</p>
           )}
-          {post.authorType === "Project" && (
-            <Badge className="h-5 bg-primary/10 px-2 text-[11px] text-primary">Verified project</Badge>
+          {isProject && (
+            <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">Project</span>
           )}
           {post.authorType === "User" && post.authorLeaderOf && (
-            <Badge variant="secondary" className="h-5 px-2 text-[11px] text-muted-foreground">Leads {post.authorLeaderOf}</Badge>
+            <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">Leads {post.authorLeaderOf}</span>
           )}
         </div>
-        <p className="mt-0.5 text-xs text-muted-foreground">{post.postType}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          {post.postType}{post.createdAt?.toDate ? ` · ${timeAgo(post.createdAt.toDate())}` : ""}
+        </p>
         {post.isQuarantined && (
-          <p className="text-xs font-bold text-primary mt-1">Post pending safety review. Only you can see it for now.</p>
+          <p className="mt-1 text-xs font-semibold text-primary">Pending safety review. Only you can see it for now.</p>
         )}
       </div>
-      <div className="ml-auto relative">
-        <Button variant="ghost" size="icon" aria-label="More actions" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} className="text-muted-foreground hover:bg-secondary">
-          <MoreHorizontal className="w-5 h-5" />
-        </Button>
-        {menuOpen && (
-          <div className="absolute right-0 top-10 w-36 bg-white border border-border shadow-lg rounded-xl overflow-hidden z-20 animate-in fade-in zoom-in-95">
-            {isAuthor ? (
-              <button
-                onClick={(e) => { e.stopPropagation(); setEditOpen(true); setMenuOpen(false); }}
-                className="w-full text-left px-4 py-3 text-sm font-bold hover:bg-secondary transition-colors flex items-center gap-2"
-              >
-                <PenSquare className="w-4 h-4" /> Edit post
+      <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+        <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label="More actions" className="ml-auto text-muted-foreground"><MoreHorizontal className="size-5" /></Button>} />
+        <PopoverContent align="end" className="w-60 p-1">
+          {isAuthor ? (
+            <button type="button" onClick={() => { setEditOpen(true); setMenuOpen(false); }} className={`${menuItem} hover:bg-muted`}>
+              <PenSquare /> Edit post
+            </button>
+          ) : (
+            <>
+              <button type="button" onClick={() => { handleFollow(); setMenuOpen(false); }} className={`${menuItem} hover:bg-muted`}>
+                <UserPlus /> <span className="truncate">Follow or unfollow {post.authorName}</span>
               </button>
-            ) : (
-              <>
-                <button
-                  onClick={(e) => { e.stopPropagation(); handleFollow(); setMenuOpen(false); }}
-                  className="w-full text-left px-4 py-3 text-sm font-bold hover:bg-secondary transition-colors flex items-center gap-2"
-                >
-                  <UserPlus className="w-4 h-4" /> Follow / unfollow {post.authorName}
-                </button>
-                <button
-                  onClick={(e) => { e.stopPropagation(); onFlag(); setMenuOpen(false); }}
-                  className="w-full text-left px-4 py-3 text-sm font-bold text-destructive hover:bg-destructive/10 transition-colors flex items-center gap-2 border-t border-border"
-                >
-                  <Flag className="w-4 h-4" /> Report Post
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </div>
+              <button type="button" onClick={() => { onFlag(); setMenuOpen(false); }} className={`${menuItem} text-destructive hover:bg-destructive/10`}>
+                <Flag /> Report post
+              </button>
+            </>
+          )}
+        </PopoverContent>
+      </Popover>
       {isAuthor && <EditPostDialog post={post} open={editOpen} onOpenChange={setEditOpen} />}
     </div>
   );
@@ -607,15 +604,15 @@ function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: bo
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg rounded-3xl border-border bg-white">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-xl font-bold">Edit post</DialogTitle>
+          <DialogTitle className="text-lg font-bold">Edit post</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 py-2">
           {post.postType === "Collab" && (
             <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={150} placeholder="Title" />
           )}
-          <Textarea value={content} onChange={e => setContent(e.target.value)} maxLength={10000} className="p-4 min-h-[140px]" />
+          <Textarea value={content} onChange={e => setContent(e.target.value)} maxLength={10000} className="min-h-[140px]" />
           <Input value={tagsStr} onChange={e => setTagsStr(e.target.value)} placeholder="Tags, comma separated (max 5)" />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
@@ -631,18 +628,22 @@ function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: bo
 
 function PostActions({ post, onVote }: { post: PostData, onVote: (d: number) => void }) {
   const hasLiked = post.myVote === 1;
-
+  const likes = post.upvotes || 0;
   return (
-    <div className="flex gap-2 mb-3">
-      <Button variant="ghost" size="icon" aria-label={hasLiked ? "Unlike" : "Like"} aria-pressed={hasLiked} onClick={() => onVote(1)} className={`rounded-2xl hover:bg-secondary transition-colors btn-spring ${hasLiked ? "text-primary hover:text-primary" : "text-muted-foreground hover:text-foreground"}`}>
-        <Heart className={`w-6 h-6 ${hasLiked ? "fill-primary text-primary" : ""}`} />
+    <div className="-ml-2 flex items-center gap-1">
+      <Button variant="ghost" size="sm" aria-label={hasLiked ? "Unlike" : "Like"} aria-pressed={hasLiked} onClick={() => onVote(1)}
+        className={`btn-spring ${hasLiked ? "text-primary hover:text-primary" : "text-muted-foreground hover:text-foreground"}`}>
+        <Heart data-icon="inline-start" className={hasLiked ? "fill-primary" : ""} /> {likes > 0 ? likes : "Like"}
       </Button>
       <SinglePostModal post={post}>
-        <Button variant="ghost" size="icon" aria-label="Comments" className="hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors">
-          <MessageSquare className="w-6 h-6" />
+        <Button variant="ghost" size="sm" aria-label="Comments" className="text-muted-foreground hover:text-foreground">
+          <MessageSquare data-icon="inline-start" /> {post.commentCount ? post.commentCount : "Comment"}
         </Button>
       </SinglePostModal>
-      <Button variant="ghost" size="icon" aria-label="Copy link to post" className="ml-auto hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors" onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(window.location.origin + "/community?post=" + post.id); toast.success("Post link copied!"); }}><Share2 className="w-6 h-6" /></Button>
+      <Button variant="ghost" size="icon-sm" aria-label="Copy link to post" className="ml-auto text-muted-foreground hover:text-foreground"
+        onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(window.location.origin + "/community?post=" + post.id); toast.success("Post link copied!"); }}>
+        <Share2 />
+      </Button>
     </div>
   );
 }
@@ -773,29 +774,28 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {children && <DialogTrigger render={children as React.ReactElement} />}
-      <DialogContent className="sm:max-w-xl rounded-2xl border-border bg-white p-0 overflow-hidden flex flex-col max-h-[85vh]">
-        <DialogHeader className="p-4 border-b border-border flex flex-row items-center justify-between sticky top-0 bg-white/80 backdrop-blur-md z-10">
+      <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden p-0 sm:max-w-xl">
+        <DialogHeader className="sticky top-0 z-10 flex flex-row items-center justify-between border-b border-border bg-background/90 p-4 backdrop-blur-md">
           <DialogTitle className="text-lg font-bold">Thread</DialogTitle>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          <div className="bg-secondary/30 p-4 rounded-2xl">
+        <div className="flex-1 space-y-6 overflow-y-auto p-5">
+          <div className="space-y-3 border-b border-border pb-5">
             <PostHeader post={post} onFlag={() => {}} />
-            <p className="mt-4 px-4 font-medium whitespace-pre-wrap"><MentionText text={post.content} /></p>
+            {post.title && <p className="font-brand text-lg font-bold tracking-tight">{post.title}</p>}
+            <p className="whitespace-pre-wrap"><MentionText text={post.content} /></p>
           </div>
 
           <div className="space-y-4">
-            {comments.length === 0 && pending.length === 0 && <p className="text-center text-muted-foreground font-medium">No comments yet. Start the conversation.</p>}
+            {comments.length === 0 && pending.length === 0 && <p className="text-center text-sm text-muted-foreground">No comments yet. Start the conversation.</p>}
             {[...comments, ...pending].map(c => (
               <div key={c.id} id={`comment-${c.id}`} className={`flex gap-3 transition-opacity ${c.parentId ? "ml-8" : ""} ${c._pending ? "opacity-60" : ""}`}>
-                <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                  {c.authorAvatar ? <StorageImage src={c.authorAvatar} alt="" size={32} /> : (c.authorName || "?").charAt(0).toUpperCase()}
-                </div>
-                <div className="flex-1">
-                  <div className="bg-secondary/50 p-3 rounded-2xl rounded-tl-none inline-block max-w-full">
-                    <p className="font-bold text-sm mb-1">{c.authorName}</p>
+                <PersonAvatar name={c.authorName} src={c.authorAvatar} size={32} />
+                <div className="min-w-0 flex-1">
+                  <div className="inline-block max-w-full rounded-2xl rounded-tl-md bg-secondary px-3.5 py-2.5">
+                    <p className="mb-0.5 text-sm font-semibold">{c.authorName}</p>
                     {c.parentName && (
-                      <span className="text-xs font-bold text-primary mr-1">@{c.parentName}</span>
+                      <span className="mr-1 text-xs font-semibold text-primary">@{c.parentName}</span>
                     )}
                     <span className="text-sm wrap-break-word"><MentionText text={c.content} /></span>
                     {c.isQuarantined && (
@@ -805,7 +805,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
                   {c._pending ? (
                     <p className="mt-1 ml-2 text-xs font-medium text-muted-foreground">Sending…</p>
                   ) : (
-                  <div className="flex items-center gap-4 mt-1 ml-2 text-xs font-bold text-muted-foreground">
+                  <div className="mt-1 ml-2 flex items-center gap-4 text-xs font-semibold text-muted-foreground">
                     <button className="hover:text-foreground transition-colors" onClick={() => handleReplyClick(c)}>Reply</button>
                     <div className="flex items-center gap-1">
                       <button onClick={() => handleCommentVote(c, 1)} aria-label="Upvote" aria-pressed={myVotes[c.id] === 1} className={`transition-colors hover:text-primary ${myVotes[c.id] === 1 ? "text-primary" : ""}`}><ArrowBigUp className={`w-4 h-4 ${myVotes[c.id] === 1 ? "fill-primary" : ""}`} /></button>
@@ -821,9 +821,9 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
           </div>
         </div>
 
-        <div className="p-4 border-t border-border bg-white flex flex-col gap-2">
+        <div className="flex flex-col gap-2 border-t border-border bg-background p-4">
           {replyTo && (
-            <div className="flex items-center justify-between bg-secondary/50 text-xs font-bold px-3 py-1.5 rounded-full w-max">
+            <div className="flex w-max items-center justify-between rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold">
               <span>Replying to {replyTo.name}</span>
               <button onClick={() => setReplyTo(null)} className="ml-2 text-muted-foreground hover:text-foreground">✕</button>
             </div>
@@ -841,10 +841,11 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
   );
 }
 
-// Create Post Modal
-function CreatePostModal() {
+// The composer: who posts, what kind of post, then the content for that kind.
+function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; initialType: string; onOpenChange: (open: boolean) => void }) {
   const { user } = useAuth();
-  const [postType, setPostType] = useState("Moment");
+  const [postType, setPostType] = useState(initialType);
+  useEffect(() => { if (open) setPostType(initialType); }, [open, initialType]);
   const [authorType, setAuthorType] = useState("User");
 
   const [title, setTitle] = useState("");
@@ -853,7 +854,7 @@ function CreatePostModal() {
   const [tagsStr, setTagsStr] = useState("");
   const [expiry, setExpiry] = useState("24h");
   const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState(false);
+  const setOpen = onOpenChange;
 
   const [ledProjects, setLedProjects] = useState<AnyDoc[]>([]);
 
@@ -901,85 +902,79 @@ function CreatePostModal() {
     }
   };
 
+  const label = "text-sm font-semibold";
+  const TYPES = [
+    { value: "Moment", icon: ImageIcon, hint: "Photos from something you did" },
+    { value: "Collab", icon: Users, hint: "Find people for a project" },
+    { value: "SUgram", icon: MessageSquare, hint: "Ask or discuss something" },
+  ];
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button size="icon-lg" aria-label="Create post" className="fixed right-5 bottom-24 z-30 size-14 rounded-2xl shadow-lg md:right-8 md:bottom-8">
-          <PenSquare className="w-6 h-6" />
-        </Button>} />
-      <DialogContent className="sm:max-w-md rounded-3xl border-border bg-white overflow-hidden">
-        <DialogHeader className="p-6 pb-0">
-          <DialogTitle className="text-2xl font-bold">Create a new post</DialogTitle>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="text-lg font-bold">New post</DialogTitle>
         </DialogHeader>
-        <div className="p-6 space-y-6">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Post as</label>
-              <Select value={authorType} onValueChange={v => v && setAuthorType(v)} items={{ User: "Personal Account", ...Object.fromEntries(ledProjects.map(p => [p.id, p.name])) }}>
-                <SelectTrigger className="font-bold bg-secondary border-0">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="User">Personal account</SelectItem>
-                  {ledProjects.map(p => (
-                    <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Type</label>
-              <Select value={postType} onValueChange={v => v && setPostType(v)}>
-                <SelectTrigger className="font-bold bg-secondary border-0">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Moment">Moment</SelectItem>
-                  <SelectItem value="Collab">Collab</SelectItem>
-                  <SelectItem value="SUgram">SUgram</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+        <div className="space-y-5 pt-1">
+          <div role="radiogroup" aria-label="Type" className="grid grid-cols-3 gap-2">
+            {TYPES.map(({ value, icon: Icon, hint }) => (
+              <button key={value} type="button" role="radio" aria-checked={postType === value} onClick={() => setPostType(value)}
+                className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors ${postType === value ? "border-primary bg-primary/5" : "border-border hover:border-foreground/30"}`}>
+                <Icon className={`size-5 ${postType === value ? "text-primary" : "text-muted-foreground"}`} />
+                <span className="text-sm font-semibold">{value}</span>
+                <span className="hidden text-xs leading-snug text-muted-foreground sm:block">{hint}</span>
+              </button>
+            ))}
           </div>
 
-          <div className="space-y-4">
+          {ledProjects.length > 0 && (
+            <div className="space-y-2">
+              <label className={label}>Post as</label>
+              <Select value={authorType} onValueChange={v => v && setAuthorType(v)} items={{ User: "Yourself", ...Object.fromEntries(ledProjects.map(p => [p.id, p.name])) }}>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="User">Yourself</SelectItem>
+                  {ledProjects.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          <div className="space-y-3">
             {postType === "Moment" && (
               <>
                 <MultiImageUpload value={mediaUrls} onChange={setMediaUrls} max={4} />
-                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Write a caption…" className="p-4 resize-none border-border" />
+                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Write a caption…" className="resize-none" />
               </>
             )}
 
             {postType === "Collab" && (
               <>
-                <Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Collab title, e.g. Need a designer" />
-                <Input value={tagsStr} onChange={e=>setTagsStr(e.target.value)} placeholder="Skills you need, comma separated" />
-                <div className="flex items-center gap-4">
-                  <label className="text-sm font-bold w-24">Expires in:</label>
-                  <Select value={expiry} onValueChange={v => v && setExpiry(v)} items={{ "24h": "24 Hours", "48h": "48 Hours", "1w": "1 Week" }}>
-                    <SelectTrigger className="font-bold border border-border">
-                      <SelectValue />
-                    </SelectTrigger>
+                <Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="What do you need? e.g. A designer for our app" aria-label="Collab title" />
+                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Details: the project, the work, the time it takes…" className="min-h-[100px] resize-none" />
+                <Input value={tagsStr} onChange={e=>setTagsStr(e.target.value)} placeholder="Skills you need, comma separated" aria-label="Skills" />
+                <div className="flex items-center gap-3">
+                  <label className={`${label} shrink-0`}>Open for</label>
+                  <Select value={expiry} onValueChange={v => v && setExpiry(v)} items={{ "24h": "24 hours", "48h": "48 hours", "1w": "1 week" }}>
+                    <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="24h">24 Hours</SelectItem>
-                      <SelectItem value="48h">48 Hours</SelectItem>
-                      <SelectItem value="1w">1 Week</SelectItem>
+                      <SelectItem value="24h">24 hours</SelectItem>
+                      <SelectItem value="48h">48 hours</SelectItem>
+                      <SelectItem value="1w">1 week</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Project details…" className="p-4 min-h-[100px] resize-none" />
               </>
             )}
 
             {postType === "SUgram" && (
-              <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Start a discussion…" className="p-4 min-h-[150px] resize-none text-lg" />
+              <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Start a discussion…" className="min-h-[150px] resize-none" />
             )}
           </div>
 
-          <div className="flex gap-2 justify-end pt-2">
+          <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={()=>setOpen(false)}>Cancel</Button>
             <Button disabled={loading} onClick={handlePost}>
-              {loading ? "Publishing…" : "Publish post"}
+              {loading ? "Posting…" : "Post"}
             </Button>
           </div>
         </div>

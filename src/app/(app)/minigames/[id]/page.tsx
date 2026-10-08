@@ -1,7 +1,8 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { BackLink, PageMessage } from "@/components/page-header";
+import { BackLink, PageMessage, TITLE_CLASS } from "@/components/page-header";
+import { LeaderboardList } from "@/components/leaderboard-list";
 import { toast } from "sonner";
 import { Trophy, Play, Share2 } from "lucide-react";
 import Link from "next/link";
@@ -12,11 +13,9 @@ import { useAuth } from "@/components/auth-provider";
 import { db, functions } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
-import { StorageImage } from "@/components/storage-image";
 import { errorText } from "@/lib/errors";
+import type { LeaderboardEntry } from "@/lib/games";
 
-// One row of /leaderboardCache/{gameId}.topPlayers (written by recordScore on the server).
-type LeaderboardEntry = { userId: string; username: string; avatarUrl?: string; score: number };
 
 const GAMES: Record<string, { name: string; howTo: string }> = {
   wordsprint: { name: "WordSprint", howTo: "Guess the 5-letter word in 6 tries. The daily word counts for the leaderboard." },
@@ -140,9 +139,9 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
     <div className="mx-auto flex max-w-6xl flex-col space-y-4">
       <BackLink href="/minigames" label="Games" />
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-        <h1 className="text-3xl font-bold tracking-tight md:text-4xl">{game.name}</h1>
+        <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>{game.name}</h1>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          <Trophy className="size-4 text-primary" /> Your best <span className="font-semibold text-foreground tabular-nums">{bestScore.toLocaleString()}</span>
+          <Trophy className="size-4 text-primary" /> Your best <span className="font-brand font-bold text-foreground tabular-nums">{bestScore.toLocaleString()}</span>
           {myRank >= 0 && <span>· #{myRank + 1} on the leaderboard</span>}
         </p>
       </div>
@@ -152,7 +151,7 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
           <div className="relative flex flex-1 flex-col items-center justify-center p-5 md:p-8">
             {phase === "ready" && (
               <div className="max-w-sm text-center">
-                <h2 className="text-2xl font-bold">Ready?</h2>
+                <h2 className="font-brand text-2xl font-bold tracking-tight">Ready?</h2>
                 <p className="mt-2 mb-6 text-muted-foreground">{game.howTo}</p>
                 <Button size="lg" onClick={start} className="px-10" autoFocus>
                   <Play data-icon="inline-start" /> Play
@@ -174,11 +173,11 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
 
             {phase === "over" && (
               <div className="text-center">
-                <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground">
                   <Trophy className="size-7" />
                 </div>
-                <h2 className="text-2xl font-bold">{isNewBest ? "New best" : "Game over"}</h2>
-                <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums">{score.toLocaleString()}</p>
+                <h2 className="text-lg font-bold">{isNewBest ? "New best" : "Game over"}</h2>
+                <p className={`mt-1 font-brand text-5xl font-bold tracking-tight tabular-nums ${isNewBest ? "text-primary" : ""}`}>{score.toLocaleString()}</p>
                 <p className="mt-1 mb-6 min-h-5 text-sm text-muted-foreground">
                   {saving === "saving" ? "Saving your score…"
                     : saving === "saved" ? (myRank >= 0 ? `You're #${myRank + 1} on the leaderboard.` : "Saved to your profile.")
@@ -196,41 +195,24 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
           </div>
         </div>
 
-        <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-border bg-card lg:w-80">
-          <div className="flex items-center gap-2 border-b border-border px-4 py-3.5">
-            <Trophy className="size-4 text-primary" />
-            <h2 className="font-bold">Leaderboard</h2>
-            <span className="ml-auto text-xs text-muted-foreground">Top 50</span>
+        <aside className="w-full shrink-0 lg:w-80">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="text-lg font-bold tracking-tight">Leaderboard</h2>
+            <span className="text-xs text-muted-foreground">Top 50</span>
           </div>
-          <div className="max-h-[520px] flex-1 overflow-y-auto p-2">
+          <div className="max-h-[520px] overflow-y-auto">
             {leaderboard === null ? (
-              <div className="space-y-2 p-2">{[0, 1, 2].map((i) => <div key={i} className="h-10 animate-pulse rounded-xl bg-secondary" />)}</div>
+              <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-10 animate-pulse rounded-xl bg-secondary" />)}</div>
             ) : leaderboard.length === 0 ? (
-              <p className="p-4 text-center text-sm text-muted-foreground">No scores yet. Be the first.</p>
+              <p className="text-sm text-muted-foreground">No scores yet. Be the first.</p>
             ) : (
-              <ol className="space-y-0.5">
-                {leaderboard.map((p, idx) => {
-                  const me = p.userId === user?.uid;
-                  return (
-                    <li key={p.userId} className={`flex items-center gap-3 rounded-xl px-3 py-2 ${me ? "bg-primary/10" : ""}`}>
-                      <span className={`w-6 text-center text-sm font-bold tabular-nums ${idx < 3 ? "text-primary" : "text-muted-foreground"}`}>{idx + 1}</span>
-                      <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                        {p.avatarUrl ? <StorageImage src={p.avatarUrl} alt="" size={32} /> : (p.username || "?").charAt(0).toUpperCase()}
-                      </div>
-                      <Link href={`/@${p.username}`} className="min-w-0 flex-1 truncate text-sm font-semibold hover:underline">
-                        {me ? "You" : `@${p.username}`}
-                      </Link>
-                      <span className="font-bold tabular-nums">{p.score.toLocaleString()}</span>
-                    </li>
-                  );
-                })}
-              </ol>
+              <LeaderboardList rows={leaderboard} me={user?.uid} />
             )}
           </div>
           {user && leaderboard && myRank < 0 && bestScore > 0 && (
-            <div className="flex items-center gap-3 border-t border-border bg-muted/40 px-5 py-3 text-sm">
-              <span className="flex-1 font-semibold">Your best</span>
-              <span className="font-bold text-primary tabular-nums">{bestScore.toLocaleString()}</span>
+            <div className="mt-3 flex items-center gap-3 rounded-xl bg-secondary px-3 py-2.5 text-sm">
+              <span className="flex-1 font-semibold">Your best (not in the top 50 yet)</span>
+              <span className="font-brand font-bold text-primary tabular-nums">{bestScore.toLocaleString()}</span>
             </div>
           )}
         </aside>

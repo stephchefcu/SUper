@@ -16,7 +16,7 @@ import { useSettings } from "@/lib/useSettings";
 import { PageHeader } from "@/components/page-header";
 import { CoverArt, EventCard, eventPlace, eventStart, formatTime } from "@/components/event-card";
 import { StorageImage } from "@/components/storage-image";
-import { categoryStyle } from "@/lib/category-style";
+import { CategoryFilter } from "@/components/category-filter";
 import { toPlainText } from "@/components/rich-text";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -127,13 +127,7 @@ export default function EventsPage() {
             <TabsTrigger value="tickets">My tickets{myEventIds.size > 0 ? ` (${myEventIds.size})` : ""}</TabsTrigger>
           </TabsList>
         </Tabs>
-        {/* Categories as colored chips, in the colors their covers use */}
-        <div role="group" aria-label="Category" className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
-          <CategoryChip label="All" active={!category} onClick={() => setCategory("")} />
-          {settings.projectCategories.map(c => (
-            <CategoryChip key={c} label={c} color={categoryStyle(c).color} active={category.toLowerCase() === c.toLowerCase()} onClick={() => setCategory(c)} />
-          ))}
-        </div>
+        <CategoryFilter categories={settings.projectCategories} value={category} onChange={setCategory} />
       </div>
 
       {events === null ? (
@@ -165,20 +159,6 @@ export default function EventsPage() {
         </div>
       )}
     </div>
-  );
-}
-
-function CategoryChip({ label, color, active, onClick }: { label: string; color?: string; active: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`btn-spring inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors ${active ? "border-foreground bg-foreground text-background" : "border-border bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground"}`}
-    >
-      {color && <span className="size-2 rounded-full" style={{ background: color }} />}
-      {label}
-    </button>
   );
 }
 

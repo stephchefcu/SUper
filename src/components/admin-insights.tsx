@@ -25,7 +25,7 @@ export function AdminInsightsView() {
     <div className="space-y-6 p-5 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold">Insights</h2>
+          <h2 className="text-lg font-bold tracking-tight">Insights</h2>
           <p className="text-sm text-muted-foreground">Attendance across every approved event.</p>
         </div>
         <Segmented value={days} onChange={setDays} options={[{ value: "30", label: "30 days" }, { value: "90", label: "90 days" }, { value: "365", label: "1 year" }]} />
@@ -53,7 +53,7 @@ export function AdminInsightsView() {
                 {data.topProjects.map((p) => (
                   <li key={p.projectId}>
                     <Link href={`/projects/${p.projectId}/insights`} className="flex items-center gap-4 rounded-xl px-3 py-3 transition-colors hover:bg-muted">
-                      <span className="min-w-0 flex-1 truncate font-medium">{p.name || "Project"}</span>
+                      <span className="min-w-0 flex-1 truncate font-semibold">{p.name || "Project"}</span>
                       <span className="text-sm text-muted-foreground tabular-nums">{p.events} event{p.events === 1 ? "" : "s"}</span>
                       <span className="w-28 text-right text-sm font-semibold tabular-nums">{p.checkIns} check-ins</span>
                       <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
