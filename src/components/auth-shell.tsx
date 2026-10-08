@@ -12,8 +12,15 @@ export function Wordmark({ className = "" }: { className?: string }) {
   );
 }
 
-// The frame for sign-in, sign-up, password reset and username pages: a brand panel on wide
-// screens, the form on the right (the wordmark sits above the form on phones).
+// What SUper is for, as three small covers on the brand panel.
+const PREVIEW = [
+  { word: "BUILD", label: "Projects", note: "Start or join one", color: "#1B6468", tilt: "-rotate-[4deg]" },
+  { word: "MEET", label: "Events", note: "QR ticket in one tap", color: "#34489E", tilt: "translate-y-3 rotate-[2deg]" },
+  { word: "PLAY", label: "Games", note: "Weekly leaderboards", color: "#4F6420", tilt: "-rotate-1" },
+];
+
+// The frame for sign-in, sign-up, password reset and username pages: a ruby brand panel on wide
+// screens with the form on the right; on phones a short ruby header sits above the form.
 export function AuthShell({ title, subtitle, children, footer = true }: {
   title: React.ReactNode;
   subtitle?: React.ReactNode;
@@ -22,24 +29,41 @@ export function AuthShell({ title, subtitle, children, footer = true }: {
 }) {
   return (
     <div className="flex min-h-screen bg-background">
-      <aside className="hidden w-1/2 flex-col justify-between border-r border-border bg-secondary/60 p-12 lg:flex">
-        <Link href="/"><Wordmark className="text-2xl" /></Link>
+      <aside className="relative isolate hidden w-1/2 flex-col justify-between overflow-hidden bg-primary p-12 text-primary-foreground lg:flex">
+        <span aria-hidden className={`absolute -right-[0.1em] -bottom-[0.24em] -z-10 text-[26rem] leading-none text-white/[0.07] select-none ${WORDMARK_CLASS}`}>SU</span>
+        <Link href="/" aria-label="SUper home" className={`text-[clamp(5rem,9vw,9rem)] leading-[0.9] ${WORDMARK_CLASS}`}>SUper</Link>
         <div className="max-w-md space-y-4">
-          <p className="text-4xl leading-tight font-bold tracking-tight">Extracurriculars, reimagined.</p>
-          <p className="text-lg text-muted-foreground">Find projects, join events with a QR ticket, team up on Collabs and plan your path with MindSpark.</p>
+          <p className={`text-3xl leading-tight xl:text-4xl ${WORDMARK_CLASS} tracking-[-0.035em]`}>Extracurriculars, reimagined.</p>
+          <p className="text-lg text-white/80">Find projects, join events with a QR ticket, team up on Collabs and plan your path with MindSpark.</p>
+          <div aria-hidden className="flex gap-3 pt-6">
+            {PREVIEW.map((p) => (
+              <div key={p.label} className={`w-36 rounded-2xl bg-white p-2 text-foreground shadow-xl shadow-black/20 ${p.tilt}`}>
+                <div className="@container relative aspect-[16/10] overflow-hidden rounded-xl" style={{ background: p.color }}>
+                  <span className={`absolute -bottom-[0.22em] -left-[0.04em] text-[26cqw] leading-none text-white/20 ${WORDMARK_CLASS}`}>{p.word}</span>
+                </div>
+                <p className="mt-2 px-1 text-sm leading-tight font-bold">{p.label}</p>
+                <p className="mb-1 px-1 text-xs text-muted-foreground">{p.note}</p>
+              </div>
+            ))}
+          </div>
         </div>
-        <p className="text-sm text-muted-foreground">
-          <Link href="/terms" className="hover:text-foreground">Terms of Service</Link>
+        <p className="text-sm text-white/70">
+          <Link href="/terms" className="hover:text-white">Terms of Service</Link>
           {" · "}
-          <Link href="/privacy" className="hover:text-foreground">Privacy Policy</Link>
+          <Link href="/privacy" className="hover:text-white">Privacy Policy</Link>
         </p>
       </aside>
 
-      <main className="flex w-full flex-col justify-center px-6 py-10 sm:px-12 lg:w-1/2">
-        <div className="mx-auto w-full max-w-sm space-y-7">
-          <Link href="/" className="inline-block lg:hidden"><Wordmark className="text-3xl" /></Link>
+      <main className="flex w-full flex-col lg:w-1/2 lg:justify-center">
+        {/* Phones: the brand in a short ruby header */}
+        <div className="relative isolate overflow-hidden bg-primary px-6 pt-8 pb-7 text-primary-foreground sm:px-12 lg:hidden">
+          <span aria-hidden className={`absolute -right-[0.08em] -bottom-[0.3em] -z-10 text-[13rem] leading-none text-white/[0.07] select-none ${WORDMARK_CLASS}`}>SU</span>
+          <Link href="/" aria-label="SUper home" className={`text-5xl leading-none ${WORDMARK_CLASS}`}>SUper</Link>
+          <p className={`mt-3 text-xl leading-tight ${WORDMARK_CLASS} tracking-[-0.03em]`}>Extracurriculars, reimagined.</p>
+        </div>
+        <div className="mx-auto w-full max-w-sm space-y-7 px-6 py-10 sm:px-0">
           <div className="space-y-1.5">
-            <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
+            <h1 className={`text-3xl ${WORDMARK_CLASS} tracking-[-0.035em]`}>{title}</h1>
             {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
           </div>
           {children}

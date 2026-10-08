@@ -1,15 +1,14 @@
 "use client";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { BackLink } from "@/components/page-header";
-import { CoverPlaceholder } from "@/components/event-card";
+import { BackLink, TITLE_CLASS } from "@/components/page-header";
+import { CategoryTag, CoverArt, formatTime } from "@/components/event-card";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon, BarChart3, MoreHorizontal } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import Link from "next/link";
-import { use, useState, useEffect, useRef, useCallback } from "react";
+import { use, useState, useEffect, useRef, useCallback, type ReactElement } from "react";
 import { doc, onSnapshot, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
@@ -198,11 +197,70 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   const qrPayload = ticketId || "";
 
   const dateObj = event.startDateTime?.toDate ? event.startDateTime.toDate() : new Date();
+  const endObj: Date | null = event.endDateTime?.toDate ? event.endDateTime.toDate() : null;
   const dateStr = dateObj.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  const shortDate = dateObj.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   const timeStr = dateObj.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const showActions = userContext !== "organizer" && event.status !== "Cancelled";
+
+  // The QR ticket, opened from the panel or the phone bar.
+  const ticketDialog = (trigger: ReactElement) => (
+    <Dialog>
+      <DialogTrigger render={trigger} />
+      <DialogContent className="p-6 text-center sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="text-center text-lg font-bold">{event.title}</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col items-center justify-center space-y-5 pt-2">
+          <div className="rounded-2xl border border-border bg-white p-4">
+            <QRCodeSVG value={qrPayload} size={224} level="H" includeMargin={false} bgColor="#FFFFFF" fgColor="#000000" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-lg font-semibold">{user?.displayName}</p>
+            <p className="text-sm text-muted-foreground">{dateStr} · {timeStr}</p>
+            <p className="text-sm text-muted-foreground">{event.location}</p>
+          </div>
+          {ticketStatus === "CheckedIn" ? (
+            <p className="rounded-full bg-success/10 px-4 py-1.5 text-sm font-semibold text-success">Checked in</p>
+          ) : (
+            <>
+              <p className="text-sm font-medium">Show this code at the door.</p>
+              <p className="font-mono text-xs break-all text-muted-foreground">Code: {ticketId}</p>
+            </>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+
+  // Register, or (with a ticket) view it and cancel. `compact` is the phone bar.
+  const renderActions = (compact: boolean) => {
+    if (user && checkingTicket) return <div className={`animate-pulse rounded-xl bg-secondary ${compact ? "h-10 w-32" : "h-12 w-full"}`} />;
+    if (userContext === "standard") {
+      return (
+        <Button size="lg" disabled={isSoldOut || loading} onClick={handleRegister} className={compact ? "shrink-0 px-6" : "w-full"}>
+          {loading ? "Registering…" : isSoldOut ? "Event full" : "Register"}
+        </Button>
+      );
+    }
+    return (
+      <div className={compact ? "flex shrink-0 gap-2" : "space-y-2"}>
+        {!compact && waitlistStatus && (
+          <p className="text-center text-sm font-semibold">{waitlistPosition ? `You're #${waitlistPosition} on the waitlist` : "You're on the waitlist"}</p>
+        )}
+        {!waitlistStatus && ticketDialog(
+          <Button size="lg" className={compact ? "" : "w-full"}><QrCode data-icon="inline-start" /> View ticket</Button>
+        )}
+        <Button size={compact ? "lg" : "default"} disabled={loading} variant={compact ? "outline" : "ghost"} onClick={handleLeaveEvent}
+          className={compact ? "text-destructive" : "w-full text-destructive hover:bg-destructive/10 hover:text-destructive"}>
+          {waitlistStatus ? "Leave waitlist" : compact ? "Cancel" : "Cancel registration"}
+        </Button>
+      </div>
+    );
+  };
 
   return (
-    <div className="relative mx-auto max-w-6xl space-y-6 *:max-w-5xl">
+    <div className="relative mx-auto max-w-6xl space-y-6">
       <BackLink href="/events" label="Events" />
 
       {isOrganizer && event.approvalStatus === "Rejected" && (
@@ -221,198 +279,154 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         </div>
       )}
 
-      {/* 1. Hero */}
-      <div className="flex flex-col-reverse gap-6 rounded-3xl border border-border bg-card p-6 md:flex-row md:items-center md:p-8">
-        <div className="flex flex-1 flex-col justify-center gap-4">
-          <div>
-            <div className="mb-2 flex items-center gap-2">
-              <Badge variant="secondary">{event.category || "Event"}</Badge>
-              {event.status === "Cancelled" && <Badge variant="destructive">Cancelled</Badge>}
-            </div>
-            <h1 className="text-3xl leading-tight font-bold tracking-tight md:text-4xl">{event.title}</h1>
-          </div>
-          <p className="text-muted-foreground">
-            Hosted by <Link href={`/projects/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>
-          </p>
-          {/* Organizer tools: check-in first, then edit and insights; cancelling sits in the menu. */}
-          {(isOrganizer || user?.role === "SuperAdmin") && (
-            <div className="flex flex-wrap items-center gap-2">
-              {isOrganizer && event.status !== "Cancelled" && (
-                <Dialog open={scannerOpen} onOpenChange={setScannerOpen}>
-                  <DialogTrigger render={<Button size="sm">
-                      <Scan data-icon="inline-start" /> Check in guests
-                    </Button>} />
-                  <DialogContent className="overflow-hidden p-6 sm:max-w-md">
-                    <DialogHeader>
-                      <DialogTitle className="text-center text-lg font-bold">Scan a ticket</DialogTitle>
-                    </DialogHeader>
-                    {scannerOpen && (
-                      <QrScannerView
-                        eventId={event.id}
-                        onResult={(result) => setScanResult(result)}
-                      />
-                    )}
-                    {scanResult && (
-                      <div role="status" className={`rounded-xl p-3 text-center text-sm font-semibold ${scanResult.success ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
-                        {scanResult.message}
-                      </div>
-                    )}
-                  </DialogContent>
-                </Dialog>
-              )}
-              {isOrganizer && canEdit && (
-                <Link href={`/events/${event.id}/edit`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                  {event.approvalStatus === "Rejected" ? "Edit and resubmit" : "Edit event"}
-                </Link>
-              )}
-              {event.approvalStatus === "Approved" && (
-                <Link href={`/events/${event.id}/insights`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                  <BarChart3 data-icon="inline-start" /> Insights
-                </Link>
-              )}
-              {isOrganizer && event.status !== "Cancelled" && (
-                <Popover open={menuOpen} onOpenChange={setMenuOpen}>
-                  <PopoverTrigger render={<Button variant="outline" size="icon-sm" className="size-9" aria-label="More actions">
-                      <MoreHorizontal />
-                    </Button>} />
-                  <PopoverContent align="end" className="w-52 p-1">
-                    <button
-                      type="button"
-                      onClick={() => { setMenuOpen(false); handleCancelEvent(); }}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10"
-                    >
-                      <XCircle className="size-4" /> Cancel event
-                    </button>
-                  </PopoverContent>
-                </Popover>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-secondary md:w-1/2">
-          {event.coverImageUrl ? (
-            <StorageImage src={event.coverImageUrl} alt="" sizes="(max-width: 768px) 100vw, 480px" priority />
-          ) : (
-            <CoverPlaceholder label={event.title} category={event.category} />
-          )}
-        </div>
-      </div>
-
-      {/* 2. Quick facts */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <Fact icon={<CalendarIcon />} title={dateStr} detail={timeStr} />
-        <Fact
-          icon={event.locationType === "Virtual" ? <Video /> : <MapPin />}
-          title={event.locationType === "Virtual" ? "Online" : event.location || "Location to be announced"}
-          detail={event.locationType === "Virtual" ? "Link shown on your ticket" : "In person"}
-        />
-        <Fact
-          icon={<Users />}
-          title={spotsLeft !== null ? (spotsLeft > 0 ? `${spotsLeft} ${spotsLeft === 1 ? "spot" : "spots"} left` : "Full") : "Open to everyone"}
-          detail={capacity > 0 ? `${registeredAttendees} of ${capacity} registered` : `${registeredAttendees} registered`}
-        />
-      </div>
-
-      {ticketStatus === "CheckedIn" && user && event.endDateTime?.toMillis && (
-        <RateEventCard eventId={event.id} uid={user.uid} endMs={event.endDateTime.toMillis()} />
-      )}
-
-      {/* 3. Content Area */}
-      <div className="space-y-8 rounded-3xl border border-border bg-card p-6 md:p-8">
-        <section>
-          <h2 className="mb-3 text-xl font-bold tracking-tight">About</h2>
-          <RichText html={event.description} className="text-muted-foreground" />
-        </section>
-
-        <section className="border-t border-border pt-8">
-          <h2 className="mb-4 text-xl font-bold tracking-tight">Who&apos;s coming</h2>
-          <div className="flex items-center gap-4">
-            <div className="flex -space-x-3">
-              {attendeePreview.map((a) => (
-                <div key={a.userId} className="flex size-10 items-center justify-center overflow-hidden rounded-full border-2 border-card bg-primary/10 text-sm font-semibold text-primary">
-                  {a.avatarUrl ? (
-                    <StorageImage src={a.avatarUrl} alt="" size={40} />
-                  ) : (
-                    <UserIcon className="size-4" />
-                  )}
-                </div>
-              ))}
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {registeredAttendees === 0 ? "Be the first to register." : registeredAttendees > attendeePreview.length ? `and ${registeredAttendees - attendeePreview.length} more going` : `${registeredAttendees} going`}
-            </p>
-          </div>
-        </section>
-      </div>
-
-      {/* 4. Primary action for students: sticks to the bottom of the content column, above the mobile tab bar */}
-      {userContext !== "organizer" && event.status !== "Cancelled" && (
-      <div className="sticky bottom-20 z-20 flex flex-wrap justify-center gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
-
-        {user && checkingTicket ? (
-          <div className="h-12 w-full max-w-sm animate-pulse rounded-xl bg-secondary" />
-        ) : userContext === "standard" && event.status !== "Cancelled" && (
-          <Button size="lg" 
-            disabled={isSoldOut || loading}
-            onClick={handleRegister}
-            className="w-full max-w-sm disabled:opacity-50"
-          >
-            {loading ? "Registering…" : isSoldOut ? "Event full" : "Register"}
-          </Button>
+      {/* 1. Cover: the photo, or the category's color with its word set huge */}
+      <div className="relative h-44 w-full overflow-hidden rounded-3xl bg-secondary sm:h-56 md:h-64">
+        {event.coverImageUrl ? (
+          <StorageImage src={event.coverImageUrl} alt="" sizes="(max-width: 1024px) 100vw, 1024px" priority />
+        ) : (
+          <CoverArt category={event.category} />
         )}
+        {event.status === "Cancelled" && (
+          <span className="absolute top-4 left-4 rounded-full bg-destructive px-3 py-1 text-sm font-semibold text-white">Cancelled</span>
+        )}
+      </div>
 
-        {userContext === "attendee" && event.status !== "Cancelled" && (
-          <div className="flex flex-col items-center gap-2 w-full max-w-md">
-          {waitlistStatus && (
-            <p className="text-sm font-semibold">{waitlistPosition ? `You're #${waitlistPosition} on the waitlist` : "You're on the waitlist"}</p>
-          )}
-          <div className="flex gap-2 w-full">
-            <Button size="lg" disabled={loading} variant="destructive" className="flex-1" onClick={handleLeaveEvent}>
-              {waitlistStatus ? "Leave waitlist" : "Cancel registration"}
-            </Button>
-            {!waitlistStatus && (
-              <Dialog>
-              <DialogTrigger render={<Button size="lg" className="flex-1">
-                  <QrCode data-icon="inline-start" /> View ticket
-                </Button>} />
-              <DialogContent className="p-6 text-center sm:max-w-md">
-                <DialogHeader>
-                  <DialogTitle className="text-center text-lg font-bold">{event.title}</DialogTitle>
-                </DialogHeader>
-                <div className="flex flex-col items-center justify-center space-y-5 pt-2">
-                  <div className="rounded-2xl border border-border bg-white p-4">
-                    <QRCodeSVG
-                      value={qrPayload}
-                      size={224}
-                      level="H"
-                      includeMargin={false}
-                      bgColor="#FFFFFF"
-                      fgColor="#000000"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-lg font-semibold">{user?.displayName}</p>
-                    <p className="text-sm text-muted-foreground">{dateStr} · {timeStr}</p>
-                    <p className="text-sm text-muted-foreground">{event.location}</p>
-                  </div>
-                  {ticketStatus === "CheckedIn" ? (
-                    <p className="rounded-full bg-success/10 px-4 py-1.5 text-sm font-semibold text-success">Checked in</p>
-                  ) : (
-                    <>
-                      <p className="text-sm font-medium">Show this code at the door.</p>
-                      <p className="text-xs text-muted-foreground font-mono break-all">Code: {ticketId}</p>
-                    </>
-                  )}
-                </div>
-              </DialogContent>
-            </Dialog>
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-12">
+        <div className="min-w-0 space-y-9">
+          <div className="space-y-3">
+            {event.category && <CategoryTag category={event.category} />}
+            <h1 className={`text-3xl leading-tight md:text-4xl ${TITLE_CLASS}`}>{event.title}</h1>
+            <p className="text-muted-foreground">
+              Hosted by <Link href={`/projects/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>
+            </p>
+            {/* Organizer tools: check-in first, then edit and insights; cancelling sits in the menu. */}
+            {(isOrganizer || user?.role === "SuperAdmin") && (
+              <div className="flex flex-wrap items-center gap-2">
+                {isOrganizer && event.status !== "Cancelled" && (
+                  <Dialog open={scannerOpen} onOpenChange={setScannerOpen}>
+                    <DialogTrigger render={<Button size="sm">
+                        <Scan data-icon="inline-start" /> Check in guests
+                      </Button>} />
+                    <DialogContent className="overflow-hidden p-6 sm:max-w-md">
+                      <DialogHeader>
+                        <DialogTitle className="text-center text-lg font-bold">Scan a ticket</DialogTitle>
+                      </DialogHeader>
+                      {scannerOpen && (
+                        <QrScannerView
+                          eventId={event.id}
+                          onResult={(result) => setScanResult(result)}
+                        />
+                      )}
+                      {scanResult && (
+                        <div role="status" className={`rounded-xl p-3 text-center text-sm font-semibold ${scanResult.success ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
+                          {scanResult.message}
+                        </div>
+                      )}
+                    </DialogContent>
+                  </Dialog>
+                )}
+                {isOrganizer && canEdit && (
+                  <Link href={`/events/${event.id}/edit`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    {event.approvalStatus === "Rejected" ? "Edit and resubmit" : "Edit event"}
+                  </Link>
+                )}
+                {event.approvalStatus === "Approved" && (
+                  <Link href={`/events/${event.id}/insights`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    <BarChart3 data-icon="inline-start" /> Insights
+                  </Link>
+                )}
+                {isOrganizer && event.status !== "Cancelled" && (
+                  <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+                    <PopoverTrigger render={<Button variant="outline" size="icon-sm" className="size-9" aria-label="More actions">
+                        <MoreHorizontal />
+                      </Button>} />
+                    <PopoverContent align="end" className="w-52 p-1">
+                      <button
+                        type="button"
+                        onClick={() => { setMenuOpen(false); handleCancelEvent(); }}
+                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10"
+                      >
+                        <XCircle className="size-4" /> Cancel event
+                      </button>
+                    </PopoverContent>
+                  </Popover>
+                )}
+              </div>
             )}
           </div>
-          </div>
-        )}
 
+          {/* 2. Quick facts, as a list */}
+          <div className="space-y-4">
+            <Fact icon={<CalendarIcon />} title={dateStr} detail={endObj ? `${timeStr} – ${formatTime(endObj)}` : timeStr} />
+            <Fact
+              icon={event.locationType === "Virtual" ? <Video /> : <MapPin />}
+              title={event.locationType === "Virtual" ? "Online" : event.location || "Location to be announced"}
+              detail={event.locationType === "Virtual" ? "The meeting link appears on your ticket" : "In person"}
+            />
+            <Fact
+              icon={<Users />}
+              title={spotsLeft !== null ? (spotsLeft > 0 ? `${spotsLeft} ${spotsLeft === 1 ? "spot" : "spots"} left` : "Full") : registeredAttendees > 0 ? `${registeredAttendees} going` : "Open to everyone"}
+              detail={capacity > 0 ? `${registeredAttendees} of ${capacity} registered` : registeredAttendees > 0 ? "Open to everyone" : "Be the first to register"}
+            />
+          </div>
+
+          {ticketStatus === "CheckedIn" && user && event.endDateTime?.toMillis && (
+            <RateEventCard eventId={event.id} uid={user.uid} endMs={event.endDateTime.toMillis()} />
+          )}
+
+          <section>
+            <h2 className="mb-3 text-lg font-bold tracking-tight">About</h2>
+            <RichText html={event.description} className="max-w-prose text-foreground/80" />
+          </section>
+
+          <section>
+            <h2 className="mb-4 text-lg font-bold tracking-tight">Who&apos;s coming</h2>
+            <div className="flex items-center gap-4">
+              {attendeePreview.length > 0 && (
+                <div className="flex -space-x-2.5">
+                  {attendeePreview.map((a) => (
+                    <div key={a.userId} className="flex size-10 items-center justify-center overflow-hidden rounded-full border-2 border-background bg-secondary text-muted-foreground">
+                      {a.avatarUrl ? <StorageImage src={a.avatarUrl} alt="" size={40} /> : <UserIcon className="size-4" />}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="text-sm text-muted-foreground">
+                {registeredAttendees === 0 ? "Nobody yet. Be the first to register." : registeredAttendees > attendeePreview.length ? `${registeredAttendees} going` : `${registeredAttendees} going`}
+              </p>
+            </div>
+          </section>
+        </div>
+
+        {/* 3. Registering: one panel that stays in view on wide screens */}
+        {showActions && (
+          <aside className="hidden lg:block">
+            <div className="sticky top-6 space-y-4 rounded-3xl border border-border bg-card p-6 shadow-xl shadow-black/5">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-brand text-2xl font-bold tracking-tight text-primary">Free</span>
+                <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
+                  {registeredAttendees > 0 ? `${registeredAttendees} going` : "Open"}
+                </span>
+              </div>
+              <p className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarIcon className="size-4" />{shortDate} · {timeStr}</p>
+              {renderActions(false)}
+              {userContext === "standard" && !isSoldOut && <p className="text-center text-xs text-muted-foreground">You&apos;ll get a QR ticket to check in.</p>}
+            </div>
+          </aside>
+        )}
       </div>
+
+      {/* On phones and tablets the same actions sit in a bar above the tab bar */}
+      {showActions && (
+        <div className="sticky bottom-20 z-20 flex items-center gap-3 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4 lg:hidden">
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate text-sm font-semibold">{shortDate} · {timeStr}</p>
+            <p className="truncate text-xs text-muted-foreground">
+              {waitlistStatus ? (waitlistPosition ? `#${waitlistPosition} on the waitlist` : "On the waitlist") : registeredAttendees > 0 ? `Free · ${registeredAttendees} going` : "Free"}
+            </p>
+          </div>
+          {renderActions(true)}
+        </div>
       )}
 
       {/* Moment trigger modal on checkin */}
@@ -604,8 +618,8 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
 
 function Fact({ icon, title, detail }: { icon: React.ReactNode; title: string; detail: string }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl border border-border bg-card p-4">
-      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-muted-foreground [&_svg]:size-5">{icon}</div>
+    <div className="flex items-start gap-3.5">
+      <span className="mt-0.5 shrink-0 text-primary [&_svg]:size-5">{icon}</span>
       <div className="min-w-0">
         <p className="line-clamp-2 font-semibold" title={title}>{title}</p>
         <p className="text-sm text-muted-foreground">{detail}</p>

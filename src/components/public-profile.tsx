@@ -8,15 +8,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query, where } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
-import { GraduationCap, ExternalLink, UserPlus, UserCheck } from "lucide-react";
+import { ExternalLink, UserPlus, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { PageMessage } from "@/components/page-header";
-import { ProjectTile, EmptyNote } from "@/components/project-tile";
-import { Badge } from "@/components/ui/badge";
-import { StorageImage } from "@/components/storage-image";
+import { PageMessage, TITLE_CLASS } from "@/components/page-header";
+import { ProjectLogo } from "@/components/project-tile";
+import { PersonAvatar } from "@/components/person-avatar";
 import { MediaCarousel } from "@/components/media-carousel";
 import { errorText } from "@/lib/errors";
 import { profileLinkHref } from "@/lib/links";
@@ -106,90 +105,111 @@ export function PublicProfile({ uid }: { uid: string }) {
     .map(([kind, value]) => [kind, typeof value === "string" ? profileLinkHref(kind, value) : null] as const)
     .filter((l): l is readonly [string, string] => !!l[1]);
 
+  const name = profile.fullName || profile.username;
+  const projects = [...led, ...joined];
+  const followers: number = profile.followersCount || 0;
+  const details: [string, string[]][] = ([
+    ["Wants to study", profile.intendedMajor ? [profile.intendedMajor] : []],
+    ["Dream university", profile.dreamUniversity ? [profile.dreamUniversity] : []],
+    ["Skills", profile.skills || []],
+    ["Languages", profile.languages || []],
+  ] as [string, string[]][]).filter(([, v]) => v.length > 0);
+
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
-      <div className="flex flex-col items-center gap-6 rounded-3xl border border-border bg-card p-6 md:flex-row md:items-start md:p-8">
-        <div className="flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/10 md:size-32">
-          {profile.avatarUrl ? (
-            <StorageImage src={profile.avatarUrl} alt="" size={128} priority />
-          ) : (
-            <span className="text-5xl font-bold text-primary">{(profile.fullName || profile.username || "?").charAt(0).toUpperCase()}</span>
-          )}
-        </div>
-
-        <div className="w-full min-w-0 flex-1 space-y-4 text-center md:text-left">
-          <div>
-            <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
-              <h1 className="text-3xl font-bold tracking-tight md:text-4xl">{profile.fullName || profile.username}</h1>
-              <Badge className={profile.isAvailableForProjects !== false ? "bg-success/10 text-success" : "bg-secondary text-muted-foreground"}>
+    <div className="mx-auto max-w-4xl space-y-10">
+      {/* Header on ruby, with the handle set huge behind it */}
+      <section className="relative isolate overflow-hidden rounded-3xl bg-primary p-6 text-primary-foreground md:p-8">
+        <span aria-hidden className="absolute -right-[0.04em] -bottom-[0.3em] -z-10 font-brand text-[clamp(96px,22vw,210px)] leading-none font-bold tracking-[-0.06em] whitespace-nowrap text-white/[0.08] select-none">
+          {profile.username}
+        </span>
+        <div className="flex flex-col gap-6 md:flex-row md:items-center">
+          <PersonAvatar name={name} src={profile.avatarUrl} size={112} className="border-4 border-white text-4xl" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className={`text-3xl leading-tight md:text-4xl ${TITLE_CLASS}`}>{name}</h1>
+              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${profile.isAvailableForProjects !== false ? "bg-white text-success" : "bg-white/15 text-white"}`}>
                 {profile.isAvailableForProjects !== false ? "Open to projects" : "Busy"}
-              </Badge>
+              </span>
             </div>
-            {profile.username && <p className="mt-1 text-muted-foreground">@{profile.username}</p>}
-            <p className="mt-1 text-sm text-muted-foreground">
-              {profile.followersCount || 0} followers · {profile.followingCount || 0} following
-            </p>
+            {profile.username && <p className="text-white/75">@{profile.username}</p>}
+            {profile.bio && <p className="max-w-xl text-white/90">{profile.bio}</p>}
+            {(projects.length > 0 || followers > 0) && (
+              <p className="flex gap-5 pt-1 text-sm text-white/75">
+                {projects.length > 0 && <span><b className="mr-1 font-brand text-lg text-white">{projects.length}</b>{projects.length === 1 ? "project" : "projects"}</span>}
+                {followers > 0 && <span><b className="mr-1 font-brand text-lg text-white">{followers}</b>{followers === 1 ? "follower" : "followers"}</span>}
+              </p>
+            )}
           </div>
-
-          {profile.bio && <p className="max-w-xl text-foreground/80">{profile.bio}</p>}
-
-          <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
-            {profile.intendedMajor && <Badge variant="secondary"><GraduationCap data-icon="inline-start" /> {profile.intendedMajor}</Badge>}
-            {profile.dreamUniversity && <Badge variant="secondary">Dream: {profile.dreamUniversity}</Badge>}
-            {profile.skills?.map((s: string) => <Badge key={s} variant="outline">{s}</Badge>)}
-            {profile.languages?.map((s: string) => <Badge key={s} variant="outline">{s}</Badge>)}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-1 md:justify-start">
-            <Button onClick={toggleFollow} disabled={followBusy} size="sm" variant={following ? "secondary" : "default"}>
+          <div className="flex flex-wrap gap-2 md:flex-col md:items-stretch">
+            <Button onClick={toggleFollow} disabled={followBusy} className={following ? "bg-white/15 text-white hover:bg-white/25" : "bg-white text-primary hover:bg-white/90"}>
               {following ? <><UserCheck data-icon="inline-start" /> Following</> : <><UserPlus data-icon="inline-start" /> Follow</>}
             </Button>
             {links.map(([kind, href]) => (
-              <a key={kind} href={href} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "ghost", size: "sm", className: "capitalize" })}>
+              <a key={kind} href={href} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "ghost", className: "text-white capitalize hover:bg-white/15 hover:text-white" })}>
                 <ExternalLink data-icon="inline-start" /> {kind}
               </a>
             ))}
           </div>
         </div>
-      </div>
+      </section>
 
-      <ProjectSection title="Projects they lead" projects={led} empty="Not leading any projects yet." />
-      <ProjectSection title="Projects they joined" projects={joined} empty="Hasn't joined any projects yet." />
+      {details.length > 0 && (
+        <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-[160px_minmax(0,1fr)]">
+          {details.map(([label, values]) => (
+            <div key={label} className="contents">
+              <dt className="text-sm text-muted-foreground sm:pt-1">{label}</dt>
+              <dd className="flex flex-wrap gap-1.5">
+                {values.map((v) => <span key={v} className="rounded-full bg-secondary px-3 py-1 text-sm font-medium">{v}</span>)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
 
       <section>
-        <h2 className="mb-4 text-xl font-bold tracking-tight">Recent Moments</h2>
-        {moments.length === 0 ? (
-          <EmptyNote>No Moments yet.</EmptyNote>
+        <h2 className="mb-4 text-lg font-bold tracking-tight">Projects</h2>
+        {projects.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Not in any projects yet.</p>
         ) : (
-          <div className="space-y-4">
+          <div className="divide-y divide-border">
+            {projects.map(p => (
+              <Link key={p.id} href={`/projects/${p.id}`} className="group flex items-center gap-3.5 py-3 first:pt-0">
+                <ProjectLogo project={p} size={44} />
+                <span className="min-w-0 flex-1 leading-tight">
+                  <span className="block truncate font-semibold transition-colors group-hover:text-primary">{p.name}</span>
+                  <span className="block truncate text-sm text-muted-foreground">{p.category}</span>
+                </span>
+                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${p.role === "Leader" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>
+                  {p.role === "Leader" ? "Leader" : p.roleTitle || "Member"}
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="mb-4 text-lg font-bold tracking-tight">Moments</h2>
+        {moments.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No Moments yet.</p>
+        ) : (
+          <div className="space-y-6">
             {moments.map(m => (
-              <div key={m.id} className="rounded-2xl border border-border bg-card p-4">
-                <p className="text-sm">{m.content}</p>
+              <article key={m.id} className="border-l-[3px] border-primary pl-4">
+                <p className="whitespace-pre-line">{m.content}</p>
                 {m.media?.length > 0 && (
                   <div className="mt-3 max-w-sm overflow-hidden rounded-xl">
                     <MediaCarousel media={m.media} sizes="384px" />
                   </div>
                 )}
-              </div>
+                {m.createdAt?.toDate && (
+                  <p className="mt-1.5 text-xs text-muted-foreground">{m.createdAt.toDate().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</p>
+                )}
+              </article>
             ))}
           </div>
         )}
       </section>
     </div>
-  );
-}
-
-function ProjectSection({ title, projects, empty }: { title: string; projects: Doc[]; empty: string }) {
-  return (
-    <section>
-      <h2 className="mb-4 text-xl font-bold tracking-tight">{title}</h2>
-      {projects.length === 0 ? (
-        <EmptyNote>{empty}</EmptyNote>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {projects.map(p => <ProjectTile key={p.id} project={p} subtitle={p.roleTitle} />)}
-        </div>
-      )}
-    </section>
   );
 }

@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { LayoutDashboard, Calendar, Folder, Users, Gamepad2, Sparkles, User, ShieldAlert, LogOut, Menu, X, Search, PanelLeftClose, Clock, RotateCcw, Mail } from "lucide-react";
+import { LayoutDashboard, Calendar, Folder, Users, Gamepad2, Sparkles, User, ShieldAlert, LogOut, Menu, X, Search, PanelLeftClose, Clock, RotateCcw, Mail, MessageSquare, ChevronsUpDown, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
-import { FeedbackButton } from "@/components/feedback-button";
+import { FeedbackModal } from "@/components/feedback-modal";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PersonAvatar } from "@/components/person-avatar";
 import { GlobalSearchModal } from "@/components/global-search-modal";
 import { SystemAnnouncements } from "@/components/system-announcements";
 import { EmailVerificationBanner } from "@/components/email-verification-banner";
@@ -50,6 +52,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -210,26 +214,37 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <nav aria-label="Main" className="flex-1 space-y-1 overflow-x-hidden overflow-y-auto px-3 py-4">
         <NavItem isCollapsed={isCollapsed} href="/dashboard" icon={<LayoutDashboard size={20} />} label="Dashboard" pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/events" icon={<Calendar size={20} />} label="Events" pathname={pathname} />
-        <NavItem isCollapsed={isCollapsed} href="/projects" icon={<Folder size={20} />} label="SU Projects" pathname={pathname} />
+        <NavItem isCollapsed={isCollapsed} href="/projects" icon={<Folder size={20} />} label="Projects" pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/community" icon={<Users size={20} />} label="Community" pathname={pathname} />
-        <NavItem isCollapsed={isCollapsed} href="/minigames" icon={<Gamepad2 size={20} />} label="Mini Games" pathname={pathname} />
+        <NavItem isCollapsed={isCollapsed} href="/minigames" icon={<Gamepad2 size={20} />} label="Games" pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/mindspark" icon={<Sparkles size={20} />} label="MindSpark" pathname={pathname} />
-        <NavItem isCollapsed={isCollapsed} href="/profile" icon={<User size={20} />} label="Profile" pathname={pathname} />
       </nav>
 
       <div className="shrink-0 space-y-1 overflow-hidden border-t border-border px-3 py-3">
         {role === "SuperAdmin" && (
           <NavItem isCollapsed={isCollapsed} href="/admin" icon={<ShieldAlert size={20} />} label="Admin" pathname={pathname} />
         )}
-        <button onClick={logOut} title={isCollapsed ? "Log out" : undefined}
-          className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
-          <LogOut size={20} className="shrink-0" />
-          <span className={`transition-opacity ${isCollapsed ? "opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>Log out</span>
-        </button>
-        <div className={`flex gap-3 px-3.5 pt-1 text-xs whitespace-nowrap text-muted-foreground transition-opacity ${isCollapsed ? "pointer-events-none opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>
-          <Link href="/terms" className="hover:text-foreground">Terms</Link>
-          <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
-        </div>
+        {/* You: profile, feedback, legal and log out live in one account menu. */}
+        <Popover open={accountOpen} onOpenChange={setAccountOpen}>
+          <PopoverTrigger render={
+            <button type="button" title={isCollapsed ? "Account" : undefined} aria-label="Account menu"
+              className={`flex w-full items-center gap-3 rounded-xl py-2 text-left transition-colors hover:bg-muted ${isCollapsed ? "px-[7px]" : "px-2"} ${pathname.startsWith("/profile") ? "bg-muted" : ""}`}>
+              <PersonAvatar name={user.displayName || user.username} src={user.photoURL} size={34} />
+              <span className={`min-w-0 flex-1 leading-tight transition-opacity ${isCollapsed ? "opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>
+                <span className="block truncate text-sm font-semibold">{user.displayName || user.username}</span>
+                <span className="block truncate text-xs text-muted-foreground">@{user.username}</span>
+              </span>
+              <ChevronsUpDown className={`size-4 shrink-0 text-muted-foreground transition-opacity ${isCollapsed ? "opacity-0" : "opacity-100"}`} />
+            </button>
+          } />
+          <PopoverContent side="top" align="start" className="w-56 p-1">
+            <AccountMenuItem href="/profile" icon={<User />} onClick={() => setAccountOpen(false)}>My profile</AccountMenuItem>
+            <AccountMenuItem icon={<MessageSquare />} onClick={() => { setAccountOpen(false); setFeedbackOpen(true); }}>Send feedback</AccountMenuItem>
+            <AccountMenuItem href="/terms" icon={<FileText />} onClick={() => setAccountOpen(false)}>Terms and privacy</AccountMenuItem>
+            <div className="my-1 h-px bg-border" />
+            <AccountMenuItem icon={<LogOut />} onClick={() => { setAccountOpen(false); logOut(); }} destructive>Log out</AccountMenuItem>
+          </PopoverContent>
+        </Popover>
       </div>
     </>
   );
@@ -252,12 +267,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <X className="h-5 w-5 text-muted-foreground" />
               </Button>
             </div>
-            <NavItem href="/minigames" icon={<Gamepad2 size={20} />} label="Mini Games" pathname={pathname} />
+            <NavItem href="/minigames" icon={<Gamepad2 size={20} />} label="Games" pathname={pathname} />
             <NavItem href="/mindspark" icon={<Sparkles size={20} />} label="MindSpark" pathname={pathname} />
-            <NavItem href="/profile" icon={<User size={20} />} label="Profile" pathname={pathname} />
+            <NavItem href="/profile" icon={<User size={20} />} label="My profile" pathname={pathname} />
             {(user.role || "Student") === "SuperAdmin" && (
               <NavItem href="/admin" icon={<ShieldAlert size={20} />} label="Admin portal" pathname={pathname} />
             )}
+            <button onClick={() => { setMobileMenuOpen(false); setFeedbackOpen(true); }} className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground">
+              <MessageSquare size={20} /> Send feedback
+            </button>
             <div className="flex gap-4 px-3 py-2.5 text-sm font-semibold text-muted-foreground">
               <Link href="/terms" className="hover:text-foreground">Terms</Link>
               <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
@@ -272,19 +290,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top Header */}
-        <header className="h-16 border-b border-border bg-white flex items-center justify-between md:justify-end px-4 md:px-6 gap-4">
+        <header className="flex h-16 items-center justify-between gap-4 border-b border-border bg-white px-4 md:px-8">
           <Link href="/dashboard" aria-label="SUper home" className="md:hidden">
             <Wordmark className="text-lg" />
           </Link>
-          <div className="flex items-center gap-4">
-            <Button 
-              variant="outline" 
-              className="hidden md:flex items-center gap-2 text-muted-foreground w-64 justify-start px-4"
-              onClick={() => document.dispatchEvent(new CustomEvent("open-search"))}
-            >
-              <Search className="w-4 h-4" />
-              <span>Search</span>
-            </Button>
+          <button
+            type="button"
+            className="hidden h-10 w-full max-w-md items-center gap-2.5 rounded-xl bg-secondary px-3.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:flex"
+            onClick={() => document.dispatchEvent(new CustomEvent("open-search"))}
+          >
+            <Search className="size-4" />
+            <span>Search people, projects, events</span>
+          </button>
+          <div className="flex items-center gap-2">
             {/* Mobile Search Icon */}
             <Button 
               variant="ghost" 
@@ -295,7 +313,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <Search className="h-5 w-5" />
             </Button>
 
-            <FeedbackButton />
             <NotificationsDropdown />
           </div>
         </header>
@@ -309,10 +326,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <GlobalSearchModal />
+      <FeedbackModal open={feedbackOpen} onOpenChange={setFeedbackOpen} />
 
       {/* Mobile Bottom Navigation */}
       <nav aria-label="Main (mobile)" className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-border flex items-center justify-around pb-safe pt-2 px-2 z-40 shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)]">
-        <MobileNavItem href="/dashboard" icon={<LayoutDashboard size={24} />} label="Dashboard" pathname={pathname} />
+        <MobileNavItem href="/dashboard" icon={<LayoutDashboard size={24} />} label="Home" pathname={pathname} />
         <MobileNavItem href="/events" icon={<Calendar size={24} />} label="Events" pathname={pathname} />
         <MobileNavItem href="/community" icon={<Users size={24} />} label="Community" pathname={pathname} />
         <MobileNavItem href="/projects" icon={<Folder size={24} />} label="Projects" pathname={pathname} />
@@ -347,11 +365,22 @@ function MobileNavItem({ href, icon, label, pathname }: { href: string; icon: Re
   );
 }
 
+function AccountMenuItem({ href, icon, children, onClick, destructive = false }: {
+  href?: string; icon: React.ReactNode; children: React.ReactNode; onClick?: () => void; destructive?: boolean;
+}) {
+  const className = `flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors [&_svg]:size-4 ${destructive ? "text-destructive hover:bg-destructive/10" : "text-foreground hover:bg-muted"}`;
+  return href ? (
+    <Link href={href} onClick={onClick} className={className}>{icon}{children}</Link>
+  ) : (
+    <button type="button" onClick={onClick} className={className}>{icon}{children}</button>
+  );
+}
+
 function NavItem({ href, icon, label, pathname, isCollapsed }: { href: string; icon: React.ReactNode; label: string; pathname: string; isCollapsed?: boolean }) {
   const isActive = pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
   return (
     <Link href={href} title={isCollapsed ? label : undefined} aria-current={isActive ? "page" : undefined}
-      className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors ${isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+      className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors ${isActive ? "bg-primary text-primary-foreground shadow-sm shadow-primary/20" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
       <span className="shrink-0">{icon}</span>
       <span className={`transition-opacity ${isCollapsed ? "opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>{label}</span>
     </Link>

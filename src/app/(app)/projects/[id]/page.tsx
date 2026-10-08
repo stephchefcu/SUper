@@ -1,12 +1,14 @@
 "use client";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { BackLink, PageMessage } from "@/components/page-header";
+import { BackLink, PageMessage, TITLE_CLASS } from "@/components/page-header";
 import { ReviewStatus } from "@/components/review-status";
-import { EventCard } from "@/components/event-card";
+import { CategoryTag, CoverArt, DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
+import { ProjectLogo } from "@/components/project-tile";
+import { PersonAvatar } from "@/components/person-avatar";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
-import { BarChart3, Globe, Users } from "lucide-react";
+import { BarChart3, ChevronRight, Globe, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { use, useState, useEffect } from "react";
 import { db, functions } from "@/lib/firebase";
@@ -37,7 +39,6 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { StorageImage } from "@/components/storage-image";
 import type { AnyDoc } from "@/lib/types";
 import { errorText } from "@/lib/errors";
 
@@ -194,9 +195,14 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
   if (loading) return <PageMessage>Loading project…</PageMessage>;
   if (!project) return <PageMessage>This project doesn&apos;t exist or was removed.</PageMessage>;
   const visibleEvents = events.filter(ev => ev.status !== "Cancelled" && (ev.approvalStatus === "Approved" || userRole === "Leader"));
+  const openRoles: string[] = project.openRoles || [];
+  const memberCount: number = project.memberCount || 1;
+  const followerCount: number = project.followerCount || 0;
+  // A titled role (roleTitle) is what distinguishes applying from a plain Join
+  const canApply = userRole !== "Leader" && !myRoleTitle && !myRequest && project.approvalStatus === "Approved";
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 pb-16 *:max-w-4xl">
+    <div className="mx-auto max-w-5xl space-y-8 pb-16">
       <BackLink href="/projects" label="Projects" />
 
       {userRole === "Leader" && (
@@ -204,213 +210,212 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
           changesNote={project.changesRequested?.note} editHref={`/projects/${params.id}/manage`} />
       )}
 
-      {/* 1. Hero */}
-      <div className="flex flex-col items-center gap-6 rounded-3xl border border-border bg-card p-6 text-center md:flex-row md:items-start md:p-8 md:text-left">
-        <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-primary/10 text-4xl font-bold text-primary md:size-28">
-          {project.logoUrl ? (
-            <StorageImage src={project.logoUrl} alt={project.name} size={112} priority />
-          ) : (
-            project.name?.charAt(0).toUpperCase()
-          )}
+      {/* 1. Banner, logo and name */}
+      <div>
+        <div className="relative h-32 overflow-hidden rounded-3xl bg-secondary sm:h-44">
+          <CoverArt category={project.category} word={String(project.name || "").split(/\s+/)[0]} />
+        </div>
+        <div className="flex flex-col gap-4 px-1 sm:flex-row sm:items-end sm:px-6">
+          <ProjectLogo project={project} size={104} className="relative -mt-12 border-4 border-background sm:-mt-14" />
+          <div className="min-w-0 flex-1 space-y-2 sm:pb-1">
+            <h1 className={`text-3xl leading-tight md:text-4xl ${TITLE_CLASS}`}>{project.name}</h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
+              {project.category && <CategoryTag category={project.category} />}
+              <span>{memberCount} {memberCount === 1 ? "member" : "members"}</span>
+              {followerCount > 0 && <span>{followerCount} {followerCount === 1 ? "follower" : "followers"}</span>}
+            </div>
+          </div>
         </div>
 
-        <div className="w-full min-w-0 flex-1 space-y-4">
-          <div>
-            <Badge variant="secondary" className="mb-2">{project.category}</Badge>
-            <h1 className="text-3xl font-bold tracking-tight md:text-4xl">{project.name}</h1>
-          </div>
+        {/* 2. Actions */}
+        <div className="mt-5 flex flex-wrap items-center gap-2 px-1 sm:px-6">
+          {myRequest && userRole !== "Leader" && (
+            <>
+              <Badge variant="secondary" className="h-9 px-3 text-sm">
+                {myRequest.targetRole ? `Applied as ${myRequest.targetRole}` : "Request sent"} · waiting for a Leader
+              </Badge>
+              <Button variant="ghost" size="sm" onClick={withdrawRequest}>Withdraw</Button>
+            </>
+          )}
+          {userRole === "none" && !myRequest && project.approvalStatus === "Approved" && (
+            <Dialog open={joinOpen} onOpenChange={setJoinOpen}>
+              <DialogTrigger render={<Button>Ask to join</Button>} />
+              <DialogContent className="gap-0 p-6 sm:max-w-md">
+                <DialogHeader>
+                  <DialogTitle className="text-lg font-bold">Ask to join {project.name}</DialogTitle>
+                </DialogHeader>
+                <form onSubmit={handleJoin} className="grid gap-4 py-4">
+                  <p className="text-sm text-muted-foreground">The project&apos;s Leaders will accept or decline your request. You&apos;ll get a notification either way.</p>
+                  <div className="space-y-2">
+                    <label htmlFor="join-note" className="text-sm font-semibold">Message to the Leaders (optional)</label>
+                    <Textarea id="join-note" value={joinNote} onChange={e => setJoinNote(e.target.value)} maxLength={300}
+                      placeholder="Why do you want to join?" className="min-h-24 resize-none" />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="ghost" onClick={() => setJoinOpen(false)}>Cancel</Button>
+                    <Button type="submit" disabled={joining} loading={joining}>{joining ? "Sending…" : "Send request"}</Button>
+                  </div>
+                </form>
+              </DialogContent>
+            </Dialog>
+          )}
+          {project.approvalStatus === "Approved" && (
+            <Button onClick={handleFollow} variant={following ? "secondary" : "outline"}>
+              {following ? "Following" : "Follow"}
+            </Button>
+          )}
+          {userRole === "Member" && (
+            <Button onClick={handleLeave} variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">Leave project</Button>
+          )}
+          {(userRole === "Leader" || user?.role === "SuperAdmin") && project.approvalStatus === "Approved" && (
+            <Link href={`/projects/${params.id}/insights`} className={buttonVariants({ variant: "outline" })}>
+              <BarChart3 data-icon="inline-start" /> Insights
+            </Link>
+          )}
+          {userRole === "Leader" && (
+            <>
+              <Link href={`/projects/${params.id}/manage`} className={buttonVariants()}>Manage project</Link>
+              {(project?.leaderCount || 0) > 1 ? (
+                <Button onClick={handleLeave} variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">Leave project</Button>
+              ) : (
+                // The only Leader can't leave: hand over or archive instead.
+                <>
+                  <Link href={`/projects/${params.id}/manage#roster`} className={buttonVariants({ variant: "outline" })}>Transfer leadership</Link>
+                  <Link href={`/projects/${params.id}/manage#danger`} className={buttonVariants({ variant: "ghost", className: "text-destructive hover:bg-destructive/10 hover:text-destructive" })}>Archive project</Link>
+                </>
+              )}
+            </>
+          )}
+        </div>
+      </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted-foreground md:justify-start">
-            <Users className="size-4" />
-            <span>{project.memberCount || 1} {(project.memberCount || 1) === 1 ? "member" : "members"}</span>
-            <span aria-hidden>·</span>
-            <span>{project.followerCount || 0} {(project.followerCount || 0) === 1 ? "follower" : "followers"}</span>
-            {project.approvalStatus === "Approved" && (
-              <Button onClick={handleFollow} size="sm" variant={following ? "secondary" : "outline"} className="ml-2">
-                {following ? "Following" : "Follow"}
-              </Button>
-            )}
-          </div>
-
-          {/* 2. Smart Action Bar */}
-          <div className="flex flex-wrap items-center justify-center gap-2 border-t border-border pt-4 md:justify-start">
-            {myRequest && userRole !== "Leader" && (
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="secondary" className="h-9 px-3 text-sm">
-                  {myRequest.targetRole ? `Applied as ${myRequest.targetRole}` : "Request sent"} · waiting for a Leader
-                </Badge>
-                <Button variant="ghost" size="sm" onClick={withdrawRequest}>Withdraw</Button>
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-12">
+        <div className="min-w-0 space-y-10">
+          <section>
+            <h2 className="mb-3 text-lg font-bold tracking-tight">About</h2>
+            <RichText html={project.description} className="max-w-prose text-foreground/80" />
+            {project.socialLinks && project.socialLinks.length > 0 && (
+              <div className="mt-5 flex flex-wrap gap-2">
+                {project.socialLinks.map((value: string) => externalHref(String(value))).filter((l: string | null): l is string => !!l).map((link: string) => (
+                  <a key={link} href={link} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    <Globe data-icon="inline-start" />
+                    {socialLabel(link)}
+                  </a>
+                ))}
               </div>
             )}
+          </section>
 
-            {userRole === "none" && !myRequest && project.approvalStatus === "Approved" && (
-              <Dialog open={joinOpen} onOpenChange={setJoinOpen}>
-                <DialogTrigger render={<Button>Ask to join</Button>} />
-                <DialogContent className="gap-0 p-6 sm:max-w-md">
-                  <DialogHeader>
-                    <DialogTitle className="text-lg font-bold">Ask to join {project.name}</DialogTitle>
-                  </DialogHeader>
-                  <form onSubmit={handleJoin} className="grid gap-4 py-4">
-                    <p className="text-sm text-muted-foreground">The project&apos;s Leaders will accept or decline your request. You&apos;ll get a notification either way.</p>
-                    <div className="space-y-2">
-                      <label htmlFor="join-note" className="text-sm font-semibold">Message to the Leaders (optional)</label>
-                      <Textarea id="join-note" value={joinNote} onChange={e => setJoinNote(e.target.value)} maxLength={300}
-                        placeholder="Why do you want to join?" className="min-h-24 resize-none" />
-                    </div>
-                    <div className="flex justify-end gap-2">
-                      <Button type="button" variant="ghost" onClick={() => setJoinOpen(false)}>Cancel</Button>
-                      <Button type="submit" disabled={joining} loading={joining}>{joining ? "Sending…" : "Send request"}</Button>
-                    </div>
-                  </form>
-                </DialogContent>
-              </Dialog>
-            )}
+          {/* 3. Open roles: each one can be applied for on its own */}
+          {project.isRecruiting && openRoles.length > 0 && (
+            <section>
+              <h2 className="mb-1 text-lg font-bold tracking-tight">
+                Open roles <span className="ml-1 font-medium text-muted-foreground">{openRoles.length}</span>
+              </h2>
+              <p className="mb-4 text-sm text-muted-foreground">
+                {canApply ? "Apply with a short note on why you're a good fit." : userRole === "Leader" ? "Students can apply for these from this page." : "The roles this project is looking for."}
+              </p>
+              <div className="divide-y divide-border">
+                {openRoles.map((role) => (
+                  <div key={role} className="flex items-center gap-4 py-3 first:pt-0">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                      <UserPlus className="size-5" />
+                    </span>
+                    <p className="min-w-0 flex-1 truncate font-semibold">{role}</p>
+                    {canApply && (
+                      <Button size="sm" variant="outline" onClick={() => { setTargetRole(role); setModalOpen(true); }}>Apply</Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
-            {/* A titled role (roleTitle) is what distinguishes applying from a plain Join */}
-            {userRole !== "Leader" && !myRoleTitle && !myRequest && project.approvalStatus === "Approved" && (
-              <>
-                {project.isRecruiting && (project.openRoles || []).length > 0 && (
-                  <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                    <DialogTrigger render={<Button variant="outline">Apply for a role</Button>} />
-                    <DialogContent className="gap-0 p-6 sm:max-w-md">
-                      <DialogHeader>
-                        <DialogTitle className="text-lg font-bold">Apply to join {project.name}</DialogTitle>
-                      </DialogHeader>
-                      <form onSubmit={submitApplication} className="grid gap-4 py-4">
-                        <div className="space-y-2">
-                          <label className="text-sm font-semibold">Role</label>
-                          <Select value={targetRole} onValueChange={v => v && setTargetRole(v)} required>
-                            <SelectTrigger className="w-full">
-                              <SelectValue placeholder="Choose a role" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {(project.openRoles || []).map((role: string) => (
-                                <SelectItem key={role} value={role}>{role}</SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="space-y-2">
-                          <label className="text-sm font-semibold">Why you?</label>
-                          <Textarea
-                            value={pitch}
-                            onChange={e => setPitch(e.target.value)}
-                            maxLength={500}
-                            placeholder="Why are you a good fit for this role?"
-                            className="min-h-32 resize-none"
-                            required
-                          />
-                        </div>
-                        <div className="mt-2 flex justify-end gap-2">
-                          <Button type="button" variant="ghost" onClick={() => setModalOpen(false)}>
-                            Cancel
-                          </Button>
-                          <Button type="submit" disabled={applying} loading={applying}>
-                            {applying ? "Sending…" : "Send application"}
-                          </Button>
-                        </div>
-                      </form>
-                    </DialogContent>
-                  </Dialog>
-                )}
-              </>
-            )}
-
-            {userRole === "Member" && (
-              <Button onClick={handleLeave} variant="destructive">Leave project</Button>
-            )}
-
-            {(userRole === "Leader" || user?.role === "SuperAdmin") && project.approvalStatus === "Approved" && (
-              <Link href={`/projects/${params.id}/insights`} className={buttonVariants({ variant: "outline" })}>
-                <BarChart3 data-icon="inline-start" /> Insights
-              </Link>
-            )}
-            {userRole === "Leader" && (
-              <>
-                <Link href={`/projects/${params.id}/manage`} className={buttonVariants()}>Manage project</Link>
-                {(project?.leaderCount || 0) > 1 ? (
-                  <Button onClick={handleLeave} variant="destructive">Leave project</Button>
-                ) : (
-                  // The only Leader can't leave: hand over or archive instead.
-                  <>
-                    <Link href={`/projects/${params.id}/manage#roster`} className={buttonVariants({ variant: "outline" })}>Transfer leadership</Link>
-                    <Link href={`/projects/${params.id}/manage#danger`} className={buttonVariants({ variant: "destructive" })}>Archive project</Link>
-                  </>
-                )}
-              </>
-            )}
-          </div>
+          {visibleEvents.length > 0 && (
+            <section>
+              <h2 className="mb-4 text-lg font-bold tracking-tight">Events</h2>
+              <div className="divide-y divide-border">
+                {visibleEvents.map(ev => {
+                  const start = eventStart(ev);
+                  return (
+                    <Link key={ev.id} href={`/events/${ev.id}`} className="group flex items-center gap-4 py-3.5 first:pt-0">
+                      <DateBlock date={start} highlight={userRole !== "none"} />
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate font-semibold transition-colors group-hover:text-primary">{ev.title}</h3>
+                        <p className="truncate text-sm text-muted-foreground">{[start ? formatTime(start) : null, eventPlace(ev)].filter(Boolean).join(" · ")}</p>
+                      </div>
+                      {ev.approvalStatus !== "Approved" && <Badge variant="secondary">{ev.approvalStatus === "Pending" ? "In review" : ev.approvalStatus}</Badge>}
+                      <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </div>
-      </div>
 
-      {/* 3. Recruiting */}
-      {project.isRecruiting && project.openRoles && project.openRoles.length > 0 && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-5 sm:flex-row sm:items-center">
-          <p className="font-semibold text-primary">Looking for</p>
-          <div className="flex flex-wrap gap-2">
-            {project.openRoles.map((role: string) => (
-              <Badge key={role} variant="outline" className="border-primary/30 bg-background">{role}</Badge>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="space-y-10 rounded-3xl border border-border bg-card p-6 md:p-8">
-        <section>
-          <h2 className="mb-3 text-xl font-bold tracking-tight">About</h2>
-          <RichText html={project.description} className="max-w-3xl text-foreground/80" />
-
-          {project.socialLinks && project.socialLinks.length > 0 && (
-            <div className="mt-5 flex flex-wrap gap-2">
-              {project.socialLinks.map((value: string) => externalHref(String(value))).filter((l: string | null): l is string => !!l).map((link: string) => (
-                <a key={link} href={link} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
-                  <Globe data-icon="inline-start" />
-                  {socialLabel(link)}
-                </a>
+        <aside className="min-w-0">
+          <h2 className="mb-4 text-lg font-bold tracking-tight">Team</h2>
+          {leaders.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No members yet.</p>
+          ) : (
+            <div className="space-y-1">
+              {leaders.map((m) => (
+                <Link key={m.id} href={`/profile/${m.id}`} className="group -mx-2 flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-muted">
+                  <PersonAvatar name={m.fullName || m.username} src={m.avatarUrl} size={40} />
+                  <span className="min-w-0 leading-tight">
+                    <span className="block truncate font-semibold">{m.fullName || m.username || "Student"}</span>
+                    <span className="block truncate text-sm text-muted-foreground">{m.role === "Leader" ? "Leader" : m.roleTitle || "Member"}</span>
+                  </span>
+                </Link>
               ))}
             </div>
           )}
-        </section>
-
-        {visibleEvents.length > 0 && (
-          <section>
-            <h2 className="mb-4 text-xl font-bold tracking-tight">Events</h2>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {visibleEvents.map(ev => (
-                <div key={ev.id} className="relative">
-                  <EventCard event={ev} />
-                  {ev.approvalStatus !== "Approved" && <Badge variant="secondary" className="absolute top-5 right-5">{ev.approvalStatus}</Badge>}
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        <section>
-          <h2 className="mb-4 text-xl font-bold tracking-tight">Team</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {leaders.length === 0 ? (
-              <p className="text-muted-foreground">No members yet.</p>
-            ) : leaders.map((m) => (
-              <Link key={m.id} href={`/profile/${m.id}`} className="flex items-center gap-3 rounded-2xl border border-border p-3 transition-colors hover:border-foreground/20 hover:bg-muted/40">
-                <div className="size-11 shrink-0 overflow-hidden rounded-full bg-secondary">
-                  {m.avatarUrl ? (
-                    <StorageImage src={m.avatarUrl} alt="" size={44} />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-primary/10 text-primary font-bold">
-                      {(m.fullName || m.username || "?").charAt(0)}
-                    </div>
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate font-semibold">{m.fullName || m.username || "Student"}</p>
-                  <p className="truncate text-sm text-muted-foreground">{m.role === "Leader" ? "Leader" : m.roleTitle || "Member"}</p>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </section>
+        </aside>
       </div>
+
+      {/* Apply for a role (opened from a role row) */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="gap-0 p-6 sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold">Apply to join {project.name}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={submitApplication} className="grid gap-4 py-4">
+            <div className="space-y-2">
+              <label className="text-sm font-semibold">Role</label>
+              <Select value={targetRole} onValueChange={v => v && setTargetRole(v)} required>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Choose a role" />
+                </SelectTrigger>
+                <SelectContent>
+                  {openRoles.map((role: string) => (
+                    <SelectItem key={role} value={role}>{role}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-semibold">Why you?</label>
+              <Textarea
+                value={pitch}
+                onChange={e => setPitch(e.target.value)}
+                maxLength={500}
+                placeholder="Why are you a good fit for this role?"
+                className="min-h-32 resize-none"
+                required
+              />
+            </div>
+            <div className="mt-2 flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => setModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={applying} loading={applying}>
+                {applying ? "Sending…" : "Send application"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

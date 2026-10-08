@@ -2,8 +2,9 @@
 
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Clock, MapPin, Plus, Video } from "lucide-react";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import Link from "next/link";
 import { useState, useEffect } from "react";
 import { collection, query, orderBy, onSnapshot, limit, where, collectionGroup, getDocs, getDoc, doc, Timestamp } from "firebase/firestore";
 import { getWaitlistPositions } from "@/lib/events";
@@ -13,22 +14,31 @@ import { EmptyState } from "@/components/empty-state";
 import { useRouter } from "next/navigation";
 import { useSettings } from "@/lib/useSettings";
 import { PageHeader } from "@/components/page-header";
-import { EventCard } from "@/components/event-card";
-import { FilterSelect } from "@/components/filter-select";
+import { CoverArt, EventCard, eventPlace, eventStart, formatTime } from "@/components/event-card";
+import { StorageImage } from "@/components/storage-image";
+import { categoryStyle } from "@/lib/category-style";
+import { toPlainText } from "@/components/rich-text";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface EventDoc { id: string; [key: string]: any }
 
+const DAY = 24 * 60 * 60 * 1000;
+
 export default function EventsPage() {
   const { user } = useAuth();
   const router = useRouter();
-  const [events, setEvents] = useState<EventDoc[]>([]);
+  const [events, setEvents] = useState<EventDoc[] | null>(null);
   // eventId -> attendee status (Registered / Waitlisted / CheckedIn)
   const [myEventIds, setMyEventIds] = useState<Map<string, string>>(new Map());
   const [waitlistPositions, setWaitlistPositions] = useState<Record<string, number>>({});
   const [category, setCategory] = useState("");
-  const [dateFilter, setDateFilter] = useState("all");
+  const [tab, setTab] = useState("all");
   const { settings } = useSettings();
+
+  // "My tickets" from the dashboard opens that tab (/events?tab=tickets).
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "tickets") setTab("tickets");
+  }, []);
 
   useEffect(() => {
     // Approved events that haven't ended yet, soonest first (cancelled ones are dropped below).
@@ -41,15 +51,10 @@ export default function EventsPage() {
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const data: any[] = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })).filter((e: any) => e.status !== "Cancelled");
-      data.sort((a, b) => {
-        const da = a.startDateTime?.toDate ? a.startDateTime.toDate() : new Date();
-        const dbTime = b.startDateTime?.toDate ? b.startDateTime.toDate() : new Date();
-        return da.getTime() - dbTime.getTime();
-      });
+      const data: EventDoc[] = snapshot.docs.map(d => ({ id: d.id, ...d.data() })).filter((e: EventDoc) => e.status !== "Cancelled");
+      data.sort((a, b) => (eventStart(a)?.getTime() ?? 0) - (eventStart(b)?.getTime() ?? 0));
       setEvents(data);
-    });
+    }, () => setEvents([]));
 
     return () => unsubscribe();
   }, []);
@@ -60,11 +65,9 @@ export default function EventsPage() {
       const q = query(collectionGroup(db, 'attendees'), where('userId', '==', user.uid));
       const snap = await getDocs(q);
       const eventStatusMap = new Map<string, string>();
-      snap.docs.forEach(doc => {
-        const eventId = doc.ref.parent.parent?.id;
-        if (eventId) {
-          eventStatusMap.set(eventId, doc.data().status);
-        }
+      snap.docs.forEach(d => {
+        const eventId = d.ref.parent.parent?.id;
+        if (eventId) eventStatusMap.set(eventId, d.data().status);
       });
       setMyEventIds(eventStatusMap);
       const waitlisted = [...eventStatusMap].filter(([, status]) => status === "Waitlisted").map(([id]) => id);
@@ -88,34 +91,26 @@ export default function EventsPage() {
     }
   };
 
-  const filteredEvents = events.filter(e => {
-    if (category !== "" && e.category !== category) return false;
-    
-    if (dateFilter !== "all") {
-      const d = e.startDateTime?.toDate ? e.startDateTime.toDate() : new Date();
-      if (dateFilter === "this_week") {
-        const nextWeek = new Date();
-        nextWeek.setDate(nextWeek.getDate() + 7);
-        if (d > nextWeek) return false;
-      } else if (dateFilter === "this_month") {
-        const nextMonth = new Date();
-        nextMonth.setMonth(nextMonth.getMonth() + 1);
-        if (d > nextMonth) return false;
-      }
-    }
-    return true;
-  });
-  
-  const registeredEvents = filteredEvents.filter(event => 
-    myEventIds.has(event.id)
-  );
+  const all = events || [];
+  const filtered = all.filter(e => !category || String(e.category || "").toLowerCase() === category.toLowerCase());
+  const tickets = filtered.filter(e => myEventIds.has(e.id));
 
-  const dateOptions = [
-    { value: "all", label: "Any time" },
-    { value: "this_week", label: "This week" },
-    { value: "this_month", label: "This month" },
+  // The soonest event this week you don't have a ticket for leads the page.
+  const now = Date.now();
+  const featured = !category ? filtered.find(e => {
+    const t = eventStart(e)?.getTime() ?? 0;
+    return t >= now && t < now + 7 * DAY && !myEventIds.has(e.id);
+  }) : undefined;
+  const rest = filtered.filter(e => e.id !== featured?.id);
+  const groups: [string, EventDoc[]][] = [
+    ["This week", rest.filter(e => (eventStart(e)?.getTime() ?? 0) < now + 7 * DAY)],
+    ["Next week", rest.filter(e => { const t = eventStart(e)?.getTime() ?? 0; return t >= now + 7 * DAY && t < now + 14 * DAY; })],
+    ["Later", rest.filter(e => (eventStart(e)?.getTime() ?? 0) >= now + 14 * DAY)],
   ];
-  const categoryOptions = [{ value: "", label: "All categories" }, ...settings.projectCategories.map(c => ({ value: c, label: c }))];
+
+  const card = (event: EventDoc) => (
+    <EventCard key={event.id} event={event} ticketStatus={myEventIds.get(event.id)} waitlistPosition={waitlistPositions[event.id]} />
+  );
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
@@ -125,48 +120,103 @@ export default function EventsPage() {
         actions={<Button onClick={handleCreateEventClick}><Plus data-icon="inline-start" />Create event</Button>}
       />
 
-      <Tabs defaultValue="all" className="w-full gap-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4">
+        <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
           <TabsList className="w-full sm:w-auto">
             <TabsTrigger value="all">All events</TabsTrigger>
-            <TabsTrigger value="my-events">My events</TabsTrigger>
+            <TabsTrigger value="tickets">My tickets{myEventIds.size > 0 ? ` (${myEventIds.size})` : ""}</TabsTrigger>
           </TabsList>
-          <div className="flex w-full gap-3 sm:w-auto">
-            <FilterSelect label="When" value={dateFilter} onChange={v => setDateFilter(v || "all")} options={dateOptions} />
-            <FilterSelect label="Category" value={category} onChange={setCategory} options={categoryOptions} />
-          </div>
+        </Tabs>
+        {/* Categories as colored chips, in the colors their covers use */}
+        <div role="group" aria-label="Category" className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
+          <CategoryChip label="All" active={!category} onClick={() => setCategory("")} />
+          {settings.projectCategories.map(c => (
+            <CategoryChip key={c} label={c} color={categoryStyle(c).color} active={category.toLowerCase() === c.toLowerCase()} onClick={() => setCategory(c)} />
+          ))}
         </div>
+      </div>
 
-        <TabsContent value="all">
-          {filteredEvents.length === 0 ? (
-            <EmptyState
-              title="No upcoming events"
-              description="Check back later for new workshops, meetups, and activities."
-            />
-          ) : (
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-              {filteredEvents.map((event) => (
-                <EventCard key={event.id} event={event} ticketStatus={myEventIds.get(event.id)} waitlistPosition={waitlistPositions[event.id]} />
-              ))}
-            </div>
-          )}
-        </TabsContent>
-
-        <TabsContent value="my-events">
-          {registeredEvents.length === 0 ? (
-            <EmptyState
-              title="No tickets yet"
-              description="Events you register for show up here, with your QR ticket."
-            />
-          ) : (
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-              {registeredEvents.map((event) => (
-                <EventCard key={event.id} event={event} ticketStatus={myEventIds.get(event.id)} waitlistPosition={waitlistPositions[event.id]} />
-              ))}
-            </div>
-          )}
-        </TabsContent>
-      </Tabs>
+      {events === null ? (
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map(i => <div key={i} className="aspect-[16/10] animate-pulse rounded-2xl bg-secondary" />)}
+        </div>
+      ) : tab === "tickets" ? (
+        tickets.length === 0 ? (
+          <EmptyState title="No tickets yet" description="Events you register for show up here, with your QR ticket." />
+        ) : (
+          <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">{tickets.map(card)}</div>
+        )
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          title={category ? `No upcoming ${category} events` : "No upcoming events"}
+          description={category ? "Try another category, or check back soon." : "Check back later for new workshops, meetups, and activities."}
+        />
+      ) : (
+        <div className="space-y-12">
+          {featured && <FeaturedEvent event={featured} />}
+          {groups.filter(([, list]) => list.length > 0).map(([label, list]) => (
+            <section key={label}>
+              <h2 className="mb-4 text-lg font-bold tracking-tight">
+                {label} <span className="ml-1 font-medium text-muted-foreground">{list.length}</span>
+              </h2>
+              <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">{list.map(card)}</div>
+            </section>
+          ))}
+        </div>
+      )}
     </div>
+  );
+}
+
+function CategoryChip({ label, color, active, onClick }: { label: string; color?: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`btn-spring inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors ${active ? "border-foreground bg-foreground text-background" : "border-border bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground"}`}
+    >
+      {color && <span className="size-2 rounded-full" style={{ background: color }} />}
+      {label}
+    </button>
+  );
+}
+
+// The soonest event on a ruby band: the one thing on the page to look at first.
+function FeaturedEvent({ event }: { event: EventDoc }) {
+  const start = eventStart(event);
+  const end = event.endDateTime?.toDate?.() as Date | undefined;
+  const days = start ? Math.floor((new Date(start).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / DAY) : null;
+  const when = days === 0 ? "Today" : days === 1 ? "Tomorrow" : start?.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  const capacity = event.capacity || 0;
+  const spotsLeft = capacity > 0 ? capacity - (event.registeredCount || 0) : null;
+  const virtual = event.locationType === "Virtual";
+  const summary = toPlainText(event.description || "");
+  return (
+    <Link href={`/events/${event.id}`} className="group grid items-center gap-5 rounded-[28px] bg-primary p-3 text-primary-foreground shadow-lg shadow-primary/20 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-8 md:p-4 md:pr-8">
+      <div className="relative aspect-[16/10] overflow-hidden rounded-[20px]">
+        {event.coverImageUrl ? (
+          <StorageImage src={event.coverImageUrl} alt="" sizes="(max-width: 768px) 100vw, 640px" className="transition-transform duration-500 group-hover:scale-[1.03]" />
+        ) : (
+          <CoverArt category={event.category} color="#6E0B15" />
+        )}
+      </div>
+      <div className="min-w-0 px-2 pb-3 md:px-0 md:pb-0">
+        <p className="text-xs font-bold tracking-wider text-white/80 uppercase">
+          {when}{spotsLeft !== null && spotsLeft > 0 && spotsLeft <= 10 ? ` · ${spotsLeft} ${spotsLeft === 1 ? "spot" : "spots"} left` : ""}
+        </p>
+        <h2 className="mt-2 font-brand text-2xl leading-tight font-bold tracking-tight md:text-3xl">{event.title}</h2>
+        <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-white/85">
+          {start && <span className="inline-flex items-center gap-1.5"><Clock className="size-3.5" />{formatTime(start)}{end ? ` – ${formatTime(end)}` : ""}</span>}
+          <span className="inline-flex min-w-0 items-center gap-1.5">{virtual ? <Video className="size-3.5" /> : <MapPin className="size-3.5" />}<span className="truncate">{eventPlace(event)}</span></span>
+        </p>
+        {summary && <p className="mt-3 line-clamp-3 text-sm text-white/85">{summary}</p>}
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <span className="inline-flex h-10 items-center rounded-xl bg-white px-4 text-sm font-semibold text-primary transition-transform group-hover:translate-x-0.5">View event</span>
+          {(event.registeredCount || 0) > 0 && <span className="text-sm text-white/85">{event.registeredCount} going</span>}
+          {event.organizerName && <span className="text-sm text-white/85">by {event.organizerName}</span>}
+        </div>
+      </div>
+    </Link>
   );
 }

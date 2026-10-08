@@ -1,104 +1,301 @@
 "use client";
 
 import { buttonVariants } from "@/components/ui/button";
-import { PageHeader } from "@/components/page-header";
-import { ProfileCompletionCard } from "@/components/profile-completion";
-import { EventCard } from "@/components/event-card";
-import { Folder, Sparkles, Gamepad2, ArrowRight, Calendar } from "lucide-react";
+import { TITLE_CLASS } from "@/components/page-header";
+import { DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
+import { ProjectLogo } from "@/components/project-tile";
+import { ArrowRight, ChevronRight, Clock, MapPin, Video } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/components/auth-provider";
 import { useState, useEffect } from "react";
-import { collection, query, orderBy, limit, getDocs, where, Timestamp } from "firebase/firestore";
+import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query, Timestamp, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { QRCodeSVG } from "qrcode.react";
+import { GAMES, type LeaderboardEntry } from "@/lib/games";
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Doc = { id: string; [key: string]: any };
+type Ticket = { event: Doc; status: string; ticketId?: string };
+
+const WEEK = 7 * 24 * 60 * 60 * 1000;
+
+// What's yours first: your next ticket, events for you, your projects, what happened.
 export default function DashboardPage() {
   const { user } = useAuth();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [events, setEvents] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [tickets, setTickets] = useState<Ticket[] | null>(null);
+  const [upcoming, setUpcoming] = useState<Doc[] | null>(null);
+  const [projects, setProjects] = useState<Doc[] | null>(null);
+  const [activity, setActivity] = useState<Doc[] | null>(null);
+  const [gameRank, setGameRank] = useState<number | null>(null);
 
+  const uid = user?.uid;
   useEffect(() => {
-    async function fetchTopEvents() {
-      try {
-        // Next 5 approved events that haven't started (cancelled ones are skipped).
-        const q = query(
-          collection(db, "events"),
-          where("approvalStatus", "==", "Approved"),
-          where("startDateTime", ">=", Timestamp.now()),
-          orderBy("startDateTime", "asc"),
-          limit(8)
-        );
-        const snap = await getDocs(q);
-        setEvents(snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          .filter((e: any) => e.status !== "Cancelled").slice(0, 5));
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchTopEvents();
-  }, []);
+    if (!uid) return;
+    let cancelled = false;
+    const now = Date.now();
+    const live = (e: Doc) => e.status !== "Cancelled" && (e.endDateTime?.toMillis?.() ?? 0) >= now;
 
-  const firstName = user?.displayName?.split(" ")[0] || user?.username || "Guest";
+    (async () => {
+      const [attendees, events, memberships, notes] = await Promise.all([
+        getDocs(query(collectionGroup(db, "attendees"), where("userId", "==", uid))).catch(() => null),
+        getDocs(query(collection(db, "events"), where("approvalStatus", "==", "Approved"),
+          where("startDateTime", ">=", Timestamp.now()), orderBy("startDateTime", "asc"), limit(12))).catch(() => null),
+        getDocs(query(collectionGroup(db, "members"), where("userId", "==", uid))).catch(() => null),
+        getDocs(query(collection(db, "notifications"), where("receiverId", "==", uid), orderBy("createdAt", "desc"), limit(5))).catch(() => null),
+      ]);
 
-  const userData = user?.userData || {};
-  // Server-computed (Progressive Onboarding), the same value the 60% Collab gate checks.
-  const completionScore: number = userData.profileCompletion ?? 0;
+      // Your tickets: the events behind them, upcoming only, soonest first.
+      const mine = (attendees?.docs || []).slice(0, 20).map((a) => ({ eventId: a.ref.parent.parent?.id, status: String(a.data().status || ""), ticketId: a.data().ticketId as string | undefined }));
+      const ticketEvents = await Promise.all(mine.map((t) => (t.eventId ? getDoc(doc(db, "events", t.eventId)).catch(() => null) : null)));
+      const found: Ticket[] = [];
+      ticketEvents.forEach((snap, i) => {
+        if (snap?.exists()) found.push({ event: { id: snap.id, ...snap.data() }, status: mine[i].status, ticketId: mine[i].ticketId });
+      });
+      const myTickets = found.filter((t) => live(t.event))
+        .sort((a, b) => (eventStart(a.event)?.getTime() ?? 0) - (eventStart(b.event)?.getTime() ?? 0));
+
+      const projectDocs = await Promise.all((memberships?.docs || []).map(async (m) => {
+        const p = await getDoc(doc(db, "projects", m.data().projectId || m.ref.parent.parent!.id)).catch(() => null);
+        const pd = p?.data();
+        return pd && !pd.archivedAt ? { id: p!.id, ...pd, role: m.data().role, roleTitle: m.data().roleTitle } : null;
+      }));
+
+      if (cancelled) return;
+      const ticketIds = new Set(myTickets.map((t) => t.event.id));
+      setTickets(myTickets);
+      setUpcoming((events?.docs || []).map((d) => ({ id: d.id, ...d.data() })).filter((e) => live(e) && !ticketIds.has(e.id)).slice(0, 4));
+      setProjects(projectDocs.filter(Boolean) as Doc[]);
+      setActivity((notes?.docs || []).map((d) => ({ id: d.id, ...d.data() })));
+    })();
+    return () => { cancelled = true; };
+  }, [uid]);
+
+  // Your best game: the first one you have a score in, and your place on its leaderboard.
+  const scores: Record<string, number> = user?.userData?.gameScores || {};
+  const bestGame = GAMES.find((g) => scores[g.id]);
+  useEffect(() => {
+    if (!bestGame || !uid) return;
+    getDoc(doc(db, "leaderboardCache", bestGame.id)).then((snap) => {
+      const rows: LeaderboardEntry[] = snap.data()?.topPlayers || [];
+      const i = rows.findIndex((r) => r.userId === uid);
+      setGameRank(i >= 0 ? i + 1 : null);
+    }).catch(() => setGameRank(null));
+  }, [bestGame, uid]);
+
+  const firstName = user?.displayName?.split(" ")[0] || user?.username || "there";
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const thisWeek = (tickets || []).filter((t) => (eventStart(t.event)?.getTime() ?? Infinity) < Date.now() + WEEK).length;
+  const today = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  const next = (tickets || []).find((t) => t.status !== "Waitlisted");
+  const ledIds = new Set((projects || []).filter((p) => p.role === "Leader").map((p) => p.id));
+  const completion: number = user?.userData?.profileCompletion ?? 0;
 
   return (
     <div className="mx-auto max-w-6xl space-y-10">
-      <PageHeader title={`Welcome, ${firstName}`} description="Here's what's happening on SUper." />
+      <div>
+        <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>
+          {greeting}, <span className="text-primary">{firstName}</span>
+        </h1>
+        <p className="mt-1.5 text-muted-foreground">
+          {today}{thisWeek > 0 && ` · ${thisWeek} ${thisWeek === 1 ? "event" : "events"} this week`}
+        </p>
+      </div>
 
-      <ProfileCompletionCard score={completionScore} href="/profile" />
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-12">
+        <div className="min-w-0 space-y-10">
+          <section>
+            <SectionTitle title="Your next event" href="/events?tab=tickets" link="My tickets" />
+            {tickets === null ? (
+              <div className="h-36 animate-pulse rounded-3xl bg-secondary" />
+            ) : next ? (
+              <NextTicket ticket={next} />
+            ) : (
+              <div className="flex flex-col items-start gap-3 rounded-3xl bg-secondary p-6 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-semibold">No tickets yet</p>
+                  <p className="text-sm text-muted-foreground">Register for an event and your QR ticket shows up here.</p>
+                </div>
+                <Link href="/events" className={buttonVariants()}>Browse events</Link>
+              </div>
+            )}
+          </section>
 
-      <section className="space-y-4">
-        <h2 className="text-xl font-bold tracking-tight">Explore</h2>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <QuickLinkCard href="/projects" icon={<Folder />} title="SU Projects" desc="Discover and join student-led initiatives." />
-          <QuickLinkCard href="/mindspark" icon={<Sparkles />} title="MindSpark AI" desc="Talk to your personal AI counselors." />
-          <QuickLinkCard href="/minigames" icon={<Gamepad2 />} title="Mini Games" desc="Take a break and top the leaderboards." />
+          <section>
+            <SectionTitle title="Coming up for you" href="/events" link="All events" />
+            {upcoming === null ? (
+              <RowsSkeleton />
+            ) : upcoming.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No other events coming up right now. New ones from projects show up here.</p>
+            ) : (
+              <div className="divide-y divide-border">
+                {upcoming.map((e) => <EventRow key={e.id} event={e} hosting={ledIds.has(e.projectId)} />)}
+              </div>
+            )}
+          </section>
+
+          {activity && activity.length > 0 && (
+            <section>
+              <SectionTitle title="Recent activity" />
+              <ul className="divide-y divide-border">
+                {activity.map((n) => (
+                  <li key={n.id}>
+                    <Link href={n.linkUrl || "#"} className="group flex items-start gap-3 py-3 first:pt-0">
+                      <span className={`mt-2 size-2 shrink-0 rounded-full ${n.isRead ? "bg-border" : "bg-primary"}`} />
+                      <span className="min-w-0 flex-1 text-sm text-foreground/85 group-hover:text-foreground">{n.message}</span>
+                      <time className="shrink-0 text-xs text-muted-foreground">{timeAgo(n.createdAt?.toDate?.())}</time>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
-      </section>
 
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold tracking-tight">Upcoming events</h2>
-          <Link href="/events" className={buttonVariants({ variant: "ghost", size: "sm", className: "text-primary hover:text-primary" })}>
-            View all <ArrowRight data-icon="inline-end" />
-          </Link>
-        </div>
-        {loading ? (
-          <div className="flex gap-4 overflow-hidden">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-64 w-72 shrink-0 animate-pulse rounded-2xl bg-secondary" />
-            ))}
-          </div>
-        ) : events.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-border p-10 text-center">
-            <Calendar className="mx-auto mb-3 size-8 text-muted-foreground" />
-            <p className="font-semibold">No upcoming events right now</p>
-            <p className="mt-1 text-sm text-muted-foreground">New events from projects will show up here.</p>
-          </div>
-        ) : (
-          <div className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 no-scrollbar md:mx-0 md:px-0">
-            {events.map((evt) => <EventCard key={evt.id} event={evt} compact />)}
-          </div>
-        )}
-      </section>
+        <aside className="min-w-0 space-y-10">
+          <section>
+            <SectionTitle title="Your projects" />
+            {projects === null ? (
+              <RowsSkeleton count={2} />
+            ) : projects.length === 0 ? (
+              <p className="text-sm text-muted-foreground">You haven&apos;t joined a project yet. Their news and events show up here once you do.</p>
+            ) : (
+              <div className="space-y-1">
+                {projects.map((p) => (
+                  <Link key={p.id} href={`/projects/${p.id}`} className="group -mx-2 flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-muted">
+                    <ProjectLogo project={p} size={40} />
+                    <span className="min-w-0 flex-1 leading-tight">
+                      <span className="block truncate font-semibold">{p.name}</span>
+                      <span className="block truncate text-sm text-muted-foreground">
+                        {p.role === "Leader" ? "Leader" : p.roleTitle || "Member"}{p.approvalStatus !== "Approved" ? ` · ${p.approvalStatus === "Pending" ? "In review" : p.approvalStatus}` : ""}
+                      </span>
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+            <Link href="/projects" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Find more projects</Link>
+          </section>
+
+          {completion < 100 && (
+            <section className="rounded-2xl bg-secondary p-5">
+              <p className="font-semibold">Your profile is {completion}% done</p>
+              <div className="my-3 h-1.5 overflow-hidden rounded-full bg-background" role="progressbar" aria-valuenow={completion} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completion">
+                <div className="h-full rounded-full bg-primary" style={{ width: `${completion}%` }} />
+              </div>
+              <p className="text-sm text-muted-foreground">{completion >= 60 ? "Add a few more details so projects can find you." : "Reach 60% to apply to Collabs."}</p>
+              <Link href="/profile" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Finish profile</Link>
+            </section>
+          )}
+
+          <section>
+            <SectionTitle title="Games" href="/minigames" link="Play" />
+            {bestGame ? (
+              <Link href={`/minigames/${bestGame.id}`} className="group flex items-center gap-3.5">
+                <span className="flex size-12 shrink-0 items-center justify-center rounded-xl font-brand text-[11px] font-bold tracking-tight text-white" style={{ background: bestGame.color }}>
+                  {bestGame.word}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm text-muted-foreground">{bestGame.name} · your best</span>
+                  <span className="block font-brand text-2xl leading-tight font-bold tracking-tight">{scores[bestGame.id].toLocaleString()}</span>
+                </span>
+                {gameRank && <span className="rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">#{gameRank}</span>}
+              </Link>
+            ) : (
+              <p className="text-sm text-muted-foreground">Quick games for a break between classes, each with its own leaderboard.</p>
+            )}
+          </section>
+        </aside>
+      </div>
     </div>
   );
 }
 
-function QuickLinkCard({ href, icon, title, desc }: { href: string; icon: React.ReactNode; title: string; desc: string }) {
+function SectionTitle({ title, href, link }: { title: string; href?: string; link?: string }) {
   return (
-    <Link href={href} className="group flex h-full gap-4 rounded-2xl border border-border bg-card p-5 transition-colors hover:border-foreground/20 hover:shadow-sm">
-      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary [&_svg]:size-5">{icon}</div>
-      <div>
-        <h3 className="font-bold transition-colors group-hover:text-primary">{title}</h3>
-        <p className="mt-0.5 text-sm text-muted-foreground">{desc}</p>
+    <div className="mb-4 flex items-baseline justify-between gap-3">
+      <h2 className="text-lg font-bold tracking-tight">{title}</h2>
+      {href && link && (
+        <Link href={href} className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+          {link} <ArrowRight className="size-3.5" />
+        </Link>
+      )}
+    </div>
+  );
+}
+
+// The ticket for your next event: ruby, with the real QR code on its stub.
+function NextTicket({ ticket }: { ticket: Ticket }) {
+  const e = ticket.event;
+  const start = eventStart(e);
+  const end = e.endDateTime?.toDate?.() as Date | undefined;
+  const virtual = e.locationType === "Virtual";
+  return (
+    <Link href={`/events/${e.id}`} className="group flex flex-col overflow-hidden rounded-3xl bg-primary text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:-translate-y-0.5 sm:flex-row">
+      <div className="flex min-w-0 flex-1 items-start gap-4 p-5 sm:items-center sm:p-6">
+        <div className="w-16 shrink-0 rounded-xl bg-white/12 py-2.5 text-center leading-none">
+          <span className="block text-[10px] font-bold tracking-wider text-white/75 uppercase">{start?.toLocaleDateString(undefined, { month: "short" })}</span>
+          <span className="my-1 block font-brand text-2xl font-bold tracking-tight">{start?.getDate()}</span>
+          <span className="block text-[10px] font-bold tracking-wider text-white/75 uppercase">{start?.toLocaleDateString(undefined, { weekday: "short" })}</span>
+        </div>
+        <div className="min-w-0">
+          {e.category && <span className="inline-block max-w-full truncate rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold">{e.category}</span>}
+          <h3 className="mt-2 font-brand text-xl leading-tight font-bold tracking-tight sm:text-2xl">{e.title}</h3>
+          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-white/80">
+            {start && <span className="inline-flex items-center gap-1.5"><Clock className="size-3.5" />{formatTime(start)}{end ? ` – ${formatTime(end)}` : ""}</span>}
+            <span className="inline-flex min-w-0 items-center gap-1.5">{virtual ? <Video className="size-3.5" /> : <MapPin className="size-3.5" />}<span className="truncate">{eventPlace(e)}</span></span>
+          </p>
+        </div>
+      </div>
+      {/* The stub, torn off along the dashed line */}
+      <div className="relative flex shrink-0 items-center gap-3 border-t-2 border-dashed border-white/35 px-5 py-4 sm:w-40 sm:flex-col sm:justify-center sm:border-t-0 sm:border-l-2 sm:py-5">
+        {ticket.ticketId && (
+          <span className="rounded-lg bg-white p-1.5">
+            <QRCodeSVG value={ticket.ticketId} size={68} level="M" bgColor="#FFFFFF" fgColor="#000000" />
+          </span>
+        )}
+        <span className="text-sm font-semibold">{ticket.status === "CheckedIn" ? "Checked in" : "Show ticket"}</span>
       </div>
     </Link>
   );
+}
+
+function EventRow({ event, hosting }: { event: Doc; hosting: boolean }) {
+  const start = eventStart(event);
+  const going = event.registeredCount || 0;
+  return (
+    <Link href={`/events/${event.id}`} className="group flex items-center gap-4 py-3.5 first:pt-0">
+      <DateBlock date={start} highlight={hosting} />
+      <div className="min-w-0 flex-1">
+        <h3 className="truncate font-semibold transition-colors group-hover:text-primary">{event.title}</h3>
+        <p className="truncate text-sm text-muted-foreground">
+          {[event.organizerName, start ? formatTime(start) : null, eventPlace(event)].filter(Boolean).join(" · ")}
+        </p>
+      </div>
+      {hosting ? (
+        <span className="hidden shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary sm:inline">You&apos;re hosting</span>
+      ) : going > 0 ? (
+        <span className="hidden shrink-0 text-sm text-muted-foreground sm:inline">{going} going</span>
+      ) : null}
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+    </Link>
+  );
+}
+
+function RowsSkeleton({ count = 3 }: { count?: number }) {
+  return (
+    <div className="space-y-3">
+      {Array.from({ length: count }, (_, i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-secondary" />)}
+    </div>
+  );
+}
+
+function timeAgo(d?: Date) {
+  if (!d) return "";
+  const s = Math.floor((Date.now() - d.getTime()) / 1000);
+  if (s < 60) return "Just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
