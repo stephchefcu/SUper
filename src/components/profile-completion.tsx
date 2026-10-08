@@ -11,7 +11,7 @@ export function ProfileCompletionCard({ score, href, onAction }: { score: number
       <div className="my-3 h-1.5 overflow-hidden rounded-full bg-background" role="progressbar" aria-valuenow={score} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completion">
         <div className="h-full rounded-full bg-primary transition-all duration-700" style={{ width: `${score}%` }} />
       </div>
-      <p className="text-sm text-muted-foreground">{score >= 60 ? "Add a few more details so projects can find you." : "Reach 60% to apply to Collabs."}</p>
+      <p className="text-sm text-muted-foreground">{score >= 60 ? "Add a few more details so projects can find you." : "Reach 60% to apply to “Looking for” posts."}</p>
       {href ? (
         <Link href={href} className={action}>Finish profile</Link>
       ) : (

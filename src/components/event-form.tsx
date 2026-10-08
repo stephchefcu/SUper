@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/search-select";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { query, where, doc, getDoc, getDocs, collectionGroup } from "firebase/firestore";
@@ -84,7 +85,11 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
       toast.error("Sign in first.");
       return;
     }
-    
+    if (!category) {
+      toast.error("Choose a category.");
+      document.getElementById("event-category")?.focus();
+      return;
+    }
     if (!toPlainText(description)) {
       toast.error("Add a description: what happens at the event and who it's for.");
       return;
@@ -173,18 +178,10 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
               </div>
               )}
               <div>
-                <label className="mb-2 block text-sm font-semibold">Category *</label>
-                <Select required value={category} onValueChange={val => setCategory(val || "")}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select a category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {/* Project Categories list; an older (retired) value on an edited event stays selectable */}
-                    {[...settings.projectCategories, ...(category && !settings.projectCategories.includes(category) ? [category] : [])].map(c => (
-                      <SelectItem key={c} value={c}>{c}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <label htmlFor="event-category" className="mb-2 block text-sm font-semibold">Category *</label>
+                {/* Project Categories list; an older (retired) value on an edited event stays selected */}
+                <SearchSelect id="event-category" value={category} onChange={setCategory}
+                  options={settings.projectCategories} placeholder="Type to search categories" />
               </div>
             </div>
             

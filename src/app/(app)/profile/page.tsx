@@ -11,7 +11,6 @@ import { DateBlock, eventPlace, eventStart, formatTime } from "@/components/even
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSettings } from "@/lib/useSettings";
 import { Shield, Share2, Settings, Bookmark, QrCode, ExternalLink, Pencil } from "lucide-react";
 import Link from "next/link";
@@ -30,6 +29,7 @@ import { toast } from "sonner";
 import { stripMarkdown } from "@/lib/text";
 import { errorText } from "@/lib/errors";
 import { profileLinkHref } from "@/lib/links";
+import { SearchSelect, SearchMultiSelect } from "@/components/search-select";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -51,7 +51,7 @@ export default function ProfilePage() {
   const [bio, setBio] = useState("");
   const [intendedMajor, setIntendedMajor] = useState("");
   const [dreamUni, setDreamUni] = useState("");
-  const [skillsStr, setSkillsStr] = useState("");
+  const [skills, setSkills] = useState<string[]>([]);
   const [languagesStr, setLanguagesStr] = useState("");
   // Structured social links (the only place contact handles are allowed; no DMs in SUper)
   const [links, setLinks] = useState({ linkedin: "", github: "", instagram: "", telegram: "" });
@@ -108,7 +108,7 @@ export default function ProfilePage() {
       setBio(userData.bio || "");
       setIntendedMajor(userData.intendedMajor || "");
       setDreamUni(userData.dreamUniversity || "");
-      setSkillsStr((userData.skills || []).join(", "));
+      setSkills(Array.isArray(userData.skills) ? userData.skills : []);
       setLanguagesStr((userData.languages || []).join(", "));
       setLinks({
         linkedin: userData.externalLinks?.linkedin || "",
@@ -208,7 +208,7 @@ export default function ProfilePage() {
         avatarUrl,
         intendedMajor: intendedMajor === "none" ? "" : intendedMajor,
         dreamUniversity: dreamUni === "none" ? "" : dreamUni,
-        skills: skillsStr.split(",").map(s => s.trim()).filter(Boolean),
+        skills,
         languages: languagesStr.split(",").map(s => s.trim()).filter(Boolean),
         externalLinks: links
       });
@@ -411,29 +411,19 @@ export default function ProfilePage() {
             <SectionTitle title="Studies and skills" className="mb-0" />
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <label className={label}>Intended major</label>
-                <Select value={intendedMajor} onValueChange={val => setIntendedMajor(val ?? "")}>
-                  <SelectTrigger className="w-full"><SelectValue placeholder="Select major" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Undecided</SelectItem>
-                    {settings.majors.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <label htmlFor="profile-major" className={label}>Intended major</label>
+                <SearchSelect id="profile-major" value={intendedMajor === "none" ? "" : intendedMajor} onChange={setIntendedMajor}
+                  options={settings.majors} placeholder="Type to search, or leave empty if undecided" />
               </div>
               <div className="space-y-2">
-                <label className={label}>Dream university</label>
-                <Select value={dreamUni} onValueChange={val => setDreamUni(val ?? "")}>
-                  <SelectTrigger className="w-full"><SelectValue placeholder="Select university" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Undecided</SelectItem>
-                    {settings.universities.map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <label htmlFor="profile-university" className={label}>Dream university</label>
+                <SearchSelect id="profile-university" value={dreamUni === "none" ? "" : dreamUni} onChange={setDreamUni}
+                  options={settings.universities} placeholder="Type to search, or leave empty if undecided" />
               </div>
-              <div className="space-y-2">
-                <label className={label}>Skills</label>
-                <Input value={skillsStr} onChange={e=>setSkillsStr(e.target.value)} placeholder="Python, React, UI design" />
-                <p className="text-xs text-muted-foreground">Separate them with commas.</p>
+              <div className="space-y-2 md:col-span-2">
+                <label htmlFor="profile-skills" className={label}>Skills</label>
+                <SearchMultiSelect id="profile-skills" values={skills} onChange={setSkills} options={settings.skills}
+                  max={30} allowCustom placeholder={skills.length ? "Add another" : "Type a skill, e.g. Python"} />
               </div>
               <div className="space-y-2">
                 <label className={label}>Languages</label>
@@ -446,7 +436,7 @@ export default function ProfilePage() {
           <section className="space-y-4">
             <div>
               <SectionTitle title="Links" className="mb-1" />
-              <p className="text-sm text-muted-foreground">How students reach you after a Collab is accepted. A full link or just your handle.</p>
+              <p className="text-sm text-muted-foreground">How students reach you after you accept them on a “Looking for” post. A full link or just your handle.</p>
             </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {([
@@ -469,7 +459,7 @@ export default function ProfilePage() {
               {([
                 ["eventReminders", "Event reminders", "24 hours and 1 hour before events you registered for."],
                 ["applicationUpdates", "Application updates", "When a project accepts or declines your role application."],
-                ["collabRequests", "Collab requests", "When someone applies to one of your Collabs."],
+                ["collabRequests", "Applications to your posts", "When someone applies to one of your “Looking for” posts."],
                 ["mentions", "Mentions", "When someone @mentions you in a post or comment."],
                 ["comments", "Comments and replies", "When someone comments on your post or replies to your comment."],
               ] as const).map(([key, name, hint]) => (

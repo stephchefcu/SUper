@@ -36,7 +36,8 @@ const PostUpdateContext = createContext<(id: string, changes: Partial<PostData>)
 
 export default function CommunityPage() {
   const { user } = useAuth();
-  const [activeSort, setActiveSort] = useState("trending");
+  // Latest first: with a small community, Trending keeps the same early posts on top.
+  const [activeSort, setActiveSort] = useState("latest");
   const [activeTab, setActiveTab] = useState("all");
   const [posts, setPosts] = useState<PostData[]>([]);
   const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot | null>(null);
@@ -190,19 +191,19 @@ export default function CommunityPage() {
 
   return (
     <div className="relative mx-auto max-w-2xl space-y-6">
-      <PageHeader title="Community" description="Moments, Collabs and SUgrams from students and projects." />
+      <PageHeader title="Community" description="Moments, Looking for posts and SUgrams from students and projects." />
 
       {/* Share something: opens the composer, already on the type you picked */}
       <div className="flex items-center gap-3 rounded-2xl border border-border p-2.5 pl-3.5">
         <PersonAvatar name={user?.displayName || user?.username} src={user?.photoURL} size={36} />
         <button type="button" onClick={() => setComposer({ open: true, type: "Moment" })}
           className="min-w-0 flex-1 truncate py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground">
-          Share a moment, start a Collab or ask something…
+          Share a moment, find teammates or ask something…
         </button>
         <div className="hidden items-center gap-0.5 sm:flex">
-          {([["Moment", ImageIcon], ["Collab", Users], ["SUgram", MessageSquare]] as const).map(([type, Icon]) => (
+          {([["Moment", "Moment", ImageIcon], ["Collab", "Looking for", Users], ["SUgram", "SUgram", MessageSquare]] as const).map(([type, name, Icon]) => (
             <Button key={type} variant="ghost" size="sm" onClick={() => setComposer({ open: true, type })} className="text-muted-foreground hover:text-foreground">
-              <Icon data-icon="inline-start" /> {type}
+              <Icon data-icon="inline-start" /> {name}
             </Button>
           ))}
         </div>
@@ -211,14 +212,14 @@ export default function CommunityPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <FilterChips label="Show" value={activeTab} onChange={setActiveTab} options={[
           { value: "foryou", label: "For you" }, { value: "all", label: "Everything" },
-          { value: "Moment", label: "Moments" }, { value: "Collab", label: "Collabs" }, { value: "SUgram", label: "SUgrams" },
+          { value: "Moment", label: "Moments" }, { value: "Collab", label: "Looking for" }, { value: "SUgram", label: "SUgrams" },
         ]} />
         {/* For You is ranked by forYouScore, so it has no sort */}
         {activeTab !== "foryou" && (
           <Tabs value={activeSort} onValueChange={(v) => setActiveSort(String(v))}>
             <TabsList>
-              <TabsTrigger value="trending">Trending</TabsTrigger>
               <TabsTrigger value="latest">Latest</TabsTrigger>
+              <TabsTrigger value="trending">Trending</TabsTrigger>
             </TabsList>
           </Tabs>
         )}
@@ -299,13 +300,13 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
   const hoursLeft = post.expiresAt ? Math.max(0, Math.round((post.expiresAt.toDate().getTime() - Date.now()) / 3600e3)) : null;
 
   const handleClose = async () => {
-    if (!await confirmAction({ title: "Close this Collab?", description: "No new applications will come in. You can still review the ones you have.", confirmLabel: "Close Collab", destructive: true })) return;
+    if (!await confirmAction({ title: "Close this post?", description: "No new applications will come in. You can still review the ones you have.", confirmLabel: "Close post", destructive: true })) return;
     try {
       await httpsCallable(functions, "closeCollab")({ postId: post.id });
       updatePost(post.id, { collabStatus: "Closed" });
-      toast.success("Collab closed.");
+      toast.success("Post closed.");
     } catch (e) {
-      toast.error(errorText(e, "Could not close the Collab."));
+      toast.error(errorText(e, "Could not close the post."));
     }
   };
 
@@ -314,7 +315,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
 
     // Hint only; applyToCollab enforces the 60% gate with the server-computed profileCompletion
     if ((user?.userData?.profileCompletion || 0) < 60) {
-      return toast.error("Complete your profile to at least 60% to apply for Collabs!");
+      return toast.error("Complete your profile to at least 60% to apply to “Looking for” posts.");
     }
 
     setApplying(true);
@@ -359,7 +360,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
     <article className="py-6 first:pt-0">
       <PostHeader post={post} onFlag={onFlag} />
       <div className="mt-3 rounded-2xl border border-border p-5">
-      <p className="text-xs font-bold tracking-wider text-primary uppercase">Collab</p>
+      <p className="text-xs font-bold tracking-wider text-primary uppercase">Looking for</p>
       <div className="mt-1.5 mb-4">
         <h3 className="mb-2 font-brand text-xl leading-tight font-bold tracking-tight">{post.title}</h3>
         <p className="whitespace-pre-wrap text-foreground/80"><MentionText text={post.content} /></p>
@@ -384,7 +385,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
         {isAuthor ? (
           <div className="flex flex-wrap gap-2">
           {status === "Open" && (
-            <Button variant="outline" onClick={handleClose}>Close Collab</Button>
+            <Button variant="outline" onClick={handleClose}>Close post</Button>
           )}
           <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
             <DialogTrigger render={<Button onClick={loadApplicants}>
@@ -520,7 +521,7 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
           )}
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          {post.postType}{post.createdAt?.toDate ? ` · ${timeAgo(post.createdAt.toDate())}` : ""}
+          {post.postType === "Collab" ? "Looking for" : post.postType}{post.createdAt?.toDate ? ` · ${timeAgo(post.createdAt.toDate())}` : ""}
         </p>
         {post.isQuarantined && (
           <p className="mt-1 text-xs font-semibold text-primary">Pending safety review. Only you can see it for now.</p>
@@ -904,9 +905,9 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
 
   const label = "text-sm font-semibold";
   const TYPES = [
-    { value: "Moment", icon: ImageIcon, hint: "Photos from something you did" },
-    { value: "Collab", icon: Users, hint: "Find people for a project" },
-    { value: "SUgram", icon: MessageSquare, hint: "Ask or discuss something" },
+    { value: "Moment", name: "Moment", icon: ImageIcon, hint: "Photos from something you did" },
+    { value: "Collab", name: "Looking for", icon: Users, hint: "Find people for a project" },
+    { value: "SUgram", name: "SUgram", icon: MessageSquare, hint: "Ask or discuss something" },
   ];
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -916,11 +917,11 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
         </DialogHeader>
         <div className="space-y-5 pt-1">
           <div role="radiogroup" aria-label="Type" className="grid grid-cols-3 gap-2">
-            {TYPES.map(({ value, icon: Icon, hint }) => (
+            {TYPES.map(({ value, name, icon: Icon, hint }) => (
               <button key={value} type="button" role="radio" aria-checked={postType === value} onClick={() => setPostType(value)}
                 className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors ${postType === value ? "border-primary bg-primary/5" : "border-border hover:border-foreground/30"}`}>
                 <Icon className={`size-5 ${postType === value ? "text-primary" : "text-muted-foreground"}`} />
-                <span className="text-sm font-semibold">{value}</span>
+                <span className="text-sm font-semibold">{name}</span>
                 <span className="hidden text-xs leading-snug text-muted-foreground sm:block">{hint}</span>
               </button>
             ))}
@@ -949,7 +950,7 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
 
             {postType === "Collab" && (
               <>
-                <Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="What do you need? e.g. A designer for our app" aria-label="Collab title" />
+                <Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="What are you looking for? e.g. A designer for our app" aria-label="Title" />
                 <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Details: the project, the work, the time it takes…" className="min-h-[100px] resize-none" />
                 <Input value={tagsStr} onChange={e=>setTagsStr(e.target.value)} placeholder="Skills you need, comma separated" aria-label="Skills" />
                 <div className="flex items-center gap-3">

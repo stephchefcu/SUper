@@ -256,10 +256,10 @@ function ChatInterface() {
   const joinProject = async (projectId: string) => {
     try {
       await httpsCallable(functions, "joinProject")({ projectId });
-      toast.success("Joined the project!");
+      toast.success("Request sent. The project's Leaders will accept or decline it.");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
-      toast.error(errorText(err, "Could not join the project."));
+      toast.error(errorText(err, "Could not send the request."));
     }
   };
 
@@ -508,7 +508,7 @@ function ChatInterface() {
                         <Link href={`/projects/${card.id}`} className="block truncate font-semibold hover:underline">{card.name}</Link>
                         <p className="truncate text-xs text-muted-foreground">{card.category}</p>
                       </div>
-                      <Button size="sm" onClick={() => joinProject(card.id)}>Join</Button>
+                      <Button size="sm" onClick={() => joinProject(card.id)}>Ask to join</Button>
                     </div>
                   ))}
                 </div>
