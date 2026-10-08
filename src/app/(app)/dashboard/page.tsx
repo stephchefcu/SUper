@@ -183,7 +183,7 @@ export default function DashboardPage() {
               <div className="my-3 h-1.5 overflow-hidden rounded-full bg-background" role="progressbar" aria-valuenow={completion} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completion">
                 <div className="h-full rounded-full bg-primary" style={{ width: `${completion}%` }} />
               </div>
-              <p className="text-sm text-muted-foreground">{completion >= 60 ? "Add a few more details so projects can find you." : "Reach 60% to apply to Collabs."}</p>
+              <p className="text-sm text-muted-foreground">{completion >= 60 ? "Add a few more details so projects can find you." : "Reach 60% to apply to “Looking for” posts."}</p>
               <Link href="/profile" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Finish profile</Link>
             </section>
           )}

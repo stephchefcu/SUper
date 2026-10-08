@@ -399,7 +399,7 @@ export default function ProfilePage() {
             <div className="bg-secondary/50 rounded-3xl p-8 text-center border border-border border-dashed">
                <FileText className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
                <h3 className="font-bold text-xl">Your Private Vault is empty</h3>
-               <p className="text-muted-foreground mt-2 max-w-md mx-auto">Saved MindSpark AI Reports and bookmarked Collabs will appear here.</p>
+               <p className="text-muted-foreground mt-2 max-w-md mx-auto">Saved MindSpark AI Reports and bookmarked posts will appear here.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -448,7 +448,7 @@ export default function ProfilePage() {
                   {([
                     ["eventReminders", "Event reminders", "24 hours and 1 hour before events you registered for."],
                     ["applicationUpdates", "Application updates", "When a project accepts or declines your role application."],
-                    ["collabRequests", "Collab requests", "When someone applies to one of your Collabs."],
+                    ["collabRequests", "Applications to your posts", "When someone applies to one of your “Looking for” posts."],
                     ["mentions", "Mentions", "When someone @mentions you in a post or comment."],
                     ["comments", "Comments and replies", "When someone comments on your post or replies to your comment."],
                   ] as const).map(([key, label, hint]) => (
@@ -510,7 +510,7 @@ export default function ProfilePage() {
 
           <section className="space-y-4">
             <h3 className="font-bold text-xl border-b border-border pb-4">Links</h3>
-            <p className="text-sm text-muted-foreground">How students reach you after a Collab is accepted. A full link or just your handle.</p>
+            <p className="text-sm text-muted-foreground">How students reach you after you accept them on a “Looking for” post. A full link or just your handle.</p>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {([
                 ["telegram", "Telegram", "@username"],

@@ -34,7 +34,7 @@ export function AuthShell({ title, subtitle, children, footer = true }: {
         <Link href="/" aria-label="SUper home" className={`text-[clamp(5rem,9vw,9rem)] leading-[0.9] ${WORDMARK_CLASS}`}>SUper</Link>
         <div className="max-w-md space-y-4">
           <p className={`text-3xl leading-tight xl:text-4xl ${WORDMARK_CLASS} tracking-[-0.035em]`}>Extracurriculars, reimagined.</p>
-          <p className="text-lg text-white/80">Find projects, join events with a QR ticket, team up on Collabs and plan your path with MindSpark.</p>
+          <p className="text-lg text-white/80">Find projects, join events with a QR ticket, find teammates through Looking for posts and plan your path with MindSpark.</p>
           <div aria-hidden className="flex gap-3 pt-6">
             {PREVIEW.map((p) => (
               <div key={p.label} className={`w-36 rounded-2xl bg-white p-2 text-foreground shadow-xl shadow-black/20 ${p.tilt}`}>
