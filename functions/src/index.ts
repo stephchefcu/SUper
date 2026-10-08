@@ -1071,7 +1071,7 @@ export const decideCollabApplicant = functions.https.onCall(reported('decideColl
   await db.runTransaction(async (t) => {
     const [postSnap, appSnap, applicantAccount] = await Promise.all([t.get(postRef), t.get(applicantRef), t.get(accountRef(applicantId))]);
     const post = postSnap.data();
-    if (!post || post.postType !== 'Collab') throw new functions.https.HttpsError('not-found', 'Collab not found.');
+    if (!post || post.postType !== 'Collab') throw new functions.https.HttpsError('not-found', 'Post not found.');
     if (post.authorId !== uid) {
       throw new functions.https.HttpsError('permission-denied', 'Only the author can decide applicants.');
     }
@@ -1086,7 +1086,7 @@ export const decideCollabApplicant = functions.https.onCall(reported('decideColl
         receiverId: applicantId,
         senderId: uid,
         type: 'CollabAccepted',
-        message: `${author.fullName || 'The author'} accepted your Collab application! Say hi through their profile links.`,
+        message: `${author.fullName || 'The author'} accepted your application to their “Looking for” post! Say hi through their profile links.`,
         linkUrl: `/profile/${uid}`,
       }
       : {
@@ -1137,7 +1137,7 @@ export const onApplicantCreate = functions.firestore
       receiverId: post.authorId,
       senderId: context.params.userId,
       type: 'CollabRequest',
-      message: `Someone applied to your Collab: "${post.title || 'Collab'}"`,
+      message: `Someone applied to your “Looking for” post: "${post.title || 'Untitled'}"`,
       linkUrl: `/community?post=${context.params.postId}`,
     }));
     return null;
@@ -3218,9 +3218,9 @@ export const closeCollab = functions.https.onCall(reported('closeCollab', async 
   const postRef = db.collection('posts').doc(requireString(data?.postId, 'postId', 128));
   await db.runTransaction(async (t) => {
     const post = (await t.get(postRef)).data();
-    if (!post || post.isDeleted || post.postType !== 'Collab') throw new functions.https.HttpsError('not-found', 'Collab not found.');
-    if (post.authorId !== uid) throw new functions.https.HttpsError('permission-denied', 'Only the author can close this Collab.');
-    if (post.collabStatus !== 'Open') throw new functions.https.HttpsError('failed-precondition', 'This Collab is already closed.');
+    if (!post || post.isDeleted || post.postType !== 'Collab') throw new functions.https.HttpsError('not-found', 'Post not found.');
+    if (post.authorId !== uid) throw new functions.https.HttpsError('permission-denied', 'Only the author can close this post.');
+    if (post.collabStatus !== 'Open') throw new functions.https.HttpsError('failed-precondition', 'This post is already closed.');
     // Pending applicants can still be reviewed after closing.
     t.update(postRef, { collabStatus: 'Closed', closedAt: FieldValue.serverTimestamp(), trendingScore: FieldValue.delete() });
   });
@@ -3307,19 +3307,19 @@ export const applyToCollab = functions.https.onCall(reported('applyToCollab', as
     const [postSnap, applicantSnap, userSnap] = await Promise.all([t.get(postRef), t.get(applicantRef), t.get(userRef)]);
     const post = postSnap.data();
     if (!post || post.isDeleted || post.postType !== 'Collab') {
-      throw new functions.https.HttpsError('not-found', 'Collab not found.');
+      throw new functions.https.HttpsError('not-found', 'Post not found.');
     }
     if (post.authorId === uid) {
-      throw new functions.https.HttpsError('failed-precondition', 'You cannot apply to your own Collab.');
+      throw new functions.https.HttpsError('failed-precondition', 'You cannot apply to your own post.');
     }
     if (post.collabStatus !== 'Open' || (post.expiresAt && post.expiresAt.toMillis() < Date.now())) {
-      throw new functions.https.HttpsError('failed-precondition', 'This Collab is closed.');
+      throw new functions.https.HttpsError('failed-precondition', 'This post is closed.');
     }
     if ((userSnap.data()?.profileCompletion || 0) < 60) {
       throw new functions.https.HttpsError('failed-precondition', 'Complete at least 60% of your profile to apply.');
     }
     if (applicantSnap.exists) {
-      throw new functions.https.HttpsError('already-exists', 'You already applied to this Collab.');
+      throw new functions.https.HttpsError('already-exists', 'You already applied to this post.');
     }
     t.set(applicantRef, {
       userId: uid,

@@ -33,7 +33,8 @@ const PostUpdateContext = createContext<(id: string, changes: Partial<PostData>)
 
 export default function CommunityPage() {
   const { user } = useAuth();
-  const [activeSort, setActiveSort] = useState("trending");
+  // Latest first: with a small community, Trending keeps the same early posts on top.
+  const [activeSort, setActiveSort] = useState("latest");
   const [activeTab, setActiveTab] = useState("all");
   const [posts, setPosts] = useState<PostData[]>([]);
   const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot | null>(null);
@@ -187,23 +188,23 @@ export default function CommunityPage() {
     <div className="relative mx-auto max-w-6xl space-y-6 *:max-w-2xl">
       <PageHeader
         title="Community"
-        description="Moments, Collabs and SUgrams from students and projects."
+        description="Moments, Looking for posts and SUgrams from students and projects."
         actions={
           /* For You is ranked by forYouScore, so the sort toggle is hidden there */
           <div className={`flex rounded-xl bg-muted p-1 ${activeTab === "foryou" ? "invisible" : ""}`}>
-            <button
-              onClick={() => setActiveSort("trending")}
-              aria-pressed={activeSort === "trending"}
-              className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${activeSort === "trending" ? "bg-background text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              Trending
-            </button>
             <button
               onClick={() => setActiveSort("latest")}
               aria-pressed={activeSort === "latest"}
               className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${activeSort === "latest" ? "bg-background text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
             >
               Latest
+            </button>
+            <button
+              onClick={() => setActiveSort("trending")}
+              aria-pressed={activeSort === "trending"}
+              className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${activeSort === "trending" ? "bg-background text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              Trending
             </button>
           </div>
         }
@@ -221,7 +222,7 @@ export default function CommunityPage() {
             Moments
           </TabsTrigger>
           <TabsTrigger value="Collab" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
-            Collabs
+            Looking for
           </TabsTrigger>
           <TabsTrigger value="SUgram" className="h-9 flex-none snap-start rounded-full border border-border bg-background px-4 hover:bg-muted data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
             SUgram
@@ -289,13 +290,13 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
   const hoursLeft = post.expiresAt ? Math.max(0, Math.round((post.expiresAt.toDate().getTime() - Date.now()) / 3600e3)) : null;
 
   const handleClose = async () => {
-    if (!await confirmAction({ title: "Close this Collab?", description: "No new applications will come in. You can still review the ones you have.", confirmLabel: "Close Collab", destructive: true })) return;
+    if (!await confirmAction({ title: "Close this post?", description: "No new applications will come in. You can still review the ones you have.", confirmLabel: "Close post", destructive: true })) return;
     try {
       await httpsCallable(functions, "closeCollab")({ postId: post.id });
       updatePost(post.id, { collabStatus: "Closed" });
-      toast.success("Collab closed.");
+      toast.success("Post closed.");
     } catch (e) {
-      toast.error(errorText(e, "Could not close the Collab."));
+      toast.error(errorText(e, "Could not close the post."));
     }
   };
 
@@ -304,7 +305,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
 
     // Hint only; applyToCollab enforces the 60% gate with the server-computed profileCompletion
     if ((user?.userData?.profileCompletion || 0) < 60) {
-      return toast.error("Complete your profile to at least 60% to apply for Collabs!");
+      return toast.error("Complete your profile to at least 60% to apply to “Looking for” posts.");
     }
 
     setApplying(true);
@@ -372,7 +373,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
         {isAuthor ? (
           <div className="flex flex-wrap gap-2">
           {status === "Open" && (
-            <Button variant="outline" onClick={handleClose}>Close Collab</Button>
+            <Button variant="outline" onClick={handleClose}>Close post</Button>
           )}
           <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
             <DialogTrigger render={<Button onClick={loadApplicants}>
@@ -511,7 +512,7 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
             <Badge variant="secondary" className="h-5 px-2 text-[11px] text-muted-foreground">Leads {post.authorLeaderOf}</Badge>
           )}
         </div>
-        <p className="mt-0.5 text-xs text-muted-foreground">{post.postType}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{post.postType === "Collab" ? "Looking for" : post.postType}</p>
         {post.isQuarantined && (
           <p className="text-xs font-bold text-primary mt-1">Post pending safety review. Only you can see it for now.</p>
         )}
@@ -935,7 +936,7 @@ function CreatePostModal() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Moment">Moment</SelectItem>
-                  <SelectItem value="Collab">Collab</SelectItem>
+                  <SelectItem value="Collab">Looking for</SelectItem>
                   <SelectItem value="SUgram">SUgram</SelectItem>
                 </SelectContent>
               </Select>
@@ -952,7 +953,7 @@ function CreatePostModal() {
 
             {postType === "Collab" && (
               <>
-                <Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Collab title, e.g. Need a designer" />
+                <Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="What are you looking for? e.g. A designer for our app" />
                 <Input value={tagsStr} onChange={e=>setTagsStr(e.target.value)} placeholder="Skills you need, comma separated" />
                 <div className="flex items-center gap-4">
                   <label className="text-sm font-bold w-24">Expires in:</label>
