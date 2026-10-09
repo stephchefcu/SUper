@@ -325,12 +325,12 @@ function FeedPost({ post, onVote, onFlag }: { post: PostData, onVote: (d: number
 
 function MomentCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: number) => void, onFlag: () => void }) {
   return (
-    <article className="space-y-3 py-6 first:pt-0">
+    <article className="space-y-2.5 py-4 first:pt-0">
       <PostHeader post={post} onFlag={onFlag} />
-      {post.content && <p className="whitespace-pre-wrap"><MentionText text={post.content} /></p>}
+      {post.content && <ClampedText text={post.content} lines={3} />}
       {post.media && post.media.length > 0 && (
-        <div className="overflow-hidden rounded-2xl">
-          <MediaCarousel media={post.media} />
+        <div className="max-w-sm overflow-hidden rounded-2xl">
+          <MediaCarousel media={post.media} sizes="384px" />
         </div>
       )}
       <PostActions post={post} onVote={onVote} />
@@ -414,24 +414,24 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
   };
 
   return (
-    <article className="py-6 first:pt-0">
+    <article className="py-4 first:pt-0">
       <PostHeader post={post} onFlag={onFlag} />
-      <div className="mt-3 rounded-2xl border border-border p-5">
+      <div className="mt-2.5 rounded-2xl border border-border p-4">
       <p className="text-xs font-bold tracking-wider text-primary uppercase">Looking for</p>
-      <div className="mt-1.5 mb-4">
-        <h3 className="mb-2 font-brand text-xl leading-tight font-bold tracking-tight">{post.title}</h3>
-        <p className="whitespace-pre-wrap text-foreground/80"><MentionText text={post.content} /></p>
+      <div className="mt-1 mb-3">
+        <h3 className="mb-1 font-brand text-lg leading-tight font-bold tracking-tight">{post.title}</h3>
+        <ClampedText text={post.content} lines={3} className="text-sm text-foreground/80" />
       </div>
 
       {post.tags && post.tags.length > 0 && (
-        <div className="mb-4 flex flex-wrap gap-1.5">
+        <div className="mb-3 flex flex-wrap gap-1.5">
           {post.tags.map((tag: string) => (
-            <span key={tag} className="rounded-full bg-secondary px-3 py-1 text-sm font-medium">{tag}</span>
+            <span key={tag} className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium">{tag}</span>
           ))}
         </div>
       )}
 
-      <div className="flex flex-col justify-between gap-4 border-t border-border pt-4 md:flex-row md:items-center">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
         <div className={`flex items-center gap-2 text-sm font-semibold ${status === "Open" && hoursLeft !== null && hoursLeft < 6 ? "text-destructive" : status === "Open" ? "text-foreground" : "text-muted-foreground"}`}>
           <Clock className="w-4 h-4" />
           {status === "Open"
@@ -442,11 +442,11 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
         {isAuthor ? (
           <div className="flex flex-wrap gap-2">
           {status === "Open" && (
-            <Button variant="outline" onClick={handleClose}>Close post</Button>
+            <Button size="sm" variant="outline" onClick={handleClose}>Close post</Button>
           )}
           <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
-            <DialogTrigger render={<Button onClick={loadApplicants}>
-                <Users className="w-4 h-4 mr-2" /> Review applicants
+            <DialogTrigger render={<Button size="sm" onClick={loadApplicants}>
+                <Users data-icon="inline-start" /> Review applicants
               </Button>} />
             <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-md">
               <DialogHeader>
@@ -481,7 +481,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
           </div>
         ) : (
           <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-            <DialogTrigger render={<Button disabled={status !== "Open"} className="disabled:opacity-50">
+            <DialogTrigger render={<Button size="sm" disabled={status !== "Open"} className="disabled:opacity-50">
                 {status === "Open" ? "I'm interested" : "Closed"}
               </Button>} />
             <DialogContent className="sm:max-w-md">
@@ -512,9 +512,9 @@ function SUgramCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
   const netScore = (post.upvotes || 0) - (post.downvotes || 0);
 
   return (
-    <article className="space-y-3 py-6 first:pt-0">
+    <article className="space-y-2 py-4 first:pt-0">
       <PostHeader post={post} onFlag={onFlag} />
-      <p className="text-[15px] whitespace-pre-wrap"><MentionText text={post.content} /></p>
+      <ClampedText text={post.content} lines={4} className="text-[15px]" />
       <div className="flex items-center gap-2">
         <div className="flex items-center gap-0.5 rounded-full bg-secondary p-0.5">
           <Button variant="ghost" size="icon" aria-label="Upvote" aria-pressed={myVote === 1} onClick={() => onVote(1)} className={`size-8 rounded-full hover:bg-background btn-spring ${myVote === 1 ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
@@ -559,8 +559,8 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   return (
     <div className="flex items-center gap-3">
       {isProject
-        ? <ProjectLogo project={{ name: post.authorName, logoUrl: post.authorAvatar }} size={40} />
-        : <PersonAvatar name={post.authorName} src={post.authorAvatar} size={40} />}
+        ? <ProjectLogo project={{ name: post.authorName, logoUrl: post.authorAvatar }} size={34} />
+        : <PersonAvatar name={post.authorName} src={post.authorAvatar} size={34} />}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {post.authorType === "User" && post.authorName !== "Deleted user" ? (
@@ -619,6 +619,29 @@ function DeepLinkedPost() {
       .catch(() => toast.error("That post is not available."));
   }, []);
   return post ? <SinglePostModal key={post.id} post={post} defaultOpen /> : null;
+}
+
+// Long text cut to a few lines with "Show more", so one long post doesn't fill the screen.
+function ClampedText({ text, lines, className = "" }: { text?: string; lines: 3 | 4; className?: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (el && !expanded) setOverflows(el.scrollHeight > el.clientHeight + 1);
+  }, [text, expanded]);
+  return (
+    <div>
+      <p ref={ref} className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${expanded ? "" : lines === 3 ? "line-clamp-3" : "line-clamp-4"} ${className}`}>
+        <MentionText text={text} />
+      </p>
+      {(overflows || expanded) && (
+        <button type="button" onClick={() => setExpanded((e) => !e)} className="mt-0.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
+          {expanded ? "Show less" : "Show more"}
+        </button>
+      )}
+    </div>
+  );
 }
 
 // @handle -> link to the vanity profile URL (Flow: @Mentions, 4. Rich Text Rendering). Same charset as
