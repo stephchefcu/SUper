@@ -8,6 +8,12 @@ export interface SearchResult {
   type: "project" | "event" | "user";
   title: string;
   subtitle?: string;
+  /** Logo, cover or avatar, when there is one. */
+  image?: string | null;
+  /** Projects and events: their category (picks the color of the art without a picture). */
+  category?: string;
+  /** Events: when they start. */
+  startMs?: number;
 }
 
 const PER_TYPE = 5;
@@ -30,11 +36,15 @@ async function firestoreSearch(text: string): Promise<SearchResult[]> {
     getDocs(query(collection(db, "users"), ...prefix("username", lower), limit(PER_TYPE * 2))),
   ]);
   return [
-    ...projects.docs.map(d => ({ id: d.id, type: "project" as const, title: d.data().name, subtitle: d.data().category })),
+    ...projects.docs.map(d => ({ id: d.id, type: "project" as const, title: d.data().name, subtitle: d.data().category,
+      image: d.data().logoUrl || null, category: d.data().category })),
     ...events.docs.filter(d => d.data().status !== "Cancelled")
-      .map(d => ({ id: d.id, type: "event" as const, title: d.data().title, subtitle: d.data().location })),
+      .map(d => ({ id: d.id, type: "event" as const, title: d.data().title,
+        subtitle: d.data().locationType === "Virtual" ? "Online" : d.data().location,
+        image: d.data().coverImageUrl || null, category: d.data().category, startMs: d.data().startDateTime?.toMillis?.() })),
     ...users.docs.filter(d => !d.data().isSuspended && !d.data().isPendingDeletion && !d.data().isDeleted)
       .slice(0, PER_TYPE)
-      .map(d => ({ id: d.id, type: "user" as const, title: d.data().fullName || d.data().username, subtitle: `@${d.data().username}` })),
+      .map(d => ({ id: d.id, type: "user" as const, title: d.data().fullName || d.data().username, subtitle: `@${d.data().username}`,
+        image: d.data().avatarUrl || null })),
   ];
 }

@@ -15,7 +15,8 @@ import { useRouter } from "next/navigation";
 import { ImageUpload } from "@/components/image-upload";
 import { useSettings } from "@/lib/useSettings";
 import { confirmAction } from "@/components/app-dialogs";
-import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
+import { BackLink, PageHeader } from "@/components/page-header";
+import { FormSkeleton } from "@/components/skeletons";
 import { PersonAvatar } from "@/components/person-avatar";
 import { Switch } from "@/components/ui/switch";
 import { ReviewStatus } from "@/components/review-status";
@@ -247,7 +248,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
     }
   };
 
-  if (loading || !project) return <PageMessage>Loading project…</PageMessage>;
+  if (loading || !project) return <FormSkeleton />;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">

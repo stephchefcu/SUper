@@ -3,9 +3,9 @@ import { Inter, Unbounded } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const inter = Inter({ subsets: ["latin", "cyrillic"], variable: "--font-inter" });
 // The SUper wordmark, page titles, dates and scores (font-brand); everything you read is Inter.
-const brand = Unbounded({ subsets: ["latin"], weight: "700", variable: "--font-unbounded" });
+const brand = Unbounded({ subsets: ["latin", "cyrillic"], weight: "700", variable: "--font-unbounded" });
 
 const description = "Discover, build, and showcase your extracurricular portfolios.";
 

@@ -2,6 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
+import { InsightsSkeleton } from "@/components/skeletons";
 import { EventRow, InsightCard, StatTile } from "@/components/insights-charts";
 import { getProjectInsights, percent, type ProjectInsights } from "@/lib/insights";
 import { errorText } from "@/lib/errors";
@@ -16,7 +17,7 @@ export default function ProjectInsightsPage(props: { params: Promise<{ id: strin
   }, [params.id]);
 
   if (error) return <PageMessage>{error}</PageMessage>;
-  if (!data) return <PageMessage>Loading insights…</PageMessage>;
+  if (!data) return <InsightsSkeleton />;
 
   const now = Date.now();
   const past = data.events.filter((e) => e.startMs <= now);

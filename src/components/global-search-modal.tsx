@@ -2,17 +2,33 @@
 
 import { useEffect, useState, useRef } from "react";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
-import { Input } from "./ui/input";
-import { Search, Loader2 } from "lucide-react";
+import { Search, Loader2, CornerDownLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { searchAll, type SearchResult } from "@/lib/search";
+import { PersonAvatar } from "@/components/person-avatar";
+import { ProjectLogo } from "@/components/project-tile";
+import { CoverArt } from "@/components/event-card";
+import { StorageImage } from "@/components/storage-image";
 
+const GROUPS: { type: SearchResult["type"]; label: string }[] = [
+  { type: "user", label: "People" },
+  { type: "project", label: "Projects" },
+  { type: "event", label: "Events" },
+];
+
+const hrefFor = (r: SearchResult) => r.type === "project" ? `/projects/${r.id}` : r.type === "event" ? `/events/${r.id}` : `/profile/${r.id}`;
+
+// Search everything (Ctrl/Cmd+K or the top bar): results grouped into People, Projects and Events,
+// each with its picture; arrow keys move, Enter opens.
 export function GlobalSearchModal() {
   const [open, setOpen] = useState(false);
   const [queryText, setQueryText] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
+  const [searched, setSearched] = useState("");
   const [loading, setLoading] = useState(false);
+  const [active, setActive] = useState(0);
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -34,71 +50,129 @@ export function GlobalSearchModal() {
   const performSearch = async (q: string) => {
     if (!q.trim()) {
       setResults([]);
+      setSearched("");
       return;
     }
     setLoading(true);
     // Firestore search; never throws, so the page can't crash on search failure.
-    setResults(await searchAll(q));
+    const found = await searchAll(q);
+    setResults(found);
+    setSearched(q);
+    setActive(0);
     setLoading(false);
   };
 
   const handleQueryChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setQueryText(val);
-    
-    // 300ms Debounce
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      performSearch(val);
-    }, 300);
+    debounceRef.current = setTimeout(() => performSearch(val), 300);
   };
 
-  const handleSelect = (id: string, type: string) => {
+  // Results in the order they're shown (grouped), so arrow keys follow the screen.
+  const ordered = GROUPS.flatMap((g) => results.filter((r) => r.type === g.type));
+
+  const go = (r: SearchResult) => {
     setOpen(false);
-    if (type === "project") router.push(`/projects/${id}`);
-    else if (type === "event") router.push(`/events/${id}`);
-    else if (type === "user") router.push(`/profile/${id}`);
+    router.push(hrefFor(r));
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!ordered.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = (active + (e.key === "ArrowDown" ? 1 : -1) + ordered.length) % ordered.length;
+      setActive(next);
+      listRef.current?.querySelector(`[data-index="${next}"]`)?.scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      go(ordered[active]);
+    }
   };
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent showCloseButton={false} aria-describedby={undefined} className="top-[12vh] translate-y-0 gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-xl">
         <DialogTitle className="sr-only">Search</DialogTitle>
-        <div className="flex items-center px-4 py-4 border-b border-border">
-          <Search className="mr-3 size-5 shrink-0 text-muted-foreground" />
-          <Input 
+        <div className="flex items-center gap-3 border-b border-border px-4 py-3.5">
+          {loading ? <Loader2 className="size-5 shrink-0 animate-spin text-muted-foreground" /> : <Search className="size-5 shrink-0 text-muted-foreground" />}
+          <input
             autoFocus
             value={queryText}
             onChange={handleQueryChange}
-            placeholder="Search projects, events, or people…" 
-            className="flex-1 border-0 bg-transparent text-lg focus-visible:ring-0 shadow-none px-0" 
+            onKeyDown={onKeyDown}
+            placeholder="Search people, projects, events"
+            aria-label="Search"
+            role="combobox"
+            aria-expanded={ordered.length > 0}
+            aria-controls="search-results"
+            aria-activedescendant={ordered.length ? `search-result-${active}` : undefined}
+            className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
           />
-          {loading && <Loader2 className="w-5 h-5 animate-spin text-muted-foreground mr-2" />}
-          <kbd className="hidden sm:inline-flex items-center gap-1 ml-3 rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-            ESC
-          </kbd>
+          <kbd className="hidden rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground sm:inline-flex">Esc</kbd>
         </div>
-        
-        {results.length > 0 && (
-          <div className="max-h-[300px] overflow-y-auto p-2">
-            {results.map(r => (
-              <button
-                key={`${r.type}-${r.id}`}
-                onClick={() => handleSelect(r.id, r.type)}
-                className="w-full cursor-pointer rounded-xl p-3 text-left transition-colors hover:bg-muted"
-              >
-                <p className="font-semibold">{r.title}</p>
-                <p className="text-xs text-muted-foreground"><span className="capitalize">{r.type}</span>{r.subtitle ? ` · ${r.subtitle}` : ""}</p>
-              </button>
-            ))}
+
+        {ordered.length > 0 ? (
+          <div ref={listRef} id="search-results" role="listbox" className="max-h-[60vh] overflow-y-auto p-2">
+            {GROUPS.map((g) => {
+              const items = results.filter((r) => r.type === g.type);
+              if (!items.length) return null;
+              return (
+                <div key={g.type} className="pb-1">
+                  <p className="px-3 pt-2 pb-1 text-xs font-semibold text-muted-foreground">{g.label}</p>
+                  {items.map((r) => {
+                    const index = ordered.indexOf(r);
+                    const on = index === active;
+                    return (
+                      <button
+                        key={`${r.type}-${r.id}`}
+                        id={`search-result-${index}`}
+                        data-index={index}
+                        role="option"
+                        aria-selected={on}
+                        onMouseMove={() => setActive(index)}
+                        onClick={() => go(r)}
+                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${on ? "bg-muted" : ""}`}
+                      >
+                        <ResultPicture r={r} />
+                        <span className="min-w-0 flex-1 leading-tight">
+                          <span className="block truncate font-semibold">{r.title}</span>
+                          <span className="block truncate text-sm text-muted-foreground">{subtitle(r)}</span>
+                        </span>
+                        {on && <CornerDownLeft className="size-4 shrink-0 text-muted-foreground" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
           </div>
-        )}
-        {queryText && !loading && results.length === 0 && (
-          <div className="p-8 text-center text-muted-foreground font-bold">
-            No results found for &quot;{queryText}&quot;
+        ) : searched && !loading && queryText.trim() ? (
+          <div className="px-6 py-10 text-center">
+            <p className="font-semibold">Nothing found for &ldquo;{searched}&rdquo;</p>
+            <p className="mt-1 text-sm text-muted-foreground">Names and titles are matched from the start: try the first word, or a username.</p>
           </div>
-        )}
+        ) : !queryText.trim() ? (
+          <p className="px-6 py-8 text-center text-sm text-muted-foreground">Type a name, a username, a project or an event.</p>
+        ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function subtitle(r: SearchResult) {
+  if (r.type !== "event") return r.subtitle;
+  const when = r.startMs ? new Date(r.startMs).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) : "";
+  return [when, r.subtitle].filter(Boolean).join(" · ");
+}
+
+// A person's avatar, a project's logo, or an event's cover as a small square.
+function ResultPicture({ r }: { r: SearchResult }) {
+  if (r.type === "user") return <PersonAvatar name={r.title} src={r.image} size={40} />;
+  if (r.type === "project") return <ProjectLogo project={{ name: r.title, logoUrl: r.image, category: r.category }} size={40} />;
+  return (
+    <span className="relative size-10 shrink-0 overflow-hidden rounded-xl bg-secondary">
+      {r.image ? <StorageImage src={r.image} alt="" sizes="40px" /> : <CoverArt category={r.category} />}
+    </span>
   );
 }
