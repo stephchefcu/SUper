@@ -3,6 +3,7 @@ import { StorageImage } from "@/components/storage-image";
 import { MapPin, QrCode, Video } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { categoryStyle } from "@/lib/category-style";
+import { countryName } from "@/lib/countries";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type EventLike = { id: string; [key: string]: any };
@@ -24,8 +25,19 @@ export function formatTime(d: Date) {
   return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
+// "Room 204, Main Building · Tashkent" (the city only when the address doesn't already name it)
 export function eventPlace(event: EventLike) {
-  return event.locationType === "Virtual" ? "Online" : event.location || "Location to be announced";
+  if (event.locationType === "Virtual") return "Online";
+  const address: string = event.location || "";
+  const city: string = event.city || "";
+  if (!address) return city || "Location to be announced";
+  return city && !address.toLowerCase().includes(city.toLowerCase()) ? `${address} · ${city}` : address;
+}
+
+// "Tashkent, Uzbekistan", or "" for online events and ones saved before events had a city.
+export function eventCityCountry(event: EventLike) {
+  if (event.locationType === "Virtual") return "";
+  return [event.city, event.country ? countryName(event.country) : ""].filter(Boolean).join(", ");
 }
 
 // In place of a photo: the category's color with one word set huge (CODE, DEBATE, BUILD…), so a

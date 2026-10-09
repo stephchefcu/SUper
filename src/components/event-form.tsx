@@ -7,8 +7,8 @@ import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SearchSelect } from "@/components/search-select";
 import Link from "next/link";
-import { useState, useEffect } from "react";
-import { query, where, doc, getDoc, getDocs, collectionGroup } from "firebase/firestore";
+import { useState, useEffect, useMemo } from "react";
+import { query, where, doc, getDoc, getDocs, collection, collectionGroup, limit } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
@@ -18,6 +18,7 @@ import { useSettings } from "@/lib/useSettings";
 import { BackLink, PageHeader } from "@/components/page-header";
 import { toPlainText } from "@/components/rich-text";
 import { errorText } from "@/lib/errors";
+import { countryName, countryOptions } from "@/lib/countries";
 
 // View: Create Event Form. With editEventId it becomes the Edit Event form (Flow: Edit Event &
 // Re-approval): the host project is fixed and saving calls editEvent, which decides per field what
@@ -37,6 +38,12 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const [dateStr, setDateStr] = useState("");
   const [endDateStr, setEndDateStr] = useState("");
   const [location, setLocation] = useState("");
+  const [country, setCountry] = useState("");
+  const [city, setCity] = useState("");
+  // Cities other events in the chosen country already use, offered while typing so one city
+  // doesn't end up spelled three ways.
+  const [knownCities, setKnownCities] = useState<string[]>([]);
+  const countries = useMemo(countryOptions, []);
   const [description, setDescription] = useState("");
   const [capacity, setCapacity] = useState("");
   const [tags, setTags] = useState<string[]>([]);
@@ -76,8 +83,18 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
       setDescription(e.description || "");
       setCapacity(e.capacity ? String(e.capacity) : "");
       setTags(e.tags || []);
+      setCountry(e.country || "");
+      setCity(e.city || "");
     }).catch(console.error);
   }, [editEventId]);
+
+  useEffect(() => {
+    setKnownCities([]);
+    if (!country) return;
+    getDocs(query(collection(db, "events"), where("approvalStatus", "==", "Approved"), where("country", "==", country), limit(200)))
+      .then(snap => setKnownCities([...new Set(snap.docs.map(d => d.data().city as string).filter(Boolean))].sort()))
+      .catch(() => {});
+  }, [country]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,6 +105,10 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
     if (!category) {
       toast.error("Choose a category.");
       document.getElementById("event-category")?.focus();
+      return;
+    }
+    if (locationType === "physical" && (!country || !city.trim())) {
+      toast.error("Add the country and city, so students nearby can find it.");
       return;
     }
     if (!toPlainText(description)) {
@@ -109,6 +130,8 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
         endDateTime: new Date(endDateStr).getTime(),
         locationType: locationType === "virtual" ? "Virtual" : "Physical",
         location,
+        country: locationType === "physical" ? country : "",
+        city: locationType === "physical" ? city : "",
         description,
         capacity: capacity ? parseInt(capacity) : null,
         tags,
@@ -231,6 +254,23 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                 </button>
               </div>
             </div>
+
+            {locationType === "physical" && (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <label htmlFor="event-country" className="text-sm font-bold mb-2 block">Country *</label>
+                  <SearchSelect id="event-country" value={country ? countryName(country) : ""} placeholder="Type a country"
+                    onChange={name => setCountry(countries.find(c => c.name === name)?.code || "")} options={countries.map(c => c.name)} />
+                </div>
+                <div>
+                  <label htmlFor="event-city" className="text-sm font-bold mb-2 block">City *</label>
+                  <Input id="event-city" required maxLength={80} list="event-cities" value={city} onChange={e => setCity(e.target.value)} placeholder="e.g. Tashkent" />
+                  <datalist id="event-cities">
+                    {knownCities.map(c => <option key={c} value={c} />)}
+                  </datalist>
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="mb-2 block text-sm font-semibold">

@@ -75,6 +75,7 @@ function ChatInterface() {
   const agentType = searchParams.get("agent") || "activity"; // major, activity, uni
   const sessionId = searchParams.get("session");
   const handoffSessionId = searchParams.get("handoff");
+  const counselor = COUNSELORS[agentType as CounselorId] || COUNSELORS.activity;
 
   const { user } = useAuth();
   const helplines = useHelplines();
@@ -179,20 +180,33 @@ function ChatInterface() {
 
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
+  // The session being renamed, for the blur that can follow Enter or Escape (its handler still sees
+  // the old state).
+  const renaming = useRef<string | null>(null);
 
   const handleRenameSession = (e: React.MouseEvent, id: string, title: string) => {
     e.stopPropagation();
+    renaming.current = id;
     setEditingSessionId(id);
     setEditTitle(title);
   };
 
-  const submitRename = async (e: React.KeyboardEvent | React.FocusEvent, id: string) => {
+  // Enter or leaving the field saves, Escape cancels. The editor closes at once: the sessions
+  // listener shows the new title right away, so nothing waits for the server.
+  const submitRename = (e: React.KeyboardEvent | React.FocusEvent, id: string) => {
     e.stopPropagation();
-    if (e.type === "keydown" && (e as React.KeyboardEvent).key !== "Enter") return;
-    try {
-      await updateDoc(doc(db, "mindspark_sessions", id), { sessionTitle: (editTitle || "Untitled").slice(0, 200) });
-    } catch { /* keep the old title */ }
+    if (e.type === "keydown") {
+      const key = (e as React.KeyboardEvent).key;
+      if (key === "Escape") { renaming.current = null; setEditingSessionId(null); }
+      if (key !== "Enter") return;
+    }
+    if (renaming.current !== id) return;
+    renaming.current = null;
     setEditingSessionId(null);
+    const title = editTitle.trim().slice(0, 200);
+    if (!title || title === sessions.find(s => s.id === id)?.sessionTitle) return;
+    updateDoc(doc(db, "mindspark_sessions", id), { sessionTitle: title })
+      .catch(() => toast.error("Couldn't rename that chat."));
   };
 
   // A ref, not just state: two Enters in the same moment would both see isGenerating === false.
@@ -233,7 +247,7 @@ function ChatInterface() {
     } catch (error: any) {
       console.error(error);
       setInput(promptText);
-      toast.error(errorText(error, "Failed to connect to MindSpark."));
+      toast.error(errorText(error, `Couldn't reach ${counselor.name}. Try again.`));
     } finally {
       setPendingText(null);
       setIsGenerating(false);
@@ -324,15 +338,18 @@ function ChatInterface() {
       </Button>
     </div>
     <div className="flex-1 overflow-y-auto p-4 space-y-2">
-      <p className="mb-2 px-2 text-xs font-semibold text-muted-foreground">{PERSONA_NAMES[agentType] || "MindSpark"} sessions</p>
-      {counselorSessions.length === 0 && <p className="px-2 text-sm text-muted-foreground">No sessions with {PERSONA_NAMES[agentType] || "this counselor"} yet.</p>}
+      <p className="mb-2 px-2 text-xs font-semibold text-muted-foreground">{counselor.name} sessions</p>
+      {counselorSessions.length === 0 && <p className="px-2 text-sm text-muted-foreground">No sessions with {counselor.name} yet.</p>}
       {counselorSessions.map(s => (
         <div key={s.id} onClick={() => { setHistoryOpen(false); router.push(`/mindspark/chat?agent=${s.aiPersona}&session=${s.id}`); }} className={`group relative cursor-pointer rounded-xl p-3 transition-colors ${sessionId === s.id ? "bg-muted" : "hover:bg-muted/60"}`}>
           {editingSessionId === s.id ? (
             <input
               autoFocus
-              className="w-full rounded-md border border-border bg-background px-2 py-0.5 text-sm font-semibold outline-hidden"
+              aria-label="Chat name"
+              maxLength={200}
+              className="-mx-1.5 block w-[calc(100%+0.75rem)] rounded-md bg-card px-1.5 text-sm font-semibold outline-none ring-2 ring-primary/30"
               value={editTitle}
+              onFocus={e => e.target.select()}
               onChange={e => setEditTitle(e.target.value)}
               onKeyDown={e => submitRename(e, s.id)}
               onBlur={e => submitRename(e, s.id)}
@@ -342,7 +359,7 @@ function ChatInterface() {
             <p className="truncate pr-12 text-sm font-semibold">{s.sessionTitle}</p>
           )}
           <p className="text-xs text-muted-foreground truncate">{s.lastMessagePreview || <span>{PERSONA_NAMES[s.aiPersona] || "MindSpark"}</span>}</p>
-          <div className="absolute top-1/2 right-2 flex -translate-y-1/2 gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100">
+          <div className={`absolute top-1/2 right-2 -translate-y-1/2 gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100 ${editingSessionId === s.id ? "hidden" : "flex"}`}>
             <button onClick={(e) => handleRenameSession(e, s.id, s.sessionTitle)} className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-background hover:text-foreground" title="Rename">
               <Edit2 className="size-3.5" />
             </button>
@@ -356,7 +373,6 @@ function ChatInterface() {
     </>
   );
 
-  const counselor = COUNSELORS[agentType as CounselorId] || COUNSELORS.activity;
 
   return (
     <div className="mx-auto flex h-[calc(100dvh-11rem)] w-full max-w-7xl gap-6 md:h-[calc(100dvh-8rem)] md:pb-6">
@@ -383,7 +399,7 @@ function ChatInterface() {
                 {counselor.word}
               </div>
               <div className="min-w-0">
-                <h2 className="text-base leading-tight font-bold">{PERSONA_NAMES[agentType] || "MindSpark"}</h2>
+                <h2 className="text-base leading-tight font-bold">{counselor.name}</h2>
                 <p className="hidden max-w-48 truncate text-xs text-muted-foreground sm:block">
                   {sessions.find(s => s.id === sessionId)?.sessionTitle || "AI Counselor"}
                 </p>
@@ -397,7 +413,7 @@ function ChatInterface() {
             <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
               <DialogTrigger render={<Button variant="ghost" size="sm" className="md:hidden" aria-label="Sessions"><History data-icon="inline-start" /></Button>} />
               <DialogContent className="flex max-h-[80dvh] flex-col gap-0 overflow-hidden p-0 pt-10 sm:max-w-sm">
-                <DialogTitle className="sr-only">{PERSONA_NAMES[agentType] || "MindSpark"} sessions</DialogTitle>
+                <DialogTitle className="sr-only">{counselor.name} sessions</DialogTitle>
                 {sessionsPanel}
               </DialogContent>
             </Dialog>
@@ -468,7 +484,7 @@ function ChatInterface() {
               </div>
               <h3 className="mb-2 font-brand text-2xl font-bold tracking-tight">Hello, <span className="text-primary">{user?.displayName?.split(" ")[0] || "there"}</span></h3>
               <p className="mb-8 text-muted-foreground">
-                I&apos;m {PERSONA_NAMES[agentType] || "MindSpark"}.{handoffSessionId ? " I've read your previous conversation, so we can pick up from there." : " Tell me what you're working on or pick a topic below to get started."}
+                I&apos;m {counselor.name}.{handoffSessionId ? " I've read your previous conversation, so we can pick up from there." : " Tell me what you're working on or pick a topic below to get started."}
               </p>
 
               {/* Blank State: Prompt Starters */}
@@ -548,7 +564,7 @@ function ChatInterface() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               maxLength={2000}
-              placeholder={tokens <= 0 ? "You have used all your AI Sparks for today." : "Message MindSpark…"}
+              placeholder={tokens <= 0 ? "You have used all your AI Sparks for today." : `Message ${counselor.name}…`}
               className="h-12 rounded-2xl pr-14 pl-4 text-base"
               disabled={isGenerating || tokens <= 0}
             />
@@ -561,7 +577,7 @@ function ChatInterface() {
               <Send />
             </Button>
           </form>
-          <p className="mt-2 text-center text-xs text-muted-foreground">MindSpark is an AI and can make mistakes.</p>
+          <p className="mt-2 text-center text-xs text-muted-foreground">{counselor.name} is an AI and can make mistakes.</p>
         </div>
       </div>
 
