@@ -2,6 +2,7 @@
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BackLink, PageMessage, TITLE_CLASS } from "@/components/page-header";
+import { DetailSkeleton } from "@/components/skeletons";
 import { ReviewStatus } from "@/components/review-status";
 import { CategoryTag, CoverArt, DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
 import { ProjectLogo } from "@/components/project-tile";
@@ -192,7 +193,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
     }
   };
 
-  if (loading) return <PageMessage>Loading project…</PageMessage>;
+  if (loading) return <DetailSkeleton withLogo />;
   if (!project) return <PageMessage>This project doesn&apos;t exist or was removed.</PageMessage>;
   const visibleEvents = events.filter(ev => ev.status !== "Cancelled" && (ev.approvalStatus === "Approved" || userRole === "Leader"));
   const openRoles: string[] = project.openRoles || [];

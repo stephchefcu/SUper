@@ -1,11 +1,12 @@
 "use client";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { BackLink, TITLE_CLASS } from "@/components/page-header";
+import { BackLink, PageMessage, TITLE_CLASS } from "@/components/page-header";
+import { DetailSkeleton } from "@/components/skeletons";
 import { CategoryTag, CoverArt, eventCityCountry, eventPlace, formatTime } from "@/components/event-card";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon, BarChart3, MoreHorizontal } from "lucide-react";
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon, BarChart3, MoreHorizontal, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import Link from "next/link";
 import { use, useState, useEffect, useRef, useCallback, type ReactElement } from "react";
@@ -29,6 +30,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   const params = use(props.params);
   const { user } = useAuth();
   const [event, setEvent] = useState<GenericDoc | null>(null);
+  const [missing, setMissing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [ticketStatus, setTicketStatus] = useState<string | null>(null);
   const lastTicketStatus = useRef<string | undefined>(undefined);
@@ -38,7 +40,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   const [showMomentModal, setShowMomentModal] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [scanResult, setScanResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [scanResult, setScanResult] = useState<{ success: boolean; message: string; at: number } | null>(null);
   const [isOrganizer, setIsOrganizer] = useState(false);
   const [hasPendingEdit, setHasPendingEdit] = useState(false);
   const [waitlistPosition, setWaitlistPosition] = useState<number | null>(null);
@@ -49,6 +51,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         setEvent({ id: docSnapshot.id, ...docSnapshot.data() });
       } else {
         setEvent(null);
+        setMissing(true);
       }
     });
     return () => unsubscribe();
@@ -121,7 +124,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
       .catch(() => setHasPendingEdit(false));
   }, [isOrganizer, params.id]);
 
-  if (!event) return <div className="text-center p-24 font-bold text-muted-foreground">Loading event…</div>;
+  if (missing) return <PageMessage>This event doesn&apos;t exist or was removed. <Link href="/events" className="font-semibold text-primary hover:underline">See all events</Link></PageMessage>;
+  if (!event) return <DetailSkeleton />;
 
   const registeredAttendees = event.registeredCount || 0;
   // Public "Who's Coming" stack, trigger-maintained; the attendee list itself is private
@@ -203,31 +207,60 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   const timeStr = dateObj.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const showActions = userContext !== "organizer" && event.status !== "Cancelled";
 
-  // The QR ticket, opened from the panel or the phone bar.
+  // The ticket, opened from the panel or the phone bar: full screen on a phone, like a real
+  // ticket at the door. Ruby top with what and when, the QR code on white below the tear line.
+  const virtual = event.locationType === "Virtual";
+  const checkedIn = ticketStatus === "CheckedIn";
   const ticketDialog = (trigger: ReactElement) => (
     <Dialog>
       <DialogTrigger render={trigger} />
-      <DialogContent className="p-6 text-center sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="text-center text-lg font-bold">{event.title}</DialogTitle>
-        </DialogHeader>
-        <div className="flex flex-col items-center justify-center space-y-5 pt-2">
-          <div className="rounded-2xl border border-border bg-white p-4">
-            <QRCodeSVG value={qrPayload} size={224} level="H" includeMargin={false} bgColor="#FFFFFF" fgColor="#000000" />
+      <DialogContent showCloseButton={false}
+        className="gap-0 overflow-hidden bg-primary p-0 ring-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none sm:max-w-sm sm:rounded-3xl">
+        <div className="flex h-full flex-col">
+          <div className="relative isolate overflow-hidden px-6 pt-6 pb-7 text-primary-foreground">
+            <span aria-hidden className="absolute -right-[0.08em] -bottom-[0.3em] -z-10 font-brand text-[11rem] leading-none font-bold tracking-[-0.06em] text-white/[0.08] select-none">SU</span>
+            <div className="flex items-center justify-between">
+              <span className="font-brand text-lg font-bold tracking-[-0.045em]">SUper</span>
+              <DialogClose render={<Button variant="ghost" size="icon-sm" className="-mr-2 text-white hover:bg-white/15 hover:text-white" aria-label="Close" />}>
+                <X />
+              </DialogClose>
+            </div>
+            <p className="mt-6 text-xs font-bold tracking-wider text-white/75 uppercase">{checkedIn ? "Ticket · Checked in" : "Ticket"}</p>
+            <DialogTitle className="mt-1 font-brand text-2xl leading-tight font-bold tracking-tight text-white">{event.title}</DialogTitle>
+            <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+              <div><dt className="text-xs text-white/70">Date</dt><dd className="font-semibold">{shortDate}</dd></div>
+              <div><dt className="text-xs text-white/70">Time</dt><dd className="font-semibold">{timeStr}{endObj ? ` – ${formatTime(endObj)}` : ""}</dd></div>
+              <div className="col-span-2 min-w-0">
+                <dt className="text-xs text-white/70">{virtual ? "Online" : "Place"}</dt>
+                <dd className="truncate font-semibold">
+                  {virtual && event.location
+                    ? <a href={event.location} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Join the meeting</a>
+                    : eventPlace(event)}
+                </dd>
+              </div>
+              <div className="col-span-2"><dt className="text-xs text-white/70">Name</dt><dd className="font-semibold">{user?.displayName || user?.username}</dd></div>
+            </dl>
           </div>
-          <div className="space-y-1">
-            <p className="text-lg font-semibold">{user?.displayName}</p>
-            <p className="text-sm text-muted-foreground">{dateStr} · {timeStr}</p>
-            <p className="text-sm text-muted-foreground">{eventPlace(event)}</p>
+          {/* The tear line */}
+          <div aria-hidden className="relative h-0 border-t-2 border-dashed border-white/40" />
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 bg-white px-6 py-8 text-center text-foreground">
+            <div className="relative">
+              <QRCodeSVG value={qrPayload} size={232} level="H" includeMargin={false} bgColor="#FFFFFF" fgColor="#000000" className={checkedIn ? "opacity-25" : ""} />
+              {checkedIn && (
+                <span className="absolute inset-0 m-auto flex h-fit w-fit -rotate-6 items-center gap-2 rounded-2xl border-4 border-success bg-white px-4 py-2 font-brand text-lg font-bold text-success">
+                  <CheckCircle2 className="size-5" /> Checked in
+                </span>
+              )}
+            </div>
+            {checkedIn ? (
+              <p className="text-sm text-muted-foreground">You&apos;re in. Enjoy the event.</p>
+            ) : (
+              <>
+                <p className="font-semibold">Show this code at the door</p>
+                <p className="font-mono text-xs break-all text-muted-foreground">{ticketId}</p>
+              </>
+            )}
           </div>
-          {ticketStatus === "CheckedIn" ? (
-            <p className="rounded-full bg-success/10 px-4 py-1.5 text-sm font-semibold text-success">Checked in</p>
-          ) : (
-            <>
-              <p className="text-sm font-medium">Show this code at the door.</p>
-              <p className="font-mono text-xs break-all text-muted-foreground">Code: {ticketId}</p>
-            </>
-          )}
         </div>
       </DialogContent>
     </Dialog>
@@ -314,12 +347,20 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                       {scannerOpen && (
                         <QrScannerView
                           eventId={event.id}
-                          onResult={(result) => setScanResult(result)}
+                          onResult={(result) => {
+                          setScanResult({ ...result, at: Date.now() });
+                          // A short buzz for a good scan, a double one for a problem (phones that support it).
+                          try { navigator.vibrate?.(result.success ? 80 : [60, 60, 60]); } catch { /* not supported */ }
+                        }}
                         />
                       )}
+                      <p className="-mt-2 text-center text-sm text-muted-foreground">
+                        <span className="font-brand font-bold text-foreground">{event.checkedInCount || 0}</span> of {registeredAttendees} checked in
+                      </p>
                       {scanResult && (
-                        <div role="status" className={`rounded-xl p-3 text-center text-sm font-semibold ${scanResult.success ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
-                          {scanResult.message}
+                        <div role="status" key={scanResult.at} className={`flex animate-in items-center gap-3 rounded-2xl p-4 text-white duration-200 zoom-in-95 fade-in ${scanResult.success ? "bg-success" : "bg-destructive"}`}>
+                          {scanResult.success ? <CheckCircle2 className="size-8 shrink-0" /> : <XCircle className="size-8 shrink-0" />}
+                          <p className="text-base leading-snug font-semibold">{scanResult.message}</p>
                         </div>
                       )}
                     </DialogContent>
