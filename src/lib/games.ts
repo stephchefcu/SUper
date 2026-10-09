@@ -10,16 +10,26 @@ export const GAMES = [
 
 export type GameId = (typeof GAMES)[number]["id"];
 
-// How a score reads to a student. Reflex Tester stores 1000 - average reaction time (so higher still
-// ranks first and the anti-cheat limits apply) but players think in milliseconds: show "245 ms".
+// Games scored by a time, where lower is better (Reflex Tester: average reaction in ms). The server
+// keeps the lowest as the best and ranks fastest first (lowerIsBetter in functions GAME_LIMITS).
+const LOWER_IS_BETTER = new Set(["reflextester"]);
+
+/** Is `score` an improvement on `best`? A best of 0 means no score yet. */
+export function isBetterScore(gameId: string, score: number, best: number): boolean {
+  if (score <= 0) return false;
+  if (best <= 0) return true;
+  return LOWER_IS_BETTER.has(gameId) ? score < best : score > best;
+}
+
+// How a score reads to a student: "245 ms" for Reflex Tester, "12,400" for the rest.
 export function formatGameScore(gameId: string, score: number): string {
-  if (gameId === "reflextester") return `${Math.max(0, 1000 - score)} ms`;
+  if (LOWER_IS_BETTER.has(gameId)) return `${score} ms`;
   return score.toLocaleString();
 }
 
 // The gap to a personal best, in the game's own terms ("12 ms slower", "340 short").
 export function scoreGap(gameId: string, score: number, best: number): string {
-  if (gameId === "reflextester") return `${best - score} ms slower than your best.`;
+  if (LOWER_IS_BETTER.has(gameId)) return `${score - best} ms slower than your best.`;
   return `${(best - score).toLocaleString()} short of your best.`;
 }
 

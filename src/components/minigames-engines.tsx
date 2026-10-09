@@ -139,7 +139,7 @@ export function SnakeGame({ onGameOver }: GameProps) {
 
 // ---------------------------------------------------------------------------------------------
 // Reflex Tester: best of 5 rounds. Tapping before green, or a reaction under 100 ms (a false start or
-// a spoof), restarts that round. Score = 1000 - average reaction time. Measured on pointer down, not
+// a spoof), restarts that round. Score = the average reaction time in ms (lower is better). Measured on pointer down, not
 // on release, so a tap counts the moment the finger lands.
 const REFLEX_ROUNDS = 5;
 const MIN_HUMAN_REACTION_MS = 100;
@@ -182,7 +182,7 @@ export function ReflexGame({ onGameOver }: GameProps) {
       const avg = Math.round(next.reduce((sum, t) => sum + t, 0) / next.length);
       setMessage(`Average ${avg} ms`);
       setState("done");
-      over.current(Math.max(0, 1000 - avg));
+      over.current(avg);
     } else {
       setState("result");
       setTimeout(() => setState("waiting"), 1000);

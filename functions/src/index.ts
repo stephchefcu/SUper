@@ -644,13 +644,16 @@ export const cleanupZombieProjects = functions.firestore
 // so starting a new game voids the previous one (one open session per user per game). submitGameScore
 // accepts it once, within 30 minutes, and only if the score passes the per-game plausibility table.
 // The table can be tuned without a release through /config/games { [gameId]: { minDuration, ... } }.
-interface GameLimits { minDuration: number; maxScorePerSecond: number; maxScore: number }
+// lowerIsBetter: the score is a time (Reflex Tester: average reaction in ms), so the best is the
+// lowest, the leaderboard runs fastest first, and minScore is the humanly possible floor. Fixed per
+// game in code (not overridable from /config/games).
+interface GameLimits { minDuration: number; maxScorePerSecond: number; maxScore: number; minScore?: number; lowerIsBetter?: boolean }
 const GAME_LIMITS: Record<string, GameLimits> = {
   snake: { minDuration: 1, maxScorePerSecond: 200, maxScore: 39900 },        // 100 per food, 150ms ticks, 20x20 grid
   pixelsprint: { minDuration: 0.5, maxScorePerSecond: 110, maxScore: 1000000 }, // distance / 10; at most ~90/s at top speed
   grid2048: { minDuration: 2, maxScorePerSecond: 300, maxScore: 4000000 },
   brainmatch: { minDuration: 5, maxScorePerSecond: 600, maxScore: 3000 },     // 8 pairs, 3000 minus time and misses
-  reflextester: { minDuration: 10, maxScorePerSecond: 100, maxScore: 900 },  // best of 5 (2-5 s waits); 1000 - avg ms; < 100 ms is a false start
+  reflextester: { minDuration: 10, maxScorePerSecond: 0, maxScore: 5000, minScore: 100, lowerIsBetter: true }, // average ms over 5 rounds (2-5 s waits); < 100 ms is a false start
   wordsprint: { minDuration: 4, maxScorePerSecond: 500, maxScore: 2000 },     // 10 x WPM; 200 WPM ceiling
 };
 const GAME_SESSION_MAX_AGE_MS = 30 * MINUTE;
@@ -667,6 +670,8 @@ async function getGameLimits(gameId: string): Promise<GameLimits> {
         minDuration: num(c.minDuration, defaults.minDuration),
         maxScorePerSecond: num(c.maxScorePerSecond, defaults.maxScorePerSecond),
         maxScore: num(c.maxScore, defaults.maxScore),
+        minScore: num(c.minScore, defaults.minScore ?? 0),
+        lowerIsBetter: defaults.lowerIsBetter === true,
       };
     }
     gameLimitsCache = { value, loadedAt: Date.now() };
@@ -682,6 +687,12 @@ function requireGameId(value: unknown): string {
 
 // Why a score is implausible, or null if it passes. elapsedSec is measured on the server.
 function implausibleScore(score: number, elapsedSec: number, limits: GameLimits): string | null {
+  if (limits.lowerIsBetter) {
+    if (score < (limits.minScore ?? 0)) return 'faster than humanly possible';
+    if (score > limits.maxScore) return 'above the maximum time';
+    if (elapsedSec < limits.minDuration) return 'finished faster than possible';
+    return null;
+  }
   if (score > limits.maxScore) return 'above the maximum score';
   if (score > 0 && elapsedSec < limits.minDuration) return 'finished faster than possible';
   if (score > limits.maxScorePerSecond * Math.max(elapsedSec, 1)) return 'scored faster than possible';
@@ -751,7 +762,7 @@ export const submitGameScore = functions.https.onCall(reported('submitGameScore'
     throw new functions.https.HttpsError('permission-denied', 'Score rejected by the anti-cheat check.');
   }
 
-  // The stored best can be higher than this score (an earlier run): the page shows the real one.
+  // The stored best can be better than this score (an earlier run): the page shows the real one.
   const best = await recordScore(uid, gameId, score);
   return { success: true, best };
 }));
@@ -765,9 +776,12 @@ async function recordScore(uid: string, gameId: string, score: number): Promise<
     const [lbSnap, userSnap] = await Promise.all([t.get(lbRef), t.get(userRef)]);
     const profile = userSnap.data() || {};
 
-    // A worse game never lowers the personal best.
-    const best = Math.max(score, profile.gameScores?.[gameId] || 0);
-    if (best > (profile.gameScores?.[gameId] || 0)) {
+    // A worse game never replaces the personal best (the highest score, or the lowest time).
+    const lower = GAME_LIMITS[gameId]?.lowerIsBetter === true;
+    const previous = profile.gameScores?.[gameId];
+    const hasPrevious = typeof previous === 'number' && previous > 0;
+    const best = !hasPrevious ? score : lower ? Math.min(score, previous) : Math.max(score, previous);
+    if (best !== previous) {
       t.update(userRef, { [`gameScores.${gameId}`]: best });
     }
 
@@ -776,7 +790,7 @@ async function recordScore(uid: string, gameId: string, score: number): Promise<
     const players = ((lbSnap.data()?.topPlayers || []) as Array<{ userId: string; score: number }>)
       .filter((p) => p.userId !== uid);
     players.push(entry);
-    players.sort((a, b) => b.score - a.score);
+    players.sort((a, b) => (lower ? a.score - b.score : b.score - a.score));
     t.set(lbRef, { gameId, topPlayers: players.slice(0, 50), lastUpdated: FieldValue.serverTimestamp() });
     return best;
   });
