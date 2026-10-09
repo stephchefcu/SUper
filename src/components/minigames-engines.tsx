@@ -95,10 +95,12 @@ export function SnakeGame({ onGameOver }: GameProps) {
       const s = state.current;
       if (s.dead) return;
       s.dir = s.queue.shift() || s.dir;
-      const head = { x: s.snake[0].x + s.dir.x, y: s.snake[0].y + s.dir.y };
+      // The edges wrap around: leaving one side comes back on the opposite one. Only your own tail ends the game.
+      const wrap = (v: number) => (v + SNAKE_SIZE) % SNAKE_SIZE;
+      const head = { x: wrap(s.snake[0].x + s.dir.x), y: wrap(s.snake[0].y + s.dir.y) };
       const eats = head.x === s.food.x && head.y === s.food.y;
       const body = eats ? s.snake : s.snake.slice(0, -1);
-      if (head.x < 0 || head.x >= SNAKE_SIZE || head.y < 0 || head.y >= SNAKE_SIZE || body.some((c) => c.x === head.x && c.y === head.y)) {
+      if (body.some((c) => c.x === head.x && c.y === head.y)) {
         s.dead = true;
         over.current(s.score);
         return;
@@ -130,7 +132,7 @@ export function SnakeGame({ onGameOver }: GameProps) {
           />
         ))}
       </div>
-      <p className="mt-4 text-sm text-muted-foreground">Arrow keys, WASD or swipe to turn.</p>
+      <p className="mt-4 text-sm text-muted-foreground">Arrow keys, WASD or swipe to turn. You can go through the walls.</p>
     </div>
   );
 }
@@ -419,8 +421,11 @@ export function WordSprintGame({ onGameOver }: GameProps) {
 // ---------------------------------------------------------------------------------------------
 // Pixel Sprint: an endless runner on a canvas at the display's frame rate. Real jump physics with a
 // small input buffer and "coyote time" (a jump pressed just before landing, or just after running off
-// an edge, still counts); obstacles vary in size and spacing; speed rises over time. Score = distance
-// / 10, at most ~90 points a second at top speed (the server's limit for this game is 110).
+// an edge, still counts), plus one double jump in the air. Obstacles are blocks on the ground and
+// birds at two heights: a low bird must be jumped over, a high one must NOT be jumped into. Coins add
+// 10 points. Every 400 points the world changes color (day, sunset, dusk, night, dawn). Speed rises
+// over time. Score = distance / 10 + coins: at most ~100 points a second at top speed (the server's
+// limit for this game is 110).
 const PS = {
   height: 260,
   groundGap: 40,          // from the bottom of the canvas to the ground line
@@ -428,13 +433,27 @@ const PS = {
   runnerSize: 28,
   gravity: 2400,          // px/s²
   jumpVelocity: 760,      // px/s
+  doubleJumpVelocity: 620,
   startSpeed: 380,        // px/s
   maxSpeed: 900,
   acceleration: 14,       // px/s per second
   jumpBufferMs: 120,
   coyoteMs: 80,
   hitForgiveness: 5,      // px, so a pixel-perfect graze doesn't end the run
+  coinPoints: 10,
+  zoneEvery: 400,        // points between color changes
 };
+
+// The worlds the run passes through, in order (then it loops). The runner stays ruby throughout.
+const PS_ZONES = [
+  { name: "Day", skyTop: "#F4F5F7", skyBottom: "#F4F5F7", ground: "#DADDE3", block: "#16181D", bird: "#34489E", text: "#6B7280", coin: "#C98A12", stars: false },
+  { name: "Sunset", skyTop: "#FCE3CF", skyBottom: "#F6B99A", ground: "#D98E6E", block: "#5A2A1C", bird: "#7A2E3A", text: "#7A4A36", coin: "#B7700A", stars: false },
+  { name: "Dusk", skyTop: "#B7A4D9", skyBottom: "#E7B7C8", ground: "#8E7AB5", block: "#2E2147", bird: "#2E2147", text: "#4A3A66", coin: "#F2C14E", stars: false },
+  { name: "Night", skyTop: "#0E1630", skyBottom: "#24305A", ground: "#3A4A7A", block: "#E7ECF7", bird: "#9FB4E8", text: "#B9C3DD", coin: "#F2C14E", stars: true },
+  { name: "Dawn", skyTop: "#FBD3DB", skyBottom: "#FFF2D6", ground: "#E6B7A6", block: "#3A2430", bird: "#6E3B52", text: "#7A5060", coin: "#C98A12", stars: false },
+];
+
+type PSObstacle = { x: number; w: number; top: number; bottom: number; kind: "block" | "lowBird" | "highBird"; flap: number };
 
 export function PixelSprintGame({ onGameOver }: GameProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -447,14 +466,7 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
     const wrap = wrapRef.current!;
     const ctx = canvas.getContext("2d")!;
     const css = getComputedStyle(document.documentElement);
-    const token = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
-    const C = {
-      runner: token("--primary", "#9B111E"),
-      block: token("--foreground", "#16181D"),
-      line: token("--border", "#E4E6EA"),
-      text: token("--muted-foreground", "#6B7280"),
-      bg: token("--secondary", "#F4F5F7"),
-    };
+    const runnerColor = css.getPropertyValue("--primary").trim() || "#9B111E";
     const H = PS.height;
     const GROUND = H - PS.groundGap;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -471,25 +483,45 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
     const observer = new ResizeObserver(resize);
     observer.observe(wrap);
 
-    const runner = { y: GROUND - PS.runnerSize, vy: 0, onGround: true, lastGroundAt: 0, squash: 0 };
-    const obstacles: { x: number; w: number; h: number }[] = [];
+    const runner = { y: GROUND - PS.runnerSize, vy: 0, onGround: true, lastGroundAt: 0, squash: 0, airJumps: 0 };
+    const obstacles: PSObstacle[] = [];
+    const coins: { x: number; y: number; taken: boolean }[] = [];
+    const popups: { x: number; y: number; born: number }[] = [];
     const pebbles = Array.from({ length: 40 }, () => ({ x: Math.random() * 1600, y: GROUND + 8 + Math.random() * 22, r: Math.random() < 0.3 ? 1.6 : 1 }));
+    const stars = Array.from({ length: 50 }, () => ({ x: Math.random() * 1600, y: Math.random() * (GROUND - 40), r: Math.random() < 0.2 ? 1.4 : 0.8 }));
     let speed = PS.startSpeed;
     let distance = 0;
+    let bonus = 0;
     let elapsed = 0;
     let nextGap = 0;
     let dead = false;
     let deadAt = 0;
     let raf = 0;
     let last = performance.now();
+    let zone = 0;
+    let zoneChangedAt = -Infinity;
+    const score = () => Math.floor(distance / 10) + bonus;
 
     const spawn = () => {
       const roll = Math.random();
-      const w = roll < 0.2 ? 44 + Math.random() * 10 : 16 + Math.random() * 16;   // sometimes a wide block
-      const h = roll > 0.7 ? 46 + Math.random() * 10 : 24 + Math.random() * 16;   // sometimes a tall one
-      obstacles.push({ x: W + 10, w, h });
+      // Birds join after the first few seconds, and never two in a row.
+      const prev = obstacles[obstacles.length - 1];
+      const birdsOk = elapsed > 6 && prev?.kind === "block";
+      if (birdsOk && roll < 0.18) {
+        // Low bird: at a standing runner's chest (the runner is 28 px tall), so it has to be jumped.
+        obstacles.push({ x: W + 10, w: 30, top: GROUND - 40, bottom: GROUND - 16, kind: "lowBird", flap: Math.random() * 6 });
+      } else if (birdsOk && roll < 0.32) {
+        // High bird: 46+ px up, clear of a standing runner (28 px tall); any jump (up to ~120 px) runs into it.
+        obstacles.push({ x: W + 10, w: 34, top: GROUND - 92, bottom: GROUND - 46, kind: "highBird", flap: Math.random() * 6 });
+      } else {
+        const w = roll > 0.85 ? 44 + Math.random() * 10 : 16 + Math.random() * 16;   // sometimes a wide block
+        const h = roll > 0.6 && roll < 0.8 ? 46 + Math.random() * 10 : 24 + Math.random() * 16; // sometimes a tall one
+        obstacles.push({ x: W + 10, w, top: GROUND - h, bottom: GROUND, kind: "block", flap: 0 });
+      }
       // The gap grows with speed, so there's always room to land and jump again.
       nextGap = speed * (0.55 + Math.random() * 0.6) + 140;
+      // Now and then a coin floats in the gap, at jump height.
+      if (Math.random() < 0.35) coins.push({ x: W + 10 + nextGap / 2, y: GROUND - 70 - Math.random() * 40, taken: false });
     };
 
     const roundRect = (x: number, y: number, w: number, h: number, r: number) => {
@@ -499,9 +531,24 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
     };
 
     const draw = (now: number) => {
-      ctx.clearRect(0, 0, W, H);
+      const Z = PS_ZONES[zone % PS_ZONES.length];
+      // Sky.
+      const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
+      sky.addColorStop(0, Z.skyTop);
+      sky.addColorStop(1, Z.skyBottom);
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H);
+      if (Z.stars) {
+        ctx.fillStyle = "rgba(255,255,255,0.75)";
+        for (const s of stars) {
+          if (s.x > W) continue;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
       // Ground: a line and drifting pebbles.
-      ctx.fillStyle = C.line;
+      ctx.fillStyle = Z.ground;
       ctx.fillRect(0, GROUND, W, 2);
       for (const p of pebbles) {
         if (p.x > W) continue;
@@ -509,26 +556,79 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
         ctx.fill();
       }
-      // Obstacles.
-      ctx.fillStyle = C.block;
-      for (const o of obstacles) roundRect(o.x, GROUND - o.h, o.w, o.h, 4);
+      // Coins.
+      for (const c of coins) {
+        if (c.taken) continue;
+        ctx.fillStyle = Z.coin;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.55)";
+        ctx.beginPath();
+        ctx.arc(c.x - 2, c.y - 2, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Obstacles: blocks, and birds with flapping wings.
+      for (const o of obstacles) {
+        if (o.kind === "block") {
+          ctx.fillStyle = Z.block;
+          roundRect(o.x, o.top, o.w, o.bottom - o.top, 4);
+        } else {
+          const cy = (o.top + o.bottom) / 2;
+          const wing = Math.sin(now / 80 + o.flap) * 12;
+          ctx.fillStyle = Z.bird;
+          roundRect(o.x + 2, cy - 7, o.w - 4, 14, 7);           // body
+          ctx.beginPath();                                        // beak, pointing at the runner
+          ctx.moveTo(o.x + 2, cy - 3);
+          ctx.lineTo(o.x - 6, cy);
+          ctx.lineTo(o.x + 2, cy + 3);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();                                        // flapping wing
+          ctx.moveTo(o.x + 8, cy - 3);
+          ctx.lineTo(o.x + o.w / 2 + 2, cy - 6 - wing);
+          ctx.lineTo(o.x + o.w - 6, cy - 3);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = "#fff";
+          roundRect(o.x + 6, cy - 4, 4, 4, 2);                   // eye
+        }
+      }
       // Runner: squashes a little on landing, leans in the air.
       const s = PS.runnerSize;
-      const squash = runner.squash;
       ctx.save();
       ctx.translate(PS.runnerX + s / 2, runner.y + s);
       ctx.rotate(runner.onGround ? 0 : Math.max(-0.25, Math.min(0.25, runner.vy / 3000)));
-      ctx.scale(1 + squash * 0.25, 1 - squash * 0.25);
-      ctx.fillStyle = dead && Math.floor((now - deadAt) / 90) % 2 === 0 ? C.text : C.runner;
+      ctx.scale(1 + runner.squash * 0.25, 1 - runner.squash * 0.25);
+      ctx.fillStyle = dead && Math.floor((now - deadAt) / 90) % 2 === 0 ? Z.text : runnerColor;
       roundRect(-s / 2, -s, s, s, 7);
       ctx.fillStyle = "#fff";
       roundRect(s / 2 - 10, -s + 7, 5, 6, 2); // eye
       ctx.restore();
-      // Score.
-      ctx.fillStyle = C.text;
+      // +10 over collected coins.
+      ctx.font = "700 13px ui-sans-serif, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      for (const p of popups) {
+        const age = (now - p.born) / 600;
+        if (age >= 1) continue;
+        ctx.fillStyle = Z.coin;
+        ctx.globalAlpha = 1 - age;
+        ctx.fillText(`+${PS.coinPoints}`, p.x, p.y - age * 24);
+        ctx.globalAlpha = 1;
+      }
+      // Score, and the zone name when it changes.
+      ctx.fillStyle = Z.text;
       ctx.font = "600 15px ui-sans-serif, system-ui, sans-serif";
       ctx.textAlign = "right";
-      ctx.fillText(String(Math.floor(distance / 10)).padStart(5, "0"), W - 14, 26);
+      ctx.fillText(String(score()).padStart(5, "0"), W - 14, 26);
+      const sinceZone = now - zoneChangedAt;
+      if (sinceZone < 1600) {
+        ctx.globalAlpha = Math.min(1, (1600 - sinceZone) / 400);
+        ctx.textAlign = "center";
+        ctx.font = "700 20px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillText(Z.name, W / 2, 60);
+        ctx.globalAlpha = 1;
+      }
     };
 
     const frame = (now: number) => {
@@ -540,10 +640,19 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
         distance += speed * dt;
 
         const buffered = now - jumpPressedAt.current <= PS.jumpBufferMs;
-        if (buffered && (runner.onGround || now - runner.lastGroundAt <= PS.coyoteMs) && runner.vy >= 0) {
-          runner.vy = -PS.jumpVelocity;
-          runner.onGround = false;
-          jumpPressedAt.current = -Infinity;
+        if (buffered) {
+          if ((runner.onGround || now - runner.lastGroundAt <= PS.coyoteMs) && runner.vy >= 0) {
+            runner.vy = -PS.jumpVelocity;
+            runner.onGround = false;
+            runner.airJumps = 0;
+            jumpPressedAt.current = -Infinity;
+          } else if (!runner.onGround && runner.airJumps < 1) {
+            // One double jump per leap, a little weaker than the first.
+            runner.vy = -PS.doubleJumpVelocity;
+            runner.airJumps = 1;
+            runner.squash = 0.6;
+            jumpPressedAt.current = -Infinity;
+          }
         }
         runner.vy += PS.gravity * dt;
         runner.y += runner.vy * dt;
@@ -552,26 +661,41 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
           runner.y = GROUND - PS.runnerSize;
           runner.vy = 0;
           runner.onGround = true;
+          runner.airJumps = 0;
           runner.lastGroundAt = now;
         }
         runner.squash = Math.max(0, runner.squash - dt * 8);
 
         for (const o of obstacles) o.x -= speed * dt;
         while (obstacles.length && obstacles[0].x + obstacles[0].w < -20) obstacles.shift();
+        for (const c of coins) c.x -= speed * dt;
+        while (coins.length && coins[0].x < -20) coins.shift();
         const lastObstacle = obstacles[obstacles.length - 1];
         if (!lastObstacle ? elapsed > 0.6 : W + 10 - (lastObstacle.x + lastObstacle.w) >= nextGap) spawn();
         for (const p of pebbles) { p.x -= speed * dt; if (p.x < -4) p.x += Math.max(W, 800) + 8; }
+        for (const st of stars) { st.x -= speed * dt * 0.08; if (st.x < -4) st.x += Math.max(W, 800) + 8; }
 
         const f = PS.hitForgiveness;
         const top = runner.y, bottom = runner.y + PS.runnerSize;
+        const left = PS.runnerX, right = PS.runnerX + PS.runnerSize;
+        for (const c of coins) {
+          if (!c.taken && c.x + 7 > left && c.x - 7 < right && c.y + 7 > top && c.y - 7 < bottom) {
+            c.taken = true;
+            bonus += PS.coinPoints;
+            popups.push({ x: c.x, y: c.y - 10, born: now });
+          }
+        }
+        while (popups.length && now - popups[0].born > 600) popups.shift();
         for (const o of obstacles) {
-          if (PS.runnerX + f < o.x + o.w && PS.runnerX + PS.runnerSize - f > o.x && bottom - f > GROUND - o.h && top < GROUND) {
+          if (left + f < o.x + o.w && right - f > o.x && bottom - f > o.top && top + f < o.bottom) {
             dead = true;
             deadAt = now;
-            over.current(Math.floor(distance / 10));
+            over.current(score());
             break;
           }
         }
+        const nextZone = Math.floor(score() / PS.zoneEvery);
+        if (nextZone !== zone) { zone = nextZone; zoneChangedAt = now; }
       }
       draw(now);
       if (!dead || now - deadAt < 600) raf = requestAnimationFrame(frame);
@@ -597,11 +721,13 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
       <div
         ref={wrapRef}
         onPointerDown={(e) => { e.preventDefault(); jumpPressedAt.current = performance.now(); }}
-        className="w-full cursor-pointer touch-none overflow-hidden rounded-2xl border border-border bg-secondary select-none"
+        className="w-full cursor-pointer touch-none overflow-hidden rounded-2xl border border-border select-none"
       >
         <canvas ref={canvasRef} className="block" aria-label="Pixel Sprint game" role="img" />
       </div>
-      <p className="mt-4 text-sm text-muted-foreground">Tap, click, Space or ↑ to jump. It speeds up as you go.</p>
+      <p className="mt-4 text-center text-sm text-muted-foreground">
+        Tap, click, Space or ↑ to jump, and again in the air for a double jump. Jump over low birds, run under high ones, grab coins.
+      </p>
     </div>
   );
 }

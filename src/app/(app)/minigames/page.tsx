@@ -7,7 +7,7 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
 import { CoverArt } from "@/components/event-card";
-import { GAMES, type LeaderboardEntry } from "@/lib/games";
+import { GAMES, formatGameScore, type LeaderboardEntry } from "@/lib/games";
 
 export default function GamesHubPage() {
   const { user } = useAuth();
@@ -43,7 +43,7 @@ export default function GamesHubPage() {
                 <p className="hidden text-sm text-muted-foreground md:block">{game.desc}</p>
                 <p className="mt-1 flex items-baseline justify-between gap-2 text-sm text-muted-foreground">
                   {bests[game.id] ? (
-                    <>Your best <b className="font-brand text-base tracking-tight text-foreground">{bests[game.id].toLocaleString()}</b></>
+                    <>Your best <b className="font-brand text-base tracking-tight text-foreground">{formatGameScore(game.id, bests[game.id])}</b></>
                   ) : "Not played yet"}
                 </p>
               </div>

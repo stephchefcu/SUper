@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { PersonAvatar } from "@/components/person-avatar";
-import type { LeaderboardEntry } from "@/lib/games";
+import { formatGameScore, type LeaderboardEntry } from "@/lib/games";
 
 // A game's top players: rank, avatar, handle and score; your own row in solid ruby.
-export function LeaderboardList({ rows, me, limit }: { rows: LeaderboardEntry[]; me?: string; limit?: number }) {
+export function LeaderboardList({ gameId, rows, me, limit }: { gameId: string; rows: LeaderboardEntry[]; me?: string; limit?: number }) {
   return (
     <ol className="space-y-0.5">
       {rows.slice(0, limit ?? rows.length).map((row, i) => {
@@ -15,7 +15,7 @@ export function LeaderboardList({ rows, me, limit }: { rows: LeaderboardEntry[];
             <Link href={`/@${row.username}`} className="min-w-0 flex-1 truncate text-sm font-semibold hover:underline">
               {mine ? "You" : `@${row.username}`}
             </Link>
-            <span className="font-brand text-sm font-bold tracking-tight tabular-nums">{row.score.toLocaleString()}</span>
+            <span className="font-brand text-sm font-bold tracking-tight tabular-nums">{formatGameScore(gameId, row.score)}</span>
           </li>
         );
       })}
