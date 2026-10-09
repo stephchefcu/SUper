@@ -22,6 +22,7 @@ import { LegalMarkdown } from "@/components/legal-document";
 import { confirmAction } from "@/components/app-dialogs";
 import { StorageImage } from "@/components/storage-image";
 import { PersonAvatar } from "@/components/person-avatar";
+import { RowsSkeleton } from "@/components/skeletons";
 import { errorText } from "@/lib/errors";
 import { AdminInsightsView } from "@/components/admin-insights";
 
@@ -267,7 +268,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
           ]} />
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[70vh]">
-          {loading && items.length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">Loading…</p>}
+          {loading && items.length === 0 && <RowsSkeleton count={4} className="p-1" />}
           {!loading && items.length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">Nothing waiting for review.</p>}
           {items.map(item => (
             <button
@@ -619,7 +620,7 @@ function UserDirectory() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {loading && <tr><td colSpan={5} className="p-8 text-center font-bold text-muted-foreground">Loading directory…</td></tr>}
+            {loading && <tr><td colSpan={5} className="p-4"><RowsSkeleton count={4} /></td></tr>}
             {!loading && users.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-muted-foreground">No users found.</td></tr>}
             {!loading && users.map(u => (
               <tr key={u.id} onClick={() => setSelected(u)} className="hover:bg-secondary/20 cursor-pointer">
@@ -798,8 +799,8 @@ function ContentQueue({ mode, onChange }: { mode: "reported" | "quarantine"; onC
           ? "Posts, comments and event rating comments that were reported. Repeat offenders can be suspended from the user directory."
           : "Posts, comments and event rating comments held by the automated safety pipeline. Only their author sees them until you decide."}
       </p>
-      {loading ? <p className="text-center font-bold text-muted-foreground">Loading…</p>
-        : items.length === 0 ? <p className="text-center font-bold text-muted-foreground py-8">Nothing to review.</p>
+      {loading ? <RowsSkeleton count={3} />
+        : items.length === 0 ? <p className="py-8 text-center text-muted-foreground">Nothing to review.</p>
         : items.map(item => (
           <div key={`${item._kind}-${item.id}`} className="border border-border p-4 rounded-2xl space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -869,8 +870,8 @@ function SafetyAlertsView({ onChange }: { onChange: () => void }) {
         Follow the school&apos;s safeguarding procedure. Only the flagged message is shown, never the rest of the chat.
       </div>
       <Segmented value={status} onChange={setStatus} className="w-fit" options={[{ value: "Open", label: "Open" }, { value: "Reviewed", label: "Reviewed" }]} />
-      {loading ? <p className="text-center font-bold text-muted-foreground">Loading…</p>
-        : alerts.length === 0 ? <p className="text-center font-bold text-muted-foreground py-8">No {status.toLowerCase()} alerts.</p>
+      {loading ? <RowsSkeleton count={3} />
+        : alerts.length === 0 ? <p className="py-8 text-center text-muted-foreground">No {status.toLowerCase()} alerts.</p>
         : (
           <div className="space-y-2">
             {alerts.map(a => (

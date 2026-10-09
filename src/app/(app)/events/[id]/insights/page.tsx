@@ -4,6 +4,7 @@ import { use, useEffect, useState } from "react";
 import { Download, Star } from "lucide-react";
 import { toast } from "sonner";
 import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
+import { InsightsSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { BarList, Columns, InsightCard, SplitBar, StatTile } from "@/components/insights-charts";
 import { downloadCheckInCsv, getEventInsights, percent, reportEventRating, type EventInsights } from "@/lib/insights";
@@ -123,7 +124,7 @@ export default function EventInsightsPage(props: { params: Promise<{ id: string 
   }, [params.id]);
 
   if (error) return <PageMessage>{error}</PageMessage>;
-  if (!data) return <PageMessage>Loading insights…</PageMessage>;
+  if (!data) return <InsightsSkeleton />;
 
   const { event } = data;
   const started = event.startMs <= Date.now();

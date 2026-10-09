@@ -14,7 +14,7 @@ import { useState, useEffect } from "react";
 import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query, Timestamp, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { QRCodeSVG } from "qrcode.react";
-import { GAMES, type LeaderboardEntry } from "@/lib/games";
+import { GAMES, formatGameScore, type LeaderboardEntry } from "@/lib/games";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
@@ -206,7 +206,7 @@ export default function DashboardPage() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm text-muted-foreground">{bestGame.name} · your best</span>
-                  <span className="block font-brand text-2xl leading-tight font-bold tracking-tight">{scores[bestGame.id].toLocaleString()}</span>
+                  <span className="block font-brand text-2xl leading-tight font-bold tracking-tight">{formatGameScore(bestGame.id, scores[bestGame.id])}</span>
                 </span>
                 {gameRank && <span className="rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">#{gameRank}</span>}
               </Link>

@@ -1,6 +1,6 @@
 // The mini games, with the color and word their cards use (same muted palette as categories).
 export const GAMES = [
-  { id: "pixelsprint", name: "Pixel Sprint", category: "Endless runner", desc: "Jump the obstacles and see how far you get.", color: "#1B6468", word: "RUN" },
+  { id: "pixelsprint", name: "Pixel Sprint", category: "Endless runner", desc: "Jump blocks, dodge birds and collect coins through day and night.", color: "#1B6468", word: "RUN" },
   { id: "grid2048", name: "Grid 2048", category: "Logic", desc: "Slide and combine tiles to reach 2048.", color: "#34489E", word: "2048" },
   { id: "wordsprint", name: "WordSprint", category: "Word puzzle", desc: "Guess the daily word, or practice with endless random ones.", color: "#9A5A1A", word: "WORD" },
   { id: "brainmatch", name: "Brain Match", category: "Memory", desc: "Flip cards and find every pair in as few moves as you can.", color: "#5E3F8C", word: "PAIRS" },
@@ -9,6 +9,19 @@ export const GAMES = [
 ] as const;
 
 export type GameId = (typeof GAMES)[number]["id"];
+
+// How a score reads to a student. Reflex Tester stores 1000 - average reaction time (so higher still
+// ranks first and the anti-cheat limits apply) but players think in milliseconds: show "245 ms".
+export function formatGameScore(gameId: string, score: number): string {
+  if (gameId === "reflextester") return `${Math.max(0, 1000 - score)} ms`;
+  return score.toLocaleString();
+}
+
+// The gap to a personal best, in the game's own terms ("12 ms slower", "340 short").
+export function scoreGap(gameId: string, score: number, best: number): string {
+  if (gameId === "reflextester") return `${best - score} ms slower than your best.`;
+  return `${(best - score).toLocaleString()} short of your best.`;
+}
 
 // One row of /leaderboardCache/{gameId}.topPlayers (written by recordScore on the server).
 export type LeaderboardEntry = { userId: string; username: string; avatarUrl?: string; score: number };

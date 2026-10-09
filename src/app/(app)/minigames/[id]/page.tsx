@@ -14,15 +14,15 @@ import { db, functions } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { errorText } from "@/lib/errors";
-import type { LeaderboardEntry } from "@/lib/games";
+import { formatGameScore, scoreGap, type LeaderboardEntry } from "@/lib/games";
 
 
 const GAMES: Record<string, { name: string; howTo: string }> = {
   wordsprint: { name: "WordSprint", howTo: "Guess the 5-letter word in 6 tries. The daily word counts for the leaderboard." },
   grid2048: { name: "Grid 2048", howTo: "Slide the tiles with the arrow keys or a swipe. Equal tiles merge." },
-  snake: { name: "Retro Snake", howTo: "Eat to grow and score. Don't hit the walls or yourself." },
+  snake: { name: "Retro Snake", howTo: "Eat to grow and score. Go through a wall to come out the other side; just don't bite your tail." },
   brainmatch: { name: "Brain Match", howTo: "Flip two cards at a time and find all 8 pairs, fast and with few misses." },
-  pixelsprint: { name: "Pixel Sprint", howTo: "Jump over the blocks with a tap, Space or ↑. It speeds up as you go." },
+  pixelsprint: { name: "Pixel Sprint", howTo: "Tap, Space or ↑ to jump; tap again in the air to jump higher. Jump low birds, stay under high ones, grab coins. The world changes color as you go." },
   reflextester: { name: "Reflex Tester", howTo: "Tap the moment the box turns green. Five rounds; your average counts." },
 };
 
@@ -128,7 +128,7 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
   }
 
   const shareScore = () => {
-    navigator.clipboard.writeText(`I scored ${score.toLocaleString()} in ${game.name} on SUper. Can you beat it?`);
+    navigator.clipboard.writeText(`I scored ${formatGameScore(params.id, score)} in ${game.name} on SUper. Can you beat it?`);
     toast.success("Copied. Paste it anywhere to challenge your friends.");
   };
 
@@ -141,7 +141,7 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
         <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>{game.name}</h1>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          <Trophy className="size-4 text-primary" /> Your best <span className="font-brand font-bold text-foreground tabular-nums">{bestScore.toLocaleString()}</span>
+          <Trophy className="size-4 text-primary" /> Your best <span className="font-brand font-bold text-foreground tabular-nums">{formatGameScore(params.id, bestScore)}</span>
           {myRank >= 0 && <span>· #{myRank + 1} on the leaderboard</span>}
         </p>
       </div>
@@ -177,12 +177,12 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
                   <Trophy className="size-7" />
                 </div>
                 <h2 className="text-lg font-bold">{isNewBest ? "New best" : "Game over"}</h2>
-                <p className={`mt-1 font-brand text-5xl font-bold tracking-tight tabular-nums ${isNewBest ? "text-primary" : ""}`}>{score.toLocaleString()}</p>
+                <p className={`mt-1 font-brand text-5xl font-bold tracking-tight tabular-nums ${isNewBest ? "text-primary" : ""}`}>{formatGameScore(params.id, score)}</p>
                 <p className="mt-1 mb-6 min-h-5 text-sm text-muted-foreground">
                   {saving === "saving" ? "Saving your score…"
                     : saving === "saved" ? (myRank >= 0 ? `You're #${myRank + 1} on the leaderboard.` : "Saved to your profile.")
                     : saving === "failed" ? "This score wasn't saved."
-                    : score < bestScore ? `${(bestScore - score).toLocaleString()} short of your best.` : ""}
+                    : score < bestScore ? scoreGap(params.id, score, bestScore) : ""}
                 </p>
                 <div className="flex flex-col justify-center gap-3 sm:flex-row">
                   <Button size="lg" onClick={start} autoFocus>Play again</Button>
@@ -206,13 +206,13 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
             ) : leaderboard.length === 0 ? (
               <p className="text-sm text-muted-foreground">No scores yet. Be the first.</p>
             ) : (
-              <LeaderboardList rows={leaderboard} me={user?.uid} />
+              <LeaderboardList gameId={params.id} rows={leaderboard} me={user?.uid} />
             )}
           </div>
           {user && leaderboard && myRank < 0 && bestScore > 0 && (
             <div className="mt-3 flex items-center gap-3 rounded-xl bg-secondary px-3 py-2.5 text-sm">
               <span className="flex-1 font-semibold">Your best (not in the top 50 yet)</span>
-              <span className="font-brand font-bold text-primary tabular-nums">{bestScore.toLocaleString()}</span>
+              <span className="font-brand font-bold text-primary tabular-nums">{formatGameScore(params.id, bestScore)}</span>
             </div>
           )}
         </aside>

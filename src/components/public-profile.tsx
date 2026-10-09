@@ -13,7 +13,8 @@ import { toast } from "sonner";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { PageMessage, TITLE_CLASS } from "@/components/page-header";
+import { TITLE_CLASS } from "@/components/page-header";
+import { ProfileSkeleton } from "@/components/skeletons";
 import { ProjectRow } from "@/components/project-tile";
 import { ProfileHeader, ProfileDetails, HEADER_BUTTON, HEADER_BUTTON_MAIN } from "@/components/profile-header";
 import { SectionTitle } from "@/components/section-title";
@@ -92,7 +93,7 @@ export function PublicProfile({ uid }: { uid: string }) {
     }
   };
 
-  if (status === "loading") return <PageMessage>Loading profile…</PageMessage>;
+  if (status === "loading") return <ProfileSkeleton />;
   if (status === "unavailable" || !profile) {
     return (
       <div className="mx-auto max-w-md space-y-4 py-24 text-center">
