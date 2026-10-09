@@ -202,7 +202,7 @@ export default function EventInsightsPage(props: { params: Promise<{ id: string 
 
         <InsightCard title="After the event" description="Within a week of the start.">
           <div className="grid grid-cols-2 gap-3">
-            <StatTile label="Moments posted" value={data.moments} hint="From check-in" />
+            <StatTile label="SUgram photos posted" value={data.moments} hint="From check-in" />
             <StatTile label="New followers" value={data.newFollowers} hint={event.organizerName || "Your project"} />
           </div>
         </InsightCard>
