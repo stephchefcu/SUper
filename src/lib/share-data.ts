@@ -25,7 +25,8 @@ export async function loadShareEvent(id: string): Promise<ShareEvent | null> {
     title: String(e.title || "Event"),
     category: String(e.category || ""),
     when,
-    place: e.locationType === "Virtual" ? "Online" : String(e.location || ""),
+    place: e.locationType === "Virtual" ? "Online"
+      : [String(e.location || ""), e.city && !String(e.location || "").toLowerCase().includes(String(e.city).toLowerCase()) ? String(e.city) : ""].filter(Boolean).join(" · "),
     host: String(e.organizerName || ""),
     going: Number(e.registeredCount || 0),
     cancelled: e.status === "Cancelled",

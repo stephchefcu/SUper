@@ -3,7 +3,7 @@
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BackLink, PageMessage, TITLE_CLASS } from "@/components/page-header";
 import { DetailSkeleton } from "@/components/skeletons";
-import { CategoryTag, CoverArt, formatTime } from "@/components/event-card";
+import { CategoryTag, CoverArt, eventCityCountry, eventPlace, formatTime } from "@/components/event-card";
 import { toast } from "sonner";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon, BarChart3, MoreHorizontal, X } from "lucide-react";
@@ -235,7 +235,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                 <dd className="truncate font-semibold">
                   {virtual && event.location
                     ? <a href={event.location} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Join the meeting</a>
-                    : event.location || "To be announced"}
+                    : eventPlace(event)}
                 </dd>
               </div>
               <div className="col-span-2"><dt className="text-xs text-white/70">Name</dt><dd className="font-semibold">{user?.displayName || user?.username}</dd></div>
@@ -402,7 +402,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             <Fact
               icon={event.locationType === "Virtual" ? <Video /> : <MapPin />}
               title={event.locationType === "Virtual" ? "Online" : event.location || "Location to be announced"}
-              detail={event.locationType === "Virtual" ? "The meeting link appears on your ticket" : "In person"}
+              detail={event.locationType === "Virtual" ? "The meeting link appears on your ticket" : eventCityCountry(event) || "In person"}
             />
             <Fact
               icon={<Users />}

@@ -328,7 +328,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
                   {selected.coverImageUrl && <ImageRow label="Cover image" src={selected.coverImageUrl} />}
                   <DetailRow label="Host project" value={detail?.projectName} />
                   <DetailRow label="When" value={`${fmtDate(selected.startDateTime)} to ${fmtDate(selected.endDateTime)}`} />
-                  <DetailRow label="Where" value={`${selected.locationType === "Virtual" ? "Online" : "In person"} · ${selected.location}`} />
+                  <DetailRow label="Where" value={[selected.locationType === "Virtual" ? "Online" : "In person", selected.location, selected.city, selected.country].filter(Boolean).join(" · ")} />
                   <DetailRow label="Capacity" value={selected.capacity ? String(selected.capacity) : "Unlimited"} />
                   <DetailRow label="Category / tags" value={[selected.category, ...(selected.tags || [])].filter(Boolean).join(", ")} />
                   <DetailRow label="Description" value={selected.description} html />
@@ -387,7 +387,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
 const FIELD_LABELS: Record<string, string> = {
   name: "Name", title: "Title", category: "Category", tags: "Tags", description: "Description",
   logoUrl: "Logo", coverImageUrl: "Cover image", socialLinks: "Social links",
-  locationType: "Location type", location: "Location", startDateTime: "Starts", endDateTime: "Ends", capacity: "Capacity",
+  locationType: "Location type", location: "Location", country: "Country", city: "City", startDateTime: "Starts", endDateTime: "Ends", capacity: "Capacity",
 };
 const isImageField = (k: string) => k === "logoUrl" || k === "coverImageUrl";
 const isTimestamp = (v: unknown): v is { toDate: () => Date } => !!v && typeof (v as { toDate?: unknown }).toDate === "function";

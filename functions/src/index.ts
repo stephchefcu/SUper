@@ -1111,7 +1111,8 @@ export const onEventUpdate = functions.firestore
 
     const ms = (t: FirebaseFirestore.Timestamp | undefined) => t?.toMillis?.() ?? null;
     const timeChanged = ms(before.startDateTime) !== ms(after.startDateTime) || ms(before.endDateTime) !== ms(after.endDateTime);
-    const placeChanged = before.location !== after.location || before.locationType !== after.locationType;
+    const placeChanged = before.location !== after.location || before.locationType !== after.locationType
+      || (before.city ?? null) !== (after.city ?? null) || (before.country ?? null) !== (after.country ?? null);
     if (!timeChanged && !placeChanged) return null;
 
     const what = timeChanged && placeChanged ? 'time and location' : timeChanged ? 'time' : 'location';
@@ -3046,6 +3047,41 @@ export const onMemberWrite = functions.firestore
     return null;
   }));
 
+// ---- Search: searchTerms on projects, events and users ----
+// Firestore has no case-insensitive or mid-title search, so each searchable doc carries every word of
+// its name (lowercased, accents stripped) and every prefix of each word. Global search queries
+// array-contains on the first word typed and checks the rest on the client. The client builds its
+// words the same way (searchWords in src/lib/search.ts); keep the two in sync.
+const SEARCH_PREFIX_MAX = 15;
+function searchTermsFor(...texts: unknown[]): string[] {
+  const terms = new Set<string>();
+  for (const text of texts) {
+    if (typeof text !== 'string') continue;
+    const words = text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    for (const word of words) {
+      for (let n = 1; n <= Math.min(word.length, SEARCH_PREFIX_MAX); n++) terms.add(word.slice(0, n));
+    }
+  }
+  return [...terms].slice(0, 300);
+}
+
+function indexSearchTerms(name: string, path: string, fields: string[]) {
+  return functions.firestore.document(path).onWrite(reported(name, async (change) => {
+    if (!change.after.exists) return null;
+    const data = change.after.data()!;
+    const terms = searchTermsFor(...fields.map((f) => data[f]));
+    const current: unknown = data.searchTerms;
+    // Our own write fires this again; equal terms end it (and skip every unrelated update).
+    if (Array.isArray(current) && current.length === terms.length && current.every((t, i) => t === terms[i])) return null;
+    await change.after.ref.update({ searchTerms: terms });
+    return null;
+  }));
+}
+
+export const indexProjectSearch = indexSearchTerms('indexProjectSearch', 'projects/{projectId}', ['name']);
+export const indexEventSearch = indexSearchTerms('indexEventSearch', 'events/{eventId}', ['title']);
+export const indexUserSearch = indexSearchTerms('indexUserSearch', 'users/{userId}', ['fullName', 'username']);
+
 // =====================================================================================
 // Step 3: write paths moved behind callables (Write-Path Rule). Clients have no direct
 // write access to posts, comments, applications, events, project docs or profile fields.
@@ -3567,7 +3603,21 @@ export const editProject = functions.https.onCall(reported('editProject', async 
 // ---- Events: submission, edits and cancellation ----
 interface EventInput {
   title: string; category: string; description: string; coverImageUrl: string | null;
-  locationType: string; location: string; tags: string[]; startMs: number; endMs: number; capacity: number | null;
+  locationType: string; location: string; country: string | null; city: string | null;
+  tags: string[]; startMs: number; endMs: number; capacity: number | null;
+}
+
+// An in-person event's country (ISO 3166 alpha-2, e.g. "UZ") and city, for the Events location filter.
+// Optional, so older clients still save. City is tidied ("  new   york " -> "New York") so the same
+// city typed twice groups as one.
+function parseEventPlace(data: Record<string, unknown>, locationType: string) {
+  if (locationType === 'Virtual') return { country: null, city: null };
+  const country = requireString(data?.country, 'country', 2, false).toUpperCase();
+  if (country && !/^[A-Z]{2}$/.test(country)) throw new functions.https.HttpsError('invalid-argument', 'Invalid country.');
+  const city = requireString(data?.city, 'city', 80, false).trim().replace(/\s+/g, ' ')
+    .replace(/(^|[\s-])(\p{Ll})/gu, (_, sep, ch) => sep + ch.toUpperCase());
+  if (city && !country) throw new functions.https.HttpsError('invalid-argument', 'Pick the country of the city.');
+  return { country: country || null, city: city || null };
 }
 
 // Shared by submitEvent and editEvent. The event must start in the future and end after it starts.
@@ -3595,6 +3645,7 @@ function parseEventInput(data: Record<string, unknown>): EventInput {
     coverImageUrl: requireString(data?.coverImageUrl, 'coverImageUrl', 2000, false) || null,
     locationType,
     location: requireString(data?.location, 'location', 500),
+    ...parseEventPlace(data, locationType),
     tags: requireStringArray(data?.tags, 'tags', 10, 50),
     startMs,
     endMs,
@@ -3603,7 +3654,7 @@ function parseEventInput(data: Record<string, unknown>): EventInput {
 }
 
 async function screenEventInput(f: EventInput) {
-  await screenText([f.title, f.description, ...f.tags]);
+  await screenText([f.title, f.description, ...f.tags, ...(f.city ? [f.city] : [])]);
   // Virtual links are structured, so invite links are allowed in `location` only.
   await screenText([f.location], { allowContacts: f.locationType === 'Virtual', classify: f.locationType !== 'Virtual' });
 }
@@ -3616,6 +3667,8 @@ function eventFields(f: EventInput) {
     coverImageUrl: f.coverImageUrl,
     locationType: f.locationType,
     location: f.location,
+    country: f.country,
+    city: f.city,
     tags: f.tags,
     startDateTime: Timestamp.fromMillis(f.startMs),
     endDateTime: Timestamp.fromMillis(f.endMs),
@@ -3696,7 +3749,7 @@ export const editEvent = functions.https.onCall(reported('editEvent', async (dat
   }
 
   const virtual = input.locationType === 'Virtual';
-  const reviewedKeys = [...EVENT_REVIEWED_FIELDS, ...(virtual ? ['locationType', 'location'] : [])];
+  const reviewedKeys = [...EVENT_REVIEWED_FIELDS, ...(virtual ? ['locationType', 'location', 'country', 'city'] : [])];
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   // The rich-text editor re-wraps unchanged text (e.g. in <p>), so descriptions compare by their text.
   const unchanged = (k: string, v: unknown) => k === 'description'

@@ -24,10 +24,11 @@ export function GlobalSearchModal() {
   const [open, setOpen] = useState(false);
   const [queryText, setQueryText] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
-  const [searched, setSearched] = useState("");
   const [loading, setLoading] = useState(false);
   const [active, setActive] = useState(0);
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
+  // Only the latest search may show its results (an earlier, slower one can come back last).
+  const latest = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
@@ -47,26 +48,36 @@ export function GlobalSearchModal() {
     };
   }, []);
 
-  const performSearch = async (q: string) => {
-    if (!q.trim()) {
-      setResults([]);
-      setSearched("");
-      return;
-    }
-    setLoading(true);
-    // Firestore search; never throws, so the page can't crash on search failure.
-    const found = await searchAll(q);
-    setResults(found);
-    setSearched(q);
-    setActive(0);
+  // Each time it opens, it starts empty.
+  useEffect(() => {
+    if (open) return;
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    latest.current++;
+    setQueryText("");
+    setResults([]);
     setLoading(false);
-  };
+  }, [open]);
 
   const handleQueryChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setQueryText(val);
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => performSearch(val), 300);
+    const id = ++latest.current;
+    if (!val.trim()) {
+      setResults([]);
+      setLoading(false);
+      return;
+    }
+    // Loading from the first keystroke, so "Nothing found" never shows before the search has run.
+    setLoading(true);
+    debounceRef.current = setTimeout(async () => {
+      // Never throws, so the page can't crash on search failure.
+      const found = await searchAll(val);
+      if (id !== latest.current) return;
+      setResults(found);
+      setActive(0);
+      setLoading(false);
+    }, 250);
   };
 
   // Results in the order they're shown (grouped), so arrow keys follow the screen.
@@ -86,7 +97,7 @@ export function GlobalSearchModal() {
       listRef.current?.querySelector(`[data-index="${next}"]`)?.scrollIntoView({ block: "nearest" });
     } else if (e.key === "Enter") {
       e.preventDefault();
-      go(ordered[active]);
+      go(ordered[active] || ordered[0]);
     }
   };
 
@@ -147,10 +158,10 @@ export function GlobalSearchModal() {
               );
             })}
           </div>
-        ) : searched && !loading && queryText.trim() ? (
+        ) : queryText.trim() && !loading ? (
           <div className="px-6 py-10 text-center">
-            <p className="font-semibold">Nothing found for &ldquo;{searched}&rdquo;</p>
-            <p className="mt-1 text-sm text-muted-foreground">Names and titles are matched from the start: try the first word, or a username.</p>
+            <p className="font-semibold">No projects, events or people match &ldquo;{queryText.trim()}&rdquo;</p>
+            <p className="mt-1 text-sm text-muted-foreground">Try another word, or a username.</p>
           </div>
         ) : !queryText.trim() ? (
           <p className="px-6 py-8 text-center text-sm text-muted-foreground">Type a name, a username, a project or an event.</p>
