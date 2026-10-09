@@ -762,37 +762,65 @@ export const submitGameScore = functions.https.onCall(reported('submitGameScore'
     throw new functions.https.HttpsError('permission-denied', 'Score rejected by the anti-cheat check.');
   }
 
-  // The stored best can be better than this score (an earlier run): the page shows the real one.
-  const best = await recordScore(uid, gameId, score);
-  return { success: true, best };
+  // Every finished run counts toward this week's board; the stored bests can be better than this
+  // score (earlier runs): the page shows the real ones.
+  const { best, weekBest } = await recordScore(uid, gameId, score);
+  return { success: true, best, weekBest };
 }));
 
-// Personal best (server-only gameScores) and the top-50 leaderboard cache for one game.
-async function recordScore(uid: string, gameId: string, score: number): Promise<number> {
+// The week a moment falls in, as the date of its Monday in Tashkent (UTC+5, no daylight saving):
+// weekly leaderboards reset at Monday 00:00 there.
+function tashkentWeekKey(ms = Date.now()): string {
+  const local = new Date(ms + 5 * HOUR);
+  const sinceMonday = (local.getUTCDay() + 6) % 7;
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - sinceMonday)).toISOString().slice(0, 10);
+}
+
+// Personal best (server-only gameScores) and the two top-50 boards for one game: all time
+// (leaderboardCache/{gameId}) and this week (leaderboardCache/{gameId}_week, which starts empty each
+// Monday). `weekly: false` (unsuspend putting an old best back) touches only the all-time board.
+async function recordScore(uid: string, gameId: string, score: number, { weekly = true } = {}): Promise<{ best: number; weekBest: number | null }> {
   const lbRef = db.collection('leaderboardCache').doc(gameId);
+  const weekRef = db.collection('leaderboardCache').doc(`${gameId}_week`);
   const userRef = db.collection('users').doc(uid);
+  const lower = GAME_LIMITS[gameId]?.lowerIsBetter === true;
+  const better = (a: number, b: number) => (lower ? Math.min(a, b) : Math.max(a, b));
+  const rank = (a: { score: number }, b: { score: number }) => (lower ? a.score - b.score : b.score - a.score);
 
   return db.runTransaction(async (t) => {
-    const [lbSnap, userSnap] = await Promise.all([t.get(lbRef), t.get(userRef)]);
+    const [lbSnap, weekSnap, userSnap] = await Promise.all([t.get(lbRef), t.get(weekRef), t.get(userRef)]);
     const profile = userSnap.data() || {};
+    const who = { userId: uid, username: profile.username || 'student', avatarUrl: profile.avatarUrl || '' };
 
     // A worse game never replaces the personal best (the highest score, or the lowest time).
-    const lower = GAME_LIMITS[gameId]?.lowerIsBetter === true;
     const previous = profile.gameScores?.[gameId];
     const hasPrevious = typeof previous === 'number' && previous > 0;
-    const best = !hasPrevious ? score : lower ? Math.min(score, previous) : Math.max(score, previous);
+    const best = hasPrevious ? better(score, previous) : score;
     if (best !== previous) {
       t.update(userRef, { [`gameScores.${gameId}`]: best });
     }
 
-    // Top 50 only; username and avatar are denormalized from the public profile.
-    const entry = { userId: uid, username: profile.username || 'student', avatarUrl: profile.avatarUrl || '', score: best };
+    // All time: top 50; username and avatar are denormalized from the public profile.
     const players = ((lbSnap.data()?.topPlayers || []) as Array<{ userId: string; score: number }>)
       .filter((p) => p.userId !== uid);
-    players.push(entry);
-    players.sort((a, b) => (lower ? a.score - b.score : b.score - a.score));
+    players.push({ ...who, score: best });
+    players.sort(rank);
     t.set(lbRef, { gameId, topPlayers: players.slice(0, 50), lastUpdated: FieldValue.serverTimestamp() });
-    return best;
+
+    // This week: the best run since Monday. Last week's board is replaced, not added to.
+    let weekBest: number | null = null;
+    if (weekly) {
+      const week = tashkentWeekKey();
+      const weekData = weekSnap.data();
+      const current = (weekData?.week === week ? weekData.topPlayers || [] : []) as Array<{ userId: string; score: number }>;
+      const mine = current.find((p) => p.userId === uid);
+      weekBest = mine ? better(score, mine.score) : score;
+      const weekPlayers = current.filter((p) => p.userId !== uid);
+      weekPlayers.push({ ...who, score: weekBest });
+      weekPlayers.sort(rank);
+      t.set(weekRef, { gameId, week, topPlayers: weekPlayers.slice(0, 50), lastUpdated: FieldValue.serverTimestamp() });
+    }
+    return { best, weekBest };
   });
 }
 
@@ -4256,7 +4284,7 @@ export const unsuspendUser = functions.https.onCall(reported('unsuspendUser', as
   }, { merge: true });
   const scores = ((await db.collection('users').doc(uid).get()).data()?.gameScores || {}) as Record<string, number>;
   for (const [gameId, best] of Object.entries(scores)) {
-    if (typeof best === 'number' && best > 0) await recordScore(uid, gameId, best);
+    if (typeof best === 'number' && best > 0) await recordScore(uid, gameId, best, { weekly: false });
   }
   await writeAudit(adminId, 'unsuspendUser', 'user', uid);
   return { success: true };

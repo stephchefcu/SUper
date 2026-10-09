@@ -33,5 +33,13 @@ export function scoreGap(gameId: string, score: number, best: number): string {
   return `${(best - score).toLocaleString()} short of your best.`;
 }
 
+// The week a moment falls in, as the date of its Monday in Tashkent (UTC+5, no daylight saving).
+// Matches tashkentWeekKey in functions/src/index.ts: weekly boards reset at Monday 00:00 there.
+export function tashkentWeekKey(ms = Date.now()): string {
+  const local = new Date(ms + 5 * 60 * 60 * 1000);
+  const sinceMonday = (local.getUTCDay() + 6) % 7;
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - sinceMonday)).toISOString().slice(0, 10);
+}
+
 // One row of /leaderboardCache/{gameId}.topPlayers (written by recordScore on the server).
 export type LeaderboardEntry = { userId: string; username: string; avatarUrl?: string; score: number };

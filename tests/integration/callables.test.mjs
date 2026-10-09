@@ -325,6 +325,30 @@ describe("submitScore (submitGameScore)", () => {
     assert.deepEqual(top.map((p) => [p.userId, p.score]), [[a, 260], [b, 410]]);
   });
 
+  test("weekly board: every run counts for the week, last week's board starts over", async () => {
+    const u = id("g");
+    const token = await createTestUser(u);
+    const weekRef = db.doc("leaderboardCache/snake_week");
+    // A stale board from an earlier week is replaced, not added to.
+    await weekRef.set({ gameId: "snake", week: "2000-01-03", topPlayers: [{ userId: "old", username: "old", avatarUrl: "", score: 99999 }] });
+
+    // All-time best 500; then a weaker 300 run still gives a week best of 500 (and 300 alone would count).
+    const first = await submit(token, "snake", 500, await play(u, token, "snake", 60));
+    assert.deepEqual([first.data?.best, first.data?.weekBest], [500, 500], JSON.stringify(first.error));
+    const weaker = await submit(token, "snake", 300, await play(u, token, "snake", 60));
+    assert.deepEqual([weaker.data?.best, weaker.data?.weekBest], [500, 500]);
+
+    const week = (await weekRef.get()).data();
+    assert.notEqual(week.week, "2000-01-03");
+    assert.deepEqual(week.topPlayers.map((p) => p.userId), [u]);
+
+    // Starting a new week (simulated by an old week key): the next run is this week's best even
+    // though it doesn't beat the all-time best.
+    await weekRef.update({ week: "2000-01-03" });
+    const nextWeek = await submit(token, "snake", 300, await play(u, token, "snake", 60));
+    assert.deepEqual([nextWeek.data?.best, nextWeek.data?.weekBest], [500, 300]);
+  });
+
   test("implausible scores are rejected by the per-game table", async () => {
     const u = id("g");
     const token = await createTestUser(u);
