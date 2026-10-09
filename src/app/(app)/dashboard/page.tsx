@@ -4,7 +4,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { TITLE_CLASS } from "@/components/page-header";
 import { DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
 import { ProjectLogo } from "@/components/project-tile";
-import { ChevronRight, Clock, MapPin, Video } from "lucide-react";
+import { ChevronRight, Clock, MapPin, NotebookPen, Video } from "lucide-react";
 import { SectionTitle } from "@/components/section-title";
 import { ProfileCompletionCard } from "@/components/profile-completion";
 import { timeAgo } from "@/lib/time";
@@ -30,6 +30,8 @@ export default function DashboardPage() {
   const [projects, setProjects] = useState<Doc[] | null>(null);
   const [activity, setActivity] = useState<Doc[] | null>(null);
   const [gameRank, setGameRank] = useState<number | null>(null);
+  // Ended events you host whose report isn't written yet (reportStatus "Due"): a reminder that stays.
+  const [reportsDue, setReportsDue] = useState<Doc[]>([]);
 
   const uid = user?.uid;
   useEffect(() => {
@@ -92,6 +94,13 @@ export default function DashboardPage() {
   const today = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
   const next = (tickets || []).find((t) => t.status !== "Waitlisted");
   const ledIds = new Set((projects || []).filter((p) => p.role === "Leader").map((p) => p.id));
+  const ledKey = [...ledIds].sort().join(",");
+  useEffect(() => {
+    if (!ledKey) { setReportsDue([]); return; }
+    getDocs(query(collection(db, "events"), where("projectId", "in", ledKey.split(",").slice(0, 30)), where("reportStatus", "==", "Due"), limit(10)))
+      .then((snap) => setReportsDue(snap.docs.map((d) => ({ id: d.id, ...d.data() }))))
+      .catch(console.error);
+  }, [ledKey]);
   const completion: number = user?.userData?.profileCompletion ?? 0;
 
   return (
@@ -104,6 +113,12 @@ export default function DashboardPage() {
           {today}{thisWeek > 0 && ` · ${thisWeek} ${thisWeek === 1 ? "event" : "events"} this week`}
         </p>
       </div>
+
+      {reportsDue.length > 0 && (
+        <div className="space-y-2">
+          {reportsDue.map((e) => <ReportDueBanner key={e.id} event={e} />)}
+        </div>
+      )}
 
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-12">
         <div className="min-w-0 space-y-10">
@@ -267,6 +282,23 @@ function RowsSkeleton({ count = 3 }: { count?: number }) {
   return (
     <div className="space-y-3">
       {Array.from({ length: count }, (_, i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-secondary" />)}
+    </div>
+  );
+}
+
+// No close button on purpose: it stays until the organizers share their report (it's optional, but
+// the reminder is how reports actually get written).
+function ReportDueBanner({ event }: { event: Doc }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:flex-row sm:items-center">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+        <NotebookPen className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">&ldquo;{event.title}&rdquo; has ended. Share how it went.</p>
+        <p className="text-sm text-muted-foreground">Add photos and a few lines. The report shows on the event page and the photos go to SUgram.</p>
+      </div>
+      <Link href={`/events/${event.id}/report`} className={buttonVariants({ className: "shrink-0" })}>Write the report</Link>
     </div>
   );
 }

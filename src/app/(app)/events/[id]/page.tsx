@@ -5,7 +5,7 @@ import { BackLink, TITLE_CLASS } from "@/components/page-header";
 import { CategoryTag, CoverArt, eventCityCountry, eventPlace, formatTime } from "@/components/event-card";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon, BarChart3, MoreHorizontal } from "lucide-react";
+import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon, BarChart3, MoreHorizontal, NotebookPen } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import Link from "next/link";
 import { use, useState, useEffect, useRef, useCallback, type ReactElement } from "react";
@@ -21,6 +21,7 @@ import { StorageImage } from "@/components/storage-image";
 import { errorText } from "@/lib/errors";
 import { Input } from "@/components/ui/input";
 import { RateEventCard } from "@/components/rate-event";
+import { MediaCarousel } from "@/components/media-carousel";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -193,6 +194,10 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
     && (event.startDateTime?.toMillis?.() ?? 0) > Date.now()
     && ["Pending", "Approved", "Rejected"].includes(event.approvalStatus);
 
+  // Event report: open to the host's Leaders any time after a held event ends.
+  const ended = (event.endDateTime?.toMillis?.() ?? Infinity) < Date.now();
+  const canReport = isOrganizer && ended && event.approvalStatus === "Approved" && event.status !== "Cancelled";
+
   // QR code payload for the attendee ticket: the random ticketId only, never the user ID
   const qrPayload = ticketId || "";
 
@@ -279,6 +284,16 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         </div>
       )}
 
+      {canReport && !event.report && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">This event has ended. Share how it went.</p>
+            <p className="text-sm text-muted-foreground">Photos and a few lines. The report shows here for everyone and the photos go to SUgram.</p>
+          </div>
+          <Link href={`/events/${event.id}/report`} className={buttonVariants({ className: "shrink-0" })}>Write the report</Link>
+        </div>
+      )}
+
       {/* 1. Cover: the photo, or the category's color with its word set huge */}
       <div className="relative h-44 w-full overflow-hidden rounded-3xl bg-secondary sm:h-56 md:h-64">
         {event.coverImageUrl ? (
@@ -330,6 +345,11 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                     {event.approvalStatus === "Rejected" ? "Edit and resubmit" : "Edit event"}
                   </Link>
                 )}
+                {canReport && event.report && (
+                  <Link href={`/events/${event.id}/report`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    <NotebookPen data-icon="inline-start" /> Edit report
+                  </Link>
+                )}
                 {event.approvalStatus === "Approved" && (
                   <Link href={`/events/${event.id}/insights`} className={buttonVariants({ variant: "outline", size: "sm" })}>
                     <BarChart3 data-icon="inline-start" /> Insights
@@ -372,6 +392,19 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
 
           {ticketStatus === "CheckedIn" && user && event.endDateTime?.toMillis && (
             <RateEventCard eventId={event.id} uid={user.uid} endMs={event.endDateTime.toMillis()} />
+          )}
+
+          {event.report && (
+            <section>
+              <h2 className="mb-3 text-lg font-bold tracking-tight">How it went</h2>
+              {event.report.media?.length > 0 && (
+                <div className="mb-4 max-w-xl overflow-hidden rounded-2xl">
+                  <MediaCarousel media={event.report.media} sizes="(max-width: 640px) 100vw, 576px" />
+                </div>
+              )}
+              <p className="max-w-prose whitespace-pre-wrap text-foreground/80 [overflow-wrap:anywhere]">{event.report.text}</p>
+              <p className="mt-2 text-xs text-muted-foreground">Report by the organizers of {event.organizerName}</p>
+            </section>
           )}
 
           <section>
