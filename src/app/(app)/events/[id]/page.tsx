@@ -436,7 +436,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
              <CheckCircle2 className="size-8" />
            </div>
            <DialogTitle className="text-xl font-bold">You&apos;re checked in</DialogTitle>
-           <p className="mb-4 text-muted-foreground">Share a moment with the community about this event.</p>
+           <p className="mb-4 text-muted-foreground">Share a photo from this event on SUgram.</p>
            <CheckInMomentForm
              eventTitle={event.title}
              eventId={event.id}
@@ -587,7 +587,7 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
         tags: ['CheckIn', eventId],
         media: [],
       });
-      toast.success('Moment shared with the community!');
+      toast.success('Shared on SUgram!');
       onDone();
     } catch (e) {
       toast.error(errorText(e, "Couldn't post. Try again."));
@@ -609,7 +609,7 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
           Skip
         </Button>
         <Button onClick={handlePost} className="flex-1" disabled={loading}>
-          {loading ? 'Posting…' : 'Post Moment'}
+          {loading ? 'Posting…' : 'Share on SUgram'}
         </Button>
       </div>
     </div>

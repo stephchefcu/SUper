@@ -146,9 +146,9 @@ export function PublicProfile({ uid }: { uid: string }) {
       </section>
 
       <section>
-        <SectionTitle title="Moments" />
+        <SectionTitle title="SUgram" />
         {moments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No Moments yet.</p>
+          <p className="text-sm text-muted-foreground">No SUgram photos yet.</p>
         ) : (
           <div className="space-y-6">
             {moments.map(m => (

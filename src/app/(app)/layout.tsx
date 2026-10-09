@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LayoutDashboard, Calendar, Folder, Users, Gamepad2, Sparkles, User, ShieldAlert, LogOut, Menu, X, Search, PanelLeftClose, Clock, RotateCcw, Mail, MessageSquare, ChevronsUpDown, FileText } from "lucide-react";
+import { LayoutDashboard, Calendar, Folder, Users, Gamepad2, Sparkles, User, ShieldAlert, LogOut, Menu, X, Search, PanelLeftClose, Clock, RotateCcw, Mail, MessageSquare, ChevronsUpDown, FileText, Camera } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { FeedbackModal } from "@/components/feedback-modal";
@@ -11,8 +11,9 @@ import { GlobalSearchModal } from "@/components/global-search-modal";
 import { SystemAnnouncements } from "@/components/system-announcements";
 import { EmailVerificationBanner } from "@/components/email-verification-banner";
 import { useAuth } from "@/components/auth-provider";
-import { useRouter, usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { COMMUNITY_SECTIONS } from "@/lib/post-types";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
 import { toast } from "sonner";
@@ -51,6 +52,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  // Phones: tapping Community opens its sections to pick from
+  const [communityMenuOpen, setCommunityMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -216,6 +219,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <NavItem isCollapsed={isCollapsed} href="/events" icon={<Calendar size={20} />} label="Events" pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/projects" icon={<Folder size={20} />} label="Projects" pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/community" icon={<Users size={20} />} label="Community" pathname={pathname} />
+        {/* Community's sections, listed under it while you're there */}
+        {!isCollapsed && pathname.startsWith("/community") && (
+          <Suspense><CommunitySections indent /></Suspense>
+        )}
+        <NavItem isCollapsed={isCollapsed} href="/sugram" icon={<Camera size={20} />} label="SUgram" pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/minigames" icon={<Gamepad2 size={20} />} label="Games" pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/mindspark" icon={<Sparkles size={20} />} label="MindSpark" pathname={pathname} />
       </nav>
@@ -287,6 +295,22 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
+      {/* Mobile Community sheet: pick a section */}
+      {communityMenuOpen && (
+        <div className="fixed inset-0 z-50 flex items-end md:hidden">
+          <div className="fixed inset-0 bg-black/50" onClick={() => setCommunityMenuOpen(false)} />
+          <div className="relative w-full space-y-1 rounded-t-3xl bg-white p-4 pb-8 animate-in slide-in-from-bottom">
+            <div className="flex items-center justify-between px-2 pb-2">
+              <p className="text-lg font-bold">Community</p>
+              <Button variant="ghost" size="icon" onClick={() => setCommunityMenuOpen(false)} aria-label="Close">
+                <X className="h-5 w-5 text-muted-foreground" />
+              </Button>
+            </div>
+            <Suspense><CommunitySections onPick={() => setCommunityMenuOpen(false)} withHints /></Suspense>
+          </div>
+        </div>
+      )}
+
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top Header */}
@@ -329,14 +353,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <FeedbackModal open={feedbackOpen} onOpenChange={setFeedbackOpen} />
 
       {/* Mobile Bottom Navigation */}
-      <nav aria-label="Main (mobile)" className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-border flex items-center justify-around pb-safe pt-2 px-2 z-40 shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)]">
+      <nav aria-label="Main (mobile)" className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-border flex items-center justify-around gap-0.5 pb-safe pt-2 px-1.5 z-40 shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)]">
         <MobileNavItem href="/dashboard" icon={<LayoutDashboard size={24} />} label="Home" pathname={pathname} />
         <MobileNavItem href="/events" icon={<Calendar size={24} />} label="Events" pathname={pathname} />
-        <MobileNavItem href="/community" icon={<Users size={24} />} label="Community" pathname={pathname} />
+        <button type="button" onClick={() => setCommunityMenuOpen(true)} aria-haspopup="dialog"
+          className={`flex h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-2xl transition-all btn-spring ${pathname.startsWith("/community") ? "text-primary" : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"}`}>
+          <div className={`mb-1 transition-transform ${pathname.startsWith("/community") ? "scale-110" : ""}`}><Users size={24} /></div>
+          <span className="text-[10px] font-bold leading-none">Community</span>
+        </button>
+        <MobileNavItem href="/sugram" icon={<Camera size={24} />} label="SUgram" pathname={pathname} />
         <MobileNavItem href="/projects" icon={<Folder size={24} />} label="Projects" pathname={pathname} />
         <button
           onClick={() => setMobileMenuOpen(true)}
-          className={`flex flex-col items-center justify-center w-16 h-14 rounded-2xl transition-all btn-spring ${["/minigames", "/mindspark", "/profile", "/admin"].some(p => pathname.startsWith(p)) ? "text-primary" : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"}`}
+          className={`flex h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-2xl transition-all btn-spring ${["/minigames", "/mindspark", "/profile", "/admin"].some(p => pathname.startsWith(p)) ? "text-primary" : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"}`}
         >
           <div className="mb-1"><Menu size={24} /></div>
           <span className="text-[10px] font-bold leading-none">More</span>
@@ -358,7 +387,7 @@ function FullScreenLoader() {
 function MobileNavItem({ href, icon, label, pathname }: { href: string; icon: React.ReactNode; label: string; pathname: string }) {
   const isActive = pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
   return (
-    <Link href={href} className={`flex flex-col items-center justify-center w-16 h-14 rounded-2xl transition-all btn-spring ${isActive ? "text-primary" : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"}`}>
+    <Link href={href} className={`flex h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-2xl transition-all btn-spring ${isActive ? "text-primary" : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"}`}>
       <div className={`mb-1 transition-transform ${isActive ? "scale-110" : ""}`}>{icon}</div>
       <span className="text-[10px] font-bold leading-none">{label}</span>
     </Link>
@@ -384,5 +413,26 @@ function NavItem({ href, icon, label, pathname, isCollapsed }: { href: string; i
       <span className="shrink-0">{icon}</span>
       <span className={`transition-opacity ${isCollapsed ? "opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>{label}</span>
     </Link>
+  );
+}
+
+// Community's sections (For you, Everything, Discussions, Looking for). Its own component: reading the
+// address (?section=) needs a Suspense boundary, which the whole layout shouldn't wait on.
+function CommunitySections({ indent = false, withHints = false, onPick }: { indent?: boolean; withHints?: boolean; onPick?: () => void }) {
+  const pathname = usePathname();
+  const current = useSearchParams().get("section") || "all";
+  return (
+    <div className={indent ? "ml-6 space-y-0.5 border-l border-border pl-2" : "space-y-1"}>
+      {COMMUNITY_SECTIONS.map((s) => {
+        const active = pathname.startsWith("/community") && current === s.slug;
+        return (
+          <Link key={s.slug} href={`/community?section=${s.slug}`} onClick={onPick} aria-current={active ? "page" : undefined}
+            className={`block rounded-lg transition-colors ${indent ? "px-3 py-1.5 text-sm" : "px-3.5 py-2.5"} ${active ? "font-semibold text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+            <span className={withHints ? "block font-semibold text-foreground" : ""}>{s.label}</span>
+            {withHints && <span className="block text-sm text-muted-foreground">{s.hint}</span>}
+          </Link>
+        );
+      })}
+    </div>
   );
 }
