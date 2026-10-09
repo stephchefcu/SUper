@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Clock, MapPin, Plus, Video } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { collection, query, orderBy, onSnapshot, limit, where, collectionGroup, getDocs, getDoc, doc, Timestamp } from "firebase/firestore";
 import { getWaitlistPositions } from "@/lib/events";
 import { db } from "@/lib/firebase";
@@ -18,11 +18,26 @@ import { CoverArt, EventCard, eventPlace, eventStart, formatTime } from "@/compo
 import { StorageImage } from "@/components/storage-image";
 import { categoryStyle } from "@/lib/category-style";
 import { toPlainText } from "@/components/rich-text";
+import { FilterSelect } from "@/components/filter-select";
+import { countryName, countryOptions } from "@/lib/countries";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface EventDoc { id: string; [key: string]: any }
 
 const DAY = 24 * 60 * 60 * 1000;
+const PLACE_KEY = "events_place"; // this browser's last location filter: { place, city }
+const ONLINE = "online";
+
+// Approved events that haven't ended yet, soonest first, without the cancelled ones.
+function upcomingEvents(onData: (events: EventDoc[]) => void, filters: ReturnType<typeof where>[], max: number) {
+  const q = query(collection(db, "events"), where("approvalStatus", "==", "Approved"), ...filters,
+    where("endDateTime", ">=", Timestamp.now()), orderBy("endDateTime", "asc"), limit(max));
+  return onSnapshot(q, (snapshot) => {
+    onData(snapshot.docs.map(d => ({ id: d.id, ...d.data() })).filter((e: EventDoc) => e.status !== "Cancelled"));
+  }, () => onData([]));
+}
+
+const byStart = (a: EventDoc, b: EventDoc) => (eventStart(a)?.getTime() ?? 0) - (eventStart(b)?.getTime() ?? 0);
 
 export default function EventsPage() {
   const { user } = useAuth();
@@ -34,30 +49,43 @@ export default function EventsPage() {
   const [category, setCategory] = useState("");
   const [tab, setTab] = useState("all");
   const { settings } = useSettings();
+  // Location filter: "" everywhere, "online", or a country code (then optionally a city).
+  // Online events show under every country too: anyone can join them.
+  const [place, setPlace] = useState("");
+  const [city, setCity] = useState("");
+  const [countryEvents, setCountryEvents] = useState<EventDoc[] | null>(null);
+  const [onlineEvents, setOnlineEvents] = useState<EventDoc[] | null>(null);
+  const countries = useMemo(countryOptions, []);
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PLACE_KEY) || "{}");
+      if (typeof saved.place === "string") setPlace(saved.place);
+      if (typeof saved.city === "string") setCity(saved.city);
+    } catch { /* no saved filter */ }
+  }, []);
+  const choosePlace = (nextPlace: string, nextCity = "") => {
+    setPlace(nextPlace);
+    setCity(nextCity);
+    try { localStorage.setItem(PLACE_KEY, JSON.stringify({ place: nextPlace, city: nextCity })); } catch { /* not saved */ }
+  };
+
+  useEffect(() => {
+    setCountryEvents(null);
+    setOnlineEvents(null);
+    if (!place) return;
+    const unsubs = [upcomingEvents(setOnlineEvents, [where("locationType", "==", "Virtual")], 50)];
+    if (place !== ONLINE) unsubs.push(upcomingEvents(setCountryEvents, [where("country", "==", place)], 100));
+    return () => unsubs.forEach(u => u());
+  }, [place]);
 
   // "My tickets" from the dashboard opens that tab (/events?tab=tickets).
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("tab") === "tickets") setTab("tickets");
   }, []);
 
-  useEffect(() => {
-    // Approved events that haven't ended yet, soonest first (cancelled ones are dropped below).
-    const q = query(
-      collection(db, "events"),
-      where("approvalStatus", "==", "Approved"),
-      where("endDateTime", ">=", Timestamp.now()),
-      orderBy("endDateTime", "asc"),
-      limit(50)
-    );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const data: EventDoc[] = snapshot.docs.map(d => ({ id: d.id, ...d.data() })).filter((e: EventDoc) => e.status !== "Cancelled");
-      data.sort((a, b) => (eventStart(a)?.getTime() ?? 0) - (eventStart(b)?.getTime() ?? 0));
-      setEvents(data);
-    }, () => setEvents([]));
-
-    return () => unsubscribe();
-  }, []);
+  // Every location: the "All events" list when no place is picked, and always the tickets tab.
+  useEffect(() => upcomingEvents((data) => setEvents(data.sort(byStart)), [], 50), []);
 
   useEffect(() => {
     async function fetchMyTickets() {
@@ -91,9 +119,17 @@ export default function EventsPage() {
     }
   };
 
-  const all = events || [];
-  const filtered = all.filter(e => !category || String(e.category || "").toLowerCase() === category.toLowerCase());
-  const tickets = filtered.filter(e => myEventIds.has(e.id));
+  const ofCategory = (list: EventDoc[]) => list.filter(e => !category || String(e.category || "").toLowerCase() === category.toLowerCase());
+  const placed: EventDoc[] | null = !place ? events
+    : place === ONLINE ? onlineEvents
+    : countryEvents && onlineEvents ? [...countryEvents.filter(e => !city || e.city === city), ...onlineEvents].sort(byStart)
+    : null;
+  const shown = tab === "tickets" ? events : placed;
+  const filtered = ofCategory(placed || []);
+  const tickets = ofCategory(events || []).filter(e => myEventIds.has(e.id));
+  // The cities with events in the picked country (and a remembered one, so it stays selectable).
+  const cities = [...new Set([...(countryEvents || []).map(e => e.city as string), city].filter(Boolean))].sort();
+  const placeLabel = place === ONLINE ? "online" : place ? `in ${city || countryName(place)}` : "";
 
   // The soonest event this week you don't have a ticket for leads the page.
   const now = Date.now();
@@ -121,12 +157,24 @@ export default function EventsPage() {
       />
 
       <div className="flex flex-col gap-4">
-        <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
-          <TabsList className="w-full sm:w-auto">
-            <TabsTrigger value="all">All events</TabsTrigger>
-            <TabsTrigger value="tickets">My tickets{myEventIds.size > 0 ? ` (${myEventIds.size})` : ""}</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
+            <TabsList className="w-full sm:w-auto">
+              <TabsTrigger value="all">All events</TabsTrigger>
+              <TabsTrigger value="tickets">My tickets{myEventIds.size > 0 ? ` (${myEventIds.size})` : ""}</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          {tab === "all" && (
+            <div className="flex gap-2">
+              <FilterSelect label="Location" value={place} onChange={(v) => choosePlace(v)}
+                options={[{ value: "", label: "Everywhere" }, { value: ONLINE, label: "Online only" }, ...countries.map(c => ({ value: c.code, label: c.name }))]} />
+              {place && place !== ONLINE && (
+                <FilterSelect label="City" value={city} onChange={(v) => choosePlace(place, v)}
+                  options={[{ value: "", label: "All cities" }, ...cities.map(c => ({ value: c, label: c }))]} />
+              )}
+            </div>
+          )}
+        </div>
         {/* Categories as colored chips, in the colors their covers use */}
         <div role="group" aria-label="Category" className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
           <CategoryChip label="All" active={!category} onClick={() => setCategory("")} />
@@ -136,7 +184,7 @@ export default function EventsPage() {
         </div>
       </div>
 
-      {events === null ? (
+      {shown === null ? (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map(i => <div key={i} className="aspect-[16/10] animate-pulse rounded-2xl bg-secondary" />)}
         </div>
@@ -148,8 +196,8 @@ export default function EventsPage() {
         )
       ) : filtered.length === 0 ? (
         <EmptyState
-          title={category ? `No upcoming ${category} events` : "No upcoming events"}
-          description={category ? "Try another category, or check back soon." : "Check back later for new workshops, meetups, and activities."}
+          title={`No upcoming ${category ? `${category} ` : ""}events${placeLabel ? ` ${placeLabel}` : ""}`}
+          description={category || place ? `Try ${category ? "another category" : "another place"}, or check back soon.` : "Check back later for new workshops, meetups, and activities."}
         />
       ) : (
         <div className="space-y-12">
