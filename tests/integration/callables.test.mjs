@@ -313,21 +313,33 @@ describe("submitScore (submitGameScore)", () => {
     assert.equal((await submit(token, "snake", 100, old)).error?.status, "PERMISSION_DENIED");
   });
 
+  test("Reflex Tester is a time: the lowest average is the best, and the leaderboard runs fastest first", async () => {
+    const [a, b] = [id("g"), id("g")];
+    const [ta, tb] = await Promise.all([a, b].map((u) => createTestUser(u)));
+    assert.ok((await submit(ta, "reflextester", 300, await play(a, ta, "reflextester", 15))).data);
+    // A slower run keeps the best; a faster one replaces it.
+    assert.equal((await submit(ta, "reflextester", 340, await play(a, ta, "reflextester", 15))).data?.best, 300);
+    assert.equal((await submit(ta, "reflextester", 260, await play(a, ta, "reflextester", 15))).data?.best, 260);
+    assert.ok((await submit(tb, "reflextester", 410, await play(b, tb, "reflextester", 15))).data);
+    const top = (await db.doc("leaderboardCache/reflextester").get()).data().topPlayers.filter((p) => p.userId === a || p.userId === b);
+    assert.deepEqual(top.map((p) => [p.userId, p.score]), [[a, 260], [b, 410]]);
+  });
+
   test("implausible scores are rejected by the per-game table", async () => {
     const u = id("g");
     const token = await createTestUser(u);
     // Canvas example: 50,000 in Grid 2048 after 4 seconds fails maxScorePerSecond.
     assert.equal((await submit(token, "grid2048", 50000, await play(u, token, "grid2048", 4))).error?.status, "PERMISSION_DENIED");
-    // A reaction under 100 ms (score above 900) is a false start or a spoof.
-    assert.equal((await submit(token, "reflextester", 950, await play(u, token, "reflextester", 5))).error?.status, "PERMISSION_DENIED");
+    // An average reaction under 100 ms is a false start or a spoof.
+    assert.equal((await submit(token, "reflextester", 50, await play(u, token, "reflextester", 15))).error?.status, "PERMISSION_DENIED");
     // Brain Match cannot be finished in under 5 seconds.
     assert.equal((await submit(token, "brainmatch", 2900, await play(u, token, "brainmatch", 2))).error?.status, "PERMISSION_DENIED");
     // A realistic score passes.
     // Five rounds with 2-5 s waits can't be done in under 10 seconds.
-    assert.equal((await submit(token, "reflextester", 750, await play(u, token, "reflextester", 5))).error?.status, "PERMISSION_DENIED");
-    assert.ok((await submit(token, "reflextester", 750, await play(u, token, "reflextester", 15))).data);
+    assert.equal((await submit(token, "reflextester", 250, await play(u, token, "reflextester", 5))).error?.status, "PERMISSION_DENIED");
+    assert.ok((await submit(token, "reflextester", 250, await play(u, token, "reflextester", 15))).data);
     const best = (await db.doc(`users/${u}`).get()).data().gameScores;
-    assert.deepEqual(best, { reflextester: 750 });
+    assert.deepEqual(best, { reflextester: 250 });
   });
 
   test("tokens older than 30 minutes are rejected", async () => {

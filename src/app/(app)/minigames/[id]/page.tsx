@@ -14,7 +14,7 @@ import { db, functions } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { errorText } from "@/lib/errors";
-import { formatGameScore, scoreGap, type LeaderboardEntry } from "@/lib/games";
+import { formatGameScore, isBetterScore, scoreGap, type LeaderboardEntry } from "@/lib/games";
 
 
 const GAMES: Record<string, { name: string; howTo: string }> = {
@@ -83,12 +83,12 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
     if (!user) return;
     // WordSprint's daily score was already recorded by the server.
     if (params.id === "wordsprint") {
-      if (finalScore > best.current) setBestScore(finalScore);
+      if (isBetterScore(params.id, finalScore, best.current)) setBestScore(finalScore);
       setTimeout(loadLeaderboard, 800);
       return;
     }
     // Only a new personal best changes anything on the server.
-    if (finalScore <= best.current) return;
+    if (!isBetterScore(params.id, finalScore, best.current)) return;
     setSaving("saving");
     const token = await session.current;
     if (!token) { setSaving("failed"); return; }
@@ -96,7 +96,7 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
       const res = await httpsCallable<object, { best?: number }>(functions, "submitGameScore")({ gameId: params.id, score: finalScore, jwt: token });
       const stored = res.data.best ?? finalScore;
       setBestScore(stored);
-      setSaving(stored > finalScore ? "idle" : "saved");
+      setSaving(stored === finalScore ? "saved" : "idle");
       await loadLeaderboard();
     } catch (e) {
       setSaving("failed");
@@ -182,7 +182,7 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
                   {saving === "saving" ? "Saving your score…"
                     : saving === "saved" ? (myRank >= 0 ? `You're #${myRank + 1} on the leaderboard.` : "Saved to your profile.")
                     : saving === "failed" ? "This score wasn't saved."
-                    : score < bestScore ? scoreGap(params.id, score, bestScore) : ""}
+                    : bestScore > 0 && score !== bestScore && !isBetterScore(params.id, score, bestScore) ? scoreGap(params.id, score, bestScore) : ""}
                 </p>
                 <div className="flex flex-col justify-center gap-3 sm:flex-row">
                   <Button size="lg" onClick={start} autoFocus>Play again</Button>
