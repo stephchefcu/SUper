@@ -23,7 +23,7 @@ export default function ProjectInsightsPage(props: { params: Promise<{ id: strin
   const upcoming = data.events.filter((e) => e.startMs > now && e.status !== "Cancelled").reverse();
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 *:max-w-5xl">
+    <div className="mx-auto max-w-5xl space-y-8">
       <BackLink href={`/projects/${data.project.id}`} label={data.project.name || "Project"} />
       <PageHeader title="Insights" description={`How ${data.project.name}'s events are doing.`} />
 

@@ -17,7 +17,7 @@ export const LEGAL_TITLES: Record<LegalKind, string> = { terms: "Terms of Servic
 
 export function LegalMarkdown({ markdown }: { markdown: string }) {
   return (
-    <div className="space-y-4 leading-relaxed text-foreground/90 [&_h1]:text-3xl [&_h1]:font-bold [&_h2]:text-xl [&_h2]:font-bold [&_h2]:pt-4 [&_h3]:font-bold [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_a]:text-primary [&_a]:underline">
+    <div className="space-y-4 leading-relaxed text-foreground/90 [&_h1]:font-brand [&_h1]:text-3xl [&_h1]:font-bold [&_h1]:tracking-tight [&_h2]:pt-4 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:tracking-tight [&_h3]:font-bold [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_a]:text-primary [&_a]:underline">
       <ReactMarkdown>{markdown}</ReactMarkdown>
     </div>
   );
@@ -46,36 +46,37 @@ export function LegalDocument({ kind, initial }: { kind: LegalKind; initial?: Le
 
   return (
     <div className="min-h-screen bg-background px-4 py-10">
-      <div className="max-w-3xl mx-auto space-y-8">
+      <div className="mx-auto max-w-3xl space-y-8">
         <header className="space-y-6">
           <Link href="/" aria-label="SUper home"><Wordmark className="text-xl" /></Link>
-          <nav className="flex gap-2">
+          <nav className="inline-flex rounded-xl bg-secondary p-1">
             {(Object.keys(LEGAL_TITLES) as LegalKind[]).map((k) => (
-              <Link key={k} href={`/${k}`}>
-                <Button variant={k === kind ? "default" : "secondary"}>{LEGAL_TITLES[k]}</Button>
+              <Link key={k} href={`/${k}`} aria-current={k === kind ? "page" : undefined}
+                className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${k === kind ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                {LEGAL_TITLES[k]}
               </Link>
             ))}
           </nav>
           {data?.version && (
-            <p className="text-sm text-muted-foreground font-medium">
+            <p className="text-sm text-muted-foreground">
               Version {data.version}{data.lastUpdated ? ` · Last updated ${data.lastUpdated.toLocaleDateString([], { dateStyle: "medium" })}` : ""}
             </p>
           )}
         </header>
 
-        <main className="bg-white border border-border rounded-3xl p-6 md:p-10">
+        <main>
           {failed ? (
-            <p className="text-muted-foreground font-medium">This page could not be loaded. Please try again later.</p>
+            <p className="text-muted-foreground">This page could not be loaded. Please try again later.</p>
           ) : !data ? (
-            <p className="text-muted-foreground font-medium">Loading…</p>
+            <p className="text-muted-foreground">Loading…</p>
           ) : data.bodyMarkdown ? (
             <LegalMarkdown markdown={data.bodyMarkdown} />
           ) : (
-            <p className="text-muted-foreground font-medium">The {LEGAL_TITLES[kind]} has not been published yet.</p>
+            <p className="text-muted-foreground">The {LEGAL_TITLES[kind]} has not been published yet.</p>
           )}
         </main>
 
-        <Button variant="ghost" onClick={goBack}><ArrowLeft className="w-4 h-4 mr-2" /> Back</Button>
+        <Button variant="ghost" onClick={goBack} className="-ml-3"><ArrowLeft data-icon="inline-start" /> Back</Button>
       </div>
     </div>
   );

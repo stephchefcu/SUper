@@ -4,14 +4,15 @@ import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ProfileCompletionCard } from "@/components/profile-completion";
-import { ProjectTile } from "@/components/project-tile";
+import { ProjectRow } from "@/components/project-tile";
+import { ProfileHeader, ProfileDetails, HEADER_BUTTON, HEADER_BUTTON_MAIN } from "@/components/profile-header";
+import { SectionTitle } from "@/components/section-title";
+import { DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
 import { useSettings } from "@/lib/useSettings";
-import { Shield, GraduationCap, Share2, Settings, Bookmark, QrCode, FileText, ExternalLink, Activity } from "lucide-react";
+import { Shield, Share2, Settings, Bookmark, QrCode, ExternalLink, Pencil } from "lucide-react";
 import Link from "next/link";
 import { db, auth } from "@/lib/firebase";
 import { updatePassword, updateProfile, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider, GoogleAuthProvider } from "firebase/auth";
@@ -25,7 +26,6 @@ import { getWaitlistPositions } from "@/lib/events";
 import { ImageUpload } from "@/components/image-upload";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { StorageImage } from "@/components/storage-image";
 import { stripMarkdown } from "@/lib/text";
 import { errorText } from "@/lib/errors";
 import { profileLinkHref } from "@/lib/links";
@@ -237,304 +237,260 @@ export default function ProfilePage() {
   const heroAvatar = userData.avatarUrl || user.photoURL;
   const isAdmin = userData.role === "SuperAdmin" || user.role === "SuperAdmin";
 
+  const projects = [...ledProjects.map(p => ({ ...p, role: "Leader" })), ...joinedProjects.map(p => ({ ...p, role: "Member" }))];
+  const externalLinks = Object.entries(userData.externalLinks || {})
+    .map(([key, value]) => [key, typeof value === "string" ? profileLinkHref(key, value) : null] as const)
+    .filter((l): l is readonly [string, string] => !!l[1]);
+  const label = "text-sm font-semibold";
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6 *:max-w-4xl">
+    <div className="mx-auto max-w-4xl space-y-8">
+      <ProfileHeader
+        name={displayName || user.username || ""}
+        username={user.username}
+        avatarUrl={heroAvatar}
+        bio={userData.bio}
+        available={userData.isAvailableForProjects !== false}
+        badges={isAdmin && <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold"><Shield className="size-3.5" /> Admin</span>}
+        emptyBio={
+          <button type="button" onClick={() => setTab("settings")} className="text-left text-white/80 underline-offset-4 hover:text-white hover:underline">
+            Add a short bio so others know what you&apos;re into.
+          </button>
+        }
+        stats={[
+          { label: ["project", "projects"], value: projects.length },
+          { label: ["follower", "followers"], value: userData.followersCount || 0 },
+        ]}
+        actions={<>
+          <Button onClick={() => setTab("settings")} className={HEADER_BUTTON_MAIN}><Pencil data-icon="inline-start" /> Edit profile</Button>
+          <Button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/@${user.username}`); toast.success("Profile link copied"); }} className={HEADER_BUTTON}>
+            <Share2 data-icon="inline-start" /> Share
+          </Button>
+          {externalLinks.map(([key, url]) => (
+            <a key={key} href={url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "ghost", className: HEADER_BUTTON })}>
+              <ExternalLink data-icon="inline-start" /> {LINK_LABELS[key] || key}
+            </a>
+          ))}
+        </>}
+      />
+
       <ProfileCompletionCard score={completionScore} onAction={() => setTab("settings")} />
 
-      {/* 1. Profile hero */}
-      <div className="flex flex-col items-center gap-6 rounded-3xl border border-border bg-card p-6 md:flex-row md:items-start md:p-8">
-        <div className="flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/10 md:size-32">
-          {heroAvatar ? (
-            <StorageImage src={heroAvatar} alt="" size={128} priority />
-          ) : (
-            <span className="text-5xl font-bold text-primary">{displayName.charAt(0).toUpperCase()}</span>
-          )}
-        </div>
-
-        <div className="w-full min-w-0 flex-1 space-y-4 text-center md:text-left">
-          <div>
-            <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
-              <h1 className="text-3xl font-bold tracking-tight md:text-4xl">{displayName}</h1>
-              {isAdmin && <Badge variant="secondary"><Shield data-icon="inline-start" /> Admin</Badge>}
-              {userData.isAvailableForProjects !== false && <Badge className="bg-success/10 text-success">Open to projects</Badge>}
-            </div>
-            <p className="mt-1 text-muted-foreground">@{user.username}</p>
-          </div>
-
-          {userData.bio ? (
-            <p className="max-w-xl text-foreground/80 md:text-left">{userData.bio}</p>
-          ) : (
-            <button type="button" onClick={() => setTab("settings")} className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-              Add a short bio so others know what you&apos;re into.
-            </button>
-          )}
-
-          {(userData.intendedMajor || userData.dreamUniversity || userData.skills?.length || userData.languages?.length) ? (
-            <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
-              {userData.intendedMajor && <Badge variant="secondary"><GraduationCap data-icon="inline-start" /> {userData.intendedMajor}</Badge>}
-              {userData.dreamUniversity && <Badge variant="secondary">Dream: {userData.dreamUniversity}</Badge>}
-              {userData.skills?.map((s: string) => <Badge key={s} variant="outline">{s}</Badge>)}
-              {userData.languages?.map((s: string) => <Badge key={s} variant="outline">{s}</Badge>)}
-            </div>
-          ) : null}
-
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-1 md:justify-start">
-            <Button size="sm" onClick={() => setTab("settings")}>Edit profile</Button>
-            <Button variant="outline" size="sm" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/@${user.username}`); toast.success("Profile link copied"); }}>
-              <Share2 data-icon="inline-start" /> Share
-            </Button>
-            {Object.entries(userData.externalLinks || {})
-              .map(([key, value]) => [key, typeof value === "string" ? profileLinkHref(key, value) : null] as const)
-              .filter((l): l is readonly [string, string] => !!l[1])
-              .map(([key, url]) => (
-              <a key={key} href={url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-                <ExternalLink data-icon="inline-start" /> {LINK_LABELS[key] || key}
-              </a>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Tab Navigation Area */}
-      <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="w-full gap-6">
+      <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="w-full gap-8">
         <TabsList className="w-full justify-start overflow-x-auto no-scrollbar sm:w-auto">
-          <TabsTrigger value="overview" className="flex-none [&_svg]:hidden sm:[&_svg]:block">
-            Overview
-          </TabsTrigger>
-          <TabsTrigger value="tickets" className="flex-none [&_svg]:hidden sm:[&_svg]:block">
-            <QrCode /> My tickets
-          </TabsTrigger>
-          <TabsTrigger value="vault" className="flex-none [&_svg]:hidden sm:[&_svg]:block">
-            <Bookmark /> Private Vault
-          </TabsTrigger>
-          <TabsTrigger value="settings" className="flex-none [&_svg]:hidden sm:[&_svg]:block">
-            <Settings /> Settings
-          </TabsTrigger>
+          <TabsTrigger value="overview" className="flex-none">Overview</TabsTrigger>
+          <TabsTrigger value="tickets" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><QrCode /> My tickets</TabsTrigger>
+          <TabsTrigger value="vault" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><Bookmark /> Private vault</TabsTrigger>
+          <TabsTrigger value="settings" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><Settings /> Settings</TabsTrigger>
         </TabsList>
 
-        {/* Tab A: Overview */}
-        <TabsContent value="overview" className="space-y-8 outline-hidden">
+        {/* Overview: what others see, plus your own posts with their review status */}
+        <TabsContent value="overview" className="space-y-10 outline-hidden">
+          <ProfileDetails profile={userData} />
+
           <section>
-            <h2 className="mb-4 text-xl font-bold tracking-tight">Projects I lead</h2>
-            {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : ledProjects.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-border p-8 text-center">
-                <p className="text-sm text-muted-foreground">You aren&apos;t leading any projects yet.</p>
-              </div>
+            <SectionTitle title="Projects" />
+            {loading ? <ListSkeleton /> : projects.length === 0 ? (
+              <p className="text-sm text-muted-foreground">You&apos;re not in any projects yet. <Link href="/projects" className="font-semibold text-primary hover:underline">Find one</Link></p>
             ) : (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {ledProjects.map(p => <ProjectCard key={p.id} p={p} />)}
+              <div className="divide-y divide-border">
+                {projects.map(p => <ProjectRow key={p.id} project={p} role={p.role} />)}
               </div>
             )}
           </section>
 
           <section>
-            <h2 className="mb-4 text-xl font-bold tracking-tight">Projects I joined</h2>
-            {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : joinedProjects.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-border p-8 text-center">
-                <p className="text-sm text-muted-foreground">You haven&apos;t joined any projects yet.</p>
-              </div>
+            <SectionTitle title="Your posts" />
+            {loading ? <ListSkeleton /> : activityFeed.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nothing posted yet. <Link href="/community" className="font-semibold text-primary hover:underline">Share something in Community</Link></p>
             ) : (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {joinedProjects.map(p => <ProjectCard key={p.id} p={p} />)}
+              <div className="space-y-6">
+                {activityFeed.map(post => (
+                  <article key={post.id} className="border-l-[3px] border-primary pl-4">
+                    <p className="text-xs font-semibold tracking-wide text-primary uppercase">{post.postType || post.type}</p>
+                    <p className="mt-1 line-clamp-3 whitespace-pre-line">{post.content || post.title}</p>
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      {post.createdAt?.toDate ? post.createdAt.toDate().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Just now"}
+                      {post.isQuarantined && !post.isDeleted && <span className="font-semibold text-primary"> · Pending safety review. Only you can see it for now.</span>}
+                      {post.isDeleted && <span className="font-semibold"> · Removed by moderators.</span>}
+                    </p>
+                  </article>
+                ))}
               </div>
             )}
-          </section>
-
-          <section>
-            <h2 className="text-xl font-bold mb-4 flex items-center"><Activity className="w-5 h-5 mr-2" /> Activity feed</h2>
-            <div className="space-y-4">
-               {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : activityFeed.length === 0 ? (
-                <div className="bg-white border border-border rounded-3xl p-8 text-center">
-                  <p className="text-muted-foreground font-bold">No recent activity.</p>
-                </div>
-              ) : activityFeed.map(post => (
-                 <div key={post.id} className="bg-white border border-border p-4 rounded-3xl flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-full bg-secondary shrink-0"></div>
-                    <div>
-                      <p className="text-sm font-medium"><span className="font-bold">You</span> posted a <span className="font-bold text-primary">{post.postType || post.type}</span>.</p>
-                      <p className="text-muted-foreground text-sm mt-1">&ldquo;{post.content || post.title}&rdquo;</p>
-                      {post.isQuarantined && !post.isDeleted && (
-                        <p className="text-xs font-bold text-primary mt-2">Pending safety review. Only you can see this post for now.</p>
-                      )}
-                      {post.isDeleted && (
-                        <p className="text-xs font-bold text-muted-foreground mt-2">Removed by moderators.</p>
-                      )}
-                    </div>
-                 </div>
-              ))}
-            </div>
           </section>
         </TabsContent>
 
-        {/* Tab B: My Tickets */}
-        <TabsContent value="tickets" className="outline-hidden space-y-4">
-          {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : myEvents.length === 0 ? (
-            <div className="bg-white border border-border rounded-3xl p-8 text-center">
-              <p className="text-muted-foreground font-bold">You have no upcoming tickets.</p>
-            </div>
+        {/* My tickets: upcoming events, as rows */}
+        <TabsContent value="tickets" className="outline-hidden">
+          {loading ? <ListSkeleton /> : myEvents.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No upcoming tickets. <Link href="/events" className="font-semibold text-primary hover:underline">Browse events</Link></p>
           ) : (
-            myEvents.map(e => (
-              <div key={e.id} className="bg-white p-6 rounded-3xl border border-border flex flex-col md:flex-row gap-6 justify-between items-center hover:border-primary transition-colors">
-                <div>
-                  <Badge variant="outline" className="mb-2 font-bold text-primary border-primary/20 bg-primary/10">
-                    {e.attendeeStatus === "Waitlisted" ? (e.waitlistPosition ? `Waitlist #${e.waitlistPosition}` : "Waitlisted")
-                      : e.attendeeStatus === "CheckedIn" ? "Checked in" : "Confirmed"}
-                  </Badge>
-                  <h3 className="font-bold text-xl">{e.title}</h3>
-                  <p className="text-muted-foreground font-medium mt-1">{e.location}</p>
-                </div>
-                <Link href={`/events/${e.id}`}>
-                  <Button className="w-full shrink-0 md:w-auto">
-                    <QrCode className="w-5 h-5 mr-2" /> {e.attendeeStatus === "Waitlisted" ? "View event" : "View ticket"}
-                  </Button>
-                </Link>
-              </div>
-            ))
+            <div className="divide-y divide-border">
+              {myEvents.map(e => {
+                const start = eventStart(e);
+                const waitlisted = e.attendeeStatus === "Waitlisted";
+                return (
+                  <div key={e.id} className="flex items-center gap-4 py-3.5 first:pt-0">
+                    <DateBlock date={start} highlight={!waitlisted} />
+                    <div className="min-w-0 flex-1">
+                      <Link href={`/events/${e.id}`} className="block truncate font-semibold hover:text-primary">{e.title}</Link>
+                      <p className="truncate text-sm text-muted-foreground">
+                        {[start ? formatTime(start) : null, eventPlace(e)].filter(Boolean).join(" · ")}
+                      </p>
+                      <p className={`mt-0.5 text-xs font-semibold ${waitlisted ? "text-muted-foreground" : e.attendeeStatus === "CheckedIn" ? "text-success" : "text-primary"}`}>
+                        {waitlisted ? (e.waitlistPosition ? `Waitlist #${e.waitlistPosition}` : "Waitlisted") : e.attendeeStatus === "CheckedIn" ? "Checked in" : "Registered"}
+                      </p>
+                    </div>
+                    <Link href={`/events/${e.id}`} className={buttonVariants({ variant: waitlisted ? "outline" : "default", size: "sm", className: "shrink-0" })}>
+                      {waitlisted ? "View event" : <><QrCode data-icon="inline-start" /> Ticket</>}
+                    </Link>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </TabsContent>
 
-        {/* Tab C: Private Vault */}
-        <TabsContent value="vault" className="outline-hidden space-y-6">
+        {/* Private vault: saved MindSpark reports */}
+        <TabsContent value="vault" className="outline-hidden">
           {reports.length === 0 ? (
-            <div className="bg-secondary/50 rounded-3xl p-8 text-center border border-border border-dashed">
-               <FileText className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-               <h3 className="font-bold text-xl">Your Private Vault is empty</h3>
-               <p className="text-muted-foreground mt-2 max-w-md mx-auto">Saved MindSpark AI Reports and bookmarked posts will appear here.</p>
+            <div className="space-y-1">
+              <p className="font-semibold">Your private vault is empty</p>
+              <p className="max-w-md text-sm text-muted-foreground">
+                Reports you save from <Link href="/mindspark" className="font-semibold text-primary hover:underline">MindSpark</Link> appear here. Only you can see them.
+              </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="divide-y divide-border">
               {reports.map(r => (
-                <div key={r.id} className="bg-white p-6 rounded-3xl border border-border space-y-3 shadow-xs hover:border-primary transition-colors cursor-pointer btn-spring">
-                  <div className="flex justify-between items-start">
-                    <h4 className="font-bold text-lg leading-tight pr-4">{stripMarkdown(r.generatedTitle || "MindSpark Report")}</h4>
-                    <span className="text-xs font-bold text-primary bg-primary/10 px-2 py-1 rounded-md capitalize shrink-0">{r.aiPersona}Spark</span>
+                <article key={r.id} className="space-y-1.5 py-4 first:pt-0">
+                  <div className="flex items-start justify-between gap-4">
+                    <h3 className="font-semibold leading-snug">{stripMarkdown(r.generatedTitle || "MindSpark report")}</h3>
+                    <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary capitalize">{r.aiPersona}Spark</span>
                   </div>
-                  <p className="text-sm font-medium text-muted-foreground line-clamp-3">{stripMarkdown(r.theVerdict)}</p>
-                  <p className="text-xs font-bold text-muted-foreground mt-2">
+                  <p className="line-clamp-3 text-sm text-muted-foreground">{stripMarkdown(r.theVerdict)}</p>
+                  <p className="text-xs text-muted-foreground">
                     {r.createdAt?.toDate ? r.createdAt.toDate().toLocaleDateString([], { dateStyle: "medium" }) : "Just now"}
                   </p>
-                </div>
+                </article>
               ))}
             </div>
           )}
         </TabsContent>
 
-        {/* Tab D: Settings */}
-        <TabsContent value="settings" className="outline-hidden bg-white p-8 rounded-3xl border border-border space-y-8">
-
+        {/* Settings: sections separated by space, one Save at the end */}
+        <TabsContent value="settings" className="space-y-10 outline-hidden">
           <section className="space-y-4">
-            <h3 className="font-bold text-xl border-b border-border pb-4">Account & security</h3>
-
-            <div className="flex flex-col md:flex-row gap-8 items-start">
+            <SectionTitle title="Personal details" className="mb-0" />
+            <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
               <div className="space-y-2">
-                <label className="text-sm font-bold">Profile picture</label>
+                <label className={label}>Profile picture</label>
                 <ImageUpload value={avatarUrl} onChange={setAvatarUrl} aspectRatio="1:1" />
               </div>
-
-              <div className="flex-1 space-y-6 w-full">
+              <div className="min-w-0 flex-1 space-y-4">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="space-y-2">
+                    <label className={label}>Display name</label>
+                    <Input value={displayName} onChange={e=>setDisplayName(e.target.value)} />
+                  </div>
+                  <div className="space-y-2">
+                    <label className={label}>Username</label>
+                    <Input value={user.username || ""} disabled className="cursor-not-allowed opacity-60" />
+                  </div>
+                </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-bold">Change password</label>
-                  <Input
-                    type="password"
-                    value={newPassword}
-                    onChange={e=>setNewPassword(e.target.value)}
-                    placeholder="New password (at least 8 characters)"
-                  />
-                  <p className="text-xs text-muted-foreground font-medium pl-2">Leave blank if you don&apos;t want to change your password. Note: Only applies to email/password logins.</p>
-                </div>
-
-                <div className="bg-secondary/30 p-4 rounded-2xl border border-border space-y-3">
-                  <h4 className="font-bold text-sm">Notifications</h4>
-                  {([
-                    ["eventReminders", "Event reminders", "24 hours and 1 hour before events you registered for."],
-                    ["applicationUpdates", "Application updates", "When a project accepts or declines your role application."],
-                    ["collabRequests", "Applications to your posts", "When someone applies to one of your “Looking for” posts."],
-                    ["mentions", "Mentions", "When someone @mentions you in a post or comment."],
-                    ["comments", "Comments and replies", "When someone comments on your post or replies to your comment."],
-                  ] as const).map(([key, label, hint]) => (
-                    <div key={key} className="flex items-center justify-between gap-4">
-                      <div>
-                        <p className="font-semibold text-sm">{label}</p>
-                        <p className="text-xs text-muted-foreground font-medium">{hint}</p>
-                      </div>
-                      <Switch checked={notificationPrefs[key]} onCheckedChange={(v) => setNotificationPrefs(p => ({ ...p, [key]: !!v }))} />
-                    </div>
-                  ))}
+                  <label className={label}>Bio</label>
+                  <Textarea value={bio} onChange={e=>setBio(e.target.value)} placeholder="Aspiring software engineer…" className="min-h-[100px] resize-none" />
                 </div>
               </div>
             </div>
           </section>
 
           <section className="space-y-4">
-            <h3 className="font-bold text-xl border-b border-border pb-4">Personal details</h3>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <SectionTitle title="Studies and skills" className="mb-0" />
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <label className="text-sm font-bold">Display name</label>
-                <Input value={displayName} onChange={e=>setDisplayName(e.target.value)} />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-bold">Username</label>
-                <Input value={user.username || ""} disabled className="opacity-50 cursor-not-allowed" />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-bold">Bio</label>
-              <Textarea value={bio} onChange={e=>setBio(e.target.value)} placeholder="Aspiring software engineer…" className="p-4 min-h-[100px] resize-none" />
-            </div>
-          </section>
-
-          <section className="space-y-4">
-            <h3 className="font-bold text-xl border-b border-border pb-4">Academics & skills</h3>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <div className="space-y-2">
-                <label htmlFor="profile-major" className="text-sm font-bold">Intended major</label>
+                <label htmlFor="profile-major" className={label}>Intended major</label>
                 <SearchSelect id="profile-major" value={intendedMajor === "none" ? "" : intendedMajor} onChange={setIntendedMajor}
                   options={settings.majors} placeholder="Type to search, or leave empty if undecided" />
               </div>
               <div className="space-y-2">
-                <label htmlFor="profile-university" className="text-sm font-bold">Dream university</label>
+                <label htmlFor="profile-university" className={label}>Dream university</label>
                 <SearchSelect id="profile-university" value={dreamUni === "none" ? "" : dreamUni} onChange={setDreamUni}
                   options={settings.universities} placeholder="Type to search, or leave empty if undecided" />
               </div>
               <div className="space-y-2 md:col-span-2">
-                <label htmlFor="profile-skills" className="text-sm font-bold">Skills</label>
+                <label htmlFor="profile-skills" className={label}>Skills</label>
                 <SearchMultiSelect id="profile-skills" values={skills} onChange={setSkills} options={settings.skills}
                   max={30} allowCustom placeholder={skills.length ? "Add another" : "Type a skill, e.g. Python"} />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-bold">Languages (comma separated)</label>
-                <Input value={languagesStr} onChange={e=>setLanguagesStr(e.target.value)} placeholder="English, Spanish" />
+                <label className={label}>Languages</label>
+                <Input value={languagesStr} onChange={e=>setLanguagesStr(e.target.value)} placeholder="English, Uzbek" />
+                <p className="text-xs text-muted-foreground">Separate them with commas.</p>
               </div>
             </div>
           </section>
 
           <section className="space-y-4">
-            <h3 className="font-bold text-xl border-b border-border pb-4">Links</h3>
-            <p className="text-sm text-muted-foreground">How students reach you after you accept them on a “Looking for” post. A full link or just your handle.</p>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div>
+              <SectionTitle title="Links" className="mb-1" />
+              <p className="text-sm text-muted-foreground">How students reach you after you accept them on a “Looking for” post. A full link or just your handle.</p>
+            </div>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {([
                 ["telegram", "Telegram", "@username"],
                 ["instagram", "Instagram", "@username"],
                 ["linkedin", "LinkedIn", "https://linkedin.com/in/..."],
                 ["github", "GitHub", "username"],
-              ] as const).map(([key, label, placeholder]) => (
+              ] as const).map(([key, name, placeholder]) => (
                 <div key={key} className="space-y-2">
-                  <label className="text-sm font-bold">{label}</label>
+                  <label className={label}>{name}</label>
                   <Input value={links[key]} onChange={e => setLinks(l => ({ ...l, [key]: e.target.value }))} placeholder={placeholder} />
                 </div>
               ))}
             </div>
           </section>
 
-          <div className="flex justify-end pt-4">
-            <Button size="lg" onClick={handleSave} disabled={saving} className="px-10">
-              {saving ? "Saving…" : "Save settings"}
+          <section className="space-y-4">
+            <SectionTitle title="Notifications" className="mb-0" />
+            <div className="divide-y divide-border">
+              {([
+                ["eventReminders", "Event reminders", "24 hours and 1 hour before events you registered for."],
+                ["applicationUpdates", "Application updates", "When a project accepts or declines your role application."],
+                ["collabRequests", "Applications to your posts", "When someone applies to one of your “Looking for” posts."],
+                ["mentions", "Mentions", "When someone @mentions you in a post or comment."],
+                ["comments", "Comments and replies", "When someone comments on your post or replies to your comment."],
+              ] as const).map(([key, name, hint]) => (
+                <div key={key} className="flex items-center justify-between gap-4 py-3 first:pt-0">
+                  <div>
+                    <p className="text-sm font-semibold">{name}</p>
+                    <p className="text-sm text-muted-foreground">{hint}</p>
+                  </div>
+                  <Switch checked={notificationPrefs[key]} onCheckedChange={(v) => setNotificationPrefs(p => ({ ...p, [key]: !!v }))} />
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="space-y-4">
+            <SectionTitle title="Password" className="mb-0" />
+            <div className="max-w-md space-y-2">
+              <Input type="password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="New password (at least 8 characters)" aria-label="New password" />
+              <p className="text-xs text-muted-foreground">Leave it empty to keep your password. Only for email sign-in.</p>
+            </div>
+          </section>
+
+          <div className="sticky bottom-20 z-10 flex justify-end md:bottom-4">
+            <Button size="lg" onClick={handleSave} disabled={saving} className="px-10 shadow-lg shadow-primary/20">
+              {saving ? "Saving…" : "Save changes"}
             </Button>
           </div>
 
-          <section className="space-y-3">
-            <h3 className="font-bold text-xl border-b border-border pb-4">Legal</h3>
-            <div className="flex gap-4 text-sm font-bold">
+          <section className="space-y-2">
+            <SectionTitle title="Legal" className="mb-0" />
+            <div className="flex gap-4 text-sm font-semibold">
               <Link href="/terms" className="text-primary hover:underline">Terms of Service</Link>
               <Link href="/privacy" className="text-primary hover:underline">Privacy Policy</Link>
             </div>
@@ -546,19 +502,19 @@ export default function ProfilePage() {
             )}
           </section>
 
-          <section className="space-y-4 border border-destructive/30 rounded-3xl p-6">
-            <h3 className="font-bold text-xl text-destructive">Danger zone</h3>
+          <section className="space-y-3 rounded-2xl border border-destructive/30 p-5">
+            <h2 className="text-lg font-bold tracking-tight text-destructive">Delete account</h2>
             <p className="text-sm text-muted-foreground">
               Deleting your account hides your profile right away and removes your data after 14 days.
               You can change your mind by signing in during that time.
             </p>
             <Button onClick={() => setDeleteOpen(true)} variant="outline" className="border-destructive text-destructive hover:bg-destructive hover:text-white">
-              Delete Account
+              Delete account
             </Button>
           </section>
 
           <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-            <DialogContent className="sm:max-w-md rounded-3xl">
+            <DialogContent className="sm:max-w-md">
               <DialogHeader>
                 <DialogTitle className="text-xl font-bold">Delete your account?</DialogTitle>
                 <DialogDescription>
@@ -567,25 +523,25 @@ export default function ProfilePage() {
               </DialogHeader>
               <div className="space-y-4">
                 {blockingProjects.length > 0 && (
-                  <div className="rounded-2xl bg-destructive/10 p-4 text-sm space-y-2">
-                    <p className="font-bold">You are the only Leader of these projects. Transfer leadership or archive them first:</p>
+                  <div className="space-y-2 rounded-2xl bg-destructive/10 p-4 text-sm">
+                    <p className="font-semibold">You are the only Leader of these projects. Transfer leadership or archive them first:</p>
                     {blockingProjects.map(p => (
-                      <Link key={p.id} href={`/projects/${p.id}/manage`} className="block font-bold text-primary hover:underline">{p.name}</Link>
+                      <Link key={p.id} href={`/projects/${p.id}/manage`} className="block font-semibold text-primary hover:underline">{p.name}</Link>
                     ))}
                   </div>
                 )}
                 <div className="space-y-2">
-                  <label className="text-sm font-bold">Type your username (<span className="font-mono">{user?.username}</span>) to confirm</label>
+                  <label className={label}>Type your username (<span className="font-mono">{user?.username}</span>) to confirm</label>
                   <Input value={deleteConfirm} onChange={e => setDeleteConfirm(e.target.value)} autoComplete="off" />
                 </div>
                 {usesPassword && (
                   <div className="space-y-2">
-                    <label className="text-sm font-bold">Your password</label>
+                    <label className={label}>Your password</label>
                     <Input type="password" value={deletePassword} onChange={e => setDeletePassword(e.target.value)} autoComplete="current-password" />
                   </div>
                 )}
-                <label className="flex items-center gap-3 text-sm font-medium cursor-pointer">
-                  <input type="checkbox" checked={deletePosts} onChange={e => setDeletePosts(e.target.checked)} className="h-4 w-4 accent-primary" />
+                <label className="flex cursor-pointer items-center gap-3 text-sm font-medium">
+                  <input type="checkbox" checked={deletePosts} onChange={e => setDeletePosts(e.target.checked)} className="size-4 accent-primary" />
                   Also delete my posts and comments
                 </label>
               </div>
@@ -594,7 +550,7 @@ export default function ProfilePage() {
                 <Button
                   onClick={handleRequestDeletion}
                   disabled={deleting || deleteConfirm.trim().toLowerCase() !== (user?.username || "") || (usesPassword && !deletePassword)}
-                  className="bg-destructive text-white hover:bg-destructive/90"
+                  variant="destructive"
                 >
                   {deleting ? "Deleting…" : usesPassword ? "Delete my account" : "Confirm with Google & delete"}
                 </Button>
@@ -607,8 +563,12 @@ export default function ProfilePage() {
   );
 }
 
-function ProjectCard({ p }: { p: GenericDoc }) {
-  return <ProjectTile project={p} />;
+function ListSkeleton() {
+  return (
+    <div className="space-y-3">
+      {[1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-secondary" />)}
+    </div>
+  );
 }
 
 const LINK_LABELS: Record<string, string> = { linkedin: "LinkedIn", github: "GitHub", instagram: "Instagram", telegram: "Telegram" };

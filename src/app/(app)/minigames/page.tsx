@@ -6,7 +6,8 @@ import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
-import { PersonAvatar } from "@/components/person-avatar";
+import { LeaderboardList } from "@/components/leaderboard-list";
+import { CoverArt } from "@/components/event-card";
 import { GAMES, type GameId, type LeaderboardEntry } from "@/lib/games";
 
 export default function GamesHubPage() {
@@ -37,12 +38,9 @@ export default function GamesHubPage() {
             const rank = rankIn(game.id);
             return (
               <Link key={game.id} href={`/minigames/${game.id}`} className="group flex min-w-0 flex-col gap-2.5">
-                <div className="@container relative isolate flex aspect-square items-start overflow-hidden rounded-2xl p-3 md:aspect-[4/3]" style={{ background: game.color }}>
-                  <span aria-hidden className="absolute -bottom-[0.2em] -left-[0.03em] -z-10 font-brand leading-none font-bold tracking-[-0.06em] whitespace-nowrap text-white/[0.18] transition-transform duration-500 select-none group-hover:scale-105"
-                    style={{ fontSize: `${Math.min(44, 122 / Math.max(3, game.word.length))}cqw` }}>
-                    {game.word}
-                  </span>
-                  {rank && <span className="rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground shadow-sm">#{rank}</span>}
+                <div className="relative aspect-square overflow-hidden rounded-2xl md:aspect-[4/3]">
+                  <CoverArt color={game.color} word={game.word} />
+                  {rank && <span className="absolute top-3 left-3 rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground shadow-sm">#{rank}</span>}
                 </div>
                 <div className="px-0.5">
                   <h2 className="font-bold transition-colors group-hover:text-primary">{game.name}</h2>
@@ -73,19 +71,7 @@ export default function GamesHubPage() {
           ) : board.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nobody has played yet. The first score takes #1.</p>
           ) : (
-            <ol className="space-y-0.5">
-              {board.slice(0, 8).map((row, i) => {
-                const me = row.userId === user?.uid;
-                return (
-                  <li key={row.userId} className={`flex items-center gap-3 rounded-xl px-2.5 py-2 ${me ? "bg-primary text-primary-foreground" : ""}`}>
-                    <span className={`w-5 font-brand text-sm font-bold ${me ? "text-white/75" : "text-muted-foreground"}`}>{i + 1}</span>
-                    <PersonAvatar name={row.username} src={row.avatarUrl} size={28} />
-                    <span className="min-w-0 flex-1 truncate text-sm font-semibold">{me ? "You" : `@${row.username}`}</span>
-                    <span className="font-brand text-sm font-bold tracking-tight">{row.score.toLocaleString()}</span>
-                  </li>
-                );
-              })}
-            </ol>
+            <LeaderboardList rows={board} me={user?.uid} limit={8} />
           )}
         </aside>
       </div>
