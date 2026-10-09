@@ -14,7 +14,8 @@ import { db, functions } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { errorText } from "@/lib/errors";
-import { formatGameScore, isBetterScore, scoreGap, type LeaderboardEntry } from "@/lib/games";
+import { formatGameScore, isBetterScore, scoreGap, tashkentWeekKey, type LeaderboardEntry } from "@/lib/games";
+import { Segmented } from "@/components/segmented";
 
 
 const GAMES: Record<string, { name: string; howTo: string }> = {
@@ -35,8 +36,12 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
   const [phase, setPhase] = useState<"ready" | "playing" | "over">("ready");
   const [score, setScore] = useState(0);
   const [bestScore, setBestScore] = useState(0);
-  const [saving, setSaving] = useState<"idle" | "saving" | "saved" | "failed">("idle");
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[] | null>(null);
+  const [saving, setSaving] = useState<"idle" | "saving" | "done" | "failed">("idle");
+  // What the last run improved: the all-time best, this week's best, or neither.
+  const [result, setResult] = useState<"none" | "allTime" | "week">("none");
+  // Two boards: this week (the default; it starts empty every Monday in Tashkent) and all time.
+  const [boards, setBoards] = useState<{ week: LeaderboardEntry[]; all: LeaderboardEntry[] } | null>(null);
+  const [view, setView] = useState<"week" | "all">("week");
 
   // The server session for this run: requested when the run starts, awaited when it ends (a run can
   // end before the request comes back).
@@ -49,8 +54,16 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
   }, [user, params.id]);
 
   const loadLeaderboard = useCallback(async () => {
-    const snap = await getDoc(doc(db, "leaderboardCache", params.id)).catch(() => null);
-    setLeaderboard(snap?.exists() ? snap.data().topPlayers || [] : []);
+    const [allSnap, weekSnap] = await Promise.all([
+      getDoc(doc(db, "leaderboardCache", params.id)).catch(() => null),
+      getDoc(doc(db, "leaderboardCache", `${params.id}_week`)).catch(() => null),
+    ]);
+    const week = weekSnap?.data();
+    setBoards({
+      all: allSnap?.data()?.topPlayers || [],
+      // Last week's board stays stored until the first score of this week replaces it.
+      week: week?.week === tashkentWeekKey() ? week.topPlayers || [] : [],
+    });
   }, [params.id]);
   useEffect(() => { loadLeaderboard(); }, [loadLeaderboard]);
 
@@ -64,6 +77,7 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
     setPhase("playing");
     setScore(0);
     setSaving("idle");
+    setResult("none");
     // WordSprint runs its own server session (startGame / submitGuess) inside the game.
     if (params.id === "wordsprint") return;
     session.current = httpsCallable<{ gameId: string }, { sessionToken: string }>(functions, "startGame")({ gameId: params.id })
@@ -87,16 +101,19 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
       setTimeout(loadLeaderboard, 800);
       return;
     }
-    // Only a new personal best changes anything on the server.
-    if (!isBetterScore(params.id, finalScore, best.current)) return;
+    // Every run with a score is sent: it can top this week's board without beating the all-time best.
+    if (finalScore <= 0) return;
+    const previousBest = best.current;
     setSaving("saving");
     const token = await session.current;
     if (!token) { setSaving("failed"); return; }
     try {
-      const res = await httpsCallable<object, { best?: number }>(functions, "submitGameScore")({ gameId: params.id, score: finalScore, jwt: token });
+      const res = await httpsCallable<object, { best?: number; weekBest?: number | null }>(functions, "submitGameScore")({ gameId: params.id, score: finalScore, jwt: token });
       const stored = res.data.best ?? finalScore;
       setBestScore(stored);
-      setSaving(stored === finalScore ? "saved" : "idle");
+      setResult(stored === finalScore && isBetterScore(params.id, finalScore, previousBest) ? "allTime"
+        : res.data.weekBest === finalScore ? "week" : "none");
+      setSaving("done");
       await loadLeaderboard();
     } catch (e) {
       setSaving("failed");
@@ -132,8 +149,11 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
     toast.success("Copied. Paste it anywhere to challenge your friends.");
   };
 
-  const myRank = leaderboard ? leaderboard.findIndex((p) => p.userId === user?.uid) : -1;
-  const isNewBest = phase === "over" && saving === "saved";
+  const leaderboard = boards ? boards[view] : null;
+  const myRank = boards ? boards.all.findIndex((p) => p.userId === user?.uid) : -1;
+  const myWeekRank = boards ? boards.week.findIndex((p) => p.userId === user?.uid) : -1;
+  const weekBest = myWeekRank >= 0 && boards ? boards.week[myWeekRank].score : 0;
+  const isNewBest = phase === "over" && result === "allTime";
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col space-y-4">
@@ -142,7 +162,7 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
         <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>{game.name}</h1>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <Trophy className="size-4 text-primary" /> Your best <span className="font-brand font-bold text-foreground tabular-nums">{formatGameScore(params.id, bestScore)}</span>
-          {myRank >= 0 && <span>· #{myRank + 1} on the leaderboard</span>}
+          {weekBest > 0 && <span>· This week <span className="font-semibold text-foreground tabular-nums">{formatGameScore(params.id, weekBest)}</span>, #{myWeekRank + 1}</span>}
         </p>
       </div>
 
@@ -176,12 +196,13 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
                 <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground">
                   <Trophy className="size-7" />
                 </div>
-                <h2 className="text-lg font-bold">{isNewBest ? "New best" : "Game over"}</h2>
-                <p className={`mt-1 font-brand text-5xl font-bold tracking-tight tabular-nums ${isNewBest ? "text-primary" : ""}`}>{formatGameScore(params.id, score)}</p>
+                <h2 className="text-lg font-bold">{isNewBest ? "New best" : result === "week" ? "Best this week" : "Game over"}</h2>
+                <p className={`mt-1 font-brand text-5xl font-bold tracking-tight tabular-nums ${result !== "none" ? "text-primary" : ""}`}>{formatGameScore(params.id, score)}</p>
                 <p className="mt-1 mb-6 min-h-5 text-sm text-muted-foreground">
                   {saving === "saving" ? "Saving your score…"
-                    : saving === "saved" ? (myRank >= 0 ? `You're #${myRank + 1} on the leaderboard.` : "Saved to your profile.")
                     : saving === "failed" ? "This score wasn't saved."
+                    : result === "allTime" ? (myRank >= 0 ? `You're #${myRank + 1} of all time${myWeekRank >= 0 ? ` and #${myWeekRank + 1} this week` : ""}.` : "Saved to your profile.")
+                    : result === "week" ? (myWeekRank >= 0 ? `You're #${myWeekRank + 1} this week.` : "Your best run this week.")
                     : bestScore > 0 && score !== bestScore && !isBetterScore(params.id, score, bestScore) ? scoreGap(params.id, score, bestScore) : ""}
                 </p>
                 <div className="flex flex-col justify-center gap-3 sm:flex-row">
@@ -196,20 +217,23 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
         </div>
 
         <aside className="w-full shrink-0 lg:w-80">
-          <div className="mb-3 flex items-baseline justify-between">
+          <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="text-lg font-bold tracking-tight">Leaderboard</h2>
-            <span className="text-xs text-muted-foreground">Top 50</span>
+            <Segmented value={view} onChange={setView} options={[{ value: "week", label: "This week" }, { value: "all", label: "All time" }]} />
           </div>
+          <p className="-mt-1 mb-3 text-xs text-muted-foreground">
+            {view === "week" ? "Best run since Monday. Starts over every Monday." : "Everyone's best ever. Top 50."}
+          </p>
           <div className="max-h-[520px] overflow-y-auto">
             {leaderboard === null ? (
               <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-10 animate-pulse rounded-xl bg-secondary" />)}</div>
             ) : leaderboard.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No scores yet. Be the first.</p>
+              <p className="text-sm text-muted-foreground">{view === "week" ? "No scores this week yet. Play to take the top spot." : "No scores yet. Be the first."}</p>
             ) : (
               <LeaderboardList gameId={params.id} rows={leaderboard} me={user?.uid} />
             )}
           </div>
-          {user && leaderboard && myRank < 0 && bestScore > 0 && (
+          {user && view === "all" && leaderboard && myRank < 0 && bestScore > 0 && (
             <div className="mt-3 flex items-center gap-3 rounded-xl bg-secondary px-3 py-2.5 text-sm">
               <span className="flex-1 font-semibold">Your best (not in the top 50 yet)</span>
               <span className="font-brand font-bold text-primary tabular-nums">{formatGameScore(params.id, bestScore)}</span>
