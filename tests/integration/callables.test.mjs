@@ -987,6 +987,62 @@ describe("event lifecycle (Technical Note: Event Lifecycle)", () => {
   });
 });
 
+describe("event reports (after the event, by the host's Leaders)", () => {
+  const at = (h) => Timestamp.fromMillis(Date.now() + h * HOUR);
+  const photo = (n) => ({ url: `https://firebasestorage.googleapis.com/v0/b/demo/o/uploads%2Fx%2F${n}.jpg?alt=media`, aspectRatio: "4:5" });
+
+  test("an ended event's report becomes due and its Leaders are reminded", async () => {
+    const fns = await scheduled();
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { startDateTime: at(-3), endDateTime: at(-1) });
+    await fns.updateEventStatuses.run({}, {});
+    assert.equal((await db.doc(`events/${eventId}`).get()).data().reportStatus, "Due");
+    assert.ok((await notificationsOf(leader, "EventReportDue")).some((n) => n.linkUrl === `/events/${eventId}/report`));
+  });
+
+  test("a Leader saves it after the event: shown on the event, photos posted to SUgram, editable later", async () => {
+    const leader = id("leader");
+    const token = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const eventId = await makeEvent(projectId, { status: "Completed", reportStatus: "Due", startDateTime: at(-3), endDateTime: at(-1) });
+
+    const res = await withCleanClassifier(() => call("saveEventReport", { eventId, text: "Great turnout!", media: [photo(1), photo(2)] }, { token }));
+    assert.ok(res.data?.postId, JSON.stringify(res.error));
+    const event = (await db.doc(`events/${eventId}`).get()).data();
+    assert.equal(event.reportStatus, "Done");
+    assert.equal(event.report.text, "Great turnout!");
+    assert.equal(event.report.media.length, 2);
+    const post = (await db.doc(`posts/${res.data.postId}`).get()).data();
+    assert.equal(post.postType, "Moment");
+    assert.equal(post.authorType, "Project");
+    assert.equal(post.linkedEventId, eventId);
+    assert.equal(post.media.length, 2);
+
+    // Editing keeps the same post; removing every photo removes the post, not the report.
+    const edited = await withCleanClassifier(() => call("saveEventReport", { eventId, text: "Even better than planned.", media: [photo(3)] }, { token }));
+    assert.equal(edited.data?.postId, res.data.postId);
+    assert.equal((await db.doc(`posts/${res.data.postId}`).get()).data().media.length, 1);
+    const noPhotos = await withCleanClassifier(() => call("saveEventReport", { eventId, text: "Text only now.", media: [] }, { token }));
+    assert.equal(noPhotos.data?.postId, null);
+    assert.equal((await db.doc(`posts/${res.data.postId}`).get()).data().isDeleted, true);
+    assert.equal((await db.doc(`events/${eventId}`).get()).data().report.text, "Text only now.");
+  });
+
+  test("only the host's Leaders, and only after the event has ended", async () => {
+    const leader = id("leader");
+    const leaderToken = await createTestUser(leader);
+    const other = id("s");
+    const otherToken = await createTestUser(other);
+    const projectId = await makeProject(leader);
+    const ended = await makeEvent(projectId, { status: "Completed", startDateTime: at(-3), endDateTime: at(-1) });
+    const upcoming = await makeEvent(projectId, { startDateTime: at(2), endDateTime: at(3) });
+
+    assert.equal((await call("saveEventReport", { eventId: ended, text: "Hi" }, { token: otherToken })).error?.status, "PERMISSION_DENIED");
+    assert.equal((await call("saveEventReport", { eventId: upcoming, text: "Hi" }, { token: leaderToken })).error?.status, "FAILED_PRECONDITION");
+  });
+});
+
 describe("event reminders (Flow: Event Reminders)", () => {
   test("24h reminder: registered attendees only, respects prefs, never sent twice", async () => {
     const fns = await scheduled();

@@ -942,17 +942,31 @@ export const updateEventStatuses = functions.pubsub.schedule('every 15 minutes')
   ]);
   const endedIds = new Set(ended.docs.map((d) => d.id));
   const ops: Array<(b: FirebaseFirestore.WriteBatch) => void> = [
-    ...ended.docs.map((d) => (b: FirebaseFirestore.WriteBatch) => b.update(d.ref, { status: 'Completed', updatedAt: FieldValue.serverTimestamp() })),
+    // A held event's report becomes due (Event Reports): the Leaders see a reminder until they write it.
+    ...ended.docs.map((d) => (b: FirebaseFirestore.WriteBatch) => b.update(d.ref, {
+      status: 'Completed',
+      ...(d.data().approvalStatus === 'Approved' && !d.data().reportStatus ? { reportStatus: 'Due' } : {}),
+      updatedAt: FieldValue.serverTimestamp(),
+    })),
     ...started.docs.filter((d) => !endedIds.has(d.id))
       .map((d) => (b: FirebaseFirestore.WriteBatch) => b.update(d.ref, { status: 'Active', updatedAt: FieldValue.serverTimestamp() })),
   ];
   await commitInChunks(ops);
   console.log(`Event statuses: ${ops.length - endedIds.size} active, ${endedIds.size} completed.`);
 
-  // Ask the people who were checked in how it went (off together with event reminders).
+  // Ask the people who were checked in how it went (off together with event reminders), and the
+  // Leaders for a report.
   for (const d of ended.docs) {
     const event = d.data();
     if (event.approvalStatus !== 'Approved') continue;
+    if (event.projectId && !event.reportStatus) {
+      await notifyMany(await projectLeaderIds(event.projectId), {
+        senderId: event.projectId,
+        type: 'EventReportDue',
+        message: `"${event.title}" has ended. Share a report: photos, highlights and how it went.`,
+        linkUrl: `/events/${d.id}/report`,
+      });
+    }
     const came = await d.ref.collection('attendees').where('status', '==', 'CheckedIn').select().get();
     if (came.empty) continue;
     const uids = came.docs.map((a) => a.id);
@@ -965,6 +979,87 @@ export const updateEventStatuses = functions.pubsub.schedule('every 15 minutes')
     });
   }
   return null;
+}));
+
+// ---- Event reports: the organizers' recap after an event ----
+// Optional and never locked: a Leader of the host project can write or edit it any time after the
+// event ends. It shows on the event page, and its photos go to SUgram as one post from the project
+// (kept in step on every save; removed if all photos are removed). reportStatus 'Due' (set when the
+// event completes) drives the reminder that stays until a report exists.
+export const saveEventReport = functions.runWith({ memory: '512MB' }).https.onCall(reported('saveEventReport', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'projectEdits');
+  const eventId = requireString(data?.eventId, 'eventId', 128);
+  const text = requireString(data?.text, 'text', 5000);
+  const media = requireMedia(data?.media, 8);
+
+  const eventRef = db.collection('events').doc(eventId);
+  const event = (await eventRef.get()).data();
+  if (!event) throw new functions.https.HttpsError('not-found', 'Event not found.');
+  await requireLeader(event.projectId, uid);
+  if (event.approvalStatus !== 'Approved' || event.status === 'Cancelled') {
+    throw new functions.https.HttpsError('failed-precondition', 'Only events that took place can have a report.');
+  }
+  if ((millis(event.endDateTime) ?? 0) > Date.now()) {
+    throw new functions.https.HttpsError('failed-precondition', 'You can write the report once the event has ended.');
+  }
+  await screenText([text]);
+
+  // The SUgram post, from the host project.
+  const project = (await db.collection('projects').doc(event.projectId).get()).data() || {};
+  const caption = `${event.title}: event recap
+
+${text}`.slice(0, 2000);
+  let postId: string | null = event.report?.postId || null;
+  const postRef = postId ? db.collection('posts').doc(postId) : null;
+  const existing = postRef ? (await postRef.get()).data() : undefined;
+  if (media.length > 0) {
+    if (postRef && existing && !existing.isDeleted) {
+      await postRef.update({ content: caption, media, editedAt: FieldValue.serverTimestamp() });
+    } else if (project.approvalStatus === 'Approved') {
+      const newRef = db.collection('posts').doc();
+      await newRef.set({
+        postType: 'Moment',
+        authorId: uid,
+        authorType: 'Project',
+        authorName: project.name || event.organizerName || 'Project',
+        authorAvatar: project.logoUrl || null,
+        authorLeaderOf: null,
+        linkedProjectId: event.projectId,
+        linkedEventId: eventId,
+        linkedReportId: null,
+        title: '',
+        content: caption,
+        tags: [],
+        media,
+        upvotes: 0, downvotes: 0, flagCount: 0, commentCount: 0, trendingScore: 0,
+        isDeleted: false,
+        isQuarantined: false, // the text passed screening above
+        quarantineReason: null,
+        moderationScores: null,
+        collabStatus: null, applicantCount: null, expiresAt: null,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      postId = newRef.id;
+    }
+  } else if (postRef && existing && !existing.isDeleted) {
+    // No photos any more: the SUgram post goes; the report stays on the event page.
+    await postRef.update({ isDeleted: true, deletedBy: uid, deletedAt: FieldValue.serverTimestamp() });
+    postId = null;
+  }
+
+  await eventRef.update({
+    report: {
+      text,
+      media,
+      postId,
+      updatedBy: uid,
+      updatedAt: FieldValue.serverTimestamp(),
+      createdAt: event.report?.createdAt || FieldValue.serverTimestamp(),
+    },
+    reportStatus: 'Done',
+  });
+  return { success: true, postId };
 }));
 
 // Plain text of stored rich-text HTML (used to compare descriptions in editEvent).
