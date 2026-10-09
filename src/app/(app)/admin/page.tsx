@@ -21,6 +21,7 @@ import { useRouter } from "next/navigation";
 import { LegalMarkdown } from "@/components/legal-document";
 import { confirmAction } from "@/components/app-dialogs";
 import { StorageImage } from "@/components/storage-image";
+import { PersonAvatar } from "@/components/person-avatar";
 import { errorText } from "@/lib/errors";
 import { AdminInsightsView } from "@/components/admin-insights";
 
@@ -95,7 +96,7 @@ function CountBadge({ n, onPrimary = false }: { n: number; onPrimary?: boolean }
 }
 
 const TAB_CLASS = (active: boolean) =>
-  `flex h-10 shrink-0 items-center gap-3 rounded-xl px-3.5 text-sm font-semibold whitespace-nowrap transition-colors lg:w-full ${active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"}`;
+  `flex h-10 shrink-0 items-center gap-3 rounded-xl px-3.5 text-sm font-semibold whitespace-nowrap transition-colors lg:w-full ${active ? "bg-primary text-primary-foreground shadow-sm shadow-primary/20" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`;
 
 export default function AdminDashboardPage() {
   const { user, loading: authLoading } = useAuth();
@@ -138,7 +139,7 @@ export default function AdminDashboardPage() {
             <button key={t.id} onClick={() => setActiveTab(t.id)} className={TAB_CLASS(activeTab === t.id)} aria-current={activeTab === t.id ? "page" : undefined}>
               <t.icon className="size-4 shrink-0" />
               {t.label}
-              <CountBadge n={t.badge} />
+              <CountBadge n={t.badge} onPrimary={activeTab === t.id} />
             </button>
           ))}
         </nav>
@@ -294,7 +295,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
         {!selected ? (
           <div className="hidden flex-1 flex-col items-center justify-center p-8 text-center md:flex">
             <ShieldCheck className="w-16 h-16 text-muted-foreground/20 mb-4" />
-            <h3 className="text-xl font-bold">Select an item from the queue</h3>
+            <h3 className="text-lg font-semibold">Select an item from the queue</h3>
             <p className="text-sm text-muted-foreground">Read the admin pitch carefully before approving.</p>
           </div>
         ) : (
@@ -302,7 +303,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
             <div className="flex-1 space-y-6 p-5 md:p-8">
               <div>
                 <Badge className="mb-2">{{ project: "New project", event: "New event", projectEdit: "Project edit", eventEdit: "Event edit" }[selected.kind]}</Badge>
-                <h2 className="text-3xl font-bold">{title(selected)}</h2>
+                <h2 className="font-brand text-2xl font-bold tracking-tight">{title(selected)}</h2>
                 {selected.changesRequested?.note && (
                   <p className="mt-2 text-sm font-bold text-primary">Changes requested: {selected.changesRequested.note}</p>
                 )}
@@ -310,7 +311,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
 
               {selected.kind === "project" && (
                 <>
-                  <div className="bg-secondary/30 p-6 rounded-3xl border border-border">
+                  <div className="border-l-[3px] border-primary pl-4">
                     <h3 className="mb-2 text-sm font-semibold text-muted-foreground">Admin pitch (private)</h3>
                     <p className="font-medium whitespace-pre-wrap">{detail?.pitch || "Loading…"}</p>
                   </div>
@@ -496,7 +497,7 @@ function UsersAndModerationView({ counts, onChange }: { counts: AttentionCounts;
       <div className="flex gap-2 overflow-x-auto border-b border-border p-3 no-scrollbar">
         {subs.map(s => (
           <button key={s.id} type="button" onClick={() => setSub(s.id)} aria-pressed={sub === s.id}
-            className={`flex shrink-0 h-9 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition-colors ${sub === s.id ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"}`}>
+            className={`flex shrink-0 h-9 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition-colors ${sub === s.id ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground"}`}>
             {s.label}
             <CountBadge n={s.n} onPrimary={sub === s.id} />
           </button>
@@ -608,7 +609,7 @@ function UserDirectory() {
         <Button onClick={runSearch}>Search</Button>
       </div>
 
-      <div className="border border-border rounded-3xl overflow-x-auto">
+      <div className="overflow-x-auto rounded-2xl border border-border">
         <table className="w-full text-left whitespace-nowrap text-sm">
           <thead className="bg-secondary/50">
             <tr>
@@ -619,16 +620,14 @@ function UserDirectory() {
           </thead>
           <tbody className="divide-y divide-border">
             {loading && <tr><td colSpan={5} className="p-8 text-center font-bold text-muted-foreground">Loading directory…</td></tr>}
-            {!loading && users.length === 0 && <tr><td colSpan={5} className="p-8 text-center font-bold text-muted-foreground">No users found.</td></tr>}
+            {!loading && users.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-muted-foreground">No users found.</td></tr>}
             {!loading && users.map(u => (
               <tr key={u.id} onClick={() => setSelected(u)} className="hover:bg-secondary/20 cursor-pointer">
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-secondary overflow-hidden shrink-0">
-                      {(u.avatarUrl || u.photoURL) && <StorageImage src={u.avatarUrl || u.photoURL} alt="" size={36} />}
-                    </div>
+                    <PersonAvatar name={u.fullName || u.displayName || u.username} src={u.avatarUrl || u.photoURL} size={36} />
                     <div>
-                      <p className="font-bold">{u.fullName || u.displayName || (u.username ? `@${u.username}` : "No name yet")}</p>
+                      <p className="font-semibold">{u.fullName || u.displayName || (u.username ? `@${u.username}` : "No name yet")}</p>
                       <p className="text-xs text-muted-foreground">@{u.username || u.id.slice(0, 8)}</p>
                     </div>
                   </div>
@@ -711,10 +710,10 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="w-full max-w-md bg-white rounded-3xl border border-border p-6 space-y-4" onClick={e => e.stopPropagation()}>
+      <div className="w-full max-w-md space-y-4 rounded-3xl bg-background p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="text-xl font-bold">{user.fullName || user.displayName || (user.username ? `@${user.username}` : "No name yet")}</h3>
+            <h3 className="font-brand text-xl font-bold tracking-tight">{user.fullName || user.displayName || (user.username ? `@${user.username}` : "No name yet")}</h3>
             <p className="text-sm text-muted-foreground">@{user.username || user.id}</p>
           </div>
           <button onClick={onClose} className="p-1 text-muted-foreground"><X className="w-4 h-4" /></button>
@@ -887,11 +886,11 @@ function SafetyAlertsView({ onChange }: { onChange: () => void }) {
 
       {opened && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setOpened(null)}>
-          <div className="w-full max-w-lg bg-white rounded-3xl border border-border p-6 space-y-4" onClick={e => e.stopPropagation()}>
+          <div className="w-full max-w-lg space-y-4 rounded-3xl bg-background p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
             <div className="flex items-start justify-between">
               <div>
                 <Badge>{categoryLabel[opened.category] || opened.category}</Badge>
-                <h3 className="text-xl font-bold mt-2">{opened.studentName}</h3>
+                <h3 className="mt-2 font-brand text-xl font-bold tracking-tight">{opened.studentName}</h3>
                 <p className="text-xs text-muted-foreground">{fmtDate(opened.createdAt)}</p>
               </div>
               <button onClick={() => setOpened(null)} className="p-1 text-muted-foreground"><X className="w-4 h-4" /></button>
@@ -967,7 +966,7 @@ function FeedbackInboxView({ onChange }: { onChange: () => void }) {
         <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[70vh]">
           {tickets.length === 0 && <p className="text-center font-bold text-muted-foreground p-4">Queue is empty!</p>}
           {tickets.map(t => (
-            <button key={t.id} onClick={() => setSelected(t)} className={`w-full text-left p-4 rounded-2xl border ${selected?.id === t.id ? "bg-primary/10 border-primary" : "bg-white border-border hover:border-primary/50"}`}>
+            <button key={t.id} onClick={() => setSelected(t)} className={`w-full rounded-xl border p-3.5 text-left transition-colors ${selected?.id === t.id ? "border-primary/40 bg-primary/5" : "border-border bg-card hover:border-foreground/20"}`}>
               <div className="flex justify-between items-start mb-1">
                 <Badge variant="outline" className="text-[10px] font-bold">{t.category || "General"}</Badge>
                 <span className="text-xs text-muted-foreground">{fmtDate(t.createdAt)}</span>
@@ -984,7 +983,7 @@ function FeedbackInboxView({ onChange }: { onChange: () => void }) {
         {!selected ? (
           <div className="hidden flex-1 flex-col items-center justify-center p-8 text-center md:flex">
             <MessageSquare className="w-16 h-16 text-muted-foreground/20 mb-4" />
-            <h3 className="text-xl font-bold">Select a ticket to review</h3>
+            <h3 className="text-lg font-semibold">Select a ticket to review</h3>
           </div>
         ) : (
           <>
@@ -994,7 +993,7 @@ function FeedbackInboxView({ onChange }: { onChange: () => void }) {
                 <span>From: {names[selected.userId] || selected.userId}</span>
                 <span>· {fmtDate(selected.createdAt)}</span>
               </div>
-              <div className="bg-secondary/30 p-6 rounded-3xl border border-border">
+              <div className="border-l-[3px] border-primary pl-4">
                 <p className="font-medium leading-relaxed whitespace-pre-wrap">{selected.details}</p>
               </div>
               {selected.userAgent && (
@@ -1048,13 +1047,13 @@ function SystemSettingsView() {
   return (
     <div className="p-6 space-y-6">
       <div>
-        <h2 className="text-xl font-bold tracking-tight">System settings</h2>
+        <h2 className="text-lg font-bold tracking-tight">System settings</h2>
         <p className="text-sm text-muted-foreground">Change the app&apos;s lists and safety settings without a release.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {tabs.map(t => (
           <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-pressed={tab === t.id}
-            className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${tab === t.id ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"}`}>
+            className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${tab === t.id ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground"}`}>
             {t.label}
           </button>
         ))}
@@ -1358,7 +1357,7 @@ function BroadcastCenterView() {
   };
 
   const TopList = ({ label, rows }: { label: string; rows: [string, number][] }) => (
-    <div className="bg-white p-6 rounded-3xl border border-border">
+    <div className="rounded-2xl bg-secondary p-5">
       <h3 className="mb-4 text-sm font-semibold text-muted-foreground">{label}</h3>
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">Not enough reports this week yet (each tag needs at least {PRIVACY_THRESHOLD}).</p>
@@ -1379,7 +1378,7 @@ function BroadcastCenterView() {
     <div className="flex flex-col xl:flex-row xl:divide-x divide-border">
       <div className="xl:w-1/2 p-8 space-y-5">
         <div>
-          <h2 className="mb-1 text-xl font-bold tracking-tight">Global broadcasts</h2>
+          <h2 className="mb-1 text-lg font-bold tracking-tight">Global broadcasts</h2>
           <p className="text-muted-foreground font-medium text-sm">One announcement document that every app reads on startup.</p>
         </div>
         <Segmented value={type} onChange={setType} options={[{ value: "FeatureUpdate", label: "Update" }, { value: "Maintenance", label: "Maintenance" }, { value: "Alert", label: "Alert" }]} />
@@ -1417,7 +1416,7 @@ function BroadcastCenterView() {
 
       <div className="xl:w-1/2 p-8 space-y-6 bg-secondary/10">
         <div>
-          <h2 className="mb-1 text-xl font-bold tracking-tight">MindSpark trends</h2>
+          <h2 className="mb-1 text-lg font-bold tracking-tight">MindSpark trends</h2>
           <p className="text-muted-foreground font-medium text-sm">
             Week {week}. Built only from topic tags on saved reports. No chat content, and no student can be identified.
           </p>

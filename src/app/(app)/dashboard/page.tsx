@@ -4,7 +4,10 @@ import { buttonVariants } from "@/components/ui/button";
 import { TITLE_CLASS } from "@/components/page-header";
 import { DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
 import { ProjectLogo } from "@/components/project-tile";
-import { ArrowRight, ChevronRight, Clock, MapPin, Video } from "lucide-react";
+import { ChevronRight, Clock, MapPin, Video } from "lucide-react";
+import { SectionTitle } from "@/components/section-title";
+import { ProfileCompletionCard } from "@/components/profile-completion";
+import { timeAgo } from "@/lib/time";
 import Link from "next/link";
 import { useAuth } from "@/components/auth-provider";
 import { useState, useEffect } from "react";
@@ -177,16 +180,7 @@ export default function DashboardPage() {
             <Link href="/projects" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Find more projects</Link>
           </section>
 
-          {completion < 100 && (
-            <section className="rounded-2xl bg-secondary p-5">
-              <p className="font-semibold">Your profile is {completion}% done</p>
-              <div className="my-3 h-1.5 overflow-hidden rounded-full bg-background" role="progressbar" aria-valuenow={completion} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completion">
-                <div className="h-full rounded-full bg-primary" style={{ width: `${completion}%` }} />
-              </div>
-              <p className="text-sm text-muted-foreground">{completion >= 60 ? "Add a few more details so projects can find you." : "Reach 60% to apply to Collabs."}</p>
-              <Link href="/profile" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Finish profile</Link>
-            </section>
-          )}
+          <ProfileCompletionCard score={completion} href="/profile" />
 
           <section>
             <SectionTitle title="Games" href="/minigames" link="Play" />
@@ -207,19 +201,6 @@ export default function DashboardPage() {
           </section>
         </aside>
       </div>
-    </div>
-  );
-}
-
-function SectionTitle({ title, href, link }: { title: string; href?: string; link?: string }) {
-  return (
-    <div className="mb-4 flex items-baseline justify-between gap-3">
-      <h2 className="text-lg font-bold tracking-tight">{title}</h2>
-      {href && link && (
-        <Link href={href} className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
-          {link} <ArrowRight className="size-3.5" />
-        </Link>
-      )}
     </div>
   );
 }
@@ -288,14 +269,4 @@ function RowsSkeleton({ count = 3 }: { count?: number }) {
       {Array.from({ length: count }, (_, i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-secondary" />)}
     </div>
   );
-}
-
-function timeAgo(d?: Date) {
-  if (!d) return "";
-  const s = Math.floor((Date.now() - d.getTime()) / 1000);
-  if (s < 60) return "Just now";
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }

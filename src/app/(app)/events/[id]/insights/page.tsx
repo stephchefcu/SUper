@@ -86,7 +86,7 @@ function RatingsCard({ eventId, ratings, ended }: { eventId: string; ratings: Ev
     <InsightCard title="Ratings" description={`${ratings.count} ratings from people who were checked in, without names.`}>
       <div className="flex items-center gap-5">
         <div className="text-center">
-          <p className="text-4xl font-bold tracking-tight">{ratings.average.toFixed(1)}</p>
+          <p className="font-brand text-4xl font-bold tracking-tight text-primary">{ratings.average.toFixed(1)}</p>
           <div className="mt-1 flex justify-center" aria-label={`${ratings.average.toFixed(1)} out of 5`}>
             {[1, 2, 3, 4, 5].map((n) => <Star key={n} className={`size-4 ${n <= Math.round(ratings.average!) ? "fill-primary text-primary" : "text-muted-foreground/40"}`} />)}
           </div>
@@ -135,7 +135,7 @@ export default function EventInsightsPage(props: { params: Promise<{ id: string 
   const who = data.audienceBasis === "checkedIn" ? "Who came" : "Who's coming";
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 *:max-w-5xl">
+    <div className="mx-auto max-w-5xl space-y-8">
       <BackLink href={`/events/${event.id}`} label={event.title || "Event"} />
       <PageHeader
         title="Insights"
@@ -162,7 +162,7 @@ export default function EventInsightsPage(props: { params: Promise<{ id: string 
         <StatTile label="Cancellations" value={data.cancelled} hint="Registrations given back" />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-x-10 gap-y-10 lg:grid-cols-2">
         <InsightCard
           title="Registrations over time"
           description={data.filledAtMs
@@ -182,11 +182,11 @@ export default function EventInsightsPage(props: { params: Promise<{ id: string 
               <SplitBar a={{ label: "First time at your events", count: firstTimers }} b={{ label: "Returning", count: data.returning }} />
             )}
             <div>
-              <p className="mb-2 text-sm font-medium">Intended majors</p>
+              <p className="mb-2 text-sm font-semibold">Intended majors</p>
               <BarList items={data.majors} empty="Not enough people share a major yet." />
             </div>
             <div>
-              <p className="mb-2 text-sm font-medium">Top skills</p>
+              <p className="mb-2 text-sm font-semibold">Top skills</p>
               {data.skills.length ? (
                 <div className="flex flex-wrap gap-2">
                   {data.skills.map((s) => (

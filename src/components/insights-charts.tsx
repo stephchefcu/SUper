@@ -1,14 +1,15 @@
 // Small, dependency-free pieces for the insights pages: stat tiles, a bar list, a column chart and the
-// event rows shared by the project and admin views.
+// event rows shared by the project and admin views. Numbers use the title font; sections are
+// separated by a line, not boxed.
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { percent, turnoutLabel, type InsightsEventRow } from "@/lib/insights";
 
 export function StatTile({ label, value, hint }: { label: string; value: React.ReactNode; hint?: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-border bg-card p-4">
+    <div className="rounded-2xl bg-secondary p-4">
       <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-bold tracking-tight">{value}</p>
+      <p className="mt-1 font-brand text-2xl font-bold tracking-tight">{value}</p>
       {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
@@ -16,8 +17,8 @@ export function StatTile({ label, value, hint }: { label: string; value: React.R
 
 export function InsightCard({ title, description, children, className = "" }: { title: string; description?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`rounded-2xl border border-border bg-card p-5 ${className}`}>
-      <h2 className="font-semibold">{title}</h2>
+    <section className={`min-w-0 border-t border-border pt-6 ${className}`}>
+      <h2 className="text-lg font-bold tracking-tight">{title}</h2>
       {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
       <div className="mt-4">{children}</div>
     </section>
@@ -95,9 +96,9 @@ export function EventRow({ e, showProject = false }: { e: InsightsEventRow; show
   const caption = past ? `${e.checkedIn} of ${e.registered} came` : `${e.registered}${e.capacity ? ` of ${e.capacity}` : ""} registered`;
   return (
     <li>
-      <Link href={`/events/${e.id}/insights`} className="flex items-center gap-4 rounded-xl px-3 py-3 transition-colors hover:bg-muted">
+      <Link href={`/events/${e.id}/insights`} className="group flex items-center gap-4 rounded-xl px-3 py-3 transition-colors hover:bg-muted">
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{e.title}</p>
+          <p className="truncate font-semibold transition-colors group-hover:text-primary">{e.title}</p>
           <p className="truncate text-sm text-muted-foreground">{showProject && e.projectName ? `${e.projectName} · ` : ""}{date(e.startMs)}</p>
         </div>
         <div className="hidden w-40 sm:block">

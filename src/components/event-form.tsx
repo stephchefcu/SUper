@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/search-select";
 import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
 import { query, where, doc, getDoc, getDocs, collection, collectionGroup, limit } from "firebase/firestore";
@@ -17,7 +18,7 @@ import { useSettings } from "@/lib/useSettings";
 import { BackLink, PageHeader } from "@/components/page-header";
 import { toPlainText } from "@/components/rich-text";
 import { errorText } from "@/lib/errors";
-import { countryOptions } from "@/lib/countries";
+import { countryName, countryOptions } from "@/lib/countries";
 
 // View: Create Event Form. With editEventId it becomes the Edit Event form (Flow: Edit Event &
 // Re-approval): the host project is fixed and saving calls editEvent, which decides per field what
@@ -101,7 +102,11 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
       toast.error("Sign in first.");
       return;
     }
-    
+    if (!category) {
+      toast.error("Choose a category.");
+      document.getElementById("event-category")?.focus();
+      return;
+    }
     if (locationType === "physical" && (!country || !city.trim())) {
       toast.error("Add the country and city, so students nearby can find it.");
       return;
@@ -163,25 +168,25 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
           : editEventId ? "Update your event before it is reviewed." : "Host a workshop, meetup, or online session for your project."}
       />
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <section className="space-y-5 rounded-2xl border border-border bg-card p-6 md:p-8">
-          <h2 className="text-lg font-bold">Basic information</h2>
+      <form onSubmit={handleSubmit} className="space-y-8">
+        <section className="space-y-5 border-t border-border pt-8 first:border-t-0 first:pt-0">
+          <h2 className="text-lg font-bold tracking-tight">Basic information</h2>
           
           <div className="space-y-4">
             <div>
-              <label className="text-sm font-bold mb-2 block">Title *</label>
+              <label className="mb-2 block text-sm font-semibold">Title *</label>
               <Input required value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Intro to Algorithms" />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {editEventId ? (
               <div>
-                <label className="text-sm font-bold mb-2 block">Host project</label>
-                <p className="h-12 px-6 flex items-center rounded-2xl bg-secondary font-medium">{editing?.organizerName}</p>
+                <label className="mb-2 block text-sm font-semibold">Host project</label>
+                <p className="flex h-10 items-center rounded-xl bg-secondary px-3.5 text-sm font-medium">{editing?.organizerName}</p>
               </div>
               ) : (
               <div>
-                <label className="text-sm font-bold mb-2 block">Host project *</label>
+                <label className="mb-2 block text-sm font-semibold">Host project *</label>
                 <Select required value={hostProjectId} onValueChange={val => setHostProjectId(val || "")}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select project" />
@@ -196,23 +201,15 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
               </div>
               )}
               <div>
-                <label className="text-sm font-bold mb-2 block">Category *</label>
-                <Select required value={category} onValueChange={val => setCategory(val || "")}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select a category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {/* Project Categories list; an older (retired) value on an edited event stays selectable */}
-                    {[...settings.projectCategories, ...(category && !settings.projectCategories.includes(category) ? [category] : [])].map(c => (
-                      <SelectItem key={c} value={c}>{c}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <label htmlFor="event-category" className="mb-2 block text-sm font-semibold">Category *</label>
+                {/* Project Categories list; an older (retired) value on an edited event stays selected */}
+                <SearchSelect id="event-category" value={category} onChange={setCategory}
+                  options={settings.projectCategories} placeholder="Type to search categories" />
               </div>
             </div>
             
             <div>
-              <label className="text-sm font-bold mb-2 block">Cover image</label>
+              <label className="mb-2 block text-sm font-semibold">Cover image</label>
               <ImageUpload 
                 value={coverImageUrl} 
                 onChange={setCoverImageUrl} 
@@ -223,35 +220,35 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
           </div>
         </section>
 
-        <section className="space-y-5 rounded-2xl border border-border bg-card p-6 md:p-8">
-          <h2 className="text-lg font-bold">When & where</h2>
+        <section className="space-y-5 border-t border-border pt-8 first:border-t-0 first:pt-0">
+          <h2 className="text-lg font-bold tracking-tight">When & where</h2>
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-sm font-bold mb-2 block">Starts *</label>
+              <label className="mb-2 block text-sm font-semibold">Starts *</label>
               <Input required type="datetime-local" value={dateStr} onChange={e => setDateStr(e.target.value)} />
             </div>
             <div>
-              <label className="text-sm font-bold mb-2 block">Ends *</label>
+              <label className="mb-2 block text-sm font-semibold">Ends *</label>
               <Input required type="datetime-local" value={endDateStr} onChange={e => setEndDateStr(e.target.value)} />
             </div>
           </div>
 
-          <div className="space-y-4 pt-4 border-t border-border">
+          <div className="space-y-4">
             <div>
-              <label className="text-sm font-bold mb-2 block">Location type</label>
-              <div className="flex bg-secondary p-1 rounded-full w-fit">
+              <label className="mb-2 block text-sm font-semibold">Location type</label>
+              <div className="inline-flex rounded-xl bg-secondary p-1">
                 <button 
                   type="button"
                   onClick={() => setLocationType("physical")}
-                  className={`px-6 py-2 rounded-full font-bold text-sm transition-colors ${locationType === "physical" ? "bg-white text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                  className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${locationType === "physical" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                 >
                   In person
                 </button>
                 <button 
                   type="button"
                   onClick={() => setLocationType("virtual")}
-                  className={`px-6 py-2 rounded-full font-bold text-sm transition-colors ${locationType === "virtual" ? "bg-white text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                  className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${locationType === "virtual" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                 >
                   Online
                 </button>
@@ -261,15 +258,9 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
             {locationType === "physical" && (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
-                  <label className="text-sm font-bold mb-2 block">Country *</label>
-                  <Select value={country} onValueChange={val => setCountry(val || "")} items={Object.fromEntries(countries.map(c => [c.code, c.name]))}>
-                    <SelectTrigger aria-label="Country">
-                      <SelectValue placeholder="Select a country" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {countries.map(c => <SelectItem key={c.code} value={c.code}>{c.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <label htmlFor="event-country" className="text-sm font-bold mb-2 block">Country *</label>
+                  <SearchSelect id="event-country" value={country ? countryName(country) : ""} placeholder="Type a country"
+                    onChange={name => setCountry(countries.find(c => c.name === name)?.code || "")} options={countries.map(c => c.name)} />
                 </div>
                 <div>
                   <label htmlFor="event-city" className="text-sm font-bold mb-2 block">City *</label>
@@ -282,7 +273,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
             )}
 
             <div>
-              <label className="text-sm font-bold mb-2 block">
+              <label className="mb-2 block text-sm font-semibold">
                 {locationType === "physical" ? "Address or room *" : "Meeting link (Zoom, Meet…) *"}
               </label>
               <Input 
@@ -295,21 +286,21 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
           </div>
         </section>
 
-        <section className="space-y-5 rounded-2xl border border-border bg-card p-6 md:p-8">
-          <h2 className="text-lg font-bold">Details & capacity</h2>
+        <section className="space-y-5 border-t border-border pt-8 first:border-t-0 first:pt-0">
+          <h2 className="text-lg font-bold tracking-tight">Details & capacity</h2>
           
           <div>
-            <label className="text-sm font-bold mb-2 block">Description *</label>
+            <label className="mb-2 block text-sm font-semibold">Description *</label>
             <RichTextEditor value={description} onChange={setDescription} placeholder="What is this event about?" />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-sm font-bold mb-2 block">Capacity (optional)</label>
+              <label className="mb-2 block text-sm font-semibold">Capacity (optional)</label>
               <Input value={capacity} onChange={e => setCapacity(e.target.value)} type="number" placeholder="Leave empty for unlimited" min={1} />
             </div>
             <div>
-              <label className="text-sm font-bold mb-2 block">Tags</label>
+              <label className="mb-2 block text-sm font-semibold">Tags</label>
               {/* Event Tags list (System Settings); up to 10 */}
               <div className="flex flex-wrap gap-2">
                 {[...settings.eventTags, ...tags.filter(t => !settings.eventTags.includes(t))].map(tag => {
@@ -319,7 +310,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                       key={tag}
                       type="button"
                       onClick={() => setTags(prev => on ? prev.filter(t => t !== tag) : prev.length < 10 ? [...prev, tag] : prev)}
-                      className={`px-3 py-1.5 rounded-xl border text-sm font-semibold transition-colors ${on ? "bg-primary text-primary-foreground border-primary" : "bg-background border-border text-muted-foreground hover:text-foreground"}`}
+                      className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground hover:text-foreground"}`}
                     >
                       {tag}
                     </button>
