@@ -161,7 +161,10 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
         <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>{game.name}</h1>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          <Trophy className="size-4 text-primary" /> Your best <span className="font-brand font-bold text-foreground tabular-nums">{formatGameScore(params.id, bestScore)}</span>
+          <Trophy className="size-4 text-primary" />
+          {bestScore > 0
+            ? <>Your best <span className="font-brand font-bold text-foreground tabular-nums">{formatGameScore(params.id, bestScore)}</span></>
+            : "Not played yet"}
           {weekBest > 0 && <span>· This week <span className="font-semibold text-foreground tabular-nums">{formatGameScore(params.id, weekBest)}</span>, #{myWeekRank + 1}</span>}
         </p>
       </div>
