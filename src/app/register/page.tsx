@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -22,12 +22,14 @@ export default function RegisterPage() {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Set once this page's own sign-up succeeds: it goes to the first-day setup, not the dashboard.
+  const toWelcome = useRef(false);
 
   // Redirect signed-in users away from registration. While this page's own sign-up is running, the
   // account exists a moment before its username is saved: wait instead of flashing /claim. If the
   // username step fails, /claim is where the student picks another one.
   useEffect(() => {
-    if (loading || !user || submitting) return;
+    if (loading || !user || submitting || toWelcome.current) return;
     router.push(user.username ? "/dashboard" : "/claim");
   }, [user, loading, submitting, router]);
 
@@ -71,6 +73,9 @@ export default function RegisterPage() {
     setSubmitting(true);
     try {
       await signUpWithEmail(email, password, cleanUsername);
+      // A new account: the first-day setup, not the empty dashboard.
+      toWelcome.current = true;
+      router.push("/welcome");
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
       if (code === "auth/email-already-in-use") {
