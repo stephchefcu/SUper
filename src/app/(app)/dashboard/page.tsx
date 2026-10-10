@@ -114,6 +114,17 @@ export default function DashboardPage() {
         </p>
       </div>
 
+      {/* New here (no projects, profile mostly empty): the first-day setup, one tap away */}
+      {projects !== null && projects.length === 0 && completion < 60 && (
+        <Link href="/welcome" className="group flex flex-col gap-3 rounded-3xl bg-primary p-5 text-primary-foreground shadow-lg shadow-primary/20 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div>
+            <p className="font-brand text-lg font-bold tracking-tight">New here? Set up SUper in a minute</p>
+            <p className="mt-1 text-sm text-white/85">Say what you&apos;re into and follow a few projects, so this page fills with things for you.</p>
+          </div>
+          <span className="inline-flex h-10 shrink-0 items-center self-start rounded-xl bg-white px-4 text-sm font-semibold text-primary transition-transform group-hover:translate-x-0.5 sm:self-auto">Start</span>
+        </Link>
+      )}
+
       {reportsDue.length > 0 && (
         <div className="space-y-2">
           {reportsDue.map((e) => <ReportDueBanner key={e.id} event={e} />)}
