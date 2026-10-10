@@ -2,11 +2,6 @@
 
 import { useEffect, useState, useRef } from "react";
 import { BookOpen, Brain, FlaskConical, Lightbulb, Music, Palette, Rocket, Trophy, type LucideIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { httpsCallable } from "firebase/functions";
-import { toast } from "sonner";
-import { functions } from "@/lib/firebase";
-import { errorText } from "@/lib/errors";
 
 type GameProps = { onGameOver: (score: number) => void };
 
@@ -300,120 +295,6 @@ export function BrainMatchGame({ onGameOver }: GameProps) {
         })}
       </div>
       <p className="mt-4 text-sm text-muted-foreground">Find all 8 pairs. Fewer misses and less time score more.</p>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------
-// WordSprint: the answer never reaches the browser. startGame / submitGuess run on the server, which
-// returns only per-letter feedback (the practice word is revealed once that game is over).
-type LetterResult = "correct" | "present" | "absent";
-interface WordSprintView {
-  sessionToken: string | null;
-  mode: "daily" | "practice";
-  guesses: { guess: string; feedback: LetterResult[] }[];
-  finished: boolean;
-  solved: boolean;
-  score: number;
-  word?: string;
-}
-const LETTER_STYLE: Record<LetterResult, string> = {
-  correct: "bg-success text-white border-success",
-  present: "bg-amber-500 text-white border-amber-500",
-  absent: "bg-muted-foreground/60 text-white border-transparent",
-};
-
-export function WordSprintGame({ onGameOver }: GameProps) {
-  const [game, setGame] = useState<WordSprintView | null>(null);
-  const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const start = async (mode: "daily" | "practice") => {
-    setBusy(true);
-    try {
-      const res = await httpsCallable<object, WordSprintView>(functions, "startGame")({ gameId: "wordsprint", mode });
-      setGame(res.data);
-      setInput("");
-    } catch (e) {
-      toast.error(errorText(e, "Couldn't start WordSprint. Try again."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!game?.sessionToken || input.length !== 5 || busy) return;
-    setBusy(true);
-    try {
-      const res = await httpsCallable<object, WordSprintView>(functions, "submitGuess")({ mode: game.mode, jwt: game.sessionToken, guess: input });
-      setGame(res.data);
-      setInput("");
-      if (res.data.finished && res.data.mode === "daily") setTimeout(() => onGameOver(res.data.score), 1200);
-    } catch (e) {
-      toast.error(errorText(e, "Couldn't check that guess. Try again."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (!game) {
-    return (
-      <div className="flex flex-col items-center gap-4 text-center">
-        <p className="text-xl font-bold">Guess the 5-letter word in 6 tries.</p>
-        <div className="flex flex-wrap justify-center gap-3">
-          <Button onClick={() => start("daily")} disabled={busy}>The daily word</Button>
-          <Button onClick={() => start("practice")} disabled={busy} variant="outline">Endless practice</Button>
-        </div>
-        <p className="text-sm text-muted-foreground">The daily word is the same for everyone and counts for the leaderboard. One try a day.</p>
-      </div>
-    );
-  }
-
-  const rows = Array.from({ length: 6 }, (_, i) => game.guesses[i] || (i === game.guesses.length && !game.finished ? { guess: input, feedback: null } : null));
-  return (
-    <div className="flex w-full max-w-sm flex-col items-center gap-4">
-      <p className="text-sm font-semibold text-muted-foreground">{game.mode === "daily" ? "The daily word" : "Endless practice"}</p>
-      <div className="grid gap-2">
-        {rows.map((row, r) => (
-          <div key={r} className="grid grid-cols-5 gap-2">
-            {Array.from({ length: 5 }, (_, c) => {
-              const letter = row?.guess?.[c] || "";
-              const result = row?.feedback?.[c] as LetterResult | undefined;
-              return (
-                <div key={c} className={`flex size-12 items-center justify-center rounded-xl border-2 text-2xl font-bold uppercase sm:size-14 ${result ? LETTER_STYLE[result] : letter ? "border-foreground" : "border-border"}`}>
-                  {letter}
-                </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-
-      {game.finished ? (
-        <div className="space-y-3 text-center">
-          <p className="text-lg font-bold">
-            {game.solved ? (game.mode === "daily" ? `Solved. ${game.score} points.` : "Solved.") : "Out of guesses."}
-            {game.word && !game.solved ? ` The word was ${game.word.toUpperCase()}.` : ""}
-          </p>
-          {game.mode === "daily" && <p className="text-sm text-muted-foreground">Come back tomorrow for a new daily word.</p>}
-          <Button onClick={() => start("practice")} disabled={busy} variant="outline">
-            {game.mode === "practice" ? "Next practice word" : "Play endless practice"}
-          </Button>
-        </div>
-      ) : (
-        <form onSubmit={submit} className="flex w-full gap-2">
-          <input
-            autoFocus
-            value={input}
-            onChange={(e) => setInput(e.target.value.toLowerCase().replace(/[^a-z]/g, "").slice(0, 5))}
-            placeholder="Type a word"
-            aria-label="Your guess"
-            className="h-11 flex-1 rounded-xl border border-input bg-background px-4 text-lg font-bold tracking-widest uppercase outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          />
-          <Button type="submit" disabled={busy || input.length !== 5} loading={busy}>Guess</Button>
-        </form>
-      )}
     </div>
   );
 }
