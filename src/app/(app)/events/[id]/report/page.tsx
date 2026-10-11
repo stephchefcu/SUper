@@ -1,7 +1,7 @@
 "use client";
 
 // Event report: the organizers' recap after an event (photos and a few lines). Optional and never
-// locked; saving shows it on the event page and puts the photos on SUgram from the host project.
+// locked; saving shows it on the event page and posts the photos to Community from the host project.
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { doc, getDoc } from "firebase/firestore";
@@ -50,7 +50,7 @@ export default function EventReportPage(props: { params: Promise<{ id: string }>
       const res = await httpsCallable<object, { postId: string | null }>(functions, "saveEventReport")({
         eventId: id, text: text.trim(), media: photos.map((url) => ({ url, aspectRatio: "4:5" })),
       });
-      toast.success(res.data.postId ? "Report saved. The photos are on SUgram too." : "Report saved.");
+      toast.success(res.data.postId ? "Report saved. The photos are in Community too." : "Report saved.");
       router.push(`/events/${id}`);
     } catch (err) {
       toast.error(errorText(err, "Couldn't save the report. Try again."));
@@ -70,7 +70,7 @@ export default function EventReportPage(props: { params: Promise<{ id: string }>
       <BackLink href={`/events/${id}`} label={event.title} />
       <PageHeader
         title={editing ? "Edit the event report" : "How did it go?"}
-        description="Share photos and a few lines about the event. The report shows on the event page for everyone, and the photos go to SUgram from your project. You can edit it any time."
+        description="Share photos and a few lines about the event. The report shows on the event page for everyone, and the photos are posted to Community from your project. You can edit it any time."
       />
 
       <section className="space-y-2">
@@ -84,7 +84,7 @@ export default function EventReportPage(props: { params: Promise<{ id: string }>
         <p className="text-sm font-semibold">Photos <span className="font-normal text-muted-foreground">(up to {MAX_PHOTOS}, optional)</span></p>
         <MultiImageUpload value={photos} onChange={setPhotos} max={MAX_PHOTOS} />
         {editing && event.report?.postId && photos.length === 0 && (
-          <p className="text-xs text-muted-foreground">Without photos, the SUgram post is removed. The report stays on the event page.</p>
+          <p className="text-xs text-muted-foreground">Without photos, the Community post is removed. The report stays on the event page.</p>
         )}
       </section>
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LayoutDashboard, Calendar, Folder, Users, Gamepad2, Sparkles, User, ShieldAlert, LogOut, Menu, X, Search, PanelLeftClose, Clock, RotateCcw, Mail, MessageSquare, ChevronsUpDown, FileText, Camera } from "lucide-react";
+import { LayoutDashboard, Calendar, Folder, Users, Gamepad2, Sparkles, User, ShieldAlert, LogOut, Menu, X, Search, PanelLeftClose, Clock, RotateCcw, Mail, MessageSquare, ChevronsUpDown, FileText, MessagesSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { FeedbackModal } from "@/components/feedback-modal";
@@ -223,7 +223,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         {!isCollapsed && pathname.startsWith("/community") && (
           <Suspense><CommunitySections indent /></Suspense>
         )}
-        <NavItem isCollapsed={isCollapsed} href="/sugram" icon={<Camera size={20} />} label="SUgram" pathname={pathname} />
+        <NavItem isCollapsed={isCollapsed} href="/sugram" icon={<MessagesSquare size={20} />} label="SUgram" pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/minigames" icon={<Gamepad2 size={20} />} label="Games" pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/mindspark" icon={<Sparkles size={20} />} label="MindSpark" pathname={pathname} />
       </nav>
@@ -361,7 +361,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className={`mb-1 transition-transform ${pathname.startsWith("/community") ? "scale-110" : ""}`}><Users size={24} /></div>
           <span className="text-[10px] font-bold leading-none">Community</span>
         </button>
-        <MobileNavItem href="/sugram" icon={<Camera size={24} />} label="SUgram" pathname={pathname} />
+        <MobileNavItem href="/sugram" icon={<MessagesSquare size={24} />} label="SUgram" pathname={pathname} />
         <MobileNavItem href="/projects" icon={<Folder size={24} />} label="Projects" pathname={pathname} />
         <button
           onClick={() => setMobileMenuOpen(true)}
@@ -416,7 +416,7 @@ function NavItem({ href, icon, label, pathname, isCollapsed }: { href: string; i
   );
 }
 
-// Community's sections (For you, Everything, Discussions, Looking for). Its own component: reading the
+// Community's sections (For you, Everything, Posts, Looking for). Its own component: reading the
 // address (?section=) needs a Suspense boundary, which the whole layout shouldn't wait on.
 function CommunitySections({ indent = false, withHints = false, onPick }: { indent?: boolean; withHints?: boolean; onPick?: () => void }) {
   const pathname = usePathname();

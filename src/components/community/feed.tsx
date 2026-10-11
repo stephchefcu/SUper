@@ -7,7 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { MessageSquare, Heart, Clock, MoreHorizontal, ArrowBigUp, ArrowBigDown, PenSquare, Share2, Send, Users, Flag, UserPlus, ImageIcon, Plus } from "lucide-react";
+import { MessageSquare, Heart, Clock, MoreHorizontal, ArrowBigUp, PenSquare, Share2, Send, Users, Flag, UserPlus, ImageIcon, Plus } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PersonAvatar } from "@/components/person-avatar";
 import { ProjectLogo } from "@/components/project-tile";
@@ -27,35 +27,31 @@ import { toast } from "sonner";
 import { confirmAction } from "@/components/app-dialogs";
 import type { AnyDoc } from "@/lib/types";
 import { errorText } from "@/lib/errors";
-import { postTypeName, COMMUNITY_SECTIONS } from "@/lib/post-types";
-import { StorageImage } from "@/components/storage-image";
+import { postTypeName, postHref, COMMUNITY_SECTIONS, COMMUNITY_TYPES } from "@/lib/post-types";
 import { useRouter, useSearchParams } from "next/navigation";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-interface PostData { id: string; [key: string]: any }
+export interface PostData { id: string; [key: string]: any }
 
 // Lets a card (edit, close) update the post in the feed without refetching.
-const PostUpdateContext = createContext<(id: string, changes: Partial<PostData>) => void>(() => {});
+export const PostUpdateContext = createContext<(id: string, changes: Partial<PostData>) => void>(() => {});
 
-const COMMUNITY_TYPES = ["SUgram", "Collab"];
-
-/** The Community feed (`space="community"`) and the SUgram photo space (`space="sugram"`). */
-export function CommunityFeed({ space }: { space: "community" | "sugram" }) {
+/** The Community feed: posts (with photos) and "Looking for". SUgram threads live in /sugram. */
+export function CommunityFeed() {
   const { user } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const isSugram = space === "sugram";
   // Latest first: with a small community, Trending keeps the same early posts on top.
   const [activeSort, setActiveSort] = useState("latest");
   const section = COMMUNITY_SECTIONS.find(s => s.slug === searchParams.get("section")) || COMMUNITY_SECTIONS[1];
-  const activeTab: string = isSugram ? "Moment" : section.tab;
+  const activeTab: string = section.tab;
   const setSection = (slug: string) => router.replace(`/community?section=${slug}`, { scroll: false });
   const [posts, setPosts] = useState<PostData[]>([]);
   const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   // The composer, opened from the share bar (with a type picked) or the phone button.
-  const defaultType = isSugram ? "Moment" : activeTab === "Collab" ? "Collab" : "SUgram";
+  const defaultType = activeTab === "Collab" ? "Collab" : "Moment";
   const [composer, setComposer] = useState<{ open: boolean; type: string }>({ open: false, type: defaultType });
 
   const observerTarget = useRef<HTMLDivElement>(null);
@@ -73,7 +69,9 @@ export function CommunityFeed({ space }: { space: "community" | "sugram" }) {
       if (activeTab === "foryou") {
         // Personalized Feed: build and rank the candidate pool once, then page through it.
         if (!isNextPage || !forYouPool.current) {
-          forYouPool.current = user ? await loadForYouPool(user.uid, user.userData || {}) : [];
+          // Threads are ranked in SUgram, not here.
+          forYouPool.current = (user ? await loadForYouPool(user.uid, user.userData || {}) : [])
+            .filter(p => COMMUNITY_TYPES.includes(p.postType));
         }
         const offset = isNextPage ? forYouOffset.current : 0;
         newPosts = forYouPool.current.slice(offset, offset + 20);
@@ -206,37 +204,28 @@ export function CommunityFeed({ space }: { space: "community" | "sugram" }) {
   const updatePost = (id: string, changes: Partial<PostData>) => setPosts(prev => prev.map(p => p.id === id ? { ...p, ...changes } : p));
 
   return (
-    <div className={`relative mx-auto space-y-6 ${isSugram ? "max-w-4xl" : "max-w-2xl"}`}>
-      {isSugram ? (
-        <PageHeader title="SUgram" description="Photos from students and projects: events, meetups, things you made."
-          actions={<Button onClick={() => setComposer({ open: true, type: "Moment" })} className="hidden md:inline-flex"><ImageIcon data-icon="inline-start" /> Share a photo</Button>} />
-      ) : (
-        <PageHeader title="Community" description="Discussions and teammate requests from students and projects." />
-      )}
+    <div className="relative mx-auto max-w-2xl space-y-6">
+      <PageHeader title="Community" description="Posts and teammate requests from students and projects." />
 
       {/* Share something: opens the composer, already on the type you picked */}
-      {!isSugram && (
-        <div className="flex items-center gap-3 rounded-2xl border border-border p-2.5 pl-3.5">
-          <PersonAvatar name={user?.displayName || user?.username} src={user?.photoURL} size={36} />
-          <button type="button" onClick={() => setComposer({ open: true, type: defaultType })}
-            className="min-w-0 flex-1 truncate py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground">
-            Ask something or find teammates…
-          </button>
-          <div className="hidden items-center gap-0.5 sm:flex">
-            {([["SUgram", MessageSquare], ["Collab", Users]] as const).map(([type, Icon]) => (
-              <Button key={type} variant="ghost" size="sm" onClick={() => setComposer({ open: true, type })} className="text-muted-foreground hover:text-foreground">
-                <Icon data-icon="inline-start" /> {postTypeName(type)}
-              </Button>
-            ))}
-          </div>
+      <div className="flex items-center gap-3 rounded-2xl border border-border p-2.5 pl-3.5">
+        <PersonAvatar name={user?.displayName || user?.username} src={user?.photoURL} size={36} />
+        <button type="button" onClick={() => setComposer({ open: true, type: defaultType })}
+          className="min-w-0 flex-1 truncate py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground">
+          Share something or find teammates…
+        </button>
+        <div className="hidden items-center gap-0.5 sm:flex">
+          {([["Moment", ImageIcon], ["Collab", Users]] as const).map(([type, Icon]) => (
+            <Button key={type} variant="ghost" size="sm" onClick={() => setComposer({ open: true, type })} className="text-muted-foreground hover:text-foreground">
+              <Icon data-icon="inline-start" /> {postTypeName(type)}
+            </Button>
+          ))}
         </div>
-      )}
+      </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        {!isSugram && (
-          <FilterChips label="Section" value={section.slug} onChange={setSection}
-            options={COMMUNITY_SECTIONS.map(s => ({ value: s.slug, label: s.label }))} />
-        )}
+        <FilterChips label="Section" value={section.slug} onChange={setSection}
+          options={COMMUNITY_SECTIONS.map(s => ({ value: s.slug, label: s.label }))} />
         {/* For You is ranked by forYouScore, so it has no sort */}
         {activeTab !== "foryou" && (
           <Tabs value={activeSort} onValueChange={(v) => setActiveSort(String(v))}>
@@ -247,44 +236,32 @@ export function CommunityFeed({ space }: { space: "community" | "sugram" }) {
           </Tabs>
         )}
       </div>
-      {!isSugram && <p className="-mt-3 text-sm text-muted-foreground">{section.hint}</p>}
+      <p className="-mt-3 text-sm text-muted-foreground">{section.hint}</p>
 
       <div>
         <PostUpdateContext.Provider value={updatePost}>
-          {isSugram ? (
-            <div className="grid grid-cols-3 gap-1 sm:gap-2">
-              {posts.map((post) => <PhotoTile key={post.id} post={post} onVote={(d) => handleVote(post.id, d)} />)}
-            </div>
-          ) : (
-            <div className="divide-y divide-border">
-              {posts.map((post) => (
-                <FeedPost key={post.id} post={post} onVote={(d) => handleVote(post.id, d)} onFlag={() => handleFlag(post.id)} />
-              ))}
-            </div>
-          )}
+          <div className="divide-y divide-border">
+            {posts.map((post) => (
+              <FeedPost key={post.id} post={post} onVote={(d) => handleVote(post.id, d)} onFlag={() => handleFlag(post.id)} />
+            ))}
+          </div>
         </PostUpdateContext.Provider>
         {loading && (
-          isSugram ? (
-            <div className="grid grid-cols-3 gap-1 py-2 sm:gap-2">
-              {[1, 2, 3].map(i => <div key={i} className="aspect-square animate-pulse rounded-xl bg-secondary" />)}
-            </div>
-          ) : (
-            <div className="space-y-4 py-6">
-              {[1, 2].map(i => <div key={i} className="h-32 animate-pulse rounded-2xl bg-secondary" />)}
-            </div>
-          )
+          <div className="space-y-4 py-6">
+            {[1, 2].map(i => <div key={i} className="h-32 animate-pulse rounded-2xl bg-secondary" />)}
+          </div>
         )}
         {!loading && posts.length === 0 && (
           <EmptyState
-            title={isSugram ? "No photos yet" : activeTab === "foryou" ? "Nothing for you yet" : "No posts yet"}
-            description={isSugram ? "Share a photo from something you did." : activeTab === "foryou" ? "Follow people and projects, and their posts show up here." : "Be the first to start something."}
+            title={activeTab === "foryou" ? "Nothing for you yet" : "No posts yet"}
+            description={activeTab === "foryou" ? "Follow people and projects, and their posts show up here." : "Be the first to share something."}
           />
         )}
         <div ref={observerTarget} className="h-10" />
       </div>
 
       {/* Phones: a button to post that stays in reach */}
-      <Button size="icon-lg" aria-label={isSugram ? "Share a photo" : "Create post"} onClick={() => setComposer({ open: true, type: defaultType })}
+      <Button size="icon-lg" aria-label="Create post" onClick={() => setComposer({ open: true, type: defaultType })}
         className="fixed right-5 bottom-24 z-30 size-14 rounded-2xl shadow-lg shadow-primary/30 md:hidden">
         <Plus className="size-6" />
       </Button>
@@ -294,32 +271,10 @@ export function CommunityFeed({ space }: { space: "community" | "sugram" }) {
   );
 }
 
-// A SUgram photo in the grid: the first picture, square; opens the post with its comments.
-function PhotoTile({ post, onVote }: { post: PostData; onVote: (d: number) => void }) {
-  const first = post.media?.[0]?.url as string | undefined;
-  const count = post.media?.length || 0;
-  return (
-    <SinglePostModal post={post} onVote={onVote}>
-      <button type="button" aria-label={post.content ? `Photo: ${String(post.content).slice(0, 80)}` : "Open photo"}
-        className="group relative block aspect-square w-full overflow-hidden rounded-xl bg-secondary">
-        {first ? (
-          <StorageImage src={first} alt="" sizes="(max-width: 640px) 33vw, 300px" className="transition-transform duration-300 group-hover:scale-105" />
-        ) : (
-          <span className="flex size-full items-center p-3 text-left text-sm text-muted-foreground line-clamp-4">{post.content}</span>
-        )}
-        {count > 1 && (
-          <span className="absolute top-2 right-2 rounded-full bg-black/55 px-1.5 py-0.5 text-[11px] font-semibold text-white tabular-nums">1/{count}</span>
-        )}
-      </button>
-    </SinglePostModal>
-  );
-}
-
 // Subcomponents
 function FeedPost({ post, onVote, onFlag }: { post: PostData, onVote: (d: number) => void, onFlag: () => void }) {
   if (post.postType === "Moment") return <MomentCard post={post} onVote={onVote} onFlag={onFlag} />;
   if (post.postType === "Collab") return <CollabCard post={post} onVote={onVote} onFlag={onFlag} />;
-  if (post.postType === "SUgram") return <SUgramCard post={post} onVote={onVote} onFlag={onFlag} />;
   return null;
 }
 
@@ -507,35 +462,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => v
   );
 }
 
-function SUgramCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: number) => void, onFlag: () => void }) {
-  const myVote = post.myVote || 0;
-  const netScore = (post.upvotes || 0) - (post.downvotes || 0);
-
-  return (
-    <article className="space-y-2 py-4 first:pt-0">
-      <PostHeader post={post} onFlag={onFlag} />
-      <ClampedText text={post.content} lines={4} className="text-[15px]" />
-      <div className="flex items-center gap-2">
-        <div className="flex items-center gap-0.5 rounded-full bg-secondary p-0.5">
-          <Button variant="ghost" size="icon" aria-label="Upvote" aria-pressed={myVote === 1} onClick={() => onVote(1)} className={`size-8 rounded-full hover:bg-background btn-spring ${myVote === 1 ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
-            <ArrowBigUp className={`size-5 ${myVote === 1 ? "fill-primary text-primary" : ""}`} />
-          </Button>
-          <span className={`min-w-5 text-center text-sm font-bold tabular-nums ${myVote === 1 ? "text-primary" : ""}`}>{netScore}</span>
-          <Button variant="ghost" size="icon" aria-label="Downvote" aria-pressed={myVote === -1} onClick={() => onVote(-1)} className={`size-8 rounded-full hover:bg-background btn-spring ${myVote === -1 ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
-            <ArrowBigDown className={`size-5 ${myVote === -1 ? "fill-primary text-primary" : ""}`} />
-          </Button>
-        </div>
-        <SinglePostModal post={post}>
-          <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
-            <MessageSquare data-icon="inline-start" /> {post.commentCount ? `${post.commentCount} ${post.commentCount === 1 ? "reply" : "replies"}` : "Reply"}
-          </Button>
-        </SinglePostModal>
-      </div>
-    </article>
-  );
-}
-
-function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
+export function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const { user } = useAuth();
@@ -578,7 +505,11 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
           )}
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          {postTypeName(post.postType)}{post.createdAt?.toDate ? ` · ${timeAgo(post.createdAt.toDate())}` : ""}
+          {post.postType === "SUgram" && post.topicId ? (
+            <Link href={`/sugram/${post.topicId}`} className="font-semibold text-foreground/80 hover:underline">{post.topicName || "General"}</Link>
+          ) : postTypeName(post.postType)}
+          {post.createdAt?.toDate ? ` · ${timeAgo(post.createdAt.toDate())}` : ""}
+          {post.editedAt ? " · edited" : ""}
         </p>
         {post.isQuarantined && (
           <p className="mt-1 text-xs font-semibold text-primary">Pending safety review. Only you can see it for now.</p>
@@ -608,21 +539,27 @@ function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   );
 }
 
-// Notification links (mentions, Collab requests) point at /community?post={id}: open that post.
+// Notification links (mentions, replies, Collab requests) point at /community?post={id}: open that
+// post here, or a SUgram thread on its own page.
 function DeepLinkedPost() {
+  const router = useRouter();
   const [post, setPost] = useState<PostData | null>(null);
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("post");
     if (!id) return;
     getDoc(doc(db, "posts", id))
-      .then(snap => { if (snap.exists() && !snap.data().isDeleted) setPost({ id: snap.id, ...snap.data() }); })
+      .then(snap => {
+        if (!snap.exists() || snap.data().isDeleted) return;
+        if (snap.data().postType === "SUgram") router.replace(`/sugram/thread/${id}${window.location.hash}`);
+        else setPost({ id: snap.id, ...snap.data() });
+      })
       .catch(() => toast.error("That post is not available."));
-  }, []);
+  }, [router]);
   return post ? <SinglePostModal key={post.id} post={post} defaultOpen /> : null;
 }
 
 // Long text cut to a few lines with "Show more", so one long post doesn't fill the screen.
-function ClampedText({ text, lines, className = "" }: { text?: string; lines: 3 | 4; className?: string }) {
+export function ClampedText({ text, lines, className = "" }: { text?: string; lines: 3 | 4; className?: string }) {
   const ref = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
@@ -646,7 +583,7 @@ function ClampedText({ text, lines, className = "" }: { text?: string; lines: 3 
 
 // @handle -> link to the vanity profile URL (Flow: @Mentions, 4. Rich Text Rendering). Same charset as
 // usernames; trailing dots are punctuation, not part of the handle.
-function MentionText({ text }: { text?: string }) {
+export function MentionText({ text }: { text?: string }) {
   const parts = String(text || "").split(/(@[a-zA-Z0-9_.]{3,20})/g);
   return (
     <>
@@ -668,6 +605,8 @@ function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: bo
   const [tagsStr, setTagsStr] = useState((post.tags || []).join(", "));
   const [saving, setSaving] = useState(false);
 
+  const hasTitle = post.postType === "Collab" || post.postType === "SUgram";
+  const bodyOptional = (post.postType === "SUgram" && !!title.trim()) || (post.postType === "Moment" && post.media?.length > 0);
   const save = async () => {
     setSaving(true);
     try {
@@ -690,14 +629,14 @@ function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: bo
           <DialogTitle className="text-lg font-bold">Edit post</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 py-2">
-          {post.postType === "Collab" && (
-            <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={150} placeholder="Title" />
+          {hasTitle && (
+            <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={150} placeholder="Title" aria-label="Title" />
           )}
           <Textarea value={content} onChange={e => setContent(e.target.value)} maxLength={10000} className="min-h-[140px]" />
           <Input value={tagsStr} onChange={e => setTagsStr(e.target.value)} placeholder="Tags, comma separated (max 5)" />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button onClick={save} disabled={saving || !content.trim() || (post.postType === "Collab" && !title.trim())}>
+            <Button onClick={save} disabled={saving || (!content.trim() && !bodyOptional) || (post.postType === "Collab" && !title.trim())}>
               {saving ? "Saving…" : "Save"}
             </Button>
           </div>
@@ -722,7 +661,7 @@ function PostActions({ post, onVote }: { post: PostData, onVote: (d: number) => 
         </Button>
       </SinglePostModal>
       <Button variant="ghost" size="icon-sm" aria-label="Copy link to post" className="ml-auto text-muted-foreground hover:text-foreground"
-        onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(`${window.location.origin}/${post.postType === "Moment" ? "sugram" : "community"}?post=${post.id}`); toast.success("Post link copied!"); }}>
+        onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(`${window.location.origin}${postHref(post)}`); toast.success("Post link copied!"); }}>
         <Share2 />
       </Button>
     </div>
@@ -810,12 +749,12 @@ function SinglePostModal({ post, children, defaultOpen = false, onVote }: { post
   };
 
   // Same behaviour as post votes: instant, and tapping your vote again removes it.
-  const handleCommentVote = async (c: AnyDoc, val: number) => {
+  const handleCommentVote = async (c: AnyDoc) => {
     if (!user) return toast.error("Sign in to vote.");
     const current = myVotes[c.id] || 0;
-    const next = current === val ? 0 : val;
+    const next = current === 1 ? 0 : 1;
     const dUp = (next === 1 ? 1 : 0) - (current === 1 ? 1 : 0);
-    const dDown = (next === -1 ? 1 : 0) - (current === -1 ? 1 : 0);
+    const dDown = current === -1 ? -1 : 0; // an old downvote becomes the upvote
     setMyVotes((v) => ({ ...v, [c.id]: next }));
     setVoteBase((b) => ({ ...b, [c.id]: { up: c.upvotes || 0, down: c.downvotes || 0, dUp: (b[c.id]?.up === (c.upvotes || 0) ? b[c.id].dUp : 0) + dUp, dDown: (b[c.id]?.down === (c.downvotes || 0) ? b[c.id].dDown : 0) + dDown } }));
     try {
@@ -857,7 +796,7 @@ function SinglePostModal({ post, children, defaultOpen = false, onVote }: { post
       {children && <DialogTrigger render={children as React.ReactElement} />}
       <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden p-0 sm:max-w-xl">
         <DialogHeader className="sticky top-0 z-10 flex flex-row items-center justify-between border-b border-border bg-background/90 p-4 backdrop-blur-md">
-          <DialogTitle className="text-lg font-bold">{post.postType === "Moment" ? postTypeName("Moment") : "Thread"}</DialogTitle>
+          <DialogTitle className="text-lg font-bold">{postTypeName(post.postType)}</DialogTitle>
         </DialogHeader>
 
         <div className="flex-1 space-y-6 overflow-y-auto p-5">
@@ -900,9 +839,8 @@ function SinglePostModal({ post, children, defaultOpen = false, onVote }: { post
                   <div className="mt-1 ml-2 flex items-center gap-4 text-xs font-semibold text-muted-foreground">
                     <button className="hover:text-foreground transition-colors" onClick={() => handleReplyClick(c)}>Reply</button>
                     <div className="flex items-center gap-1">
-                      <button onClick={() => handleCommentVote(c, 1)} aria-label="Upvote" aria-pressed={myVotes[c.id] === 1} className={`transition-colors hover:text-primary ${myVotes[c.id] === 1 ? "text-primary" : ""}`}><ArrowBigUp className={`w-4 h-4 ${myVotes[c.id] === 1 ? "fill-primary" : ""}`} /></button>
+                      <button onClick={() => handleCommentVote(c)} aria-label="Upvote" aria-pressed={myVotes[c.id] === 1} className={`transition-colors hover:text-primary ${myVotes[c.id] === 1 ? "text-primary" : ""}`}><ArrowBigUp className={`w-4 h-4 ${myVotes[c.id] === 1 ? "fill-primary" : ""}`} /></button>
                       <span className={`tabular-nums ${myVotes[c.id] === 1 ? "text-primary" : ""}`}>{shownUpvotes(c)}</span>
-                      <button onClick={() => handleCommentVote(c, -1)} aria-label="Downvote" aria-pressed={myVotes[c.id] === -1} className={`transition-colors hover:text-primary ${myVotes[c.id] === -1 ? "text-primary" : ""}`}><ArrowBigDown className={`w-4 h-4 ${myVotes[c.id] === -1 ? "fill-primary" : ""}`} /></button>
                     </div>
                     <button onClick={() => handleCommentFlag(c.id)} className="hover:text-destructive transition-colors ml-auto flex items-center gap-1"><Flag className="w-3 h-3" /> Report</button>
                   </div>
@@ -996,9 +934,8 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
 
   const label = "text-sm font-semibold";
   const TYPES = [
-    { value: "SUgram", name: postTypeName("SUgram"), icon: MessageSquare, hint: "Ask or discuss something" },
+    { value: "Moment", name: postTypeName("Moment"), icon: ImageIcon, hint: "An update, with photos if you like" },
     { value: "Collab", name: postTypeName("Collab"), icon: Users, hint: "Find people for a project" },
-    { value: "Moment", name: postTypeName("Moment"), icon: ImageIcon, hint: "Photos from something you did" },
   ];
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -1007,7 +944,7 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
           <DialogTitle className="text-lg font-bold">New post</DialogTitle>
         </DialogHeader>
         <div className="space-y-5 pt-1">
-          <div role="radiogroup" aria-label="Type" className="grid grid-cols-3 gap-2">
+          <div role="radiogroup" aria-label="Type" className="grid grid-cols-2 gap-2">
             {TYPES.map(({ value, name, icon: Icon, hint }) => (
               <button key={value} type="button" role="radio" aria-checked={postType === value} onClick={() => setPostType(value)}
                 className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors ${postType === value ? "border-primary bg-primary/5" : "border-border hover:border-foreground/30"}`}>
@@ -1034,8 +971,8 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
           <div className="space-y-3">
             {postType === "Moment" && (
               <>
+                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="What's new? What did you make, learn or go to?" className="min-h-[110px] resize-none" />
                 <MultiImageUpload value={mediaUrls} onChange={setMediaUrls} max={4} />
-                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Write a caption…" className="resize-none" />
               </>
             )}
 
@@ -1056,10 +993,6 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
                   </Select>
                 </div>
               </>
-            )}
-
-            {postType === "SUgram" && (
-              <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Start a discussion…" className="min-h-[150px] resize-none" />
             )}
           </div>
 

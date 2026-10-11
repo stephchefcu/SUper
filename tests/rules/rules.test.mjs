@@ -267,8 +267,9 @@ describe("community", () => {
     await assertFails(updateDoc(doc(as(ALICE), "posts", "post1"), { isDeleted: true }));
     await assertFails(deleteDoc(doc(as(ALICE), "posts", "post1")));
   });
-  test("votes: own doc only, value must be +1 / -1", async () => {
+  test("votes: own doc only, upvotes only", async () => {
     await assertSucceeds(setDoc(doc(as(BOB), "posts/post1/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(as(BOB), "posts/post1/votes", BOB), { userId: BOB, value: -1, createdAt: serverTimestamp() }));
     await assertFails(setDoc(doc(as(BOB), "posts/post1/votes", BOB), { userId: BOB, value: 50 }));
     await assertFails(setDoc(doc(as(BOB), "posts/post1/votes", ALICE), { userId: ALICE, value: 1 }));
   });
@@ -383,6 +384,43 @@ describe("admin & public config", () => {
   test("usernames and leaderboards are read-only", async () => {
     await assertFails(setDoc(doc(as(BOB), "usernames", "bob"), { uid: BOB }));
     await assertFails(setDoc(doc(as(BOB), "leaderboardCache", "snake"), { topPlayers: [] }));
+  });
+});
+
+describe("SUgram topics and chat", () => {
+  const seed = () => env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "topics/exams"), { name: "Exams", approvalStatus: "Approved", archived: false, createdBy: "root" });
+    await setDoc(doc(db, "topics/chess"), { name: "Chess", approvalStatus: "Pending", archived: false, createdBy: BOB });
+    await setDoc(doc(db, "topics/exams/chat/m1"), { authorId: ALICE, text: "hi", isDeleted: false, flagCount: 0 });
+    await setDoc(doc(db, "topics/exams/chat/m2"), { authorId: ALICE, text: "removed", isDeleted: true, flagCount: 2 });
+  });
+
+  test("live topics are public to students; a request only to the student who asked", async () => {
+    await seed();
+    await assertSucceeds(getDocs(query(collection(as(ALICE), "topics"), where("approvalStatus", "==", "Approved"))));
+    await assertSucceeds(getDoc(doc(as(BOB), "topics/chess")));
+    await assertFails(getDoc(doc(as(ALICE), "topics/chess")));
+    await assertFails(getDocs(collection(as(ALICE), "topics")));
+    await assertSucceeds(getDocs(query(collection(admin(), "topics"), where("approvalStatus", "==", "Pending"))));
+  });
+
+  test("topics and chat are written only by the callables", async () => {
+    await seed();
+    await assertFails(setDoc(doc(as(ALICE), "topics/new"), { name: "Mine", approvalStatus: "Approved", createdBy: ALICE }));
+    await assertFails(updateDoc(doc(as(BOB), "topics/chess"), { approvalStatus: "Approved" }));
+    await assertFails(setDoc(doc(as(ALICE), "topics/exams/chat/m3"), { authorId: ALICE, text: "hi", isDeleted: false }));
+    await assertFails(updateDoc(doc(as(ALICE), "topics/exams/chat/m1"), { text: "edited" }));
+    await assertFails(deleteDoc(doc(as(ALICE), "topics/exams/chat/m1")));
+  });
+
+  test("students read the chat without removed lines; admins see reported ones across topics", async () => {
+    await seed();
+    await assertSucceeds(getDocs(query(collection(as(BOB), "topics/exams/chat"), where("isDeleted", "==", false))));
+    await assertFails(getDocs(collection(as(BOB), "topics/exams/chat")));
+    await assertFails(getDoc(doc(as(BOB), "topics/exams/chat/m2")));
+    await assertFails(getDocs(query(collectionGroup(as(BOB), "chat"), where("flagCount", ">", 0))));
+    await assertSucceeds(getDocs(query(collectionGroup(admin(), "chat"), where("flagCount", ">", 0))));
   });
 });
 

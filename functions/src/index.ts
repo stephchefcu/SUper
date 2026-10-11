@@ -64,6 +64,8 @@ const DAY = 24 * HOUR;
 const RATE_LIMITS = {
   createPost: { max: 5, windowMs: HOUR },
   createComment: { max: 3, windowMs: MINUTE },
+  topicMessage: { max: 15, windowMs: MINUTE },
+  requestTopic: { max: 3, windowMs: DAY },
   applyToCollab: { max: 10, windowMs: HOUR },
   eventRegistration: { max: 3, windowMs: MINUTE },
   feedback: { max: 3, windowMs: DAY },
@@ -1025,7 +1027,7 @@ export const updateEventStatuses = functions.pubsub.schedule('every 15 minutes')
 
 // ---- Event reports: the organizers' recap after an event ----
 // Optional and never locked: a Leader of the host project can write or edit it any time after the
-// event ends. It shows on the event page, and its photos go to SUgram as one post from the project
+// event ends. It shows on the event page, and its photos go to Community as one post from the project
 // (kept in step on every save; removed if all photos are removed). reportStatus 'Due' (set when the
 // event completes) drives the reminder that stays until a report exists.
 export const saveEventReport = functions.runWith({ memory: '512MB' }).https.onCall(reported('saveEventReport', async (data, context) => {
@@ -1047,7 +1049,7 @@ export const saveEventReport = functions.runWith({ memory: '512MB' }).https.onCa
   }
   await screenText([text]);
 
-  // The SUgram post, from the host project.
+  // The Community post (a Moment), from the host project.
   const project = (await db.collection('projects').doc(event.projectId).get()).data() || {};
   const caption = `${event.title}: event recap
 
@@ -1085,7 +1087,7 @@ ${text}`.slice(0, 2000);
       postId = newRef.id;
     }
   } else if (postRef && existing && !existing.isDeleted) {
-    // No photos any more: the SUgram post goes; the report stays on the event page.
+    // No photos any more: the Community post goes; the report stays on the event page.
     await postRef.update({ isDeleted: true, deletedBy: uid, deletedAt: FieldValue.serverTimestamp() });
     postId = null;
   }
@@ -3106,21 +3108,28 @@ export const reportContent = functions.https.onCall(reported('reportContent', as
   await enforceRateLimit(uid, 'report');
 
   const targetType = requireString(data?.targetType, 'targetType', 10);
-  if (!['Post', 'Comment'].includes(targetType)) throw new functions.https.HttpsError('invalid-argument', 'Invalid targetType.');
-  const postId = requireString(data?.postId, 'postId', 128);
+  if (!['Post', 'Comment', 'Message'].includes(targetType)) throw new functions.https.HttpsError('invalid-argument', 'Invalid targetType.');
+  // A Message is a line of SUgram topic chat: /topics/{topicId}/chat/{messageId}.
+  const isMessage = targetType === 'Message';
+  const topicId = isMessage ? requireString(data?.topicId, 'topicId', 60) : '';
+  const postId = isMessage ? '' : requireString(data?.postId, 'postId', 128);
   const commentId = targetType === 'Comment' ? requireString(data?.commentId, 'commentId', 128) : '';
+  const messageId = isMessage ? requireString(data?.messageId, 'messageId', 128) : '';
   const reason = requireString(data?.reason, 'reason', 500);
 
-  const target = (await (commentId ? db.doc(`posts/${postId}/comments/${commentId}`) : db.collection('posts').doc(postId)).get()).data();
+  const targetRef = isMessage ? db.doc(`topics/${topicId}/chat/${messageId}`)
+    : commentId ? db.doc(`posts/${postId}/comments/${commentId}`) : db.collection('posts').doc(postId);
+  const target = (await targetRef.get()).data();
   if (!target || target.isDeleted) throw new functions.https.HttpsError('not-found', 'Content not found.');
   if (target.authorId === uid) throw new functions.https.HttpsError('failed-precondition', "You can't report your own content.");
 
-  const targetId = commentId || postId;
+  const targetId = messageId || commentId || postId;
   try {
     await db.collection('reports').doc(`${targetType}_${targetId}_${uid}`).create({
       targetId,
       targetType,
       postId, // lets the trigger and admins find a comment
+      ...(isMessage ? { topicId } : {}),
       reporterId: uid,
       reason,
       status: 'Open',
@@ -3137,8 +3146,8 @@ export const onReportCreate = functions.firestore
   .document('reports/{reportId}')
   .onCreate(reported('onReportCreate', async (snap) => {
     const report = snap.data();
-    const ref = report.targetType === 'Comment'
-      ? db.doc(`posts/${report.postId}/comments/${report.targetId}`)
+    const ref = report.targetType === 'Message' ? db.doc(`topics/${report.topicId}/chat/${report.targetId}`)
+      : report.targetType === 'Comment' ? db.doc(`posts/${report.postId}/comments/${report.targetId}`)
       : db.collection('posts').doc(report.targetId);
     await ref.update({ flagCount: FieldValue.increment(1) });
     return null;
@@ -3267,8 +3276,22 @@ export const createPost = functions.runWith(INTERACTIVE_AI).https.onCall(reporte
 
   const postType = requireString(data?.postType, 'postType', 20);
   if (!POST_TYPES.includes(postType)) throw new functions.https.HttpsError('invalid-argument', 'Invalid postType.');
-  const content = requireString(data?.content, 'content', 10000);
   const title = requireString(data?.title, 'title', 150, postType === 'Collab');
+  // A SUgram thread needs a title or a body, a post (Moment) a body or photos; a Collab needs a body.
+  const hasMedia = Array.isArray(data?.media) && data.media.length > 0;
+  const content = requireString(data?.content, 'content', 10000,
+    !(postType === 'SUgram' && title) && !(postType === 'Moment' && hasMedia));
+  // SUgram threads live in a topic (General when none is given).
+  let topicId: string | null = null;
+  let topicName: string | null = null;
+  if (postType === 'SUgram') {
+    topicId = requireString(data?.topicId, 'topicId', 60, false) || GENERAL_TOPIC;
+    const topic = (await db.collection('topics').doc(topicId).get()).data();
+    if (topicId !== GENERAL_TOPIC && !isOpenTopic(topic)) {
+      throw new functions.https.HttpsError('failed-precondition', 'That topic is not open for new threads.');
+    }
+    topicName = topic?.name || 'General';
+  }
   const tags = requireStringArray(data?.tags, 'tags', 5, 50);
   const media = requireMedia(data?.media, postType === 'SUgram' ? 1 : 4);
   const asProjectId = requireString(data?.asProjectId, 'asProjectId', 128, false);
@@ -3324,6 +3347,8 @@ export const createPost = functions.runWith(INTERACTIVE_AI).https.onCall(reporte
     authorLeaderOf: authorType === 'User' ? await ledProjectName(uid) : null,
     linkedProjectId,
     linkedReportId: linkedReportId || null,
+    topicId,
+    topicName,
     title,
     content,
     tags,
@@ -3360,8 +3385,9 @@ export const editPost = functions.https.onCall(reported('editPost', async (data,
   if (!post || post.isDeleted) throw new functions.https.HttpsError('not-found', 'Post not found.');
   if (post.authorId !== uid) throw new functions.https.HttpsError('permission-denied', 'You can only edit your own posts.');
 
-  const content = requireString(data?.content, 'content', 10000);
   const title = requireString(data?.title, 'title', 150, post.postType === 'Collab');
+  const content = requireString(data?.content, 'content', 10000,
+    !(post.postType === 'SUgram' && title) && !(post.postType === 'Moment' && post.media?.length));
   const tags = requireStringArray(data?.tags, 'tags', 5, 50);
   const mentions = requireMentionLimit(`${title} ${content}`, 5);
   const screening = await screenText([title, content, ...tags], { onBorderline: 'quarantine' });
@@ -3461,6 +3487,145 @@ export const createComment = functions.runWith({ memory: '512MB' }).https.onCall
     await notifyComment(postId, commentRef.id, { authorId: uid, parentId: parentId || null }, mentioned);
   }
   return { commentId: commentRef.id, quarantined: screening.quarantine };
+}));
+
+// ---- SUgram: topics, thread counts and topic chat ----
+// SUgram is Reddit-like: threads (postType "SUgram") live in topics, each topic with a live chat.
+// Admins create topics (adminCreateTopic); students request them (requestTopic) and an admin decides
+// in the Approvals Inbox (adminDecideSubmission, kind "topic"). /topics/{id} uses approvalStatus like
+// projects and events. "general" always accepts threads, so older clients and posts keep working.
+const GENERAL_TOPIC = 'general';
+const TOPIC_COLORS = ['#34489E', '#1B6468', '#5E3F8C', '#1F6B52', '#9A5A1A', '#4F6420', '#3E5C76', '#7A4A2A'];
+const CHAT_RETENTION_MS = 90 * DAY; // TTL on expireAt: topic chat is a conversation, not an archive
+
+function isOpenTopic(topic: FirebaseFirestore.DocumentData | undefined) {
+  return !!topic && topic.approvalStatus === 'Approved' && !topic.archived;
+}
+
+// Name and description, checked and screened; the id is a readable slug when the name has one.
+async function topicInput(data: Record<string, unknown>) {
+  const name = requireString(data?.name, 'name', 40).replace(/\s+/g, ' ');
+  if (name.length < 2) throw new functions.https.HttpsError('invalid-argument', 'Give the topic a name.');
+  const description = requireString(data?.description, 'description', 300, false);
+  await screenText([name, description]);
+  const nameKey = name.toLowerCase();
+  const taken = await db.collection('topics').where('nameKey', '==', nameKey).limit(1).get();
+  if (!taken.empty && taken.docs[0].data().approvalStatus !== 'Rejected') {
+    throw new functions.https.HttpsError('already-exists', 'There is already a topic with that name.');
+  }
+  const slug = nameKey.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  // "thread" is taken by the thread pages (/sugram/thread/{id}).
+  const ref = slug && slug !== 'thread' && !(await db.collection('topics').doc(slug).get()).exists
+    ? db.collection('topics').doc(slug)
+    : db.collection('topics').doc();
+  let h = 0;
+  for (const ch of nameKey) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return { ref, fields: { name, nameKey, description, color: TOPIC_COLORS[Math.abs(h) % TOPIC_COLORS.length] } };
+}
+
+function newTopicDoc(fields: Record<string, unknown>, createdBy: string, approvalStatus: 'Pending' | 'Approved') {
+  return {
+    ...fields,
+    approvalStatus,
+    archived: false,
+    createdBy,
+    threadCount: 0,
+    lastThreadAt: null,
+    createdAt: FieldValue.serverTimestamp(),
+    ...(approvalStatus === 'Approved' ? { approvedAt: FieldValue.serverTimestamp(), approvedBy: createdBy } : {}),
+  };
+}
+
+export const requestTopic = functions.https.onCall(reported('requestTopic', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'requestTopic');
+  const { ref, fields } = await topicInput(data);
+  await ref.set(newTopicDoc(fields, uid, 'Pending'));
+  return { topicId: ref.id };
+}));
+
+export const adminCreateTopic = functions.https.onCall(reported('adminCreateTopic', async (data, context) => {
+  const adminId = requireSuperAdmin(context);
+  const { ref, fields } = await topicInput(data);
+  await ref.set(newTopicDoc(fields, adminId, 'Approved'));
+  await writeAudit(adminId, 'createTopic', 'topic', ref.id, { name: fields.name });
+  return { topicId: ref.id };
+}));
+
+// Rename, describe, or archive (hidden from SUgram, no new threads or chat; threads stay readable).
+export const adminUpdateTopic = functions.https.onCall(reported('adminUpdateTopic', async (data, context) => {
+  const adminId = requireSuperAdmin(context);
+  const topicId = requireString(data?.topicId, 'topicId', 60);
+  if (topicId === GENERAL_TOPIC && data?.archived !== undefined) {
+    throw new functions.https.HttpsError('failed-precondition', 'General is always open.');
+  }
+  const ref = db.collection('topics').doc(topicId);
+  const topic = (await ref.get()).data();
+  if (!topic) throw new functions.https.HttpsError('not-found', 'Topic not found.');
+  const update: Record<string, unknown> = {};
+  if (data?.archived !== undefined) update.archived = requireBoolean(data.archived, 'archived');
+  if (data?.description !== undefined) update.description = requireString(data.description, 'description', 300, false);
+  if (data?.name !== undefined) {
+    const name = requireString(data.name, 'name', 40).replace(/\s+/g, ' ');
+    update.name = name;
+    update.nameKey = name.toLowerCase();
+  }
+  await screenText([String(update.name || ''), String(update.description || '')]);
+  await ref.update(update);
+  // Threads carry their topic's name (shown in feeds without another read).
+  if (update.name && update.name !== topic.name) {
+    const threads = await db.collection('posts').where('topicId', '==', topicId).get();
+    await commitInChunks(threads.docs.map((d) => (b: FirebaseFirestore.WriteBatch) => b.update(d.ref, { topicName: update.name })));
+  }
+  await writeAudit(adminId, 'updateTopic', 'topic', topicId, update);
+  return { success: true };
+}));
+
+// threadCount / lastThreadAt on the topic: counts threads anyone can see (not deleted, not held).
+export const onThreadWrite = functions.firestore
+  .document('posts/{postId}')
+  .onWrite(reported('onThreadWrite', async (change) => {
+    const live = (d: FirebaseFirestore.DocumentData | undefined) =>
+      d?.postType === 'SUgram' && d.topicId && !d.isDeleted && !d.isQuarantined ? d.topicId as string : null;
+    const before = live(change.before.data());
+    const after = live(change.after.data());
+    if (before === after) return null;
+    const topics = db.collection('topics');
+    const exists = async (id: string) => (await topics.doc(id).get()).exists;
+    if (before && await exists(before)) await topics.doc(before).update({ threadCount: FieldValue.increment(-1) });
+    if (after && await exists(after)) {
+      await topics.doc(after).update({ threadCount: FieldValue.increment(1), lastThreadAt: FieldValue.serverTimestamp() });
+    }
+    return null;
+  }));
+
+// Topic chat: public to signed-in students and moderated like comments, except that borderline
+// messages are refused instead of held (a chat line waiting for review makes no sense).
+export const sendTopicMessage = functions.https.onCall(reported('sendTopicMessage', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'topicMessage');
+  const topicId = requireString(data?.topicId, 'topicId', 60);
+  const text = requireString(data?.text, 'text', 1000);
+  const [topic, profileSnap] = await Promise.all([
+    db.collection('topics').doc(topicId).get().then((s) => s.data()),
+    db.collection('users').doc(uid).get(),
+    screenText([text], { onBorderline: 'reject' }),
+  ]);
+  if (!isOpenTopic(topic)) throw new functions.https.HttpsError('failed-precondition', 'This chat is closed.');
+  const profile = profileSnap.data() || {};
+  const ref = db.collection('topics').doc(topicId).collection('chat').doc();
+  await ref.set({
+    authorId: uid,
+    authorName: profile.fullName || profile.username || 'Student',
+    authorUsername: profile.username || null,
+    authorAvatar: profile.avatarUrl || null,
+    text,
+    flagCount: 0,
+    isDeleted: false,
+    createdAt: FieldValue.serverTimestamp(),
+    expireAt: Timestamp.fromMillis(Date.now() + CHAT_RETENTION_MS),
+  });
+  return { messageId: ref.id };
 }));
 
 // ---- Community: Collab applications ----
@@ -4063,7 +4228,9 @@ async function notifyMany(receiverIds: string[], fields: { senderId: string; typ
 const SUBMISSION_NOTIFICATIONS: Record<string, Record<string, string>> = {
   project: { approve: 'ProjectApproved', reject: 'ProjectRejected', requestChanges: 'ProjectChangesRequested' },
   event: { approve: 'EventApproved', reject: 'EventRejected', requestChanges: 'EventChangesRequested' },
+  topic: { approve: 'TopicApproved', reject: 'TopicRejected' },
 };
+const SUBMISSION_COLLECTIONS: Record<string, string> = { project: 'projects', event: 'events', topic: 'topics' };
 
 export const adminDecideSubmission = functions.https.onCall(reported('adminDecideSubmission', async (data, context) => {
   const adminId = requireSuperAdmin(context);
@@ -4071,7 +4238,8 @@ export const adminDecideSubmission = functions.https.onCall(reported('adminDecid
   const id = requireString(data?.id, 'id', 128);
   const decision = requireString(data?.decision, 'decision', 20);
   const note = requireString(data?.note, 'note', 2000, false);
-  if (!['project', 'event', 'projectEdit', 'eventEdit'].includes(kind) || !['approve', 'reject', 'requestChanges'].includes(decision)) {
+  if (!['project', 'event', 'topic', 'projectEdit', 'eventEdit'].includes(kind) || !['approve', 'reject', 'requestChanges'].includes(decision)
+      || (kind === 'topic' && decision === 'requestChanges')) {
     throw new functions.https.HttpsError('invalid-argument', 'Invalid decision.');
   }
   if (decision !== 'approve' && !note) {
@@ -4115,7 +4283,7 @@ export const adminDecideSubmission = functions.https.onCall(reported('adminDecid
     return { success: true };
   }
 
-  const ref = db.collection(kind === 'project' ? 'projects' : 'events').doc(id);
+  const ref = db.collection(SUBMISSION_COLLECTIONS[kind]).doc(id);
   // One transaction: two admins deciding the same submission at once can't both succeed.
   const item = await db.runTransaction(async (t) => {
     const current = (await t.get(ref)).data();
@@ -4160,9 +4328,9 @@ export const adminDecideSubmission = functions.https.onCall(reported('adminDecid
     senderId: 'system',
     type: SUBMISSION_NOTIFICATIONS[kind][decision],
     message: messages[decision],
-    linkUrl: `/${kind === 'project' ? 'projects' : 'events'}/${id}`,
+    linkUrl: kind === 'topic' ? `/sugram/${id}` : `/${SUBMISSION_COLLECTIONS[kind]}/${id}`,
   });
-  await writeAudit(adminId, `${decision}${kind === 'project' ? 'Project' : 'Event'}`, kind, id, note ? { note } : {});
+  await writeAudit(adminId, `${decision}${kind.charAt(0).toUpperCase()}${kind.slice(1)}`, kind, id, note ? { note } : {});
   return { success: true };
 }));
 
@@ -4311,18 +4479,22 @@ export const setUserRole = functions.https.onCall(reported('setUserRole', async 
 // ---- Content moderation: reported posts/comments and the quarantine queue ----
 export const adminModerateContent = functions.https.onCall(reported('adminModerateContent', async (data, context) => {
   const adminId = requireSuperAdmin(context);
-  const postId = requireString(data?.postId, 'postId', 128);
+  // Topic chat messages come as { topicId, messageId }; posts and comments as { postId, commentId? }.
+  const messageId = requireString(data?.messageId, 'messageId', 128, false);
+  const topicId = messageId ? requireString(data?.topicId, 'topicId', 60) : '';
+  const postId = messageId ? '' : requireString(data?.postId, 'postId', 128);
   const commentId = requireString(data?.commentId, 'commentId', 128, false);
   const action = requireString(data?.action, 'action', 30);
-  if (!['delete', 'dismissReports', 'approveQuarantine'].includes(action)) {
+  if (!['delete', 'dismissReports', 'approveQuarantine'].includes(action) || (messageId && action === 'approveQuarantine')) {
     throw new functions.https.HttpsError('invalid-argument', 'Invalid action.');
   }
-  const ref = commentId ? db.doc(`posts/${postId}/comments/${commentId}`) : db.collection('posts').doc(postId);
+  const ref = messageId ? db.doc(`topics/${topicId}/chat/${messageId}`)
+    : commentId ? db.doc(`posts/${postId}/comments/${commentId}`) : db.collection('posts').doc(postId);
   if (!(await ref.get()).exists) throw new functions.https.HttpsError('not-found', 'Content not found.');
 
   const openReports = await db.collection('reports')
-    .where('targetType', '==', commentId ? 'Comment' : 'Post')
-    .where('targetId', '==', commentId || postId)
+    .where('targetType', '==', messageId ? 'Message' : commentId ? 'Comment' : 'Post')
+    .where('targetId', '==', messageId || commentId || postId)
     .where('status', '==', 'Open').get();
   const closeReports = (status: string) => commitInChunks(openReports.docs.map((r) => (b: FirebaseFirestore.WriteBatch) =>
     b.update(r.ref, { status, decidedBy: adminId, decidedAt: FieldValue.serverTimestamp() })));
@@ -4344,7 +4516,8 @@ export const adminModerateContent = functions.https.onCall(reported('adminModera
     await closeReports('Dismissed');
     await ref.update({ flagCount: 0, reportsDismissedAt: FieldValue.serverTimestamp() });
   }
-  await writeAudit(adminId, action, commentId ? 'comment' : 'post', commentId || postId, commentId ? { postId } : {});
+  await writeAudit(adminId, action, messageId ? 'message' : commentId ? 'comment' : 'post', messageId || commentId || postId,
+    messageId ? { topicId } : commentId ? { postId } : {});
   return { success: true };
 }));
 

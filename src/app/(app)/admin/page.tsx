@@ -51,9 +51,9 @@ const fmtDate = (v: unknown) => {
 
 // What is waiting for an admin, shown as badges on every section and sub-tab.
 type AttentionCounts = {
-  projects: number; events: number; reported: number; quarantine: number; safety: number; feedback: number;
+  projects: number; events: number; topics: number; reported: number; quarantine: number; safety: number; feedback: number;
 };
-const NO_COUNTS: AttentionCounts = { projects: 0, events: 0, reported: 0, quarantine: 0, safety: 0, feedback: 0 };
+const NO_COUNTS: AttentionCounts = { projects: 0, events: 0, topics: 0, reported: 0, quarantine: 0, safety: 0, feedback: 0 };
 
 async function loadAttentionCounts(): Promise<AttentionCounts> {
   // Each count on its own: one failing query must not hide the others.
@@ -61,7 +61,7 @@ async function loadAttentionCounts(): Promise<AttentionCounts> {
     getCountFromServer(q).then(s => s.data().count).catch((e) => { console.error(e); return 0; });
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   const pendingEdits = (type: string) => count(query(collectionGroup(db, "private"), where("type", "==", type)));
-  const [projects, events, reported, quarantine, feedback, alerts] = await Promise.all([
+  const [projects, events, topics, reported, quarantine, feedback, alerts] = await Promise.all([
     Promise.all([
       count(query(collection(db, "projects"), where("approvalStatus", "==", "Pending"))),
       pendingEdits("projectEdit"),
@@ -70,10 +70,12 @@ async function loadAttentionCounts(): Promise<AttentionCounts> {
       count(query(collection(db, "events"), where("approvalStatus", "==", "Pending"))),
       pendingEdits("eventEdit"),
     ]).then(sum),
+    count(query(collection(db, "topics"), where("approvalStatus", "==", "Pending"))),
     Promise.all([
       count(query(collection(db, "posts"), where("isDeleted", "==", false), where("flagCount", ">", 0))),
       count(query(collectionGroup(db, "comments"), where("isDeleted", "==", false), where("flagCount", ">", 0))),
       count(query(collectionGroup(db, "ratings"), where("flagCount", ">", 0))),
+      count(query(collectionGroup(db, "chat"), where("isDeleted", "==", false), where("flagCount", ">", 0))),
     ]).then(sum),
     Promise.all([
       count(query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", true))),
@@ -84,7 +86,7 @@ async function loadAttentionCounts(): Promise<AttentionCounts> {
     httpsCallable<Record<string, unknown>, { openCount: number }>(functions, "adminListSafetyAlerts")({ status: "Open" })
       .then(r => r.data.openCount || 0).catch((e) => { console.error(e); return 0; }),
   ]);
-  return { projects, events, reported, quarantine, safety: alerts, feedback };
+  return { projects, events, topics, reported, quarantine, safety: alerts, feedback };
 }
 
 function CountBadge({ n, onPrimary = false }: { n: number; onPrimary?: boolean }) {
@@ -122,7 +124,7 @@ export default function AdminDashboardPage() {
   if (authLoading || !isAdmin) return <PageMessage>Checking admin access…</PageMessage>;
 
   const tabs = [
-    { id: "approvals", label: "Approvals", icon: ShieldCheck, badge: counts.projects + counts.events },
+    { id: "approvals", label: "Approvals", icon: ShieldCheck, badge: counts.projects + counts.events + counts.topics },
     { id: "insights", label: "Insights", icon: BarChart3, badge: 0 },
     { id: "users", label: "Users & safety", icon: Users, badge: counts.reported + counts.quarantine + counts.safety },
     { id: "feedback", label: "Feedback", icon: MessageSquare, badge: counts.feedback },
@@ -163,11 +165,11 @@ export default function AdminDashboardPage() {
 // ---------------------------------------------------------
 // Approvals Inbox: two-pane reader, oldest first, 25 per page
 // ---------------------------------------------------------
-type QueueItem = AnyDoc & { kind: "project" | "event" | "projectEdit" | "eventEdit" };
+type QueueItem = AnyDoc & { kind: "project" | "event" | "topic" | "projectEdit" | "eventEdit" };
 const isEdit = (i: { kind: string }) => i.kind === "projectEdit" || i.kind === "eventEdit";
 
 function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange: () => void }) {
-  const [tab, setTab] = useState<"projects" | "events">("projects");
+  const [tab, setTab] = useState<"projects" | "events" | "topics">("projects");
   const [items, setItems] = useState<QueueItem[]>([]);
   const [cursor, setCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -185,15 +187,15 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
 
   const load = useCallback(async (more = false) => {
     setLoading(true);
-    const col = tab === "projects" ? "projects" : "events";
-    let q = query(collection(db, col), where("approvalStatus", "==", "Pending"), orderBy("createdAt", "asc"), dbLimit(25));
+    let q = query(collection(db, tab), where("approvalStatus", "==", "Pending"), orderBy("createdAt", "asc"), dbLimit(25));
     if (more && cursor) q = query(q, startAfter(cursor));
     const snap = await getDocs(q);
-    const pending: QueueItem[] = snap.docs.map(d => ({ id: d.id, kind: tab === "projects" ? "project" : "event", ...d.data() }) as QueueItem);
+    const kind = ({ projects: "project", events: "event", topics: "topic" } as const)[tab];
+    const pending: QueueItem[] = snap.docs.map(d => ({ id: d.id, kind, ...d.data() }) as QueueItem);
 
     // Edits to already-approved projects / events appear in the same queue with an "Edit" badge
     let edits: QueueItem[] = [];
-    if (!more) {
+    if (!more && tab !== "topics") {
       const editKind = tab === "projects" ? "projectEdit" : "eventEdit";
       const editSnap = await getDocs(query(collectionGroup(db, "private"), where("type", "==", editKind), dbLimit(25)));
       const liveDocs = await Promise.all(editSnap.docs.map(d => d.ref.parent.parent ? getDoc(d.ref.parent.parent).catch(() => null) : null));
@@ -227,6 +229,9 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
       if (selected.kind === "project") {
         const pitch = await getDoc(doc(db, "projects", selected.id, "private", "pitch"));
         setDetail({ id: selected.id, pitch: pitch.data()?.pitch || "No pitch provided." });
+      } else if (selected.kind === "topic") {
+        const requester = await getDoc(doc(db, "users", selected.createdBy));
+        setDetail({ id: selected.id, requester: requester.data()?.fullName || requester.data()?.username || "A student", username: requester.data()?.username });
       } else if (isEdit(selected)) {
         const live = await getDoc(doc(db, selected.kind === "projectEdit" ? "projects" : "events", selected.id));
         setDetail({ id: selected.id, live: live.data() || {} });
@@ -265,6 +270,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
           <Segmented value={tab} onChange={setTab} options={[
             { value: "projects", label: counts.projects ? `Projects (${counts.projects})` : "Projects" },
             { value: "events", label: counts.events ? `Events (${counts.events})` : "Events" },
+            { value: "topics", label: counts.topics ? `Topics (${counts.topics})` : "Topics" },
           ]} />
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[70vh]">
@@ -303,7 +309,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
           <>
             <div className="flex-1 space-y-6 p-5 md:p-8">
               <div>
-                <Badge className="mb-2">{{ project: "New project", event: "New event", projectEdit: "Project edit", eventEdit: "Event edit" }[selected.kind]}</Badge>
+                <Badge className="mb-2">{{ project: "New project", event: "New event", topic: "SUgram topic request", projectEdit: "Project edit", eventEdit: "Event edit" }[selected.kind]}</Badge>
                 <h2 className="font-brand text-2xl font-bold tracking-tight">{title(selected)}</h2>
                 {selected.changesRequested?.note && (
                   <p className="mt-2 text-sm font-bold text-primary">Changes requested: {selected.changesRequested.note}</p>
@@ -332,6 +338,14 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
                   <DetailRow label="Capacity" value={selected.capacity ? String(selected.capacity) : "Unlimited"} />
                   <DetailRow label="Category / tags" value={[selected.category, ...(selected.tags || [])].filter(Boolean).join(", ")} />
                   <DetailRow label="Description" value={selected.description} html />
+                </>
+              )}
+
+              {selected.kind === "topic" && (
+                <>
+                  <DetailRow label="Requested by" value={detail?.requester ? `${detail.requester}${detail.username ? ` (@${detail.username})` : ""}` : "…"} />
+                  <DetailRow label="What it's for" value={selected.description || "No description."} />
+                  <p className="text-sm text-muted-foreground">Approving opens the topic in SUgram, with its threads and chat. You can rename or archive it later in Settings.</p>
                 </>
               )}
 
@@ -364,7 +378,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
                     <Button onClick={() => setMode("reject")} disabled={busy} variant="outline" className="flex-1 border-destructive text-destructive hover:bg-destructive/10">
                       <Ban className="w-4 h-4 mr-2" /> Reject
                     </Button>
-                    {!isEdit(selected) && (
+                    {!isEdit(selected) && selected.kind !== "topic" && (
                       <Button onClick={() => setMode("requestChanges")} disabled={busy} variant="outline" className="flex-1">
                         <AlertCircle className="w-4 h-4 mr-2" /> Request changes
                       </Button>
@@ -764,12 +778,17 @@ function ContentQueue({ mode, onChange }: { mode: "reported" | "quarantine"; onC
       const ratingQ = mode === "reported"
         ? query(collectionGroup(db, "ratings"), where("flagCount", ">", 0), orderBy("flagCount", "desc"), dbLimit(50))
         : query(collectionGroup(db, "ratings"), where("isQuarantined", "==", true), dbLimit(50));
-      const [posts, comments, ratings] = await Promise.all([getDocs(postQ), getDocs(commentQ), getDocs(ratingQ)]);
+      // SUgram chat lines are never held (borderline ones are refused), so they only show as reported.
+      const chatQ = mode === "reported"
+        ? query(collectionGroup(db, "chat"), where("isDeleted", "==", false), where("flagCount", ">", 0), orderBy("flagCount", "desc"), dbLimit(50))
+        : null;
+      const [posts, comments, ratings, chat] = await Promise.all([getDocs(postQ), getDocs(commentQ), getDocs(ratingQ), chatQ ? getDocs(chatQ) : null]);
       setItems([
         ...posts.docs.map(d => ({ id: d.id, _kind: "post", postId: d.id, ...d.data() }) as AnyDoc),
         ...comments.docs.map(d => ({ id: d.id, _kind: "comment", postId: d.ref.parent.parent?.id, ...d.data() }) as AnyDoc),
         // Event rating comments: anonymous to organizers, but admins see who wrote them.
         ...ratings.docs.map(d => ({ ...d.data(), id: d.id, _kind: "rating", eventId: d.ref.parent.parent?.id, content: `${d.data().score}/5 · ${d.data().comment || ""}` }) as AnyDoc),
+        ...(chat?.docs || []).map(d => ({ ...d.data(), id: d.id, _kind: "chat message", topicId: d.ref.parent.parent?.id, content: d.data().text }) as AnyDoc),
       ].filter(i => !i.isDeleted));
       setLoading(false);
     })().catch(e => { console.error(e); setLoading(false); });
@@ -782,6 +801,8 @@ function ContentQueue({ mode, onChange }: { mode: "reported" | "quarantine"; onC
         eventId: item.eventId, ratingId: item.id,
         action: action === "approveQuarantine" ? "approve" : action === "dismissReports" ? "dismiss" : "delete",
       })
+      : item._kind === "chat message"
+      ? await callAdmin("adminModerateContent", { topicId: item.topicId, messageId: item.id, action })
       : await callAdmin("adminModerateContent", {
         postId: item.postId, commentId: item._kind === "comment" ? item.id : null, action,
       });
@@ -796,7 +817,7 @@ function ContentQueue({ mode, onChange }: { mode: "reported" | "quarantine"; onC
     <div className="p-6 space-y-4">
       <p className="text-sm font-medium text-muted-foreground">
         {mode === "reported"
-          ? "Posts, comments and event rating comments that were reported. Repeat offenders can be suspended from the user directory."
+          ? "Posts, comments, SUgram chat messages and event rating comments that were reported. Repeat offenders can be suspended from the user directory."
           : "Posts, comments and event rating comments held by the automated safety pipeline. Only their author sees them until you decide."}
       </p>
       {loading ? <RowsSkeleton count={3} />
@@ -805,6 +826,7 @@ function ContentQueue({ mode, onChange }: { mode: "reported" | "quarantine"; onC
           <div key={`${item._kind}-${item.id}`} className="border border-border p-4 rounded-2xl space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline" className="font-bold capitalize">{item._kind}</Badge>
+              {item.topicId && item._kind === "chat message" && <span className="text-xs text-muted-foreground">in /sugram/{item.topicId}</span>}
               <span className="font-bold text-sm">{item.authorName || item.authorId}</span>
               {mode === "reported" && <Badge className="bg-destructive/10 text-destructive border-0">{item.flagCount} reports</Badge>}
               {mode === "quarantine" && item.quarantineReason && <Badge variant="outline">{item.quarantineReason}</Badge>}
@@ -1044,7 +1066,7 @@ const TAXONOMY_TABS = [
 
 function SystemSettingsView() {
   const [tab, setTab] = useState("projectCategories");
-  const tabs = [...TAXONOMY_TABS, { id: "helplines", label: "Safety resources" }, { id: "ai", label: "AI models" }, { id: "moderation", label: "Blocklist" }, { id: "legal", label: "Legal" }];
+  const tabs = [...TAXONOMY_TABS, { id: "topics", label: "SUgram topics" }, { id: "helplines", label: "Safety resources" }, { id: "ai", label: "AI models" }, { id: "moderation", label: "Blocklist" }, { id: "legal", label: "Legal" }];
   return (
     <div className="p-6 space-y-6">
       <div>
@@ -1060,10 +1082,89 @@ function SystemSettingsView() {
         ))}
       </div>
       {TAXONOMY_TABS.some(t => t.id === tab) && <TaxonomyEditor list={tab} />}
+      {tab === "topics" && <TopicsEditor />}
       {tab === "helplines" && <HelplinesEditor />}
       {tab === "ai" && <AiModelsEditor />}
       {tab === "moderation" && <BlocklistEditor />}
       {tab === "legal" && <LegalEditor />}
+    </div>
+  );
+}
+
+// SUgram topics: create them directly, edit their name and description, archive (hidden, no new
+// threads or chat; threads stay readable). Students' requests are decided in Approvals > Topics.
+function TopicsEditor() {
+  const [topics, setTopics] = useState<AnyDoc[] | null>(null);
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; name: string; description: string } | null>(null);
+
+  const load = useCallback(async () => {
+    const snap = await getDocs(query(collection(db, "topics"), where("approvalStatus", "==", "Approved")));
+    setTopics(snap.docs.map(d => ({ id: d.id, ...d.data() }) as AnyDoc)
+      .sort((a, b) => Number(!!a.archived) - Number(!!b.archived) || String(a.name).localeCompare(String(b.name))));
+  }, []);
+  useEffect(() => { load().catch(console.error); }, [load]);
+
+  const create = async () => {
+    setBusy(true);
+    const ok = await callAdmin("adminCreateTopic", { name: name.trim(), description: description.trim() });
+    setBusy(false);
+    if (!ok) return;
+    toast.success("Topic created.");
+    setName("");
+    setDescription("");
+    load();
+  };
+  const update = async (topicId: string, changes: Record<string, unknown>, done: string) => {
+    if (await callAdmin("adminUpdateTopic", { topicId, ...changes })) {
+      toast.success(done);
+      setEditing(null);
+      load();
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-3 rounded-2xl border border-border p-4">
+        <p className="text-sm font-semibold">New topic</p>
+        <Input value={name} onChange={e => setName(e.target.value)} maxLength={40} placeholder="Name, e.g. SAT & exams" aria-label="Topic name" />
+        <Textarea value={description} onChange={e => setDescription(e.target.value)} maxLength={300} placeholder="One line on what it's for" className="min-h-[70px]" />
+        <Button onClick={create} disabled={busy || name.trim().length < 2}>Create topic</Button>
+      </div>
+      {topics === null ? <RowsSkeleton count={3} /> : (
+        <ul className="divide-y divide-border">
+          {topics.map(t => (
+            <li key={t.id} className="space-y-2 py-3">
+              {editing?.id === t.id ? (
+                <>
+                  <Input value={editing.name} onChange={e => setEditing({ ...editing, name: e.target.value })} maxLength={40} aria-label="Topic name" />
+                  <Textarea value={editing.description} onChange={e => setEditing({ ...editing, description: e.target.value })} maxLength={300} className="min-h-[70px]" />
+                  <div className="flex gap-2">
+                    <Button size="sm" onClick={() => update(t.id, { name: editing.name.trim(), description: editing.description.trim() }, "Saved.")} disabled={editing.name.trim().length < 2}>Save</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="size-3 shrink-0 rounded-full" style={{ background: t.color || "#44474F" }} />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">{t.name} {t.archived && <span className="text-xs font-medium text-muted-foreground">· Archived</span>}</p>
+                    <p className="truncate text-sm text-muted-foreground">{t.description || "No description"} · {t.threadCount || 0} threads</p>
+                  </div>
+                  <Button size="sm" variant="ghost" onClick={() => setEditing({ id: t.id, name: t.name, description: t.description || "" })}>Edit</Button>
+                  {t.id !== "general" && (
+                    <Button size="sm" variant="outline" onClick={() => update(t.id, { archived: !t.archived }, t.archived ? "Topic restored." : "Topic archived.")}>
+                      {t.archived ? "Restore" : "Archive"}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

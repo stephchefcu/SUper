@@ -1836,3 +1836,103 @@ describe("Terms & Privacy (System Settings > Legal)", () => {
     assert.equal((await db.doc(`users/${s}/private/account`).get()).data().termsVersion, next);
   });
 });
+
+describe("SUgram: topics, threads and topic chat", () => {
+  test("a student's topic request waits for an admin; approving it opens it and notifies the student", async () => {
+    const student = id("s");
+    const token = await createTestUser(student);
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    const name = `Chess ${id("t")}`;
+    const res = await call("requestTopic", { name, description: "Openings and puzzles" }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    const ref = db.doc(`topics/${res.data.topicId}`);
+    assert.equal((await ref.get()).data().approvalStatus, "Pending");
+
+    // Not open yet: no threads, no chat; and the same name can't be asked for twice.
+    assert.equal((await call("createPost", { postType: "SUgram", topicId: res.data.topicId, title: "First!" }, { token })).error?.status, "FAILED_PRECONDITION");
+    assert.equal((await call("sendTopicMessage", { topicId: res.data.topicId, text: "hi" }, { token })).error?.status, "FAILED_PRECONDITION");
+    assert.equal((await call("requestTopic", { name: name.toUpperCase() }, { token })).error?.status, "ALREADY_EXISTS");
+    // Topics are approved or rejected, never sent back for changes.
+    assert.equal((await call("adminDecideSubmission", { kind: "topic", id: res.data.topicId, decision: "requestChanges", note: "x" }, { token: adminToken })).error?.status, "INVALID_ARGUMENT");
+
+    assert.ok((await call("adminDecideSubmission", { kind: "topic", id: res.data.topicId, decision: "approve" }, { token: adminToken })).data);
+    assert.equal((await ref.get()).data().approvalStatus, "Approved");
+    const notes = await db.collection("notifications").where("receiverId", "==", student).where("type", "==", "TopicApproved").get();
+    assert.equal(notes.size, 1);
+    assert.equal(notes.docs[0].data().linkUrl, `/sugram/${res.data.topicId}`);
+    assert.ok((await call("createPost", { postType: "SUgram", topicId: res.data.topicId, title: "Best opening?" }, { token })).data);
+  });
+
+  test("only admins create and archive topics; an archived topic takes no threads or chat", async () => {
+    const token = await createTestUser(id("s"));
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    assert.equal((await call("adminCreateTopic", { name: "Nope" }, { token })).error?.status, "PERMISSION_DENIED");
+    const res = await call("adminCreateTopic", { name: `Debate ${id("t")}`, description: "Motions and practice" }, { token: adminToken });
+    assert.ok(res.data, JSON.stringify(res.error));
+    const topicId = res.data.topicId;
+    assert.equal((await db.doc(`topics/${topicId}`).get()).data().approvalStatus, "Approved");
+    assert.ok((await call("sendTopicMessage", { topicId, text: "Hello everyone" }, { token })).data);
+
+    assert.ok((await call("adminUpdateTopic", { topicId, archived: true }, { token: adminToken })).data);
+    assert.equal((await call("createPost", { postType: "SUgram", topicId, title: "Still here?" }, { token })).error?.status, "FAILED_PRECONDITION");
+    assert.equal((await call("sendTopicMessage", { topicId, text: "hello?" }, { token })).error?.status, "FAILED_PRECONDITION");
+    assert.equal((await call("adminUpdateTopic", { topicId: "general", archived: true }, { token: adminToken })).error?.status, "FAILED_PRECONDITION");
+  });
+
+  test("a thread without a topic goes to General; a title is enough", async () => {
+    const token = await createTestUser(id("s"));
+    const res = await call("createPost", { postType: "SUgram", title: "Which laptop for CS?" }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    const post = (await db.doc(`posts/${res.data.postId}`).get()).data();
+    assert.equal(post.topicId, "general");
+    assert.equal(post.title, "Which laptop for CS?");
+    assert.equal(post.content, "");
+    assert.equal((await call("createPost", { postType: "SUgram", title: "", content: "" }, { token })).error?.status, "INVALID_ARGUMENT");
+  });
+
+  test("threadCount counts visible threads in the topic", async () => {
+    const topicId = id("topic");
+    await db.doc(`topics/${topicId}`).set({ name: topicId, approvalStatus: "Approved", archived: false, threadCount: 0 });
+    const thread = (n, fields = {}) => db.doc(`posts/${topicId}_${n}`).set({
+      postType: "SUgram", topicId, authorId: "x", title: "t", content: "", isDeleted: false, isQuarantined: false, ...fields,
+    });
+    await thread(1);
+    await thread(2);
+    await thread(3, { isQuarantined: true });
+    const count = async () => (await db.doc(`topics/${topicId}`).get()).data().threadCount;
+    await eventually(async () => (await count()) === 2, { timeoutMs: 30000 });
+    await db.doc(`posts/${topicId}_1`).update({ isDeleted: true });
+    await eventually(async () => (await count()) === 1, { timeoutMs: 30000 });
+    await db.doc(`posts/${topicId}_3`).update({ isQuarantined: false }); // approved after review
+    await eventually(async () => (await count()) === 2, { timeoutMs: 30000 });
+  });
+
+  test("chat messages are reported once per student and removed by admins", async () => {
+    const author = id("a");
+    const authorToken = await createTestUser(author);
+    const reporterToken = await createTestUser(id("s"));
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    const topicId = id("topic");
+    await db.doc(`topics/${topicId}`).set({ name: topicId, approvalStatus: "Approved", archived: false, threadCount: 0 });
+
+    assert.equal((await call("sendTopicMessage", { topicId, text: "this has ForbiddenWord inside" }, { token: authorToken })).error?.status, "INVALID_ARGUMENT");
+    const sent = await call("sendTopicMessage", { topicId, text: "Anyone up for practice tonight?" }, { token: authorToken });
+    assert.ok(sent.data, JSON.stringify(sent.error));
+    const messageRef = db.doc(`topics/${topicId}/chat/${sent.data.messageId}`);
+    const message = (await messageRef.get()).data();
+    assert.equal(message.authorId, author);
+    assert.equal(message.isDeleted, false);
+    assert.ok(message.expireAt.toMillis() > Date.now() + 80 * 24 * HOUR, "kept about 90 days");
+
+    const report = { targetType: "Message", topicId, messageId: sent.data.messageId, reason: "rude" };
+    assert.equal((await call("reportContent", report, { token: authorToken })).error?.status, "FAILED_PRECONDITION");
+    assert.ok((await call("reportContent", report, { token: reporterToken })).data);
+    assert.equal((await call("reportContent", report, { token: reporterToken })).error?.status, "ALREADY_EXISTS");
+    await eventually(async () => (await messageRef.get()).data().flagCount === 1, { timeoutMs: 30000 });
+
+    assert.ok((await call("adminModerateContent", { topicId, messageId: sent.data.messageId, action: "delete" }, { token: adminToken })).data);
+    assert.equal((await messageRef.get()).data().isDeleted, true);
+    const reports = await db.collection("reports").where("targetType", "==", "Message").where("targetId", "==", sent.data.messageId).get();
+    assert.ok(reports.docs.every((r) => r.data().status === "ActionTaken"));
+  });
+});
