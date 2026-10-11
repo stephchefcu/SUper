@@ -125,6 +125,10 @@ service cloud.firestore {
     match /{path=**}/comments/{commentId} {
       allow read: if isSuperAdmin();
     }
+    // Admin Portal: reported topic chat messages
+    match /{path=**}/chat/{messageId} {
+      allow read: if isSuperAdmin();
+    }
     // Admin Portal: held / reported event rating comments
     match /{path=**}/ratings/{raterId} {
       allow read: if isSuperAdmin();
@@ -176,13 +180,13 @@ service cloud.firestore {
       // Never hard-deleted.
       allow create, update, delete: if false;
 
-      // Votes: the client writes only its own vote doc; onPostVote applies the delta.
+      // Votes (upvotes only): the client writes only its own vote doc; onPostVote applies the delta.
       match /votes/{userId} {
         allow read: if isSelf(userId);
         allow create, update: if isSelf(userId) && isActive()
           && request.resource.data.keys().hasOnly(['userId', 'value', 'createdAt'])
           && request.resource.data.userId == request.auth.uid
-          && request.resource.data.value in [1, -1];
+          && request.resource.data.value == 1;
         allow delete: if isSelf(userId);
       }
 
@@ -210,7 +214,7 @@ service cloud.firestore {
           allow create, update: if isSelf(userId) && isActive()
             && request.resource.data.keys().hasOnly(['userId', 'value', 'createdAt'])
             && request.resource.data.userId == request.auth.uid
-            && request.resource.data.value in [1, -1];
+            && request.resource.data.value == 1;
           allow delete: if isSelf(userId);
         }
 
@@ -218,6 +222,22 @@ service cloud.firestore {
           allow read: if isSuperAdmin();
           allow write: if false;
         }
+      }
+    }
+
+    // ---------- SUgram topics ----------
+    // Created by adminCreateTopic / requestTopic and decided in the Approvals Inbox. Live topics are
+    // public to signed-in students; a pending or rejected request only to the student who asked.
+    match /topics/{topicId} {
+      allow read: if signedIn()
+        && (resource.data.approvalStatus == 'Approved' || resource.data.createdBy == request.auth.uid || isSuperAdmin());
+      allow create, update, delete: if false;
+
+      // Topic chat: sent only through sendTopicMessage (screened, rate limited); removed lines are
+      // soft-deleted by adminModerateContent.
+      match /chat/{messageId} {
+        allow read: if signedIn() && (resource.data.isDeleted == false || isSuperAdmin());
+        allow create, update, delete: if false;
       }
     }
 

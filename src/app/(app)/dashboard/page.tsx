@@ -307,7 +307,7 @@ function ReportDueBanner({ event }: { event: Doc }) {
       </span>
       <div className="min-w-0 flex-1">
         <p className="font-semibold">&ldquo;{event.title}&rdquo; has ended. Share how it went.</p>
-        <p className="text-sm text-muted-foreground">Add photos and a few lines. The report shows on the event page and the photos go to SUgram.</p>
+        <p className="text-sm text-muted-foreground">Add photos and a few lines. The report shows on the event page and the photos are posted to Community.</p>
       </div>
       <Link href={`/events/${event.id}/report`} className={buttonVariants({ className: "shrink-0" })}>Write the report</Link>
     </div>

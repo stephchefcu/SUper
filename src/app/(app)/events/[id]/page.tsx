@@ -321,7 +321,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         <div className="flex flex-col gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
             <p className="font-semibold">This event has ended. Share how it went.</p>
-            <p className="text-sm text-muted-foreground">Photos and a few lines. The report shows here for everyone and the photos go to SUgram.</p>
+            <p className="text-sm text-muted-foreground">Photos and a few lines. The report shows here for everyone and the photos are posted to Community.</p>
           </div>
           <Link href={`/events/${event.id}/report`} className={buttonVariants({ className: "shrink-0" })}>Write the report</Link>
         </div>
@@ -510,7 +510,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
              <CheckCircle2 className="size-8" />
            </div>
            <DialogTitle className="text-xl font-bold">You&apos;re checked in</DialogTitle>
-           <p className="mb-4 text-muted-foreground">Share a photo from this event on SUgram.</p>
+           <p className="mb-4 text-muted-foreground">Share a photo from this event in Community.</p>
            <CheckInMomentForm
              eventTitle={event.title}
              eventId={event.id}
@@ -661,7 +661,7 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
         tags: ['CheckIn', eventId],
         media: [],
       });
-      toast.success('Shared on SUgram!');
+      toast.success('Shared in Community!');
       onDone();
     } catch (e) {
       toast.error(errorText(e, "Couldn't post. Try again."));
@@ -683,7 +683,7 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
           Skip
         </Button>
         <Button onClick={handlePost} className="flex-1" disabled={loading}>
-          {loading ? 'Posting…' : 'Share on SUgram'}
+          {loading ? 'Posting…' : 'Share in Community'}
         </Button>
       </div>
     </div>
