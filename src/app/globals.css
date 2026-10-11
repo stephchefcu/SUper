@@ -115,3 +115,28 @@
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
 }
+
+/* WordSprint: a refused word shakes its row; a checked row flips its tiles in, one after another */
+@keyframes ws-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+@keyframes ws-flip {
+  0% { transform: rotateX(90deg); }
+  100% { transform: rotateX(0); }
+}
+@keyframes ws-pop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+@utility animate-ws-shake {
+  animation: ws-shake 0.4s ease-in-out;
+}
+@utility animate-ws-flip {
+  animation: ws-flip 0.35s ease-out both;
+}
+@utility animate-ws-pop {
+  animation: ws-pop 0.12s ease-out;
+}

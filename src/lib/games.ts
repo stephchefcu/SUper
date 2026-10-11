@@ -41,5 +41,17 @@ export function tashkentWeekKey(ms = Date.now()): string {
   return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - sinceMonday)).toISOString().slice(0, 10);
 }
 
+// The date in Tashkent ("2026-10-10"), as the server's tashkentDay: the Daily Word changes at midnight there.
+export function tashkentDayKey(ms = Date.now()): string {
+  return new Date(ms + 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+// Milliseconds until the next midnight in Tashkent (when the next Daily Word comes out).
+export function msUntilTashkentMidnight(ms = Date.now()): number {
+  const day = 24 * 60 * 60 * 1000;
+  const local = ms + 5 * 60 * 60 * 1000;
+  return (Math.floor(local / day) + 1) * day - local;
+}
+
 // One row of /leaderboardCache/{gameId}.topPlayers (written by recordScore on the server).
 export type LeaderboardEntry = { userId: string; username: string; avatarUrl?: string; score: number };

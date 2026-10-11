@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { Trophy, Play, Share2 } from "lucide-react";
 import Link from "next/link";
 import { use, useCallback, useEffect, useRef, useState } from "react";
-import { SnakeGame, ReflexGame, BrainMatchGame, WordSprintGame, PixelSprintGame, Grid2048Game } from "@/components/minigames-engines";
+import { SnakeGame, ReflexGame, BrainMatchGame, PixelSprintGame, Grid2048Game } from "@/components/minigames-engines";
+import { WordSprintGame } from "@/components/wordsprint";
 
 import { useAuth } from "@/components/auth-provider";
 import { db, functions } from "@/lib/firebase";
@@ -33,7 +34,8 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
   const game = GAMES[params.id];
 
   const [round, setRound] = useState(0); // a new key per game, so each run starts fresh
-  const [phase, setPhase] = useState<"ready" | "playing" | "over">("ready");
+  // WordSprint has its own start screen (today's word or practice), so it opens straight into it.
+  const [phase, setPhase] = useState<"ready" | "playing" | "over">(params.id === "wordsprint" ? "playing" : "ready");
   const [score, setScore] = useState(0);
   const [bestScore, setBestScore] = useState(0);
   const [saving, setSaving] = useState<"idle" | "saving" | "done" | "failed">("idle");
@@ -90,17 +92,18 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
 
   // Stable, so the running game never restarts its loop when this page re-renders.
   const handleGameOver = useCallback(async (finalScore: number) => {
-    playing.current = false;
-    restartLockUntil.current = Date.now() + 700;
-    setScore(finalScore);
-    setPhase("over");
-    if (!user) return;
-    // WordSprint's daily score was already recorded by the server.
+    // WordSprint shows its own result (the word, the streak, sharing) and the server has already
+    // recorded its daily score: only the header and the leaderboard catch up here.
     if (params.id === "wordsprint") {
       if (isBetterScore(params.id, finalScore, best.current)) setBestScore(finalScore);
       setTimeout(loadLeaderboard, 800);
       return;
     }
+    playing.current = false;
+    restartLockUntil.current = Date.now() + 700;
+    setScore(finalScore);
+    setPhase("over");
+    if (!user) return;
     // Every run with a score is sent: it can top this week's board without beating the all-time best.
     if (finalScore <= 0) return;
     const previousBest = best.current;
@@ -161,7 +164,10 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
         <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>{game.name}</h1>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          <Trophy className="size-4 text-primary" /> Your best <span className="font-brand font-bold text-foreground tabular-nums">{formatGameScore(params.id, bestScore)}</span>
+          <Trophy className="size-4 text-primary" />
+          {bestScore > 0
+            ? <>Your best <span className="font-brand font-bold text-foreground tabular-nums">{formatGameScore(params.id, bestScore)}</span></>
+            : "Not played yet"}
           {weekBest > 0 && <span>· This week <span className="font-semibold text-foreground tabular-nums">{formatGameScore(params.id, weekBest)}</span>, #{myWeekRank + 1}</span>}
         </p>
       </div>

@@ -47,7 +47,8 @@ export default function ClaimUsernamePage() {
 
       // Reload user to get the newly claimed username and transition out of the needs_username gate state
       await reloadUser();
-      window.location.href = "/dashboard";
+      // A new account: the first-day setup (what you're into, a few projects to follow).
+      window.location.href = "/welcome";
     } catch (err) {
       setError(errorText(err, "Failed to claim username"));
       setLoading(false);

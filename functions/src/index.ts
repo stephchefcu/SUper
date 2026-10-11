@@ -5,6 +5,7 @@ import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
 import * as crypto from 'crypto';
+import { WORDSPRINT_ANSWERS, WORDSPRINT_GUESSES } from './wordsprint-words';
 import type * as SentryNode from '@sentry/node';
 
 initializeApp();
@@ -828,43 +829,17 @@ async function recordScore(uid: string, gameId: string, score: number, { weekly 
 
 // ---- WordSprint (Anti-Cheat, 3.): answers never leave the server ----
 // Daily Word: the same word for everyone on a date (Asia/Tashkent), one attempt a day, scored for the
-// leaderboard. Endless Practice: a random word, unscored. Each guess goes to submitGuess, which returns
-// per-letter feedback; solve time is measured between the server's startGame and the final guess.
-const WORDSPRINT_WORDS = [
-  'about', 'above', 'actor', 'adapt', 'admit', 'adult', 'agent', 'agree', 'ahead', 'alarm', 'album', 'alert',
-  'alive', 'allow', 'alone', 'along', 'angle', 'apple', 'apply', 'arena', 'argue', 'arise', 'array', 'aside',
-  'award', 'aware', 'basic', 'beach', 'begin', 'being', 'bench', 'birth', 'black', 'blank', 'blend', 'block',
-  'board', 'boost', 'brain', 'brave', 'bread', 'break', 'brick', 'brief', 'bring', 'broad', 'brush', 'build',
-  'cabin', 'cable', 'camel', 'candy', 'carry', 'catch', 'cause', 'chain', 'chair', 'chalk', 'chart', 'chase',
-  'check', 'chess', 'chief', 'child', 'civil', 'claim', 'class', 'clean', 'clear', 'climb', 'clock', 'close',
-  'cloud', 'coach', 'coast', 'color', 'coral', 'count', 'court', 'cover', 'craft', 'crane', 'cream', 'crowd',
-  'dance', 'debut', 'delta', 'depth', 'draft', 'drama', 'dream', 'drink', 'drive', 'eager', 'early', 'earth',
-  'eight', 'elect', 'empty', 'enjoy', 'enter', 'equal', 'event', 'exact', 'exist', 'extra', 'faith', 'field',
-  'final', 'first', 'flame', 'flash', 'fleet', 'float', 'focus', 'force', 'forum', 'frame', 'fresh', 'front',
-  'fruit', 'funny', 'giant', 'given', 'glass', 'globe', 'grace', 'grade', 'grand', 'grant', 'grape', 'graph',
-  'green', 'group', 'guard', 'guess', 'guide', 'happy', 'heart', 'honey', 'horse', 'hotel', 'house', 'human',
-  'humor', 'ideal', 'image', 'index', 'input', 'issue', 'judge', 'juice', 'knife', 'label', 'large', 'laser',
-  'learn', 'lemon', 'level', 'light', 'limit', 'local', 'logic', 'lucky', 'lunch', 'magic', 'major', 'maker',
-  'maple', 'march', 'match', 'mayor', 'medal', 'media', 'metal', 'model', 'money', 'month', 'motor', 'mount',
-  'music', 'noble', 'north', 'novel', 'ocean', 'offer', 'olive', 'orbit', 'order', 'other', 'paint', 'panel',
-  'paper', 'party', 'peace', 'phase', 'phone', 'photo', 'piano', 'pilot', 'pitch', 'place', 'plane', 'plant',
-  'point', 'power', 'press', 'price', 'pride', 'prize', 'proof', 'proud', 'queen', 'quick', 'quiet', 'radio',
-  'raise', 'range', 'rapid', 'reach', 'ready', 'relax', 'reply', 'river', 'robot', 'rough', 'round', 'route',
-  'royal', 'salad', 'scale', 'scene', 'score', 'sense', 'serve', 'seven', 'shape', 'share', 'sharp', 'shelf',
-  'shine', 'short', 'skill', 'sleep', 'smart', 'smile', 'solar', 'solid', 'solve', 'sound', 'south', 'space',
-  'spark', 'speak', 'speed', 'spend', 'sport', 'staff', 'stage', 'stand', 'start', 'state', 'steam', 'stone',
-  'store', 'storm', 'story', 'study', 'style', 'sugar', 'super', 'sweet', 'table', 'teach', 'thank', 'theme',
-  'think', 'tiger', 'title', 'today', 'topic', 'total', 'tower', 'track', 'trade', 'train', 'treat', 'trend',
-  'trust', 'truth', 'twice', 'union', 'unity', 'value', 'video', 'visit', 'voice', 'water', 'wheel', 'whole',
-  'world', 'write', 'young', 'youth',
-];
+// leaderboard and counted for the streak. Endless Practice: a random word, unscored. Each guess goes to
+// submitGuess, which accepts only real words (WORDSPRINT_GUESSES) and returns per-letter feedback; the
+// word itself is revealed once the game is over. Solve time runs from startGame to the final guess.
 const WORD_LENGTH = 5;
 const MAX_GUESSES = 6;
 
-// A different word each day; stepping by a prime cycles through the whole list before repeating.
+// A different word each day: the answers are stored shuffled, so the list is walked in order and
+// only repeats after every word has come up (about five years).
 function dailyWord(ms: number) {
   const day = Math.floor((ms + 5 * HOUR) / DAY); // Asia/Tashkent (UTC+5, no DST)
-  return WORDSPRINT_WORDS[(day * 7919) % WORDSPRINT_WORDS.length];
+  return WORDSPRINT_ANSWERS[day % WORDSPRINT_ANSWERS.length];
 }
 
 type LetterResult = 'correct' | 'present' | 'absent';
@@ -886,17 +861,35 @@ function letterFeedback(guess: string, answer: string): LetterResult[] {
 
 const wordSprintRef = (uid: string, mode: string) => db.collection('gameSessions').doc(`${uid}_wordsprint-${mode}`);
 
-// What the client may see of a session: the guesses and their feedback, never the word.
+// What the client may see of a session: the guesses and their feedback, and the word only once the
+// game is over (the daily attempt can't be replayed, so showing it then gives nothing away).
 function wordSprintView(session: FirebaseFirestore.DocumentData, mode: string) {
   const finished = session.status !== 'active';
   return {
     sessionToken: finished ? null : session.jti,
     mode,
+    day: session.day,
     guesses: session.guesses || [],
     finished,
     solved: session.solved === true,
     score: session.score || 0,
-    ...(finished && mode === 'practice' ? { word: session.word } : {}),
+    ...(finished ? { word: session.word } : {}),
+  };
+}
+
+// The Daily Word record on the public profile (users/{uid}.wordSprint, server-only like gameScores):
+// games played and won, and the streak of consecutive days solved.
+type WordSprintStats = { played: number; wins: number; streak: number; maxStreak: number; lastDay: string; lastWinDay: string };
+function nextWordSprintStats(prev: Partial<WordSprintStats> | undefined, day: string, solved: boolean): WordSprintStats {
+  const yesterday = tashkentDay(Date.parse(`${day}T12:00:00Z`) - DAY);
+  const streak = solved ? (prev?.lastWinDay === yesterday ? (prev.streak || 0) + 1 : 1) : 0;
+  return {
+    played: (prev?.played || 0) + 1,
+    wins: (prev?.wins || 0) + (solved ? 1 : 0),
+    streak,
+    maxStreak: Math.max(prev?.maxStreak || 0, streak),
+    lastDay: day,
+    lastWinDay: solved ? day : prev?.lastWinDay || '',
   };
 }
 
@@ -920,7 +913,7 @@ async function startWordSprint(uid: string, mode: 'daily' | 'practice') {
     gameId: 'wordsprint',
     mode,
     jti: crypto.randomUUID(),
-    word: mode === 'daily' ? dailyWord(now) : WORDSPRINT_WORDS[crypto.randomInt(WORDSPRINT_WORDS.length)],
+    word: mode === 'daily' ? dailyWord(now) : WORDSPRINT_ANSWERS[crypto.randomInt(WORDSPRINT_ANSWERS.length)],
     day: tashkentDay(now),
     guesses: [],
     status: 'active',
@@ -940,7 +933,12 @@ export const submitGuess = functions.https.onCall(reported('submitGuess', async 
   if (!new RegExp(`^[a-z]{${WORD_LENGTH}}$`).test(guess)) {
     throw new functions.https.HttpsError('invalid-argument', `Guesses are ${WORD_LENGTH} letters (a-z).`);
   }
+  // Only real words, so a guess can't be used to test letters ("aeiou"); this doesn't use up a try.
+  if (!WORDSPRINT_GUESSES.has(guess)) {
+    throw new functions.https.HttpsError('invalid-argument', 'Not in the word list.');
+  }
   const ref = wordSprintRef(uid, mode);
+  const userRef = db.collection('users').doc(uid);
 
   const outcome = await db.runTransaction(async (t) => {
     const session = (await t.get(ref)).data();
@@ -959,6 +957,12 @@ export const submitGuess = functions.https.onCall(reported('submitGuess', async 
     const score = mode === 'daily' && solved
       ? Math.max(100, (MAX_GUESSES + 1 - guesses.length) * 1000 - Math.min(Math.round(elapsedSec), 900))
       : 0;
+    // A finished Daily Word moves the streak (read before any write, as transactions require).
+    let stats: WordSprintStats | undefined;
+    if (finished && mode === 'daily') {
+      const profile = (await t.get(userRef)).data();
+      stats = nextWordSprintStats(profile?.wordSprint, session.day, solved);
+    }
     const updated = {
       ...session,
       guesses,
@@ -968,11 +972,12 @@ export const submitGuess = functions.https.onCall(reported('submitGuess', async 
       guesses,
       ...(finished ? { status: 'completed', solved, score, elapsedSec, completedAt: FieldValue.serverTimestamp() } : {}),
     });
-    return updated;
+    if (stats) t.update(userRef, { wordSprint: stats });
+    return { ...updated, stats };
   });
   if (!outcome) throw new functions.https.HttpsError('failed-precondition', 'This game timed out. Start a new one.');
   if (outcome.status === 'completed' && outcome.score > 0) await recordScore(uid, 'wordsprint', outcome.score);
-  return wordSprintView(outcome, mode);
+  return { ...wordSprintView(outcome, mode), ...(outcome.stats ? { stats: outcome.stats } : {}) };
 }));
 
 
