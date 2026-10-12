@@ -38,8 +38,16 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const [dateStr, setDateStr] = useState("");
   const [endDateStr, setEndDateStr] = useState("");
   const [location, setLocation] = useState("");
-  const [country, setCountry] = useState("");
-  const [city, setCity] = useState("");
+  // A new event starts in the host's own country and city (from their profile); they can change it.
+  const [country, setCountry] = useState<string>(editEventId ? "" : user?.userData?.country || "");
+  const [city, setCity] = useState<string>(editEventId ? "" : user?.userData?.city || "");
+  const myCountry: string = user?.userData?.country || "";
+  const myCity: string = user?.userData?.city || "";
+  useEffect(() => {
+    if (editEventId || !myCountry) return;
+    setCountry((c) => c || myCountry);
+    setCity((c) => c || myCity);
+  }, [editEventId, myCountry, myCity]);
   // Cities other events in the chosen country already use, offered while typing so one city
   // doesn't end up spelled three ways.
   const [knownCities, setKnownCities] = useState<string[]>([]);

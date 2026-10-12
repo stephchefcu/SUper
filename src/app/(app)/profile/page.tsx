@@ -30,6 +30,7 @@ import { stripMarkdown } from "@/lib/text";
 import { errorText } from "@/lib/errors";
 import { profileLinkHref } from "@/lib/links";
 import { SearchSelect, SearchMultiSelect } from "@/components/search-select";
+import { PlaceFields } from "@/components/place-fields";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -51,6 +52,8 @@ export default function ProfilePage() {
   const [bio, setBio] = useState("");
   const [intendedMajor, setIntendedMajor] = useState("");
   const [dreamUni, setDreamUni] = useState("");
+  const [country, setCountry] = useState("");
+  const [city, setCity] = useState("");
   const [skills, setSkills] = useState<string[]>([]);
   const [languagesStr, setLanguagesStr] = useState("");
   // Structured social links (the only place contact handles are allowed; no DMs in SUper)
@@ -108,6 +111,8 @@ export default function ProfilePage() {
       setBio(userData.bio || "");
       setIntendedMajor(userData.intendedMajor || "");
       setDreamUni(userData.dreamUniversity || "");
+      setCountry(userData.country || "");
+      setCity(userData.city || "");
       setSkills(Array.isArray(userData.skills) ? userData.skills : []);
       setLanguagesStr((userData.languages || []).join(", "));
       setLinks({
@@ -210,7 +215,9 @@ export default function ProfilePage() {
         dreamUniversity: dreamUni === "none" ? "" : dreamUni,
         skills,
         languages: languagesStr.split(",").map(s => s.trim()).filter(Boolean),
-        externalLinks: links
+        externalLinks: links,
+        country,
+        city: country ? city : "",
       });
       // Notification preferences live on the owner-only private doc
       await updateDoc(doc(db, `users/${user.uid}/private/account`), {
@@ -405,6 +412,14 @@ export default function ProfilePage() {
                 </div>
               </div>
             </div>
+          </section>
+
+          <section className="space-y-4">
+            <div>
+              <SectionTitle title="Where you live" className="mb-0" />
+              <p className="mt-1 text-sm text-muted-foreground">Only you can see this. Events near you show first.</p>
+            </div>
+            <PlaceFields idPrefix="profile" country={country} city={city} onCountry={setCountry} onCity={setCity} />
           </section>
 
           <section className="space-y-4">

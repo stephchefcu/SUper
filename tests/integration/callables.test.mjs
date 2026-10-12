@@ -1997,3 +1997,36 @@ describe("votes (posts: upvotes, downvotes and score)", () => {
     assert.equal((await db.doc(`posts/${res.data.postId}`).get()).data().score, 0);
   });
 });
+
+describe("where a student lives (updateProfile: country and city)", () => {
+  const profile = { fullName: "Loc Test", bio: "", avatarUrl: "", intendedMajor: "", dreamUniversity: "", skills: [], languages: [], externalLinks: {} };
+
+  test("stored privately, tidied, and cleared when left empty", async () => {
+    const u = id("loc");
+    const token = await createTestUser(u);
+    const res = await call("updateProfile", { ...profile, country: "uz", city: "  tashkent  " }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    const account = (await db.doc(`users/${u}/private/account`).get()).data();
+    assert.equal(account.country, "UZ");
+    assert.equal(account.city, "Tashkent");
+    const pub = (await db.doc(`users/${u}`).get()).data();
+    assert.equal(pub.country, undefined, "never on the public profile");
+    assert.equal(pub.city, undefined);
+
+    assert.ok((await call("updateProfile", { ...profile, country: "", city: "" }, { token })).data);
+    const cleared = (await db.doc(`users/${u}/private/account`).get()).data();
+    assert.equal(cleared.country, null);
+    assert.equal(cleared.city, null);
+  });
+
+  test("a form that doesn't ask leaves it alone; bad values are refused", async () => {
+    const u = id("loc");
+    const token = await createTestUser(u, { account: { country: "KZ", city: "Almaty" } });
+    assert.ok((await call("updateProfile", profile, { token })).data);
+    const account = (await db.doc(`users/${u}/private/account`).get()).data();
+    assert.equal(account.country, "KZ");
+    assert.equal(account.city, "Almaty");
+    assert.equal((await call("updateProfile", { ...profile, country: "Uzbekistan" }, { token })).error?.status, "INVALID_ARGUMENT");
+    assert.equal((await call("updateProfile", { ...profile, country: "", city: "Tashkent" }, { token })).error?.status, "INVALID_ARGUMENT");
+  });
+});
