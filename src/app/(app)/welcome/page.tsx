@@ -1,7 +1,7 @@
 "use client";
 
 // First day: right after sign-up, three short steps so the dashboard and the For You feed have
-// something in them from the start. 1) what you study and are good at, 2) follow a few projects,
+// something in them from the start. 1) where you live, what you study and are good at, 2) follow a few projects,
 // 3) a look at what's coming up. Every step can be skipped; nothing here is required.
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -18,6 +18,7 @@ import { TITLE_CLASS } from "@/components/page-header";
 import { SearchSelect, SearchMultiSelect } from "@/components/search-select";
 import { ProjectLogo } from "@/components/project-tile";
 import { EventCard } from "@/components/event-card";
+import { PlaceFields } from "@/components/place-fields";
 import { errorText } from "@/lib/errors";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -45,6 +46,8 @@ export default function WelcomePage() {
   // Step 1
   const [major, setMajor] = useState<string>(data.intendedMajor || "");
   const [skills, setSkills] = useState<string[]>(Array.isArray(data.skills) ? data.skills : []);
+  const [country, setCountry] = useState<string>(data.country || "");
+  const [city, setCity] = useState<string>(data.city || "");
   const [saving, setSaving] = useState(false);
 
   // Step 2
@@ -74,7 +77,8 @@ export default function WelcomePage() {
 
   // updateProfile replaces the whole public profile, so everything else is sent back as it is.
   const saveAboutYou = async () => {
-    const unchanged = major === (data.intendedMajor || "") && JSON.stringify(skills) === JSON.stringify(data.skills || []);
+    const unchanged = major === (data.intendedMajor || "") && JSON.stringify(skills) === JSON.stringify(data.skills || [])
+      && country === (data.country || "") && city.trim() === (data.city || "");
     if (unchanged) return setStep(1);
     setSaving(true);
     try {
@@ -88,6 +92,8 @@ export default function WelcomePage() {
         languages: Array.isArray(data.languages) ? data.languages : [],
         externalLinks: data.externalLinks || {},
         isAvailableForProjects: data.isAvailableForProjects !== false,
+        country,
+        city: country ? city : "",
       });
       await reloadUser();
       setStep(1);
@@ -137,7 +143,12 @@ export default function WelcomePage() {
             <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>
               Welcome{firstName ? <>, <span className="text-primary">{firstName}</span></> : ""}
             </h1>
-            <p className="mt-2 max-w-prose text-muted-foreground">Two quick questions, so SUper can suggest projects, people and posts that fit you. You can change them any time on your profile.</p>
+            <p className="mt-2 max-w-prose text-muted-foreground">A few quick questions, so SUper can suggest events, projects, people and posts that fit you. You can change them any time on your profile.</p>
+          </div>
+          <div className="space-y-2">
+            <p className="text-sm font-semibold">Where do you live?</p>
+            <PlaceFields idPrefix="welcome" country={country} city={city} onCountry={setCountry} onCity={setCity} />
+            <p className="text-xs text-muted-foreground">Only you can see this. Events near you show first.</p>
           </div>
           <div className="space-y-2">
             <label htmlFor="welcome-major" className="block text-sm font-semibold">What do you want to study?</label>

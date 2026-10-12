@@ -57,13 +57,20 @@ export default function EventsPage() {
   const [onlineEvents, setOnlineEvents] = useState<EventDoc[] | null>(null);
   const countries = useMemo(countryOptions, []);
 
+  // The last place picked in this browser; before any, the student's own country (city: all cities).
+  const myCountry: string = user?.userData?.country || "";
+  const myCity: string = user?.userData?.city || "";
   useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(PLACE_KEY) || "{}");
-      if (typeof saved.place === "string") setPlace(saved.place);
-      if (typeof saved.city === "string") setCity(saved.city);
-    } catch { /* no saved filter */ }
-  }, []);
+    let saved: { place?: unknown; city?: unknown } | null = null;
+    try { saved = JSON.parse(localStorage.getItem(PLACE_KEY) || "null"); } catch { /* no saved filter */ }
+    if (saved && typeof saved.place === "string") {
+      setPlace(saved.place);
+      setCity(typeof saved.city === "string" ? saved.city : "");
+    } else if (myCountry) {
+      setPlace(myCountry);
+      setCity("");
+    }
+  }, [myCountry]);
   const choosePlace = (nextPlace: string, nextCity = "") => {
     setPlace(nextPlace);
     setCity(nextCity);
@@ -128,7 +135,7 @@ export default function EventsPage() {
   const filtered = ofCategory(placed || []);
   const tickets = ofCategory(events || []).filter(e => myEventIds.has(e.id));
   // The cities with events in the picked country (and a remembered one, so it stays selectable).
-  const cities = [...new Set([...(countryEvents || []).map(e => e.city as string), city].filter(Boolean))].sort();
+  const cities = [...new Set([...(countryEvents || []).map(e => e.city as string), city, place === myCountry ? myCity : ""].filter(Boolean))].sort();
   const placeLabel = place === ONLINE ? "online" : place ? `in ${city || countryName(place)}` : "";
 
   // The soonest event this week you don't have a ticket for leads the page.

@@ -3932,11 +3932,15 @@ interface EventInput {
   tags: string[]; startMs: number; endMs: number; capacity: number | null;
 }
 
-// An in-person event's country (ISO 3166 alpha-2, e.g. "UZ") and city, for the Events location filter.
-// Optional, so older clients still save. City is tidied ("  new   york " -> "New York") so the same
-// city typed twice groups as one.
+// A country (ISO 3166 alpha-2, e.g. "UZ") and city: where an in-person event happens, and where a
+// student lives. Both optional, so older clients still save. City is tidied ("  new   york " ->
+// "New York") so the same city typed twice matches.
 function parseEventPlace(data: Record<string, unknown>, locationType: string) {
   if (locationType === 'Virtual') return { country: null, city: null };
+  return parsePlace(data);
+}
+
+function parsePlace(data: Record<string, unknown>) {
   const country = requireString(data?.country, 'country', 2, false).toUpperCase();
   if (country && !/^[A-Z]{2}$/.test(country)) throw new functions.https.HttpsError('invalid-argument', 'Invalid country.');
   const city = requireString(data?.city, 'city', 80, false).trim().replace(/\s+/g, ' ')
@@ -4201,13 +4205,21 @@ export const updateProfile = functions.https.onCall(reported('updateProfile', as
     throw new functions.https.HttpsError('invalid-argument', 'Invalid avatar.');
   }
 
+  // Where the student lives (optional; sent only by forms that ask). Private: on /private/account,
+  // seen by the student and admins only, and used to show events near them first.
+  const place = data?.country !== undefined || data?.city !== undefined ? parsePlace(data) : null;
+
   await screenText([fullName, bio, intendedMajor, dreamUniversity, ...skills, ...languages]);
   await screenText(Object.values(externalLinks), { allowContacts: true, classify: false });
+  if (place?.city) await screenText([place.city], { classify: false });
 
-  await db.collection('users').doc(uid).update({
-    fullName, bio, intendedMajor, dreamUniversity, skills, languages, avatarUrl,
-    externalLinks, isAvailableForProjects,
-  });
+  await Promise.all([
+    db.collection('users').doc(uid).update({
+      fullName, bio, intendedMajor, dreamUniversity, skills, languages, avatarUrl,
+      externalLinks, isAvailableForProjects,
+    }),
+    place ? db.doc(`users/${uid}/private/account`).set(place, { merge: true }) : null,
+  ]);
   return { success: true };
 }));
 
