@@ -150,6 +150,7 @@ const post = (id, fields) => db.doc(`posts/${id}`).set({
   authorType: "User", authorLeaderOf: null, linkedProjectId: null, linkedReportId: null, title: "", tags: [], media: [],
   upvotes: 0, downvotes: 0, flagCount: 0, commentCount: 0, trendingScore: 0, isDeleted: false, isQuarantined: false,
   quarantineReason: null, moderationScores: null, collabStatus: null, applicantCount: null, expiresAt: null, ...fields,
+  score: (fields.upvotes || 0) - (fields.downvotes || 0),
 });
 await post("welcome", { postType: "SUgram", topicId: "exams", topicName: "SAT & exams", authorId: "alice", authorName: "Alice Karimova", authorLeaderOf: "Robotics Club",
   title: "IELTS this spring?", content: "Who else is preparing for the IELTS this spring? Tips welcome! @bob.t", tags: ["IELTS"], upvotes: 4, trendingScore: 1.2, createdAt: ts(now - 3 * HOUR) });

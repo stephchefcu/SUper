@@ -234,6 +234,18 @@ async function requireLeaderOrAdmin(projectId: string, context: functions.https.
   return uid;
 }
 
+// Insights: the caller (checked alongside the first read) must lead the project or be a SuperAdmin.
+async function requireInsightsAccess(projectId: string, uid: string, context: functions.https.CallableContext) {
+  await Promise.all([
+    context.auth?.token.role === 'SuperAdmin' ? null : requireLeader(projectId, uid),
+    enforceRateLimit(uid, 'insights'),
+  ]);
+}
+
+// Insights are opened now and then, so a cold start (several seconds) was most of their load time.
+// One warm instance each keeps them quick for Leaders; the reads below run in parallel.
+const INSIGHTS_RUNTIME = { minInstances: 1 } as const;
+
 function topCounts(values: string[], limit: number) {
   const counts = new Map<string, number>();
   for (const raw of values) {
@@ -257,20 +269,41 @@ async function checkedInSets(eventIds: string[]): Promise<Map<string, Set<string
   return sets;
 }
 
-export const getEventInsights = functions.https.onCall(reported('getEventInsights', async (data, context) => {
+export const getEventInsights = functions.runWith(INSIGHTS_RUNTIME).https.onCall(reported('getEventInsights', async (data, context) => {
   const eventId = requireString(data?.eventId, 'eventId', 128);
-  const eventSnap = await db.collection('events').doc(eventId).get();
+  const eventRef = db.collection('events').doc(eventId);
+  const [eventSnap, uid] = await Promise.all([eventRef.get(), requireActiveCaller(context)]);
   if (!eventSnap.exists) throw new functions.https.HttpsError('not-found', 'Event not found.');
   const event = eventSnap.data() || {};
-  const caller = await requireLeaderOrAdmin(event.projectId, context);
-  await enforceRateLimit(caller, 'insights');
+  await requireInsightsAccess(event.projectId, uid, context);
 
   const startMs = millis(event.startDateTime) ?? Date.now();
   const endMs = millis(event.endDateTime) ?? startMs;
   const publishedMs = millis(event.approvedAt) ?? millis(event.createdAt);
 
-  const attendees = (await eventSnap.ref.collection('attendees').get()).docs
-    .map((d) => ({ uid: d.id, ...(d.data() as { status?: string; joinedAt?: unknown; checkedInAt?: unknown; promotedFromWaitlist?: boolean }) }));
+  // Everything below is independent, so it is read in parallel.
+  const attendeesP = eventRef.collection('attendees').get().then((snap) => snap.docs
+    .map((d) => ({ uid: d.id, ...(d.data() as { status?: string; joinedAt?: unknown; checkedInAt?: unknown; promotedFromWaitlist?: boolean }) })));
+  // Returning: checked in at an earlier event of the same project (last 20).
+  const checkedInBeforeP = db.collection('events')
+    .where('projectId', '==', event.projectId)
+    .where('startDateTime', '<', Timestamp.fromMillis(startMs))
+    .orderBy('startDateTime', 'desc').limit(20).select().get()
+    .then(async (earlier) => {
+      const before = new Set<string>();
+      for (const set of (await checkedInSets(earlier.docs.map((d) => d.id))).values()) set.forEach((u) => before.add(u));
+      return before;
+    });
+  const [attendees, before, ratingSnap, moments, newFollowers] = await Promise.all([
+    attendeesP,
+    checkedInBeforeP,
+    eventRef.collection('ratings').get(),
+    db.collection('posts').where('tags', 'array-contains', eventId).where('isDeleted', '==', false).count().get(),
+    db.collection(`projects/${event.projectId}/followers`)
+      .where('createdAt', '>=', Timestamp.fromMillis(startMs))
+      .where('createdAt', '<', Timestamp.fromMillis(endMs + 7 * DAY)).count().get(),
+  ]);
+
   const seated = attendees.filter((a) => a.status === 'Registered' || a.status === 'CheckedIn');
   const came = attendees.filter((a) => a.status === 'CheckedIn');
   const capacity = typeof event.capacity === 'number' && event.capacity > 0 ? event.capacity : null;
@@ -280,23 +313,15 @@ export const getEventInsights = functions.https.onCall(reported('getEventInsight
   const checkIns = came.map((a) => millis(a.checkedInAt)).filter((m): m is number => m !== null).sort((a, b) => a - b);
   const filledAtMs = capacity && joins.length >= capacity ? joins[capacity - 1] : null;
 
-  // Audience: who came once check-in has been used, otherwise who is registered.
+  // Audience: who came once check-in has been used, otherwise who is registered. Its profiles are
+  // read once and also give the CSV's names (the CSV lists only people who were checked in).
   const audience = came.length > 0 ? came : seated;
-  const profiles = audience.length
-    ? (await db.getAll(...audience.map((a) => db.collection('users').doc(a.uid)))).map((p) => p.data() || {})
-    : [];
-
-  // Returning: checked in at an earlier event of the same project (last 20).
-  const earlier = await db.collection('events')
-    .where('projectId', '==', event.projectId)
-    .where('startDateTime', '<', Timestamp.fromMillis(startMs))
-    .orderBy('startDateTime', 'desc').limit(20).select().get();
-  const before = new Set<string>();
-  for (const set of (await checkedInSets(earlier.docs.map((d) => d.id))).values()) set.forEach((u) => before.add(u));
+  const profileSnaps = audience.length ? await db.getAll(...audience.map((a) => db.collection('users').doc(a.uid))) : [];
+  const profiles = profileSnaps.map((p) => p.data() || {});
   const returning = audience.filter((a) => before.has(a.uid)).length;
 
   // Ratings: no names, nothing until RATING_MIN_SHOWN people have rated, comments dated by day only.
-  const ratingDocs = (await eventSnap.ref.collection('ratings').get()).docs.map((d) => d.data());
+  const ratingDocs = ratingSnap.docs.map((d) => d.data());
   const ratingCount = ratingDocs.length;
   const ratings = ratingCount >= RATING_MIN_SHOWN
     ? {
@@ -311,20 +336,10 @@ export const getEventInsights = functions.https.onCall(reported('getEventInsight
     }
     : { count: ratingCount, minimum: RATING_MIN_SHOWN };
 
-  const [moments, newFollowers] = await Promise.all([
-    db.collection('posts').where('tags', 'array-contains', eventId).where('isDeleted', '==', false).count().get(),
-    db.collection(`projects/${event.projectId}/followers`)
-      .where('createdAt', '>=', Timestamp.fromMillis(startMs))
-      .where('createdAt', '<', Timestamp.fromMillis(endMs + 7 * DAY)).count().get(),
-  ]);
-
-  // CSV: only people who were checked in.
-  const cameProfiles = came.length
-    ? await db.getAll(...came.map((a) => db.collection('users').doc(a.uid)))
-    : [];
+  // CSV: only people who were checked in (the audience, whenever anyone was).
   const checkedInList = came.map((a, i) => ({
-    name: cameProfiles[i]?.data()?.fullName || 'Student',
-    username: cameProfiles[i]?.data()?.username || '',
+    name: profiles[i]?.fullName || 'Student',
+    username: profiles[i]?.username || '',
     checkedInAt: millis(a.checkedInAt),
   })).sort((a, b) => (a.checkedInAt ?? 0) - (b.checkedInAt ?? 0));
 
@@ -353,11 +368,11 @@ export const getEventInsights = functions.https.onCall(reported('getEventInsight
   };
 }));
 
-export const getProjectInsights = functions.https.onCall(reported('getProjectInsights', async (data, context) => {
+export const getProjectInsights = functions.runWith(INSIGHTS_RUNTIME).https.onCall(reported('getProjectInsights', async (data, context) => {
   const projectId = requireString(data?.projectId, 'projectId', 128);
-  const projectSnap = await db.collection('projects').doc(projectId).get();
+  const [projectSnap, uid] = await Promise.all([db.collection('projects').doc(projectId).get(), requireActiveCaller(context)]);
   if (!projectSnap.exists) throw new functions.https.HttpsError('not-found', 'Project not found.');
-  await enforceRateLimit(await requireLeaderOrAdmin(projectId, context), 'insights');
+  await requireInsightsAccess(projectId, uid, context);
   const project = projectSnap.data() || {};
 
   const eventsSnap = await db.collection('events').where('projectId', '==', projectId)
@@ -1337,9 +1352,11 @@ export const onPostVote = functions.firestore
     if (newValue === 1) upvotesDelta += 1;
     if (newValue === -1) downvotesDelta += 1;
 
+    // score (upvotes minus downvotes) is what SUgram's Top sort orders by.
     return postRef.update({
       upvotes: FieldValue.increment(upvotesDelta),
       downvotes: FieldValue.increment(downvotesDelta),
+      score: FieldValue.increment(upvotesDelta - downvotesDelta),
     });
   }));
 
@@ -3360,6 +3377,7 @@ export const createPost = functions.runWith(INTERACTIVE_AI).https.onCall(reporte
     media,
     upvotes: 0,
     downvotes: 0,
+    score: 0,
     flagCount: 0,
     commentCount: 0,
     trendingScore: 0,

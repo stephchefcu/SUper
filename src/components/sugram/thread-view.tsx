@@ -15,7 +15,7 @@ import { BackLink, PageMessage, TITLE_CLASS } from "@/components/page-header";
 import { FilterChips } from "@/components/category-filter";
 import { confirmAction } from "@/components/app-dialogs";
 import { MentionText, PostHeader, PostUpdateContext, type PostData } from "@/components/community/feed";
-import { UpvoteButton, toggleThreadUpvote } from "@/components/sugram/thread-list";
+import { VoteControl, netScore, votePost } from "@/components/vote-control";
 import { errorText } from "@/lib/errors";
 import { timeAgo } from "@/lib/time";
 import type { AnyDoc } from "@/lib/types";
@@ -35,7 +35,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
         const data = snap.data();
         if (!snap.exists() || !data || data.isDeleted) return setThread(null);
         const vote = user ? await getDoc(doc(db, `posts/${threadId}/votes`, user.uid)).catch(() => null) : null;
-        setThread({ id: snap.id, ...data, myVote: vote?.data()?.value === 1 ? 1 : 0 });
+        setThread({ id: snap.id, ...data, myVote: vote?.data()?.value || 0 });
       })
       .catch(() => setThread(null));
   }, [threadId, user]);
@@ -67,8 +67,8 @@ export function ThreadView({ threadId }: { threadId: string }) {
             <div className="max-w-md overflow-hidden rounded-2xl"><MediaCarousel media={thread.media} sizes="448px" /></div>
           )}
           <div className="flex items-center gap-2">
-            <UpvoteButton count={thread.upvotes || 0} voted={thread.myVote === 1}
-              onClick={() => (user ? toggleThreadUpvote(user.uid, thread, update) : toast.error("Sign in first."))} />
+            <VoteControl score={netScore(thread)} myVote={thread.myVote || 0}
+              onVote={(v) => (user ? votePost(user.uid, thread, v, update) : toast.error("Sign in first."))} />
             <span className="inline-flex items-center gap-1.5 px-2 text-sm font-medium text-muted-foreground">
               <MessageSquare className="size-4" /> {thread.commentCount || 0}
             </span>
@@ -91,7 +91,7 @@ function Replies({ thread }: { thread: PostData }) {
   const [replyingTo, setReplyingTo] = useState<string | null>(null); // a comment id, or "thread"
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [myVotes, setMyVotes] = useState<Record<string, number>>({});
-  // This viewer's vote change, shown until the server count catches up (base = the count it was made on).
+  // This viewer's vote change, shown until the server counts catch up (base = the score it was made on).
   const [voteShift, setVoteShift] = useState<Record<string, { base: number; delta: number }>>({});
 
   useEffect(() => {
@@ -110,7 +110,7 @@ function Replies({ thread }: { thread: PostData }) {
     return () => { unsubVisible(); unsubOwn(); };
   }, [thread.id, user]);
 
-  // The viewer's own upvotes on the replies on screen (read once per reply).
+  // The viewer's own votes on the replies on screen (read once per reply).
   useEffect(() => {
     if (!user || !comments) return;
     const missing = comments.filter((c) => !(c.id in myVotes));
@@ -118,14 +118,14 @@ function Replies({ thread }: { thread: PostData }) {
     Promise.all(missing.map((c) => getDoc(doc(db, `posts/${thread.id}/comments/${c.id}/votes`, user.uid)).catch(() => null)))
       .then((snaps) => setMyVotes((v) => {
         const next = { ...v };
-        missing.forEach((c, i) => { next[c.id] = snaps[i]?.data()?.value === 1 ? 1 : 0; });
+        missing.forEach((c, i) => { next[c.id] = snaps[i]?.data()?.value || 0; });
         return next;
       }));
   }, [comments, user, thread.id, myVotes]);
 
-  const upvotes = (c: AnyDoc) => {
+  const score = (c: AnyDoc) => {
     const shift = voteShift[c.id];
-    return (c.upvotes || 0) + (shift && shift.base === (c.upvotes || 0) ? shift.delta : 0);
+    return netScore(c) + (shift && shift.base === netScore(c) ? shift.delta : 0);
   };
 
   const tree = useMemo(() => {
@@ -138,23 +138,23 @@ function Replies({ thread }: { thread: PostData }) {
     }
     const ms = (c: AnyDoc) => c.createdAt?.toMillis?.() ?? Date.now();
     const order = (list: Reply[]) => {
-      list.sort((a, b) => sort === "new" ? ms(b) - ms(a) : (b.upvotes || 0) - (a.upvotes || 0) || ms(a) - ms(b));
+      list.sort((a, b) => sort === "new" ? ms(b) - ms(a) : netScore(b) - netScore(a) || ms(a) - ms(b));
       list.forEach((c) => order(c.children));
     };
     order(roots);
     return roots;
   }, [comments, sort]);
 
-  const vote = async (c: AnyDoc) => {
+  const vote = async (c: AnyDoc, value: 1 | -1) => {
     if (!user) return toast.error("Sign in to vote.");
     const current = myVotes[c.id] || 0;
-    const next = current === 1 ? 0 : 1;
+    const next = current === value ? 0 : value;
     setMyVotes((v) => ({ ...v, [c.id]: next }));
-    setVoteShift((s) => ({ ...s, [c.id]: { base: c.upvotes || 0, delta: next === 1 ? 1 : current === 1 ? -1 : 0 } }));
+    setVoteShift((s) => ({ ...s, [c.id]: { base: netScore(c), delta: next - current } }));
     const ref = doc(db, `posts/${thread.id}/comments/${c.id}/votes`, user.uid);
     try {
       if (next === 0) await deleteDoc(ref);
-      else await setDoc(ref, { userId: user.uid, value: 1, createdAt: serverTimestamp() });
+      else await setDoc(ref, { userId: user.uid, value: next, createdAt: serverTimestamp() });
     } catch {
       setMyVotes((v) => ({ ...v, [c.id]: current }));
       setVoteShift((s) => { const n = { ...s }; delete n[c.id]; return n; });
@@ -207,7 +207,7 @@ function Replies({ thread }: { thread: PostData }) {
                 <p className="mt-1 text-[15px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"><MentionText text={c.content} /></p>
                 {c.isQuarantined && <p className="mt-1 text-xs font-semibold text-primary">Pending safety review. Only you can see this.</p>}
                 <div className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-muted-foreground">
-                  <UpvoteButton size="sm" count={upvotes(c)} voted={myVotes[c.id] === 1} onClick={() => vote(c)} />
+                  <VoteControl size="sm" score={score(c)} myVote={myVotes[c.id] || 0} onVote={(v) => vote(c, v)} />
                   <button type="button" onClick={() => setReplyingTo(replyingTo === c.id ? null : c.id)} className="rounded-full px-2 py-1.5 hover:bg-secondary hover:text-foreground">Reply</button>
                   {c.children.length > 0 && (
                     <button type="button" onClick={() => toggle(c.id)} className="inline-flex items-center gap-1 rounded-full px-2 py-1.5 hover:bg-secondary hover:text-foreground">

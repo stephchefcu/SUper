@@ -7,13 +7,13 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { MessageSquare, Heart, Clock, MoreHorizontal, ArrowBigUp, PenSquare, Share2, Send, Users, Flag, UserPlus, ImageIcon, Plus } from "lucide-react";
+import { MessageSquare, Clock, MoreHorizontal, PenSquare, Share2, Send, Users, Flag, UserPlus, ImageIcon, Plus } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PersonAvatar } from "@/components/person-avatar";
 import { ProjectLogo } from "@/components/project-tile";
 import { FilterChips } from "@/components/category-filter";
 import { timeAgo } from "@/lib/time";
-import { type DocumentData, collection, collectionGroup, query, orderBy, onSnapshot, doc, setDoc, serverTimestamp, limit, startAfter, QueryDocumentSnapshot, getDocs, where, getDoc, writeBatch, documentId, deleteDoc } from "firebase/firestore";
+import { type DocumentData, collection, collectionGroup, query, orderBy, onSnapshot, doc, limit, startAfter, QueryDocumentSnapshot, getDocs, where, getDoc, documentId } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
@@ -97,25 +97,13 @@ export function CommunityFeed() {
         pageFull = snap.docs.length === 20;
       }
 
-      // Posts show right away; the student's own votes (one read per post, in parallel) fill in after.
-      const withoutVotes = newPosts.map(p => ({ ...p, myVote: 0 }));
       if (isNextPage) {
         // Scores shift between page loads, so the same post can come back: de-duplicate by id.
-        setPosts(prev => [...prev, ...withoutVotes.filter(p => !prev.some(x => x.id === p.id))]);
+        setPosts(prev => [...prev, ...newPosts.filter(p => !prev.some(x => x.id === p.id))]);
       } else {
-        setPosts(withoutVotes);
+        setPosts(newPosts);
       }
       setHasMore(pageFull);
-      setLoading(false);
-
-      if (user && newPosts.length > 0) {
-        const votes = await Promise.all(newPosts.map(async (p) => {
-          const vSnap = await getDoc(doc(db, `posts/${p.id}/votes`, user.uid));
-          return [p.id, vSnap.exists() ? vSnap.data().value : 0] as const;
-        }));
-        const byId = new Map(votes.filter(([, v]) => v));
-        if (byId.size) setPosts(prev => prev.map(p => byId.has(p.id) ? { ...p, myVote: byId.get(p.id) } : p));
-      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -146,48 +134,6 @@ export function CommunityFeed() {
     observer.observe(target);
     return () => observer.unobserve(target);
   }, [fetchPosts, hasMore, loading]);
-
-  const voting = useRef(new Set<string>());
-  const handleVote = async (postId: string, delta: number) => {
-    if (!user) return toast.error("Sign in first.");
-    const post = posts.find(p => p.id === postId);
-    if (!post || voting.current.has(postId)) return;
-    voting.current.add(postId);
-
-    const currentVote = post.myVote || 0;
-    const batch = writeBatch(db);
-    const voteRef = doc(db, `posts/${postId}/votes`, user.uid);
-
-    if (currentVote === delta) {
-      // Removing vote (unlike/un-downvote)
-      const newUpvotes = delta === 1 ? -1 : 0;
-      const newDownvotes = delta === -1 ? -1 : 0;
-
-      setPosts(posts.map(p => p.id === postId ? {
-        ...p, upvotes: (p.upvotes || 0) + newUpvotes, downvotes: (p.downvotes || 0) + newDownvotes, myVote: 0
-      } : p));
-
-      batch.delete(voteRef);
-    } else {
-      // Changing vote or new vote
-      const newUpvotes = delta === 1 ? 1 : (currentVote === 1 ? -1 : 0);
-      const newDownvotes = delta === -1 ? 1 : (currentVote === -1 ? -1 : 0);
-
-      setPosts(posts.map(p => p.id === postId ? {
-        ...p, upvotes: (p.upvotes || 0) + newUpvotes, downvotes: (p.downvotes || 0) + newDownvotes, myVote: delta
-      } : p));
-
-      batch.set(voteRef, { userId: user.uid, value: delta, createdAt: serverTimestamp() });
-    }
-    try {
-      await batch.commit();
-    } catch {
-      setPosts(prev => prev.map(p => p.id === postId ? { ...p, upvotes: post.upvotes, downvotes: post.downvotes, myVote: currentVote } : p));
-      toast.error("Couldn't save your vote. Try again.");
-    } finally {
-      voting.current.delete(postId);
-    }
-  };
 
   const handleFlag = async (postId: string) => {
     if (!user) return toast.error("Sign in first.");
@@ -242,7 +188,7 @@ export function CommunityFeed() {
         <PostUpdateContext.Provider value={updatePost}>
           <div className="divide-y divide-border">
             {posts.map((post) => (
-              <FeedPost key={post.id} post={post} onVote={(d) => handleVote(post.id, d)} onFlag={() => handleFlag(post.id)} />
+              <FeedPost key={post.id} post={post} onFlag={() => handleFlag(post.id)} />
             ))}
           </div>
         </PostUpdateContext.Provider>
@@ -272,13 +218,14 @@ export function CommunityFeed() {
 }
 
 // Subcomponents
-function FeedPost({ post, onVote, onFlag }: { post: PostData, onVote: (d: number) => void, onFlag: () => void }) {
-  if (post.postType === "Moment") return <MomentCard post={post} onVote={onVote} onFlag={onFlag} />;
-  if (post.postType === "Collab") return <CollabCard post={post} onVote={onVote} onFlag={onFlag} />;
+// Community has no votes: posts get comments, "Looking for" gets applications.
+function FeedPost({ post, onFlag }: { post: PostData, onFlag: () => void }) {
+  if (post.postType === "Moment") return <MomentCard post={post} onFlag={onFlag} />;
+  if (post.postType === "Collab") return <CollabCard post={post} onFlag={onFlag} />;
   return null;
 }
 
-function MomentCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: number) => void, onFlag: () => void }) {
+function MomentCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   return (
     <article className="space-y-2.5 py-4 first:pt-0">
       <PostHeader post={post} onFlag={onFlag} />
@@ -288,12 +235,12 @@ function MomentCard({ post, onVote, onFlag }: { post: PostData, onVote: (d: numb
           <MediaCarousel media={post.media} sizes="384px" />
         </div>
       )}
-      <PostActions post={post} onVote={onVote} />
+      <PostActions post={post} />
     </article>
   );
 }
 
-function CollabCard({ post, onFlag }: { post: PostData, onVote: (d: number) => void, onFlag: () => void }) {
+function CollabCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   const { user } = useAuth();
   const [pitch, setPitch] = useState("");
   const [applying, setApplying] = useState(false);
@@ -646,15 +593,9 @@ function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: bo
   );
 }
 
-function PostActions({ post, onVote }: { post: PostData, onVote: (d: number) => void }) {
-  const hasLiked = post.myVote === 1;
-  const likes = post.upvotes || 0;
+function PostActions({ post }: { post: PostData }) {
   return (
     <div className="-ml-2 flex items-center gap-1">
-      <Button variant="ghost" size="sm" aria-label={hasLiked ? "Unlike" : "Like"} aria-pressed={hasLiked} onClick={() => onVote(1)}
-        className={`btn-spring ${hasLiked ? "text-primary hover:text-primary" : "text-muted-foreground hover:text-foreground"}`}>
-        <Heart data-icon="inline-start" className={hasLiked ? "fill-primary" : ""} /> {likes > 0 ? likes : "Like"}
-      </Button>
       <SinglePostModal post={post}>
         <Button variant="ghost" size="sm" aria-label="Comments" className="text-muted-foreground hover:text-foreground">
           <MessageSquare data-icon="inline-start" /> {post.commentCount ? post.commentCount : "Comment"}
@@ -669,7 +610,7 @@ function PostActions({ post, onVote }: { post: PostData, onVote: (d: number) => 
 }
 
 // Thread Modal
-function SinglePostModal({ post, children, defaultOpen = false, onVote }: { post: PostData, children?: React.ReactNode, defaultOpen?: boolean, onVote?: (d: number) => void }) {
+function SinglePostModal({ post, children, defaultOpen = false }: { post: PostData, children?: React.ReactNode, defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   const [comments, setComments] = useState<AnyDoc[]>([]);
   const [commentText, setCommentText] = useState("");
@@ -680,9 +621,6 @@ function SinglePostModal({ post, children, defaultOpen = false, onVote }: { post
   const [pending, setPending] = useState<AnyDoc[]>([]);
   const sendingRef = useRef(false);
   const [sending, setSending] = useState(false);
-  // The viewer's comment votes: { value } plus the count seen when voting, for an instant update.
-  const [myVotes, setMyVotes] = useState<Record<string, number>>({});
-  const [voteBase, setVoteBase] = useState<Record<string, { up: number; down: number; dUp: number; dDown: number }>>({});
 
   useEffect(() => {
     if (!open) return;
@@ -703,19 +641,6 @@ function SinglePostModal({ post, children, defaultOpen = false, onVote }: { post
       : () => {};
     return () => { unsubVisible(); unsubOwn(); };
   }, [open, post.id, user]);
-
-  // Load the viewer's votes for the comments on screen (once per comment).
-  useEffect(() => {
-    if (!user || !open) return;
-    const missing = comments.filter((c) => !(c.id in myVotes));
-    if (!missing.length) return;
-    Promise.all(missing.map((c) => getDoc(doc(db, `posts/${post.id}/comments/${c.id}/votes`, user.uid)).catch(() => null)))
-      .then((snaps) => setMyVotes((v) => {
-        const next = { ...v };
-        missing.forEach((c, i) => { next[c.id] = snaps[i]?.exists() ? snaps[i]!.data()!.value : 0; });
-        return next;
-      }));
-  }, [comments, user, open, post.id, myVotes]);
 
   // The comment appears at once (marked "Sending…") and the box clears; a second Enter or tap while
   // it's on its way does nothing. If it fails, the text comes back into the box.
@@ -746,33 +671,6 @@ function SinglePostModal({ post, children, defaultOpen = false, onVote }: { post
       setSending(false);
       inputRef.current?.focus();
     }
-  };
-
-  // Same behaviour as post votes: instant, and tapping your vote again removes it.
-  const handleCommentVote = async (c: AnyDoc) => {
-    if (!user) return toast.error("Sign in to vote.");
-    const current = myVotes[c.id] || 0;
-    const next = current === 1 ? 0 : 1;
-    const dUp = (next === 1 ? 1 : 0) - (current === 1 ? 1 : 0);
-    const dDown = current === -1 ? -1 : 0; // an old downvote becomes the upvote
-    setMyVotes((v) => ({ ...v, [c.id]: next }));
-    setVoteBase((b) => ({ ...b, [c.id]: { up: c.upvotes || 0, down: c.downvotes || 0, dUp: (b[c.id]?.up === (c.upvotes || 0) ? b[c.id].dUp : 0) + dUp, dDown: (b[c.id]?.down === (c.downvotes || 0) ? b[c.id].dDown : 0) + dDown } }));
-    try {
-      const voteRef = doc(db, `posts/${post.id}/comments/${c.id}/votes`, user.uid);
-      // onCommentVote applies the change to upvotes/downvotes server-side
-      if (next === 0) await deleteDoc(voteRef);
-      else await setDoc(voteRef, { userId: user.uid, value: next, createdAt: serverTimestamp() });
-    } catch {
-      setMyVotes((v) => ({ ...v, [c.id]: current }));
-      setVoteBase((b) => { const n = { ...b }; delete n[c.id]; return n; });
-      toast.error("Couldn't save your vote. Try again.");
-    }
-  };
-
-  // Shown count: the server's, plus this viewer's change until the server count catches up.
-  const shownUpvotes = (c: AnyDoc) => {
-    const b = voteBase[c.id];
-    return b && b.up === (c.upvotes || 0) ? (c.upvotes || 0) + b.dUp : (c.upvotes || 0);
   };
 
   const handleCommentFlag = async (commentId: string) => {
@@ -809,12 +707,6 @@ function SinglePostModal({ post, children, defaultOpen = false, onVote }: { post
               </div>
             )}
             {post.content && <p className="whitespace-pre-wrap"><MentionText text={post.content} /></p>}
-            {onVote && (
-              <Button variant="ghost" size="sm" aria-label={post.myVote === 1 ? "Unlike" : "Like"} aria-pressed={post.myVote === 1} onClick={() => onVote(1)}
-                className={`-ml-2 btn-spring ${post.myVote === 1 ? "text-primary hover:text-primary" : "text-muted-foreground hover:text-foreground"}`}>
-                <Heart data-icon="inline-start" className={post.myVote === 1 ? "fill-primary" : ""} /> {(post.upvotes || 0) > 0 ? post.upvotes : "Like"}
-              </Button>
-            )}
           </div>
 
           <div className="space-y-4">
@@ -836,12 +728,8 @@ function SinglePostModal({ post, children, defaultOpen = false, onVote }: { post
                   {c._pending ? (
                     <p className="mt-1 ml-2 text-xs font-medium text-muted-foreground">Sending…</p>
                   ) : (
-                  <div className="mt-1 ml-2 flex items-center gap-4 text-xs font-semibold text-muted-foreground">
+                  <div className="mt-1 ml-1 flex items-center gap-3 text-xs font-semibold text-muted-foreground">
                     <button className="hover:text-foreground transition-colors" onClick={() => handleReplyClick(c)}>Reply</button>
-                    <div className="flex items-center gap-1">
-                      <button onClick={() => handleCommentVote(c)} aria-label="Upvote" aria-pressed={myVotes[c.id] === 1} className={`transition-colors hover:text-primary ${myVotes[c.id] === 1 ? "text-primary" : ""}`}><ArrowBigUp className={`w-4 h-4 ${myVotes[c.id] === 1 ? "fill-primary" : ""}`} /></button>
-                      <span className={`tabular-nums ${myVotes[c.id] === 1 ? "text-primary" : ""}`}>{shownUpvotes(c)}</span>
-                    </div>
                     <button onClick={() => handleCommentFlag(c.id)} className="hover:text-destructive transition-colors ml-auto flex items-center gap-1"><Flag className="w-3 h-3" /> Report</button>
                   </div>
                   )}

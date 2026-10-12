@@ -267,9 +267,9 @@ describe("community", () => {
     await assertFails(updateDoc(doc(as(ALICE), "posts", "post1"), { isDeleted: true }));
     await assertFails(deleteDoc(doc(as(ALICE), "posts", "post1")));
   });
-  test("votes: own doc only, upvotes only", async () => {
+  test("votes: own doc only, value must be +1 / -1", async () => {
     await assertSucceeds(setDoc(doc(as(BOB), "posts/post1/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
-    await assertFails(setDoc(doc(as(BOB), "posts/post1/votes", BOB), { userId: BOB, value: -1, createdAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(as(BOB), "posts/post1/votes", BOB), { userId: BOB, value: -1, createdAt: serverTimestamp() }));
     await assertFails(setDoc(doc(as(BOB), "posts/post1/votes", BOB), { userId: BOB, value: 50 }));
     await assertFails(setDoc(doc(as(BOB), "posts/post1/votes", ALICE), { userId: ALICE, value: 1 }));
   });

@@ -31,7 +31,7 @@
         { "fieldPath": "isQuarantined", "order": "ASCENDING" },
         { "fieldPath": "postType", "order": "ASCENDING" },
         { "fieldPath": "topicId", "order": "ASCENDING" },
-        { "fieldPath": "upvotes", "order": "DESCENDING" },
+        { "fieldPath": "score", "order": "DESCENDING" },
         { "fieldPath": "createdAt", "order": "DESCENDING" }
       ]
     },
@@ -42,7 +42,7 @@
         { "fieldPath": "isDeleted", "order": "ASCENDING" },
         { "fieldPath": "isQuarantined", "order": "ASCENDING" },
         { "fieldPath": "postType", "order": "ASCENDING" },
-        { "fieldPath": "upvotes", "order": "DESCENDING" },
+        { "fieldPath": "score", "order": "DESCENDING" },
         { "fieldPath": "createdAt", "order": "DESCENDING" }
       ]
     },

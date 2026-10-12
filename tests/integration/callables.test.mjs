@@ -1973,3 +1973,27 @@ describe("SUgram: topics, threads and topic chat", () => {
     assert.ok(reports.docs.every((r) => r.data().status === "ActionTaken"));
   });
 });
+
+describe("votes (posts: upvotes, downvotes and score)", () => {
+  test("changing and taking back a vote keeps upvotes, downvotes and score right", async () => {
+    const postId = id("post");
+    const ref = db.doc(`posts/${postId}`);
+    await ref.set({ authorId: "x", postType: "SUgram", topicId: "general", title: "t", content: "", upvotes: 0, downvotes: 0, score: 0, isDeleted: false, isQuarantined: false });
+    const counts = async () => { const d = (await ref.get()).data(); return `${d.upvotes}/${d.downvotes}/${d.score}`; };
+    const [a, b] = [id("v"), id("v")];
+    await db.doc(`posts/${postId}/votes/${a}`).set({ userId: a, value: 1 });
+    await db.doc(`posts/${postId}/votes/${b}`).set({ userId: b, value: -1 });
+    await eventually(async () => (await counts()) === "1/1/0", { timeoutMs: 30000 });
+    await db.doc(`posts/${postId}/votes/${b}`).set({ userId: b, value: 1 }); // changes their mind
+    await eventually(async () => (await counts()) === "2/0/2", { timeoutMs: 30000 });
+    await db.doc(`posts/${postId}/votes/${a}`).delete(); // takes it back
+    await eventually(async () => (await counts()) === "1/0/1", { timeoutMs: 30000 });
+  });
+
+  test("new posts start with a score of 0", async () => {
+    const token = await createTestUser(id("s"));
+    const res = await call("createPost", { postType: "SUgram", title: "Scored?" }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    assert.equal((await db.doc(`posts/${res.data.postId}`).get()).data().score, 0);
+  });
+});

@@ -45,7 +45,7 @@ function TopicLink({ href, label, color, count, active }: { href: string; label:
 function TopicChip({ href, label, color, active }: { href: string; label: string; color?: string; active: boolean }) {
   return (
     <Link href={href} aria-current={active ? "page" : undefined}
-      className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors ${active ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:text-foreground"}`}>
+      className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors ${active ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}>
       {color && <span className="size-2 rounded-full" style={{ background: color }} />}
       {label}
     </Link>
