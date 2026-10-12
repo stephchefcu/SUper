@@ -30,7 +30,7 @@ function Chip({ label, color, active, onClick }: { label: string; color?: string
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`btn-spring inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors ${active ? "border-foreground bg-foreground text-background" : "border-border bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground"}`}
+      className={`btn-spring inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors ${active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground"}`}
     >
       {color && <span className="size-2 rounded-full" style={{ background: color }} />}
       {label}

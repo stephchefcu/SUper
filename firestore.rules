@@ -180,13 +180,13 @@ service cloud.firestore {
       // Never hard-deleted.
       allow create, update, delete: if false;
 
-      // Votes (upvotes only): the client writes only its own vote doc; onPostVote applies the delta.
+      // Votes (+1 / -1): the client writes only its own vote doc; onPostVote applies the delta.
       match /votes/{userId} {
         allow read: if isSelf(userId);
         allow create, update: if isSelf(userId) && isActive()
           && request.resource.data.keys().hasOnly(['userId', 'value', 'createdAt'])
           && request.resource.data.userId == request.auth.uid
-          && request.resource.data.value == 1;
+          && request.resource.data.value in [1, -1];
         allow delete: if isSelf(userId);
       }
 
@@ -214,7 +214,7 @@ service cloud.firestore {
           allow create, update: if isSelf(userId) && isActive()
             && request.resource.data.keys().hasOnly(['userId', 'value', 'createdAt'])
             && request.resource.data.userId == request.auth.uid
-            && request.resource.data.value == 1;
+            && request.resource.data.value in [1, -1];
           allow delete: if isSelf(userId);
         }
 

@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, startAfter, where, type QueryConstraint, type QueryDocumentSnapshot } from "firebase/firestore";
-import { ArrowBigUp, MessageSquare } from "lucide-react";
+import { collection, doc, getDoc, getDocs, limit, orderBy, query, startAfter, where, type QueryConstraint, type QueryDocumentSnapshot } from "firebase/firestore";
+import { MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
@@ -13,34 +13,9 @@ import { FilterChips } from "@/components/category-filter";
 import { timeAgo } from "@/lib/time";
 import { THREAD_SORTS, topicColor, type ThreadSort, type Topic } from "@/lib/topics";
 import type { PostData } from "@/components/community/feed";
+import { VoteControl, netScore, votePost } from "@/components/vote-control";
 
 const PAGE = 20;
-
-// Upvote a thread or take the upvote back. The count changes at once; onPostVote keeps the real one.
-export async function toggleThreadUpvote(uid: string, post: PostData, update: (changes: Partial<PostData>) => void) {
-  const was = post.myVote === 1;
-  update({ myVote: was ? 0 : 1, upvotes: (post.upvotes || 0) + (was ? -1 : 1) });
-  const ref = doc(db, `posts/${post.id}/votes`, uid);
-  try {
-    if (was) await deleteDoc(ref);
-    else await setDoc(ref, { userId: uid, value: 1, createdAt: serverTimestamp() });
-  } catch {
-    update({ myVote: post.myVote, upvotes: post.upvotes });
-    toast.error("Couldn't save your vote. Try again.");
-  }
-}
-
-// The upvote button and count, Reddit-style, for threads and replies.
-export function UpvoteButton({ count, voted, onClick, size = "md" }: { count: number; voted: boolean; onClick: () => void; size?: "sm" | "md" }) {
-  return (
-    <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onClick(); }}
-      aria-label={voted ? "Remove upvote" : "Upvote"} aria-pressed={voted}
-      className={`btn-spring inline-flex items-center gap-1 rounded-full font-semibold tabular-nums transition-colors ${size === "md" ? "h-9 px-2.5 text-sm" : "h-7 px-1.5 text-xs"} ${voted ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground hover:text-foreground"}`}>
-      <ArrowBigUp className={size === "md" ? "size-5" : "size-4"} fill={voted ? "currentColor" : "none"} />
-      {count}
-    </button>
-  );
-}
 
 /** Threads in one topic, or in every topic (`topic` undefined). */
 export function ThreadList({ topicId, topics, onNewThread }: { topicId?: string; topics?: Topic[] | null; onNewThread?: () => void }) {
@@ -63,7 +38,7 @@ export function ThreadList({ topicId, topics, onNewThread }: { topicId?: string;
       const base: QueryConstraint[] = [where("isDeleted", "==", false), where("isQuarantined", "==", false), where("postType", "==", "SUgram")];
       if (topicId) base.push(where("topicId", "==", topicId));
       const order = (phase: string): QueryConstraint[] => phase === "hot" ? [orderBy("trendingScore", "desc"), orderBy("createdAt", "desc")]
-        : phase === "top" ? [orderBy("upvotes", "desc"), orderBy("createdAt", "desc")]
+        : phase === "top" ? [orderBy("score", "desc"), orderBy("createdAt", "desc")]
         : [orderBy("createdAt", "desc")];
       const page = async () => {
         const { phase, last } = cursor.current;
@@ -87,9 +62,9 @@ export function ThreadList({ topicId, topics, onNewThread }: { topicId?: string;
       });
       setHasMore(more);
       if (user && fresh.length) {
-        const votes = await Promise.all(fresh.map((t) => getDoc(doc(db, `posts/${t.id}/votes`, user.uid)).then((v) => [t.id, v.data()?.value === 1] as const).catch(() => [t.id, false] as const)));
-        const mine = new Set(votes.filter(([, v]) => v).map(([id]) => id));
-        if (mine.size) setThreads((prev) => prev.map((t) => (mine.has(t.id) ? { ...t, myVote: 1 } : t)));
+        const votes = await Promise.all(fresh.map((t) => getDoc(doc(db, `posts/${t.id}/votes`, user.uid)).then((v) => [t.id, v.data()?.value || 0] as const).catch(() => [t.id, 0] as const)));
+        const mine = new Map(votes.filter(([, v]) => v));
+        if (mine.size) setThreads((prev) => prev.map((t) => (mine.has(t.id) ? { ...t, myVote: mine.get(t.id) } : t)));
       }
     } catch (e) {
       console.error(e);
@@ -125,7 +100,7 @@ export function ThreadList({ topicId, topics, onNewThread }: { topicId?: string;
       <ul className="mt-4 divide-y divide-border">
         {threads.map((t) => (
           <ThreadRow key={t.id} thread={t} showTopic={!topicId} topic={topicById(t.topicId)}
-            onUpvote={() => (user ? toggleThreadUpvote(user.uid, t, (c) => update(t.id, c)) : toast.error("Sign in first."))} />
+            onVote={(v) => (user ? votePost(user.uid, t, v, (c) => update(t.id, c)) : toast.error("Sign in first."))} />
         ))}
       </ul>
       {loading && (
@@ -139,14 +114,14 @@ export function ThreadList({ topicId, topics, onNewThread }: { topicId?: string;
   );
 }
 
-function ThreadRow({ thread, showTopic, topic, onUpvote }: { thread: PostData; showTopic: boolean; topic?: Topic; onUpvote: () => void }) {
+function ThreadRow({ thread, showTopic, topic, onVote }: { thread: PostData; showTopic: boolean; topic?: Topic; onVote: (v: 1 | -1) => void }) {
   const router = useRouter();
   const href = `/sugram/thread/${thread.id}`;
   const replies = thread.commentCount || 0;
   return (
     <li className="group flex gap-3 py-4 first:pt-1">
       <div className="pt-0.5">
-        <UpvoteButton count={thread.upvotes || 0} voted={thread.myVote === 1} onClick={onUpvote} />
+        <VoteControl score={netScore(thread)} myVote={thread.myVote || 0} onVote={onVote} />
       </div>
       <div className="min-w-0 flex-1 cursor-pointer" onClick={() => router.push(href)}>
         <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">

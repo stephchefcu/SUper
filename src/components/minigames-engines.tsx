@@ -303,10 +303,9 @@ export function BrainMatchGame({ onGameOver }: GameProps) {
 // Pixel Sprint: an endless runner on a canvas at the display's frame rate. Real jump physics with a
 // small input buffer and "coyote time" (a jump pressed just before landing, or just after running off
 // an edge, still counts), plus one double jump in the air. Obstacles are blocks on the ground and
-// birds at two heights: a low bird must be jumped over, a high one must NOT be jumped into. Coins add
-// 10 points. Every 400 points the world changes color (day, sunset, dusk, night, dawn). Speed rises
-// over time. Score = distance / 10 + coins: at most ~100 points a second at top speed (the server's
-// limit for this game is 110).
+// birds at two heights: a low bird must be jumped over, a high one must NOT be jumped into. Every 400
+// points the world changes color (day, sunset, dusk, night, dawn). Speed rises over time. Score =
+// distance / 10: at most ~90 points a second at top speed (the server's limit for this game is 110).
 const PS = {
   height: 260,
   groundGap: 40,          // from the bottom of the canvas to the ground line
@@ -321,17 +320,16 @@ const PS = {
   jumpBufferMs: 120,
   coyoteMs: 80,
   hitForgiveness: 5,      // px, so a pixel-perfect graze doesn't end the run
-  coinPoints: 10,
   zoneEvery: 400,        // points between color changes
 };
 
 // The worlds the run passes through, in order (then it loops). The runner stays ruby throughout.
 const PS_ZONES = [
-  { name: "Day", skyTop: "#F4F5F7", skyBottom: "#F4F5F7", ground: "#DADDE3", block: "#16181D", bird: "#34489E", text: "#6B7280", coin: "#C98A12", stars: false },
-  { name: "Sunset", skyTop: "#FCE3CF", skyBottom: "#F6B99A", ground: "#D98E6E", block: "#5A2A1C", bird: "#7A2E3A", text: "#7A4A36", coin: "#B7700A", stars: false },
-  { name: "Dusk", skyTop: "#B7A4D9", skyBottom: "#E7B7C8", ground: "#8E7AB5", block: "#2E2147", bird: "#2E2147", text: "#4A3A66", coin: "#F2C14E", stars: false },
-  { name: "Night", skyTop: "#0E1630", skyBottom: "#24305A", ground: "#3A4A7A", block: "#E7ECF7", bird: "#9FB4E8", text: "#B9C3DD", coin: "#F2C14E", stars: true },
-  { name: "Dawn", skyTop: "#FBD3DB", skyBottom: "#FFF2D6", ground: "#E6B7A6", block: "#3A2430", bird: "#6E3B52", text: "#7A5060", coin: "#C98A12", stars: false },
+  { name: "Day", skyTop: "#F4F5F7", skyBottom: "#F4F5F7", ground: "#DADDE3", block: "#16181D", bird: "#34489E", text: "#6B7280", stars: false },
+  { name: "Sunset", skyTop: "#FCE3CF", skyBottom: "#F6B99A", ground: "#D98E6E", block: "#5A2A1C", bird: "#7A2E3A", text: "#7A4A36", stars: false },
+  { name: "Dusk", skyTop: "#B7A4D9", skyBottom: "#E7B7C8", ground: "#8E7AB5", block: "#2E2147", bird: "#2E2147", text: "#4A3A66", stars: false },
+  { name: "Night", skyTop: "#0E1630", skyBottom: "#24305A", ground: "#3A4A7A", block: "#E7ECF7", bird: "#9FB4E8", text: "#B9C3DD", stars: true },
+  { name: "Dawn", skyTop: "#FBD3DB", skyBottom: "#FFF2D6", ground: "#E6B7A6", block: "#3A2430", bird: "#6E3B52", text: "#7A5060", stars: false },
 ];
 
 type PSObstacle = { x: number; w: number; top: number; bottom: number; kind: "block" | "lowBird" | "highBird"; flap: number };
@@ -366,13 +364,10 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
 
     const runner = { y: GROUND - PS.runnerSize, vy: 0, onGround: true, lastGroundAt: 0, squash: 0, airJumps: 0 };
     const obstacles: PSObstacle[] = [];
-    const coins: { x: number; y: number; taken: boolean }[] = [];
-    const popups: { x: number; y: number; born: number }[] = [];
     const pebbles = Array.from({ length: 40 }, () => ({ x: Math.random() * 1600, y: GROUND + 8 + Math.random() * 22, r: Math.random() < 0.3 ? 1.6 : 1 }));
     const stars = Array.from({ length: 50 }, () => ({ x: Math.random() * 1600, y: Math.random() * (GROUND - 40), r: Math.random() < 0.2 ? 1.4 : 0.8 }));
     let speed = PS.startSpeed;
     let distance = 0;
-    let bonus = 0;
     let elapsed = 0;
     let nextGap = 0;
     let dead = false;
@@ -381,7 +376,7 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
     let last = performance.now();
     let zone = 0;
     let zoneChangedAt = -Infinity;
-    const score = () => Math.floor(distance / 10) + bonus;
+    const score = () => Math.floor(distance / 10);
 
     const spawn = () => {
       const roll = Math.random();
@@ -401,8 +396,6 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
       }
       // The gap grows with speed, so there's always room to land and jump again.
       nextGap = speed * (0.55 + Math.random() * 0.6) + 140;
-      // Now and then a coin floats in the gap, at jump height.
-      if (Math.random() < 0.35) coins.push({ x: W + 10 + nextGap / 2, y: GROUND - 70 - Math.random() * 40, taken: false });
     };
 
     const roundRect = (x: number, y: number, w: number, h: number, r: number) => {
@@ -435,18 +428,6 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
         if (p.x > W) continue;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Coins.
-      for (const c of coins) {
-        if (c.taken) continue;
-        ctx.fillStyle = Z.coin;
-        ctx.beginPath();
-        ctx.arc(c.x, c.y, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "rgba(255,255,255,0.55)";
-        ctx.beginPath();
-        ctx.arc(c.x - 2, c.y - 2, 2.2, 0, Math.PI * 2);
         ctx.fill();
       }
       // Obstacles: blocks, and birds with flapping wings.
@@ -486,17 +467,6 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
       ctx.fillStyle = "#fff";
       roundRect(s / 2 - 10, -s + 7, 5, 6, 2); // eye
       ctx.restore();
-      // +10 over collected coins.
-      ctx.font = "700 13px ui-sans-serif, system-ui, sans-serif";
-      ctx.textAlign = "center";
-      for (const p of popups) {
-        const age = (now - p.born) / 600;
-        if (age >= 1) continue;
-        ctx.fillStyle = Z.coin;
-        ctx.globalAlpha = 1 - age;
-        ctx.fillText(`+${PS.coinPoints}`, p.x, p.y - age * 24);
-        ctx.globalAlpha = 1;
-      }
       // Score, and the zone name when it changes.
       ctx.fillStyle = Z.text;
       ctx.font = "600 15px ui-sans-serif, system-ui, sans-serif";
@@ -549,8 +519,6 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
 
         for (const o of obstacles) o.x -= speed * dt;
         while (obstacles.length && obstacles[0].x + obstacles[0].w < -20) obstacles.shift();
-        for (const c of coins) c.x -= speed * dt;
-        while (coins.length && coins[0].x < -20) coins.shift();
         const lastObstacle = obstacles[obstacles.length - 1];
         if (!lastObstacle ? elapsed > 0.6 : W + 10 - (lastObstacle.x + lastObstacle.w) >= nextGap) spawn();
         for (const p of pebbles) { p.x -= speed * dt; if (p.x < -4) p.x += Math.max(W, 800) + 8; }
@@ -559,14 +527,6 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
         const f = PS.hitForgiveness;
         const top = runner.y, bottom = runner.y + PS.runnerSize;
         const left = PS.runnerX, right = PS.runnerX + PS.runnerSize;
-        for (const c of coins) {
-          if (!c.taken && c.x + 7 > left && c.x - 7 < right && c.y + 7 > top && c.y - 7 < bottom) {
-            c.taken = true;
-            bonus += PS.coinPoints;
-            popups.push({ x: c.x, y: c.y - 10, born: now });
-          }
-        }
-        while (popups.length && now - popups[0].born > 600) popups.shift();
         for (const o of obstacles) {
           if (left + f < o.x + o.w && right - f > o.x && bottom - f > o.top && top + f < o.bottom) {
             dead = true;
@@ -607,7 +567,7 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
         <canvas ref={canvasRef} className="block" aria-label="Pixel Sprint game" role="img" />
       </div>
       <p className="mt-4 text-center text-sm text-muted-foreground">
-        Tap, click, Space or ↑ to jump, and again in the air for a double jump. Jump over low birds, run under high ones, grab coins.
+        Tap, click, Space or ↑ to jump, and again in the air for a double jump. Jump over low birds, run under high ones.
       </p>
     </div>
   );

@@ -1,6 +1,6 @@
 // The mini games, with the color and word their cards use (same muted palette as categories).
 export const GAMES = [
-  { id: "pixelsprint", name: "Pixel Sprint", category: "Endless runner", desc: "Jump blocks, dodge birds and collect coins through day and night.", color: "#1B6468", word: "RUN" },
+  { id: "pixelsprint", name: "Pixel Sprint", category: "Endless runner", desc: "Jump blocks and dodge birds through day and night.", color: "#1B6468", word: "RUN" },
   { id: "grid2048", name: "Grid 2048", category: "Logic", desc: "Slide and combine tiles to reach 2048.", color: "#34489E", word: "2048" },
   { id: "wordsprint", name: "WordSprint", category: "Word puzzle", desc: "Guess the daily word, or practice with endless random ones.", color: "#9A5A1A", word: "WORD" },
   { id: "brainmatch", name: "Brain Match", category: "Memory", desc: "Flip cards and find every pair in as few moves as you can.", color: "#5E3F8C", word: "PAIRS" },

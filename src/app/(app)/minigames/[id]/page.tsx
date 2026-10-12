@@ -24,7 +24,7 @@ const GAMES: Record<string, { name: string; howTo: string }> = {
   grid2048: { name: "Grid 2048", howTo: "Slide the tiles with the arrow keys or a swipe. Equal tiles merge." },
   snake: { name: "Retro Snake", howTo: "Eat to grow and score. Go through a wall to come out the other side; just don't bite your tail." },
   brainmatch: { name: "Brain Match", howTo: "Flip two cards at a time and find all 8 pairs, fast and with few misses." },
-  pixelsprint: { name: "Pixel Sprint", howTo: "Tap, Space or ↑ to jump; tap again in the air to jump higher. Jump low birds, stay under high ones, grab coins. The world changes color as you go." },
+  pixelsprint: { name: "Pixel Sprint", howTo: "Tap, Space or ↑ to jump; tap again in the air to jump higher. Jump low birds, stay under high ones. The world changes color as you go." },
   reflextester: { name: "Reflex Tester", howTo: "Tap the moment the box turns green. Five rounds; your average counts." },
 };
 
