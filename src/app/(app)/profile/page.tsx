@@ -161,7 +161,9 @@ export default function ProfilePage() {
       await Promise.all(attendeesSnap.docs.map(async (docSnap) => {
         const eventRef = docSnap.ref.parent.parent;
         if (!eventRef) return;
-        const evDoc = await getDoc(eventRef);
+        // An event that is no longer readable (its project was archived) is skipped, not fatal.
+        const evDoc = await getDoc(eventRef).catch(() => null);
+        if (!evDoc) return;
         const ev = evDoc.data();
         const ended = (ev?.endDateTime?.toMillis?.() ?? 0) < Date.now();
         if (ev && !ended && ev.status !== "Cancelled") {
