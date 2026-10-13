@@ -19,6 +19,7 @@ import {
 import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import { auth, db, functions } from "@/lib/firebase";
 import { httpsCallable } from "firebase/functions";
+import { t } from "@/i18n/translate";
 export interface AppUser {
   uid: string;
   email: string | null;
@@ -56,16 +57,16 @@ function inAppBrowser() {
 export function googleSignInError(err: unknown): string {
   const code = (err as { code?: string })?.code || "";
   if (code === "app/in-app-browser") {
-    return "Google sign-in doesn't work in this app's built-in browser. Open the page in Chrome or Safari, or use your email.";
+    return t("googleErrors.inAppBrowser");
   }
   if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/user-cancelled") {
-    return "Google sign-in was closed before it finished. Try again.";
+    return t("googleErrors.closed");
   }
-  if (code === "auth/popup-blocked") return "Your browser blocked the Google window. Allow pop-ups for this site and try again.";
-  if (code === "auth/network-request-failed") return "No connection. Check your internet and try again.";
-  if (code === "auth/account-exists-with-different-credential") return "This email already has an account. Sign in with your email and password.";
-  if (code === "auth/user-disabled") return "This account has been disabled.";
-  return "Google sign-in didn't work. Try again, or use your email.";
+  if (code === "auth/popup-blocked") return t("googleErrors.popupBlocked");
+  if (code === "auth/network-request-failed") return t("errors.network");
+  if (code === "auth/account-exists-with-different-credential") return t("googleErrors.useEmail");
+  if (code === "auth/user-disabled") return t("googleErrors.disabled");
+  return t("googleErrors.other");
 }
 
 interface AuthContextType {

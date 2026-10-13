@@ -4,6 +4,7 @@ import { MapPin, QrCode, Video } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { categoryStyle } from "@/lib/category-style";
 import { countryName } from "@/lib/countries";
+import { intlLocale, t } from "@/i18n/translate";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type EventLike = { id: string; [key: string]: any };
@@ -16,21 +17,21 @@ export function eventStart(event: EventLike): Date | null {
 export function formatEventWhen(event: EventLike) {
   const d = eventStart(event);
   if (!d) return "Date to be announced";
-  const day = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
-  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const day = d.toLocaleDateString(intlLocale(), { weekday: "short", month: "short", day: "numeric" });
+  const time = d.toLocaleTimeString(intlLocale(), { hour: "numeric", minute: "2-digit" });
   return `${day} · ${time}`;
 }
 
 export function formatTime(d: Date) {
-  return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return d.toLocaleTimeString(intlLocale(), { hour: "numeric", minute: "2-digit" });
 }
 
 // "Room 204, Main Building · Tashkent" (the city only when the address doesn't already name it)
 export function eventPlace(event: EventLike) {
-  if (event.locationType === "Virtual") return "Online";
+  if (event.locationType === "Virtual") return t("events.online");
   const address: string = event.location || "";
   const city: string = event.city || "";
-  if (!address) return city || "Location to be announced";
+  if (!address) return city || t("events.locationTba");
   return city && !address.toLowerCase().includes(city.toLowerCase()) ? `${address} · ${city}` : address;
 }
 
@@ -77,7 +78,7 @@ function DateChip({ date }: { date: Date }) {
   return (
     <div className="absolute top-3 left-3 rounded-xl bg-white px-2.5 py-1.5 text-center leading-none text-foreground shadow-sm">
       <span className="block text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
-        {date.toLocaleDateString(undefined, { weekday: "short" })}
+        {date.toLocaleDateString(intlLocale(), { weekday: "short" })}
       </span>
       <span className="mt-1 block font-brand text-lg font-bold tracking-tight">{date.getDate()}</span>
     </div>
@@ -91,11 +92,11 @@ export function DateBlock({ date, highlight = false }: { date: Date | null; high
       {date ? (
         <>
           <span className={`block text-[10px] font-bold tracking-wider uppercase ${highlight ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
-            {date.toLocaleDateString(undefined, { month: "short" })}
+            {date.toLocaleDateString(intlLocale(), { month: "short" })}
           </span>
           <span className="my-1 block font-brand text-xl font-bold tracking-tight">{date.getDate()}</span>
           <span className={`block text-[10px] font-bold tracking-wider uppercase ${highlight ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
-            {date.toLocaleDateString(undefined, { weekday: "short" })}
+            {date.toLocaleDateString(intlLocale(), { weekday: "short" })}
           </span>
         </>
       ) : (

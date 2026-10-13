@@ -11,10 +11,12 @@ import { functions } from "@/lib/firebase";
 import { normalizeUsername, usernameError } from "@/lib/username";
 import Link from "next/link";
 import { errorText } from "@/lib/errors";
+import { useTranslations } from "next-intl";
 
 export default function ClaimUsernamePage() {
   const { user, reloadUser, gateState, loading: authLoading } = useAuth();
   const router = useRouter();
+  const t = useTranslations("claim");
 
   // Email sign-up claims the username right after creating the account, but the auth listener can
   // land here first. Anyone who already has a username (or isn't signed in) moves on.
@@ -50,18 +52,18 @@ export default function ClaimUsernamePage() {
       // A new account: the first-day setup (what you're into, a few projects to follow).
       window.location.href = "/welcome";
     } catch (err) {
-      setError(errorText(err, "Failed to claim username"));
+      setError(errorText(err, t("failed")));
       setLoading(false);
     }
   };
 
   return (
-    <AuthShell title="Pick your username" subtitle="It's your public handle on SUper and the link to your profile.">
+    <AuthShell title={t("title")} subtitle={t("subtitle")}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <Field label="Username" htmlFor="username" hint={
+        <Field label={t("username")} htmlFor="username" hint={
           error
             ? <p className="text-xs text-destructive">{error}</p>
-            : <p className="text-xs text-muted-foreground">Your profile link: {host || "super"}/@{username.trim().replace(/^@/, "") || "yourname"}</p>
+            : <p className="text-xs text-muted-foreground">{t("link", { link: `${host || "super"}/@${username.trim().replace(/^@/, "") || "yourname"}` })}</p>
         }>
           <div className="relative">
             <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground">@</span>
@@ -72,13 +74,15 @@ export default function ClaimUsernamePage() {
         <label className="flex cursor-pointer items-start gap-2.5 text-sm">
           <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} required className="mt-0.5 size-4 accent-primary" />
           <span>
-            I agree to the <Link href="/terms" target="_blank" className="font-medium text-primary hover:underline">Terms of Service</Link> and{" "}
-            <Link href="/privacy" target="_blank" className="font-medium text-primary hover:underline">Privacy Policy</Link>
+            {t.rich("agree", {
+              terms: (chunks) => <Link href="/terms" target="_blank" className="font-medium text-primary hover:underline">{chunks}</Link>,
+              privacy: (chunks) => <Link href="/privacy" target="_blank" className="font-medium text-primary hover:underline">{chunks}</Link>,
+            })}
           </span>
         </label>
 
         <Button size="lg" type="submit" disabled={loading} loading={loading} className="w-full">
-          {loading ? "Saving…" : "Continue"}
+          {loading ? t("saving") : t("continue")}
         </Button>
       </form>
     </AuthShell>

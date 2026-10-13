@@ -74,6 +74,10 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # English, Uzbek and Russian must have the same keys and keep every placeholder.
+      - name: Translations
+        run: node --test tests/messages.test.mjs
+
       # Placeholder public config: the build only needs the variables to exist. Real values live in
       # the host (apphosting.yaml); the App Check debug token is never set outside a developer's machine.
       - name: Build

@@ -1,5 +1,9 @@
+"use client";
+
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { LanguageSwitcher } from "@/components/language-switcher";
 
 // The SUper wordmark: Unbounded bold, "SU" in ruby. Text only, so it stays sharp at any size.
 export const WORDMARK_CLASS = "font-brand font-bold tracking-[-0.045em]";
@@ -13,11 +17,12 @@ export function Wordmark({ className = "" }: { className?: string }) {
 }
 
 // What SUper is for, as three small covers on the brand panel.
+// The big words on the covers stay English: they're part of the artwork.
 const PREVIEW = [
-  { word: "BUILD", label: "Projects", note: "Start or join one", color: "#1B6468", tilt: "-rotate-[4deg]" },
-  { word: "MEET", label: "Events", note: "QR ticket in one tap", color: "#34489E", tilt: "translate-y-3 rotate-[2deg]" },
-  { word: "PLAY", label: "Games", note: "Weekly leaderboards", color: "#4F6420", tilt: "-rotate-1" },
-];
+  { key: "projects", word: "BUILD", color: "#1B6468", tilt: "-rotate-[4deg]" },
+  { key: "events", word: "MEET", color: "#34489E", tilt: "translate-y-3 rotate-[2deg]" },
+  { key: "games", word: "PLAY", color: "#4F6420", tilt: "-rotate-1" },
+] as const;
 
 // The frame for sign-in, sign-up, password reset and username pages: a ruby brand panel on wide
 // screens with the form on the right; on phones a short ruby header sits above the form.
@@ -27,30 +32,31 @@ export function AuthShell({ title, subtitle, children, footer = true }: {
   children: React.ReactNode;
   footer?: boolean;
 }) {
+  const t = useTranslations("authShell");
   return (
     <div className="flex min-h-screen bg-background">
       <aside className="relative isolate hidden w-1/2 flex-col justify-between overflow-hidden bg-primary p-12 text-primary-foreground lg:flex">
         <span aria-hidden className={`absolute -right-[0.1em] -bottom-[0.24em] -z-10 text-[26rem] leading-none text-white/[0.07] select-none ${WORDMARK_CLASS}`}>SU</span>
-        <Link href="/" aria-label="SUper home" className={`text-[clamp(5rem,9vw,9rem)] leading-[0.9] ${WORDMARK_CLASS}`}>SUper</Link>
+        <Link href="/" aria-label={t("homeAria")} className={`text-[clamp(5rem,9vw,9rem)] leading-[0.9] ${WORDMARK_CLASS}`}>SUper</Link>
         <div className="max-w-md space-y-4">
-          <p className={`text-3xl leading-tight xl:text-4xl ${WORDMARK_CLASS} tracking-[-0.035em]`}>Extracurriculars, reimagined.</p>
-          <p className="text-lg text-white/80">Find projects, join events with a QR ticket, find teammates through Looking for posts and plan your path with MindSpark.</p>
+          <p className={`text-3xl leading-tight xl:text-4xl ${WORDMARK_CLASS} tracking-[-0.035em]`}>{t("tagline")}</p>
+          <p className="text-lg text-white/80">{t("pitch")}</p>
           <div aria-hidden className="flex gap-3 pt-6">
             {PREVIEW.map((p) => (
-              <div key={p.label} className={`w-36 rounded-2xl bg-white p-2 text-foreground shadow-xl shadow-black/20 ${p.tilt}`}>
+              <div key={p.key} className={`w-36 rounded-2xl bg-white p-2 text-foreground shadow-xl shadow-black/20 ${p.tilt}`}>
                 <div className="@container relative aspect-[16/10] overflow-hidden rounded-xl" style={{ background: p.color }}>
                   <span className={`absolute -bottom-[0.22em] -left-[0.04em] text-[26cqw] leading-none text-white/20 ${WORDMARK_CLASS}`}>{p.word}</span>
                 </div>
-                <p className="mt-2 px-1 text-sm leading-tight font-bold">{p.label}</p>
-                <p className="mb-1 px-1 text-xs text-muted-foreground">{p.note}</p>
+                <p className="mt-2 px-1 text-sm leading-tight font-bold">{t(`preview.${p.key}.label`)}</p>
+                <p className="mb-1 px-1 text-xs text-muted-foreground">{t(`preview.${p.key}.note`)}</p>
               </div>
             ))}
           </div>
         </div>
         <p className="text-sm text-white/70">
-          <Link href="/terms" className="hover:text-white">Terms of Service</Link>
+          <Link href="/terms" className="hover:text-white">{t("terms")}</Link>
           {" · "}
-          <Link href="/privacy" className="hover:text-white">Privacy Policy</Link>
+          <Link href="/privacy" className="hover:text-white">{t("privacy")}</Link>
         </p>
       </aside>
 
@@ -58,10 +64,11 @@ export function AuthShell({ title, subtitle, children, footer = true }: {
         {/* Phones: the brand in a short ruby header */}
         <div className="relative isolate overflow-hidden bg-primary px-6 pt-8 pb-7 text-primary-foreground sm:px-12 lg:hidden">
           <span aria-hidden className={`absolute -right-[0.08em] -bottom-[0.3em] -z-10 text-[13rem] leading-none text-white/[0.07] select-none ${WORDMARK_CLASS}`}>SU</span>
-          <Link href="/" aria-label="SUper home" className={`text-5xl leading-none ${WORDMARK_CLASS}`}>SUper</Link>
-          <p className={`mt-3 text-xl leading-tight ${WORDMARK_CLASS} tracking-[-0.03em]`}>Extracurriculars, reimagined.</p>
+          <Link href="/" aria-label={t("homeAria")} className={`text-5xl leading-none ${WORDMARK_CLASS}`}>SUper</Link>
+          <p className={`mt-3 text-xl leading-tight ${WORDMARK_CLASS} tracking-[-0.03em]`}>{t("tagline")}</p>
         </div>
         <div className="mx-auto w-full max-w-sm space-y-7 px-6 py-10 sm:px-0">
+          <LanguageSwitcher variant="inline" />
           <div className="space-y-1.5">
             <h1 className={`text-3xl ${WORDMARK_CLASS} tracking-[-0.035em]`}>{title}</h1>
             {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
@@ -69,9 +76,9 @@ export function AuthShell({ title, subtitle, children, footer = true }: {
           {children}
           {footer && (
             <p className="text-xs text-muted-foreground lg:hidden">
-              <Link href="/terms" className="hover:text-foreground">Terms of Service</Link>
+              <Link href="/terms" className="hover:text-foreground">{t("terms")}</Link>
               {" · "}
-              <Link href="/privacy" className="hover:text-foreground">Privacy Policy</Link>
+              <Link href="/privacy" className="hover:text-foreground">{t("privacy")}</Link>
             </p>
           )}
         </div>
@@ -80,7 +87,8 @@ export function AuthShell({ title, subtitle, children, footer = true }: {
   );
 }
 
-export function GoogleButton({ onClick, disabled, label = "Continue with Google" }: { onClick: () => void; disabled?: boolean; label?: string }) {
+export function GoogleButton({ onClick, disabled, label }: { onClick: () => void; disabled?: boolean; label?: string }) {
+  const t = useTranslations("authShell");
   return (
     <Button type="button" variant="outline" size="lg" onClick={onClick} disabled={disabled} className="w-full">
       <svg aria-hidden viewBox="0 0 24 24" className="size-5" data-icon="inline-start">
@@ -89,16 +97,17 @@ export function GoogleButton({ onClick, disabled, label = "Continue with Google"
         <path fill="#FBBC05" d="M5.84 14.1A6.6 6.6 0 0 1 5.5 12c0-.73.13-1.44.34-2.1V7.06H2.18A11 11 0 0 0 1 12c0 1.78.43 3.45 1.18 4.94l3.66-2.84z" />
         <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z" />
       </svg>
-      {label}
+      {label || t("google")}
     </Button>
   );
 }
 
 export function OrDivider() {
+  const t = useTranslations("authShell");
   return (
     <div className="flex items-center gap-3 text-xs text-muted-foreground">
       <span className="h-px flex-1 bg-border" />
-      or
+      {t("or")}
       <span className="h-px flex-1 bg-border" />
     </div>
   );

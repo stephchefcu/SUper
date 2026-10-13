@@ -7,6 +7,7 @@ import { AlertTriangle, Info, Wrench, X } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { collection, query, getDocs, orderBy, where, limit, doc, updateDoc, Timestamp, arrayUnion } from "firebase/firestore";
 import { useAuth } from "@/components/auth-provider";
+import { t } from "@/i18n/translate";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Announcement = { id: string; [key: string]: any };
@@ -78,11 +79,11 @@ export function SystemAnnouncements() {
               <p className="font-semibold">{a.title}</p>
               <p className="mt-0.5 text-sm text-muted-foreground">{a.message}</p>
               {a.linkUrl && (
-                <Link href={a.linkUrl} className="mt-1 inline-block text-sm font-semibold text-primary hover:underline">Learn more</Link>
+                <Link href={a.linkUrl} className="mt-1 inline-block text-sm font-semibold text-primary hover:underline">{t("common.learnMore")}</Link>
               )}
             </div>
             {a.isDismissible && (
-              <Button onClick={() => dismiss(a.id)} variant="ghost" size="icon-sm" className="-mt-1 -mr-1 text-muted-foreground" aria-label="Dismiss">
+              <Button onClick={() => dismiss(a.id)} variant="ghost" size="icon-sm" className="-mt-1 -mr-1 text-muted-foreground" aria-label={t("common.dismiss")}>
                 <X />
               </Button>
             )}

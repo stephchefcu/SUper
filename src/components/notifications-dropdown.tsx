@@ -8,17 +8,13 @@ import { Bell, Check } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { collection, query, where, orderBy, limit, onSnapshot, doc, updateDoc, writeBatch } from "firebase/firestore";
 import { useRouter } from "next/navigation";
+import { timeAgo } from "@/lib/time";
+import { t } from "@/i18n/translate";
 
+// How long ago, in the app's language ("3h", "Hozir", "2 д").
 function formatTimeAgo(date: { toDate(): Date } | Date | string | number | null | undefined) {
-  if (!date) return "Just now";
-  const now = new Date();
-  const past = typeof date === "object" && "toDate" in date ? date.toDate() : new Date(date);
-  const diffInSeconds = Math.floor((now.getTime() - past.getTime()) / 1000);
-
-  if (diffInSeconds < 60) return "Just now";
-  if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)}m ago`;
-  if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)}h ago`;
-  return `${Math.floor(diffInSeconds / 86400)}d ago`;
+  if (!date) return t("time.justNow");
+  return timeAgo(typeof date === "object" && "toDate" in date ? date.toDate() : new Date(date));
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -73,7 +69,7 @@ export function NotificationsDropdown() {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label="Notifications" className="relative text-muted-foreground hover:text-foreground">
+      <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label={t("notifications.title")} className="relative text-muted-foreground hover:text-foreground">
           <Bell className="h-5 w-5" />
           {unreadCount > 0 && (
             <span className="absolute top-2 right-2 w-2 h-2 bg-primary rounded-full animate-pulse" />
@@ -81,7 +77,7 @@ export function NotificationsDropdown() {
         </Button>} />
       <PopoverContent className="mr-6 w-80 overflow-hidden p-0" align="end">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h4 className="font-bold tracking-tight">Notifications</h4>
+          <h4 className="font-bold tracking-tight">{t("notifications.title")}</h4>
           {unreadCount > 0 && (
              <Button variant="ghost" size="sm" onClick={markAllAsRead} className="h-8 text-xs text-muted-foreground hover:text-foreground">
                <Check className="w-3 h-3 mr-1" /> Mark all read
@@ -91,8 +87,8 @@ export function NotificationsDropdown() {
         <div className="max-h-[60vh] overflow-y-auto">
           {notifications.length === 0 ? (
             <div className="p-8 text-center">
-              <p className="text-sm font-semibold">You&apos;re all caught up</p>
-              <p className="mt-1 text-xs text-muted-foreground">New activity on your posts, events and projects shows up here.</p>
+              <p className="text-sm font-semibold">{t("notifications.empty")}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{t("notifications.emptyHint")}</p>
             </div>
           ) : (
             notifications.map((n) => (

@@ -1,10 +1,12 @@
-// "Just now", "5m", "3h", "2d", then the date: how long ago something happened, short.
+import { intlLocale, t } from "@/i18n/translate";
+
+// "Just now", "5m", "3h", "2d", then the date: how long ago something happened, short (in the app's language).
 export function timeAgo(d?: Date | null) {
   if (!d) return "";
   const s = Math.floor((Date.now() - d.getTime()) / 1000);
-  if (s < 60) return "Just now";
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  if (s < 60) return t("time.justNow");
+  if (s < 3600) return t("time.minutes", { n: Math.floor(s / 60) });
+  if (s < 86400) return t("time.hours", { n: Math.floor(s / 3600) });
+  if (s < 7 * 86400) return t("time.days", { n: Math.floor(s / 86400) });
+  return d.toLocaleDateString(intlLocale(), { day: "numeric", month: "short" });
 }

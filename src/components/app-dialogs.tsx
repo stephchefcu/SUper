@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { t } from "@/i18n/translate";
 
 type ConfirmOptions = {
   title: string;
@@ -41,16 +42,16 @@ function messageFor(el: Field) {
   const v = el.validity;
   const name = fieldName(el);
   if (v.valueMissing) {
-    if (el instanceof HTMLInputElement && el.type === "checkbox") return "Please tick this box to continue.";
-    return name ? `${name} is required.` : "This field is required.";
+    if (el instanceof HTMLInputElement && el.type === "checkbox") return t("validation.tick");
+    return name ? t("validation.requiredNamed", { name }) : t("validation.required");
   }
-  if (v.typeMismatch && el.type === "email") return "Enter a valid email address.";
-  if (v.typeMismatch && el.type === "url") return "Enter a full link, starting with https://";
-  if (v.tooShort) return `Use at least ${(el as HTMLInputElement).minLength} characters.`;
-  if (v.tooLong) return `Use at most ${(el as HTMLInputElement).maxLength} characters.`;
-  if (v.rangeUnderflow || v.rangeOverflow) return `Enter a value between ${(el as HTMLInputElement).min || "…"} and ${(el as HTMLInputElement).max || "…"}.`;
-  if (v.patternMismatch) return el.title || "This doesn't look right.";
-  return "Check this field.";
+  if (v.typeMismatch && el.type === "email") return t("validation.email");
+  if (v.typeMismatch && el.type === "url") return t("validation.url");
+  if (v.tooShort) return t("validation.tooShort", { min: (el as HTMLInputElement).minLength });
+  if (v.tooLong) return t("validation.tooLong", { max: (el as HTMLInputElement).maxLength });
+  if (v.rangeUnderflow || v.rangeOverflow) return t("validation.range", { min: (el as HTMLInputElement).min || "…", max: (el as HTMLInputElement).max || "…" });
+  if (v.patternMismatch) return el.title || t("validation.pattern");
+  return t("validation.check");
 }
 
 // Visible element to outline and focus: hidden inputs (e.g. behind a Select) point at their trigger.
@@ -128,7 +129,7 @@ export function AppDialogs() {
         </DialogHeader>
         <DialogFooter className="-mx-6 -mb-6 px-6 py-4 rounded-b-2xl">
           <Button variant="outline" size="lg" className="px-4" onClick={() => close(false)}>
-            {pending?.cancelLabel || "Cancel"}
+            {pending?.cancelLabel || t("common.cancel")}
           </Button>
           <Button
             size="lg"
@@ -136,7 +137,7 @@ export function AppDialogs() {
             onClick={() => close(true)}
             autoFocus
           >
-            {pending?.confirmLabel || "Confirm"}
+            {pending?.confirmLabel || t("common.confirm")}
           </Button>
         </DialogFooter>
       </DialogContent>

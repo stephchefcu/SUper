@@ -10,10 +10,12 @@ import { useAuth, googleSignInError } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { errorText } from "@/lib/errors";
+import { useTranslations } from "next-intl";
 
 export default function LoginPage() {
   const { signInWithGoogle, googleError, signInWithEmail, user, loading } = useAuth();
   const router = useRouter();
+  const t = useTranslations("login");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -55,11 +57,11 @@ export default function LoginPage() {
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
       if (code === "auth/user-not-found" || code === "auth/wrong-password" || code === "auth/invalid-credential") {
-        setError("Invalid email or password.");
+        setError(t("invalid"));
       } else if (code === "auth/too-many-requests") {
-        setError("Too many failed attempts. Please try again later.");
+        setError(t("tooMany"));
       } else {
-        setError(errorText(err, "Sign-in failed. Try again."));
+        setError(errorText(err, t("failed")));
       }
     } finally {
       setSubmitting(false);
@@ -68,32 +70,32 @@ export default function LoginPage() {
 
   return (
     <AuthShell
-      title="Welcome back"
-      subtitle={<>New to SUper? <Link href="/register" className="font-semibold text-primary hover:underline">Create an account</Link></>}
+      title={t("title")}
+      subtitle={t.rich("newHere", { link: (chunks) => <Link href="/register" className="font-semibold text-primary hover:underline">{chunks}</Link> })}
     >
       <GoogleButton onClick={handleGoogleLogin} disabled={loading || submitting} />
       <OrDivider />
 
       <form onSubmit={handleEmailLogin} className="space-y-4">
-        <Field label="Email" htmlFor="email">
+        <Field label={t("email")} htmlFor="email">
           <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
-        <Field label="Password" htmlFor="password">
+        <Field label={t("password")} htmlFor="password">
           <PasswordInput id="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
 
         <div className="flex items-center justify-between text-sm">
           <label className="flex cursor-pointer items-center gap-2">
             <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-4 accent-primary" />
-            Remember me
+            {t("remember")}
           </label>
-          <Link href="/forgot-password" className="font-medium text-primary hover:underline">Forgot password?</Link>
+          <Link href="/forgot-password" className="font-medium text-primary hover:underline">{t("forgot")}</Link>
         </div>
 
         {error && <p role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{error}</p>}
 
         <Button size="lg" type="submit" disabled={submitting} loading={submitting} className="w-full">
-          {submitting ? "Signing in…" : "Sign in"}
+          {submitting ? t("signingIn") : t("signIn")}
         </Button>
       </form>
     </AuthShell>

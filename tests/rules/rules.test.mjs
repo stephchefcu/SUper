@@ -90,6 +90,12 @@ describe("private account", () => {
     await assertSucceeds(getDoc(doc(as(ALICE), `users/${ALICE}/private/account`)));
     await assertSucceeds(updateDoc(doc(as(ALICE), `users/${ALICE}/private/account`), { notificationPrefs: { mentions: false } }));
   });
+  test("owner can choose the app's language, only a supported one", async () => {
+    await assertSucceeds(updateDoc(doc(as(ALICE), `users/${ALICE}/private/account`), { language: "uz" }));
+    await assertSucceeds(updateDoc(doc(as(ALICE), `users/${ALICE}/private/account`), { language: "ru" }));
+    await assertFails(updateDoc(doc(as(ALICE), `users/${ALICE}/private/account`), { language: "fr" }));
+    await assertFails(updateDoc(doc(as(BOB), `users/${ALICE}/private/account`), { language: "en" }));
+  });
   for (const field of ["role", "dailyAiTokens", "lastTokenReset", "termsVersion", "suspensionReason"]) {
     test(`owner cannot write ${field}`, async () => {
       await assertFails(updateDoc(doc(as(ALICE), `users/${ALICE}/private/account`), { [field]: field === "role" ? "SuperAdmin" : 999 }));
