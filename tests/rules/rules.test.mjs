@@ -444,3 +444,43 @@ describe("storage", () => {
     await assertFails(uploadBytes(ref(st(BOB), `users/${BOB}/avatar_1`), img(10), { contentType: "image/webp" }));
   });
 });
+
+describe("unapproved projects and events stay with their team", () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "projects", "p2"), { name: "Chess", approvalStatus: "Pending", createdAt: Timestamp.now() });
+      await setDoc(doc(db, "projects/p2/members", ALICE), { userId: ALICE, projectId: "p2", role: "Leader" });
+      await setDoc(doc(db, "projects", "p3"), { name: "Old", approvalStatus: "Rejected", createdAt: Timestamp.now() });
+      await setDoc(doc(db, "events", "e2"), { projectId: "p1", title: "Draft", approvalStatus: "Pending", startDateTime: Timestamp.now() });
+      await setDoc(doc(db, "events", "e3"), { projectId: "p1", title: "No", approvalStatus: "Rejected", startDateTime: Timestamp.now() });
+    });
+  });
+
+  test("a project in review: its members and admins read it, other students can't", async () => {
+    await assertSucceeds(getDoc(doc(as(ALICE), "projects", "p2")));
+    await assertSucceeds(getDoc(doc(admin(), "projects", "p2")));
+    await assertFails(getDoc(doc(as(BOB), "projects", "p2")));
+    await assertFails(getDoc(doc(as(BOB), "projects", "p3")));
+    await assertSucceeds(getDoc(doc(as(BOB), "projects", "p1")));
+  });
+  test("project lists must ask for approved ones", async () => {
+    await assertSucceeds(getDocs(query(collection(as(BOB), "projects"), where("approvalStatus", "==", "Approved"))));
+    await assertFails(getDocs(collection(as(BOB), "projects")));
+    await assertSucceeds(getDocs(query(collection(admin(), "projects"), where("approvalStatus", "==", "Pending"))));
+  });
+  test("an event in review or rejected: host Leaders and admins read it, other students can't", async () => {
+    for (const id of ["e2", "e3"]) {
+      await assertSucceeds(getDoc(doc(as(ALICE), "events", id)));
+      await assertSucceeds(getDoc(doc(admin(), "events", id)));
+      await assertFails(getDoc(doc(as(BOB), "events", id)));
+    }
+    await assertSucceeds(getDoc(doc(as(BOB), "events", "e1")));
+  });
+  test("a project page lists all its events for its Leaders, approved ones for everyone else", async () => {
+    await assertSucceeds(getDocs(query(collection(as(ALICE), "events"), where("projectId", "==", "p1"))));
+    await assertSucceeds(getDocs(query(collection(as(BOB), "events"), where("projectId", "==", "p1"), where("approvalStatus", "==", "Approved"))));
+    await assertFails(getDocs(query(collection(as(BOB), "events"), where("projectId", "==", "p1"))));
+    await assertFails(getDocs(collection(as(BOB), "events")));
+  });
+});

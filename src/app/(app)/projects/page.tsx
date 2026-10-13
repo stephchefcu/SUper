@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { CategoryFilter } from "@/components/category-filter";
 import { CoverArt } from "@/components/event-card";
@@ -20,6 +20,8 @@ import { useSettings } from "@/lib/useSettings";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface ProjectDoc { id: string; [key: string]: any }
 
+const PAGE = 24;
+
 export default function ProjectsPage() {
   const { user } = useAuth();
   const [projects, setProjects] = useState<ProjectDoc[]>([]);
@@ -28,21 +30,24 @@ export default function ProjectsPage() {
   const [category, setCategory] = useState("");
   const { settings } = useSettings();
 
+  // Newest first, a page at a time ("Show more" asks for the next page). The category is filtered
+  // in the query, so every project in it can be reached; the search box narrows what's loaded.
+  const [max, setMax] = useState(PAGE);
+  const [hasMore, setHasMore] = useState(false);
+  useEffect(() => setMax(PAGE), [category]);
   useEffect(() => {
-    // Newest first: without an order Firestore returns documents by ID, which looks random, and
-    // oldest-first would push new projects past the limit.
     const q = query(
       collection(db, "projects"),
-      where("approvalStatus", "==", "Approved"), orderBy("createdAt", "desc"), limit(50)
+      where("approvalStatus", "==", "Approved"),
+      ...(category ? [where("category", "==", category)] : []),
+      orderBy("createdAt", "desc"), limit(max + 1)
     );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    return onSnapshot(q, (snapshot) => {
       const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      setProjects(data);
-    });
-
-    return () => unsubscribe();
-  }, []);
+      setHasMore(data.length > max);
+      setProjects(data.slice(0, max));
+    }, (err) => { console.error(err); setProjects([]); setHasMore(false); });
+  }, [category, max]);
 
   useEffect(() => {
     async function fetchMyProjects() {
@@ -70,10 +75,8 @@ export default function ProjectsPage() {
 
   const filteredProjects = projects.filter(p => {
     const needle = search.trim().toLowerCase();
-    const matchesSearch = !needle
+    return !needle
       || [p.name, p.category, toPlainText(p.description)].some(v => String(v || "").toLowerCase().includes(needle));
-    const matchesCat = category ? String(p.category || "").toLowerCase() === category.toLowerCase() : true;
-    return matchesSearch && matchesCat;
   });
 
   return (
@@ -111,6 +114,11 @@ export default function ProjectsPage() {
               {filteredProjects.map((project) => (
                 <ProjectCard key={project.id} project={project} />
               ))}
+            </div>
+          )}
+          {hasMore && (
+            <div className="mt-10 flex justify-center">
+              <Button variant="outline" size="lg" onClick={() => setMax((m) => m + PAGE)}>Show more projects</Button>
             </div>
           )}
         </TabsContent>

@@ -3,12 +3,16 @@ import Image from "next/image";
 // Uploaded images (Firebase Storage, Google avatars) through Next.js image optimization: the server
 // resizes them to the width actually displayed (`sizes`) and serves WebP/AVIF, cached, so a 40px
 // avatar or a feed card doesn't download the full upload. Files on other hosts, and the local
-// Storage emulator, are shown as-is.
-const OPTIMIZED_HOSTS = ["firebasestorage.googleapis.com", "lh3.googleusercontent.com"];
+// Storage emulator, are shown as-is. Only this project's bucket and Google profile photos are
+// optimized (the same patterns as images.remotePatterns in next.config.mjs).
+const BUCKET = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
 
 function optimizable(src: string) {
   try {
-    return OPTIMIZED_HOSTS.includes(new URL(src).hostname);
+    const { hostname, pathname } = new URL(src);
+    if (hostname === "firebasestorage.googleapis.com") return !!BUCKET && pathname.startsWith(`/v0/b/${BUCKET}/o/`);
+    if (hostname === "lh3.googleusercontent.com") return /^\/a-?\//.test(pathname);
+    return false;
   } catch {
     return false;
   }

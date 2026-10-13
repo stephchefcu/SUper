@@ -77,8 +77,12 @@ service cloud.firestore {
     }
 
     // ---------- Projects ----------
+    // Approved projects are public to signed-in students. One in review, rejected or archived only to
+    // its own members and admins, so list queries must filter approvalStatus == 'Approved'.
     match /projects/{projectId} {
-      allow read: if signedIn();
+      allow read: if signedIn()
+        && (resource.data.approvalStatus == 'Approved' || isSuperAdmin()
+            || exists(/databases/$(database)/documents/projects/$(projectId)/members/$(request.auth.uid)));
       // Created by submitProject; changed only by updateProjectSettings / editProject /
       // archiveProject / restoreProject and admin callables.
       allow create, update, delete: if false;
@@ -135,8 +139,12 @@ service cloud.firestore {
     }
 
     // ---------- Events ----------
+    // Approved events are public to signed-in students; one in review or rejected only to the host
+    // project's Leaders and admins (lists filter approvalStatus == 'Approved', or projectId == a
+    // project the caller leads).
     match /events/{eventId} {
-      allow read: if signedIn();
+      allow read: if signedIn()
+        && (resource.data.approvalStatus == 'Approved' || isSuperAdmin() || isLeaderOf(resource.data.projectId));
       // Created by submitEvent; cancellation (cancelEvent), edits and all counters are server-side.
       allow create, update, delete: if false;
 

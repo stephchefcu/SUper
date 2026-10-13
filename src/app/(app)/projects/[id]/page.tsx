@@ -103,25 +103,30 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
           .filter(m => !m.isDeleted && !m.isSuspended)
           .sort((a, b) => rank(a) - rank(b)));
       } catch (err) {
-        console.error(err);
+        // permission-denied is expected: a project in review is readable only by its members.
+        if ((err as { code?: string }).code !== "permission-denied") console.error(err);
         setLoading(false);
       }
     }
     fetchProject();
+  }, [params.id, user]);
 
-    // Fetch Events
+  // The project's 20 most recent events (latest start first), split below into what's coming up and
+  // what already happened. Leaders also see their events in review or rejected; everyone else can
+  // only list approved ones (the rules allow nothing else).
+  const isLeader = userRole === "Leader";
+  useEffect(() => {
     const eventsQuery = query(
       collection(db, "events"),
       where("projectId", "==", params.id),
-      orderBy("startDateTime", "asc"),
-      limit(5)
+      ...(isLeader ? [] : [where("approvalStatus", "==", "Approved")]),
+      orderBy("startDateTime", "desc"),
+      limit(20)
     );
-    const unsubEvents = onSnapshot(eventsQuery, snap => {
+    return onSnapshot(eventsQuery, snap => {
       setEvents(snap.docs.map(d => ({id: d.id, ...d.data()})));
-    });
-
-    return () => unsubEvents();
-  }, [params.id, user]);
+    }, (err) => { console.error(err); setEvents([]); });
+  }, [params.id, isLeader]);
 
   // Follow Graph: follow a project to see its posts in For You.
   const handleFollow = async () => {
@@ -195,7 +200,11 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
 
   if (loading) return <DetailSkeleton withLogo />;
   if (!project) return <PageMessage>This project doesn&apos;t exist or was removed.</PageMessage>;
-  const visibleEvents = events.filter(ev => ev.status !== "Cancelled" && (ev.approvalStatus === "Approved" || userRole === "Leader"));
+  const now = Date.now();
+  const shownEvents = events.filter(ev => ev.status !== "Cancelled" && (ev.approvalStatus === "Approved" || isLeader));
+  const endMs = (ev: AnyDoc) => ev.endDateTime?.toMillis?.() ?? eventStart(ev)?.getTime() ?? 0;
+  const upcomingEvents = shownEvents.filter(ev => endMs(ev) >= now).reverse(); // soonest first
+  const pastEvents = shownEvents.filter(ev => endMs(ev) < now).slice(0, 3);   // most recent first
   const openRoles: string[] = project.openRoles || [];
   const memberCount: number = project.memberCount || 1;
   const followerCount: number = project.followerCount || 0;
@@ -332,24 +341,20 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
             </section>
           )}
 
-          {visibleEvents.length > 0 && (
+          {upcomingEvents.length > 0 && (
             <section>
-              <h2 className="mb-4 text-lg font-bold tracking-tight">Events</h2>
+              <h2 className="mb-4 text-lg font-bold tracking-tight">Coming up</h2>
               <div className="divide-y divide-border">
-                {visibleEvents.map(ev => {
-                  const start = eventStart(ev);
-                  return (
-                    <Link key={ev.id} href={`/events/${ev.id}`} className="group flex items-center gap-4 py-3.5 first:pt-0">
-                      <DateBlock date={start} highlight={userRole !== "none"} />
-                      <div className="min-w-0 flex-1">
-                        <h3 className="truncate font-semibold transition-colors group-hover:text-primary">{ev.title}</h3>
-                        <p className="truncate text-sm text-muted-foreground">{[start ? formatTime(start) : null, eventPlace(ev)].filter(Boolean).join(" · ")}</p>
-                      </div>
-                      {ev.approvalStatus !== "Approved" && <Badge variant="secondary">{ev.approvalStatus === "Pending" ? "In review" : ev.approvalStatus}</Badge>}
-                      <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-                    </Link>
-                  );
-                })}
+                {upcomingEvents.map(ev => <ProjectEventRow key={ev.id} ev={ev} highlight={userRole !== "none"} />)}
+              </div>
+            </section>
+          )}
+
+          {pastEvents.length > 0 && (
+            <section>
+              <h2 className="mb-4 text-lg font-bold tracking-tight">Past events</h2>
+              <div className="divide-y divide-border">
+                {pastEvents.map(ev => <ProjectEventRow key={ev.id} ev={ev} />)}
               </div>
             </section>
           )}
@@ -418,5 +423,21 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+// One of the project's events: date, title, time and place; Leaders also see one still in review.
+function ProjectEventRow({ ev, highlight = false }: { ev: AnyDoc; highlight?: boolean }) {
+  const start = eventStart(ev);
+  return (
+    <Link href={`/events/${ev.id}`} className="group flex items-center gap-4 py-3.5 first:pt-0">
+      <DateBlock date={start} highlight={highlight} />
+      <div className="min-w-0 flex-1">
+        <h3 className="truncate font-semibold transition-colors group-hover:text-primary">{ev.title}</h3>
+        <p className="truncate text-sm text-muted-foreground">{[start ? formatTime(start) : null, eventPlace(ev)].filter(Boolean).join(" · ")}</p>
+      </div>
+      {ev.approvalStatus !== "Approved" && <Badge variant="secondary">{ev.approvalStatus === "Pending" ? "In review" : ev.approvalStatus}</Badge>}
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+    </Link>
   );
 }
