@@ -54,6 +54,10 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         setEvent(null);
         setMissing(true);
       }
+    }, () => {
+      // Not readable: an event in review or rejected is visible only to the host Leaders.
+      setEvent(null);
+      setMissing(true);
     });
     return () => unsubscribe();
   }, [params.id]);

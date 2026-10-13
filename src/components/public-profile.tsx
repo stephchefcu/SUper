@@ -63,9 +63,10 @@ export function PublicProfile({ uid }: { uid: string }) {
         getDoc(doc(db, "users", user.uid, "following", uid)), // follows made before the prefix
       ]);
       const projects = await Promise.all(memberships.docs.map(async (m) => {
-        const p = await getDoc(doc(db, "projects", m.data().projectId || m.ref.parent.parent!.id));
-        const pd = p.data();
-        return pd && pd.approvalStatus === "Approved" ? { id: p.id, ...pd, role: m.data().role, roleTitle: m.data().roleTitle } : null;
+        // Projects still in review (or archived) are readable only by their members: skipped here.
+        const p = await getDoc(doc(db, "projects", m.data().projectId || m.ref.parent.parent!.id)).catch(() => null);
+        const pd = p?.data();
+        return p && pd && pd.approvalStatus === "Approved" ? { id: p.id, ...pd, role: m.data().role, roleTitle: m.data().roleTitle } : null;
       }));
       if (cancelled) return;
       const visible = projects.filter(Boolean) as Doc[];

@@ -97,7 +97,8 @@ export default function DashboardPage() {
   const ledKey = [...ledIds].sort().join(",");
   useEffect(() => {
     if (!ledKey) { setReportsDue([]); return; }
-    getDocs(query(collection(db, "events"), where("projectId", "in", ledKey.split(",").slice(0, 30)), where("reportStatus", "==", "Due"), limit(10)))
+    getDocs(query(collection(db, "events"), where("projectId", "in", ledKey.split(",").slice(0, 30)), where("approvalStatus", "==", "Approved"),
+      where("reportStatus", "==", "Due"), limit(10)))
       .then((snap) => setReportsDue(snap.docs.map((d) => ({ id: d.id, ...d.data() }))))
       .catch(console.error);
   }, [ledKey]);

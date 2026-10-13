@@ -48,15 +48,16 @@ const nextConfig = {
     // AVIF in the image optimizer.
     formats: ['image/webp'],
     minimumCacheTTL: 60 * 60 * 24 * 30,
+    // Only this project's Storage bucket and Google profile photos, so the optimizer can't be used
+    // to fetch and resize other sites' files (keep in sync with components/storage-image.tsx).
     remotePatterns: [
       {
         protocol: 'https',
         hostname: 'firebasestorage.googleapis.com',
+        pathname: `/v0/b/${process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'unset'}/o/**`,
       },
-      {
-        protocol: 'https',
-        hostname: 'lh3.googleusercontent.com',
-      }
+      { protocol: 'https', hostname: 'lh3.googleusercontent.com', pathname: '/a/**' },
+      { protocol: 'https', hostname: 'lh3.googleusercontent.com', pathname: '/a-/**' },
     ],
   }
 };
