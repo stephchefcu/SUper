@@ -9,6 +9,7 @@ import { functions } from "@/lib/firebase";
 import { httpsCallable } from "firebase/functions";
 import { toast } from "sonner";
 import { useAuth } from "./auth-provider";
+import { t } from "@/i18n/translate";
 
 export function FeedbackModal({ open, onOpenChange }: { open: boolean, onOpenChange: (open: boolean) => void }) {
   const [category, setCategory] = useState("");
@@ -23,7 +24,7 @@ export function FeedbackModal({ open, onOpenChange }: { open: boolean, onOpenCha
     try {
       const submitFeedback = httpsCallable(functions, "submitFeedback");
       await submitFeedback({ category, details, userAgent: navigator.userAgent.slice(0, 500) });
-      toast.success("Thanks for your feedback!");
+      toast.success(t("feedback.thanks"));
       setCategory("");
       setDetails("");
       onOpenChange(false);
@@ -31,8 +32,8 @@ export function FeedbackModal({ open, onOpenChange }: { open: boolean, onOpenCha
     } catch (error: any) {
       console.error("Failed to submit feedback", error);
       toast.error(error?.code === "functions/resource-exhausted"
-        ? "You've sent a lot of feedback today. Try again tomorrow."
-        : "Failed to submit feedback.");
+        ? t("feedback.tooMuch")
+        : t("feedback.failed"));
     } finally {
       setIsSubmitting(false);
     }
@@ -42,28 +43,29 @@ export function FeedbackModal({ open, onOpenChange }: { open: boolean, onOpenCha
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>Send feedback</DialogTitle>
+          <DialogTitle>{t("nav.sendFeedback")}</DialogTitle>
         </DialogHeader>
         
         <div className="space-y-4 py-4">
           <div className="space-y-2">
-            <label className="text-sm font-bold">Category</label>
-            <Select value={category} onValueChange={v => v && setCategory(v)}>
+            <label className="text-sm font-bold">{t("feedback.category")}</label>
+            <Select value={category} onValueChange={v => v && setCategory(v)}
+              items={{ "Bug Report": t("feedback.bug"), "Feature Request": t("feedback.feature"), "General Feedback": t("feedback.general") }}>
               <SelectTrigger>
-                <SelectValue placeholder="Select a category" />
+                <SelectValue placeholder={t("feedback.pickCategory")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="Bug Report">Bug report</SelectItem>
-                <SelectItem value="Feature Request">Feature request</SelectItem>
-                <SelectItem value="General Feedback">General feedback</SelectItem>
+                <SelectItem value="Bug Report">{t("feedback.bug")}</SelectItem>
+                <SelectItem value="Feature Request">{t("feedback.feature")}</SelectItem>
+                <SelectItem value="General Feedback">{t("feedback.general")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           
           <div className="space-y-2">
-            <label className="text-sm font-bold">The details</label>
+            <label className="text-sm font-bold">{t("feedback.details")}</label>
             <Textarea 
-              placeholder="What's on your mind? If reporting a bug, tell us how to reproduce it."
+              placeholder={t("feedback.detailsPlaceholder")}
               value={details}
               onChange={(e) => setDetails(e.target.value)}
               className="min-h-[100px]"
@@ -73,10 +75,10 @@ export function FeedbackModal({ open, onOpenChange }: { open: boolean, onOpenCha
 
         <DialogFooter className="bg-transparent border-none">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button onClick={handleSubmit} disabled={isSubmitting || !category || !details}>
-            {isSubmitting ? "Submitting…" : "Send feedback"}
+            {isSubmitting ? t("feedback.sending") : t("nav.sendFeedback")}
           </Button>
         </DialogFooter>
       </DialogContent>

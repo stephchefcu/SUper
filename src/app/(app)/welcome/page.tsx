@@ -20,11 +20,13 @@ import { ProjectLogo } from "@/components/project-tile";
 import { EventCard } from "@/components/event-card";
 import { PlaceFields } from "@/components/place-fields";
 import { errorText } from "@/lib/errors";
+import { useTranslations } from "next-intl";
+import { LanguageSwitcher } from "@/components/language-switcher";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
 
-const STEPS = ["About you", "Projects", "Events"];
+const STEPS = ["about", "projects", "events"] as const;
 
 // Projects that share words with what you study or your skills come first, then the biggest ones.
 function rankProjects(projects: Doc[], words: Set<string>) {
@@ -40,6 +42,7 @@ export default function WelcomePage() {
   const { user, reloadUser } = useAuth();
   const { settings } = useSettings();
   const router = useRouter();
+  const t = useTranslations("welcome");
   const [step, setStep] = useState(0);
   const data = user?.userData || {};
 
@@ -98,7 +101,7 @@ export default function WelcomePage() {
       await reloadUser();
       setStep(1);
     } catch (e) {
-      toast.error(errorText(e, "Couldn't save that. You can add it later on your profile."));
+      toast.error(errorText(e, t("saveFailed")));
     } finally {
       setSaving(false);
     }
@@ -114,7 +117,7 @@ export default function WelcomePage() {
         return next;
       });
     } catch (e) {
-      toast.error(errorText(e, "Couldn't follow that project. Try again."));
+      toast.error(errorText(e, t("followFailed")));
     } finally {
       setBusy(null);
     }
@@ -125,13 +128,13 @@ export default function WelcomePage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8 pb-12">
       {/* Where you are: three steps */}
-      <ol className="flex items-center gap-2" aria-label="Setup steps">
-        {STEPS.map((label, i) => (
-          <li key={label} className="flex flex-1 items-center gap-2" aria-current={i === step ? "step" : undefined}>
+      <ol className="flex items-center gap-2" aria-label={t("stepsAria")}>
+        {STEPS.map((key, i) => (
+          <li key={key} className="flex flex-1 items-center gap-2" aria-current={i === step ? "step" : undefined}>
             <span className={`flex size-7 shrink-0 items-center justify-center rounded-full font-brand text-xs font-bold ${i < step ? "bg-primary text-primary-foreground" : i === step ? "bg-primary text-primary-foreground ring-4 ring-primary/15" : "bg-secondary text-muted-foreground"}`}>
               {i < step ? <Check className="size-3.5" /> : i + 1}
             </span>
-            <span className={`hidden text-sm font-semibold sm:inline ${i === step ? "text-foreground" : "text-muted-foreground"}`}>{label}</span>
+            <span className={`hidden text-sm font-semibold sm:inline ${i === step ? "text-foreground" : "text-muted-foreground"}`}>{t(`steps.${key}`)}</span>
             {i < STEPS.length - 1 && <span className={`h-0.5 flex-1 rounded-full ${i < step ? "bg-primary" : "bg-border"}`} />}
           </li>
         ))}
@@ -139,29 +142,30 @@ export default function WelcomePage() {
 
       {step === 0 && (
         <section className="space-y-6">
+          <LanguageSwitcher variant="inline" />
           <div>
             <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>
-              Welcome{firstName ? <>, <span className="text-primary">{firstName}</span></> : ""}
+              {firstName ? t.rich("titleNamed", { name: firstName, highlight: (chunks) => <span className="text-primary">{chunks}</span> }) : t("title")}
             </h1>
-            <p className="mt-2 max-w-prose text-muted-foreground">A few quick questions, so SUper can suggest events, projects, people and posts that fit you. You can change them any time on your profile.</p>
+            <p className="mt-2 max-w-prose text-muted-foreground">{t("intro")}</p>
           </div>
           <div className="space-y-2">
-            <p className="text-sm font-semibold">Where do you live?</p>
+            <p className="text-sm font-semibold">{t("whereLive")}</p>
             <PlaceFields idPrefix="welcome" country={country} city={city} onCountry={setCountry} onCity={setCity} />
-            <p className="text-xs text-muted-foreground">Only you can see this. Events near you show first.</p>
+            <p className="text-xs text-muted-foreground">{t("whereLiveHint")}</p>
           </div>
           <div className="space-y-2">
-            <label htmlFor="welcome-major" className="block text-sm font-semibold">What do you want to study?</label>
-            <SearchSelect id="welcome-major" value={major} onChange={setMajor} options={settings.majors} placeholder="Type to search, or leave empty if you're not sure yet" />
+            <label htmlFor="welcome-major" className="block text-sm font-semibold">{t("study")}</label>
+            <SearchSelect id="welcome-major" value={major} onChange={setMajor} options={settings.majors} placeholder={t("studyPlaceholder")} />
           </div>
           <div className="space-y-2">
-            <label htmlFor="welcome-skills" className="block text-sm font-semibold">What are you good at, or want to learn?</label>
+            <label htmlFor="welcome-skills" className="block text-sm font-semibold">{t("skills")}</label>
             <SearchMultiSelect id="welcome-skills" values={skills} onChange={setSkills} options={settings.skills} max={30} allowCustom
-              placeholder={skills.length ? "Add another" : "Type a skill, e.g. Python, design, debate"} />
+              placeholder={skills.length ? t("addAnother") : t("skillsPlaceholder")} />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <button type="button" onClick={() => setStep(1)} className="text-sm font-semibold text-muted-foreground hover:text-foreground">Skip for now</button>
-            <Button size="lg" onClick={saveAboutYou} loading={saving}>Continue</Button>
+            <button type="button" onClick={() => setStep(1)} className="text-sm font-semibold text-muted-foreground hover:text-foreground">{t("skip")}</button>
+            <Button size="lg" onClick={saveAboutYou} loading={saving}>{t("continue")}</Button>
           </div>
         </section>
       )}
@@ -169,13 +173,13 @@ export default function WelcomePage() {
       {step === 1 && (
         <section className="space-y-6">
           <div>
-            <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>Follow a few projects</h1>
-            <p className="mt-2 max-w-prose text-muted-foreground">Their posts and events show up on your dashboard and in your For you feed. You can join a project later from its page.</p>
+            <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>{t("followTitle")}</h1>
+            <p className="mt-2 max-w-prose text-muted-foreground">{t("followIntro")}</p>
           </div>
           {suggested === null ? (
             <div className="space-y-3">{[1, 2, 3].map((i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-secondary" />)}</div>
           ) : suggested.length === 0 ? (
-            <p className="rounded-2xl bg-secondary p-5 text-sm text-muted-foreground">No projects yet. You could be the first to <Link href="/projects/create" className="font-semibold text-primary hover:underline">start one</Link>.</p>
+            <p className="rounded-2xl bg-secondary p-5 text-sm text-muted-foreground">{t.rich("noProjects", { link: (chunks) => <Link href="/projects/create" className="font-semibold text-primary hover:underline">{chunks}</Link> })}</p>
           ) : (
             <ul className="divide-y divide-border">
               {suggested.map((p) => {
@@ -186,10 +190,10 @@ export default function WelcomePage() {
                     <ProjectLogo project={p} size={48} />
                     <div className="min-w-0 flex-1 leading-tight">
                       <p className="truncate font-semibold">{p.name}</p>
-                      <p className="truncate text-sm text-muted-foreground">{[p.category, `${members} ${members === 1 ? "member" : "members"}`].filter(Boolean).join(" · ")}</p>
+                      <p className="truncate text-sm text-muted-foreground">{[p.category, t("members", { count: members })].filter(Boolean).join(" · ")}</p>
                     </div>
                     <Button size="sm" variant={on ? "secondary" : "outline"} onClick={() => toggleFollow(p.id)} loading={busy === p.id} aria-pressed={on}>
-                      {on ? <><Check data-icon="inline-start" /> Following</> : <><Plus data-icon="inline-start" /> Follow</>}
+                      {on ? <><Check data-icon="inline-start" /> {t("following")}</> : <><Plus data-icon="inline-start" /> {t("follow")}</>}
                     </Button>
                   </li>
                 );
@@ -197,8 +201,8 @@ export default function WelcomePage() {
             </ul>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <button type="button" onClick={() => setStep(0)} className="text-sm font-semibold text-muted-foreground hover:text-foreground">Back</button>
-            <Button size="lg" onClick={() => setStep(2)}>{followed.size ? `Continue with ${followed.size} followed` : "Continue"}</Button>
+            <button type="button" onClick={() => setStep(0)} className="text-sm font-semibold text-muted-foreground hover:text-foreground">{t("back")}</button>
+            <Button size="lg" onClick={() => setStep(2)}>{followed.size ? t("continueFollowed", { count: followed.size }) : t("continue")}</Button>
           </div>
         </section>
       )}
@@ -206,23 +210,23 @@ export default function WelcomePage() {
       {step === 2 && (
         <section className="space-y-6">
           <div>
-            <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>Coming up</h1>
-            <p className="mt-2 max-w-prose text-muted-foreground">Register for an event and you get a QR ticket to check in at the door.</p>
+            <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>{t("comingTitle")}</h1>
+            <p className="mt-2 max-w-prose text-muted-foreground">{t("comingIntro")}</p>
           </div>
           {events === null ? (
             <div className="grid gap-5 sm:grid-cols-3">{[1, 2, 3].map((i) => <div key={i} className="aspect-[16/10] animate-pulse rounded-2xl bg-secondary" />)}</div>
           ) : events.length === 0 ? (
-            <p className="rounded-2xl bg-secondary p-5 text-sm text-muted-foreground">No events coming up right now. New ones from projects show up on your dashboard.</p>
+            <p className="rounded-2xl bg-secondary p-5 text-sm text-muted-foreground">{t("noEvents")}</p>
           ) : (
             <div className="grid gap-x-5 gap-y-8 sm:grid-cols-3">
               {events.map((e) => <EventCard key={e.id} event={e} />)}
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <button type="button" onClick={() => setStep(1)} className="text-sm font-semibold text-muted-foreground hover:text-foreground">Back</button>
+            <button type="button" onClick={() => setStep(1)} className="text-sm font-semibold text-muted-foreground hover:text-foreground">{t("back")}</button>
             <div className="flex gap-2">
-              <Link href="/events" className={buttonVariants({ variant: "outline", size: "lg" })}>All events</Link>
-              <Button size="lg" onClick={finish}>Go to my dashboard</Button>
+              <Link href="/events" className={buttonVariants({ variant: "outline", size: "lg" })}>{t("allEvents")}</Link>
+              <Button size="lg" onClick={finish}>{t("toDashboard")}</Button>
             </div>
           </div>
         </section>

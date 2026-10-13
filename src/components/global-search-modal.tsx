@@ -9,11 +9,12 @@ import { PersonAvatar } from "@/components/person-avatar";
 import { ProjectLogo } from "@/components/project-tile";
 import { CoverArt } from "@/components/event-card";
 import { StorageImage } from "@/components/storage-image";
+import { intlLocale, t } from "@/i18n/translate";
 
 const GROUPS: { type: SearchResult["type"]; label: string }[] = [
-  { type: "user", label: "People" },
-  { type: "project", label: "Projects" },
-  { type: "event", label: "Events" },
+  { type: "user", label: "search.people" },
+  { type: "project", label: "search.projects" },
+  { type: "event", label: "search.events" },
 ];
 
 const hrefFor = (r: SearchResult) => r.type === "project" ? `/projects/${r.id}` : r.type === "event" ? `/events/${r.id}` : `/profile/${r.id}`;
@@ -104,7 +105,7 @@ export function GlobalSearchModal() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent showCloseButton={false} aria-describedby={undefined} className="top-[12vh] translate-y-0 gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-xl">
-        <DialogTitle className="sr-only">Search</DialogTitle>
+        <DialogTitle className="sr-only">{t("search.title")}</DialogTitle>
         <div className="flex items-center gap-3 border-b border-border px-4 py-3.5">
           {loading ? <Loader2 className="size-5 shrink-0 animate-spin text-muted-foreground" /> : <Search className="size-5 shrink-0 text-muted-foreground" />}
           <input
@@ -112,8 +113,8 @@ export function GlobalSearchModal() {
             value={queryText}
             onChange={handleQueryChange}
             onKeyDown={onKeyDown}
-            placeholder="Search people, projects, events"
-            aria-label="Search"
+            placeholder={t("nav.search")}
+            aria-label={t("search.title")}
             role="combobox"
             aria-expanded={ordered.length > 0}
             aria-controls="search-results"
@@ -130,7 +131,7 @@ export function GlobalSearchModal() {
               if (!items.length) return null;
               return (
                 <div key={g.type} className="pb-1">
-                  <p className="px-3 pt-2 pb-1 text-xs font-semibold text-muted-foreground">{g.label}</p>
+                  <p className="px-3 pt-2 pb-1 text-xs font-semibold text-muted-foreground">{t(g.label)}</p>
                   {items.map((r) => {
                     const index = ordered.indexOf(r);
                     const on = index === active;
@@ -160,11 +161,11 @@ export function GlobalSearchModal() {
           </div>
         ) : queryText.trim() && !loading ? (
           <div className="px-6 py-10 text-center">
-            <p className="font-semibold">No projects, events or people match &ldquo;{queryText.trim()}&rdquo;</p>
-            <p className="mt-1 text-sm text-muted-foreground">Try another word, or a username.</p>
+            <p className="font-semibold">{t("search.noMatch", { query: queryText.trim() })}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{t("search.noMatchHint")}</p>
           </div>
         ) : !queryText.trim() ? (
-          <p className="px-6 py-8 text-center text-sm text-muted-foreground">Type a name, a username, a project or an event.</p>
+          <p className="px-6 py-8 text-center text-sm text-muted-foreground">{t("search.hint")}</p>
         ) : null}
       </DialogContent>
     </Dialog>
@@ -173,7 +174,8 @@ export function GlobalSearchModal() {
 
 function subtitle(r: SearchResult) {
   if (r.type !== "event") return r.subtitle;
-  const when = r.startMs ? new Date(r.startMs).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) : "";
+  if (r.subtitle === "Online") r = { ...r, subtitle: t("events.online") };
+  const when = r.startMs ? new Date(r.startMs).toLocaleDateString(intlLocale(), { weekday: "short", day: "numeric", month: "short" }) : "";
   return [when, r.subtitle].filter(Boolean).join(" · ");
 }
 

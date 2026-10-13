@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { t } from "@/i18n/translate";
 
 export type PasswordInputProps = React.InputHTMLAttributes<HTMLInputElement>;
 
@@ -33,7 +34,7 @@ const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputProps>(
             <Eye className="w-5 h-5" />
           )}
           <span className="sr-only">
-            {showPassword ? "Hide password" : "Show password"}
+            {showPassword ? t("common.hidePassword") : t("common.showPassword")}
           </span>
         </button>
       </div>

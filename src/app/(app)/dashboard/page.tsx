@@ -15,6 +15,8 @@ import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, quer
 import { db } from "@/lib/firebase";
 import { QRCodeSVG } from "qrcode.react";
 import { GAMES, formatGameScore, type LeaderboardEntry } from "@/lib/games";
+import { useTranslations } from "next-intl";
+import { intlLocale } from "@/i18n/translate";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
@@ -25,6 +27,7 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 // What's yours first: your next ticket, events for you, your projects, what happened.
 export default function DashboardPage() {
   const { user } = useAuth();
+  const t = useTranslations("dashboard");
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [upcoming, setUpcoming] = useState<Doc[] | null>(null);
   const [projects, setProjects] = useState<Doc[] | null>(null);
@@ -87,11 +90,11 @@ export default function DashboardPage() {
     }).catch(() => setGameRank(null));
   }, [bestGame, uid]);
 
-  const firstName = user?.displayName?.split(" ")[0] || user?.username || "there";
+  const firstName = user?.displayName?.split(" ")[0] || user?.username || "";
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const greetingKey = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
   const thisWeek = (tickets || []).filter((t) => (eventStart(t.event)?.getTime() ?? Infinity) < Date.now() + WEEK).length;
-  const today = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  const today = new Date().toLocaleDateString(intlLocale(), { weekday: "long", day: "numeric", month: "long" });
   const next = (tickets || []).find((t) => t.status !== "Waitlisted");
   const ledIds = new Set((projects || []).filter((p) => p.role === "Leader").map((p) => p.id));
   const ledKey = [...ledIds].sort().join(",");
@@ -108,10 +111,10 @@ export default function DashboardPage() {
     <div className="mx-auto max-w-6xl space-y-10">
       <div>
         <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>
-          {greeting}, <span className="text-primary">{firstName}</span>
+          {t.rich(`greeting.${greetingKey}`, { name: firstName || t("there"), highlight: (chunks) => <span className="text-primary">{chunks}</span> })}
         </h1>
         <p className="mt-1.5 text-muted-foreground">
-          {today}{thisWeek > 0 && ` · ${thisWeek} ${thisWeek === 1 ? "event" : "events"} this week`}
+          {today}{thisWeek > 0 && ` · ${t("eventsThisWeek", { count: thisWeek })}`}
         </p>
       </div>
 
@@ -119,10 +122,10 @@ export default function DashboardPage() {
       {projects !== null && projects.length === 0 && completion < 60 && (
         <Link href="/welcome" className="group flex flex-col gap-3 rounded-3xl bg-primary p-5 text-primary-foreground shadow-lg shadow-primary/20 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div>
-            <p className="font-brand text-lg font-bold tracking-tight">New here? Set up SUper in a minute</p>
-            <p className="mt-1 text-sm text-white/85">Say what you&apos;re into and follow a few projects, so this page fills with things for you.</p>
+            <p className="font-brand text-lg font-bold tracking-tight">{t("newHereTitle")}</p>
+            <p className="mt-1 text-sm text-white/85">{t("newHereBody")}</p>
           </div>
-          <span className="inline-flex h-10 shrink-0 items-center self-start rounded-xl bg-white px-4 text-sm font-semibold text-primary transition-transform group-hover:translate-x-0.5 sm:self-auto">Start</span>
+          <span className="inline-flex h-10 shrink-0 items-center self-start rounded-xl bg-white px-4 text-sm font-semibold text-primary transition-transform group-hover:translate-x-0.5 sm:self-auto">{t("start")}</span>
         </Link>
       )}
 
@@ -135,7 +138,7 @@ export default function DashboardPage() {
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-12">
         <div className="min-w-0 space-y-10">
           <section>
-            <SectionTitle title="Your next event" href="/events?tab=tickets" link="My tickets" />
+            <SectionTitle title={t("nextEvent")} href="/events?tab=tickets" link={t("myTickets")} />
             {tickets === null ? (
               <div className="h-36 animate-pulse rounded-3xl bg-secondary" />
             ) : next ? (
@@ -143,20 +146,20 @@ export default function DashboardPage() {
             ) : (
               <div className="flex flex-col items-start gap-3 rounded-3xl bg-secondary p-6 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="font-semibold">No tickets yet</p>
-                  <p className="text-sm text-muted-foreground">Register for an event and your QR ticket shows up here.</p>
+                  <p className="font-semibold">{t("noTickets")}</p>
+                  <p className="text-sm text-muted-foreground">{t("noTicketsHint")}</p>
                 </div>
-                <Link href="/events" className={buttonVariants()}>Browse events</Link>
+                <Link href="/events" className={buttonVariants()}>{t("browseEvents")}</Link>
               </div>
             )}
           </section>
 
           <section>
-            <SectionTitle title="Coming up for you" href="/events" link="All events" />
+            <SectionTitle title={t("comingUp")} href="/events" link={t("allEvents")} />
             {upcoming === null ? (
               <RowsSkeleton />
             ) : upcoming.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No other events coming up right now. New ones from projects show up here.</p>
+              <p className="text-sm text-muted-foreground">{t("noUpcoming")}</p>
             ) : (
               <div className="divide-y divide-border">
                 {upcoming.map((e) => <EventRow key={e.id} event={e} hosting={ledIds.has(e.projectId)} />)}
@@ -166,7 +169,7 @@ export default function DashboardPage() {
 
           {activity && activity.length > 0 && (
             <section>
-              <SectionTitle title="Recent activity" />
+              <SectionTitle title={t("activity")} />
               <ul className="divide-y divide-border">
                 {activity.map((n) => (
                   <li key={n.id}>
@@ -184,11 +187,11 @@ export default function DashboardPage() {
 
         <aside className="min-w-0 space-y-10">
           <section>
-            <SectionTitle title="Your projects" />
+            <SectionTitle title={t("yourProjects")} />
             {projects === null ? (
               <RowsSkeleton count={2} />
             ) : projects.length === 0 ? (
-              <p className="text-sm text-muted-foreground">You haven&apos;t joined a project yet. Their news and events show up here once you do.</p>
+              <p className="text-sm text-muted-foreground">{t("noProjects")}</p>
             ) : (
               <div className="space-y-1">
                 {projects.map((p) => (
@@ -197,33 +200,33 @@ export default function DashboardPage() {
                     <span className="min-w-0 flex-1 leading-tight">
                       <span className="block truncate font-semibold">{p.name}</span>
                       <span className="block truncate text-sm text-muted-foreground">
-                        {p.role === "Leader" ? "Leader" : p.roleTitle || "Member"}{p.approvalStatus !== "Approved" ? ` · ${p.approvalStatus === "Pending" ? "In review" : p.approvalStatus}` : ""}
+                        {p.role === "Leader" ? t("leader") : p.roleTitle || t("member")}{p.approvalStatus !== "Approved" ? ` · ${p.approvalStatus === "Pending" ? t("inReview") : p.approvalStatus}` : ""}
                       </span>
                     </span>
                   </Link>
                 ))}
               </div>
             )}
-            <Link href="/projects" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Find more projects</Link>
+            <Link href="/projects" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">{t("findProjects")}</Link>
           </section>
 
           <ProfileCompletionCard score={completion} href="/profile" />
 
           <section>
-            <SectionTitle title="Games" href="/minigames" link="Play" />
+            <SectionTitle title={t("games")} href="/minigames" link={t("play")} />
             {bestGame ? (
               <Link href={`/minigames/${bestGame.id}`} className="group flex items-center gap-3.5">
                 <span className="flex size-12 shrink-0 items-center justify-center rounded-xl font-brand text-[11px] font-bold tracking-tight text-white" style={{ background: bestGame.color }}>
                   {bestGame.word}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm text-muted-foreground">{bestGame.name} · your best</span>
+                  <span className="block text-sm text-muted-foreground">{t("yourBest", { game: bestGame.name })}</span>
                   <span className="block font-brand text-2xl leading-tight font-bold tracking-tight">{formatGameScore(bestGame.id, scores[bestGame.id])}</span>
                 </span>
                 {gameRank && <span className="rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">#{gameRank}</span>}
               </Link>
             ) : (
-              <p className="text-sm text-muted-foreground">Quick games for a break between classes, each with its own leaderboard.</p>
+              <p className="text-sm text-muted-foreground">{t("gamesHint")}</p>
             )}
           </section>
         </aside>
@@ -234,6 +237,7 @@ export default function DashboardPage() {
 
 // The ticket for your next event: ruby, with the real QR code on its stub.
 function NextTicket({ ticket }: { ticket: Ticket }) {
+  const t = useTranslations("dashboard");
   const e = ticket.event;
   const start = eventStart(e);
   const end = e.endDateTime?.toDate?.() as Date | undefined;
@@ -242,9 +246,9 @@ function NextTicket({ ticket }: { ticket: Ticket }) {
     <Link href={`/events/${e.id}`} className="group flex flex-col overflow-hidden rounded-3xl bg-primary text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:-translate-y-0.5 sm:flex-row">
       <div className="flex min-w-0 flex-1 items-start gap-4 p-5 sm:items-center sm:p-6">
         <div className="w-16 shrink-0 rounded-xl bg-white/12 py-2.5 text-center leading-none">
-          <span className="block text-[10px] font-bold tracking-wider text-white/75 uppercase">{start?.toLocaleDateString(undefined, { month: "short" })}</span>
+          <span className="block text-[10px] font-bold tracking-wider text-white/75 uppercase">{start?.toLocaleDateString(intlLocale(), { month: "short" })}</span>
           <span className="my-1 block font-brand text-2xl font-bold tracking-tight">{start?.getDate()}</span>
-          <span className="block text-[10px] font-bold tracking-wider text-white/75 uppercase">{start?.toLocaleDateString(undefined, { weekday: "short" })}</span>
+          <span className="block text-[10px] font-bold tracking-wider text-white/75 uppercase">{start?.toLocaleDateString(intlLocale(), { weekday: "short" })}</span>
         </div>
         <div className="min-w-0">
           {e.category && <span className="inline-block max-w-full truncate rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold">{e.category}</span>}
@@ -262,13 +266,14 @@ function NextTicket({ ticket }: { ticket: Ticket }) {
             <QRCodeSVG value={ticket.ticketId} size={68} level="M" bgColor="#FFFFFF" fgColor="#000000" />
           </span>
         )}
-        <span className="text-sm font-semibold">{ticket.status === "CheckedIn" ? "Checked in" : "Show ticket"}</span>
+        <span className="text-sm font-semibold">{ticket.status === "CheckedIn" ? t("checkedIn") : t("showTicket")}</span>
       </div>
     </Link>
   );
 }
 
 function EventRow({ event, hosting }: { event: Doc; hosting: boolean }) {
+  const t = useTranslations("dashboard");
   const start = eventStart(event);
   const going = event.registeredCount || 0;
   return (
@@ -281,9 +286,9 @@ function EventRow({ event, hosting }: { event: Doc; hosting: boolean }) {
         </p>
       </div>
       {hosting ? (
-        <span className="hidden shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary sm:inline">You&apos;re hosting</span>
+        <span className="hidden shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary sm:inline">{t("hosting")}</span>
       ) : going > 0 ? (
-        <span className="hidden shrink-0 text-sm text-muted-foreground sm:inline">{going} going</span>
+        <span className="hidden shrink-0 text-sm text-muted-foreground sm:inline">{t("going", { count: going })}</span>
       ) : null}
       <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
     </Link>
@@ -301,16 +306,17 @@ function RowsSkeleton({ count = 3 }: { count?: number }) {
 // No close button on purpose: it stays until the organizers share their report (it's optional, but
 // the reminder is how reports actually get written).
 function ReportDueBanner({ event }: { event: Doc }) {
+  const t = useTranslations("dashboard");
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:flex-row sm:items-center">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
         <NotebookPen className="size-5" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="font-semibold">&ldquo;{event.title}&rdquo; has ended. Share how it went.</p>
-        <p className="text-sm text-muted-foreground">Add photos and a few lines. The report shows on the event page and the photos are posted to Community.</p>
+        <p className="font-semibold">{t("reportDueTitle", { title: event.title })}</p>
+        <p className="text-sm text-muted-foreground">{t("reportDueBody")}</p>
       </div>
-      <Link href={`/events/${event.id}/report`} className={buttonVariants({ className: "shrink-0" })}>Write the report</Link>
+      <Link href={`/events/${event.id}/report`} className={buttonVariants({ className: "shrink-0" })}>{t("writeReport")}</Link>
     </div>
   );
 }

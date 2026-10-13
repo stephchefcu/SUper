@@ -10,10 +10,12 @@ import { useAuth, googleSignInError } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { normalizeUsername, usernameError } from "@/lib/username";
 import { errorText } from "@/lib/errors";
+import { useTranslations } from "next-intl";
 
 export default function RegisterPage() {
   const { signInWithGoogle, googleError, signUpWithEmail, user, loading } = useAuth();
   const router = useRouter();
+  const t = useTranslations("register");
 
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -57,15 +59,15 @@ export default function RegisterPage() {
       return;
     }
     if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
+      setError(t("passwordShort"));
       return;
     }
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      setError(t("passwordsDiffer"));
       return;
     }
     if (!acceptedTerms) {
-      setError("Please accept the Terms of Service and Privacy Policy.");
+      setError(t("acceptTerms"));
       return;
     }
 
@@ -79,13 +81,13 @@ export default function RegisterPage() {
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
       if (code === "auth/email-already-in-use") {
-        setError("An account with this email already exists.");
+        setError(t("emailTaken"));
       } else if (code === "auth/weak-password" || code === "auth/password-does-not-meet-requirements") {
-        setError("Password is too weak. Use at least 8 characters.");
+        setError(t("passwordWeak"));
       } else if (code === "auth/invalid-email") {
-        setError("Please enter a valid email address.");
+        setError(t("emailInvalid"));
       } else {
-        setError(errorText(err, "Registration failed. Try again."));
+        setError(errorText(err, t("failed")));
       }
     } finally {
       setSubmitting(false);
@@ -97,26 +99,26 @@ export default function RegisterPage() {
 
   return (
     <AuthShell
-      title="Create your account"
-      subtitle={<>Already on SUper? <Link href="/" className="font-semibold text-primary hover:underline">Sign in</Link></>}
+      title={t("title")}
+      subtitle={t.rich("haveAccount", { link: (chunks) => <Link href="/" className="font-semibold text-primary hover:underline">{chunks}</Link> })}
     >
-      <GoogleButton onClick={handleGoogleLogin} disabled={loading || submitting} label="Sign up with Google" />
+      <GoogleButton onClick={handleGoogleLogin} disabled={loading || submitting} label={t("google")} />
       <OrDivider />
 
       <form onSubmit={handleEmailRegister} className="space-y-4">
-        <Field label="Username" htmlFor="username" hint={<p className="text-xs text-muted-foreground">Your public handle, like @alex. You can&apos;t change it later.</p>}>
+        <Field label={t("username")} htmlFor="username" hint={<p className="text-xs text-muted-foreground">{t("usernameHint")}</p>}>
           <Input id="username" type="text" autoComplete="username" placeholder="alex" required value={username} onChange={(e) => setUsername(e.target.value)} />
         </Field>
-        <Field label="Email" htmlFor="email">
+        <Field label={t("email")} htmlFor="email">
           <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
-        <Field label="Password" htmlFor="password" hint={
-          <p className={`text-xs ${password.length > 0 ? (passwordValid ? "text-success" : "text-destructive") : "text-muted-foreground"}`}>At least 8 characters.</p>
+        <Field label={t("password")} htmlFor="password" hint={
+          <p className={`text-xs ${password.length > 0 ? (passwordValid ? "text-success" : "text-destructive") : "text-muted-foreground"}`}>{t("passwordHint")}</p>
         }>
           <PasswordInput id="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
-        <Field label="Confirm password" htmlFor="confirmPassword" hint={
-          confirmPassword.length > 0 && !passwordsMatch ? <p className="text-xs text-destructive">Passwords don&apos;t match.</p> : null
+        <Field label={t("confirmPassword")} htmlFor="confirmPassword" hint={
+          confirmPassword.length > 0 && !passwordsMatch ? <p className="text-xs text-destructive">{t("passwordsDiffer")}</p> : null
         }>
           <PasswordInput id="confirmPassword" autoComplete="new-password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
         </Field>
@@ -124,15 +126,17 @@ export default function RegisterPage() {
         <label className="flex cursor-pointer items-start gap-2.5 text-sm">
           <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} required className="mt-0.5 size-4 accent-primary" />
           <span>
-            I agree to the <Link href="/terms" target="_blank" className="font-medium text-primary hover:underline">Terms of Service</Link> and{" "}
-            <Link href="/privacy" target="_blank" className="font-medium text-primary hover:underline">Privacy Policy</Link>
+            {t.rich("agree", {
+              terms: (chunks) => <Link href="/terms" target="_blank" className="font-medium text-primary hover:underline">{chunks}</Link>,
+              privacy: (chunks) => <Link href="/privacy" target="_blank" className="font-medium text-primary hover:underline">{chunks}</Link>,
+            })}
           </span>
         </label>
 
         {error && <p role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{error}</p>}
 
         <Button size="lg" type="submit" disabled={submitting} loading={submitting} className="w-full">
-          {submitting ? "Creating account…" : "Create account"}
+          {submitting ? t("creating") : t("create")}
         </Button>
       </form>
     </AuthShell>

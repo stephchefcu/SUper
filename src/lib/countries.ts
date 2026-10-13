@@ -1,5 +1,7 @@
-// Countries for event locations, stored as ISO 3166 alpha-2 codes ("UZ") and named in the
-// browser's language at display time.
+import { intlLocale } from "@/i18n/translate";
+
+// Countries for event locations, stored as ISO 3166 alpha-2 codes ("UZ") and named in the app's
+// language at display time.
 const CODES = (
   "AD AE AF AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ " +
   "CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM " +
@@ -10,11 +12,12 @@ const CODES = (
   "TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW"
 ).split(" ");
 
-let names: Intl.DisplayNames | null = null;
+let names: { locale: string; display: Intl.DisplayNames } | null = null;
 export function countryName(code: string): string {
   try {
-    names ??= new Intl.DisplayNames(undefined, { type: "region" });
-    return names.of(code) || code;
+    const locale = intlLocale();
+    if (names?.locale !== locale) names = { locale, display: new Intl.DisplayNames(locale, { type: "region" }) };
+    return names.display.of(code) || code;
   } catch {
     return code;
   }
@@ -22,5 +25,5 @@ export function countryName(code: string): string {
 
 // [{ code, name }], alphabetical by name.
 export function countryOptions() {
-  return CODES.map((code) => ({ code, name: countryName(code) })).sort((a, b) => a.name.localeCompare(b.name));
+  return CODES.map((code) => ({ code, name: countryName(code) })).sort((a, b) => a.name.localeCompare(b.name, intlLocale()));
 }

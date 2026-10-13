@@ -19,6 +19,7 @@ export const metadata: Metadata = {
 };
 
 import { AuthProvider } from "@/components/auth-provider";
+import { LanguageProvider } from "@/i18n/provider";
 import { Toaster } from "@/components/ui/sonner";
 import { AppDialogs } from "@/components/app-dialogs";
 
@@ -31,9 +32,11 @@ export default function RootLayout({
     <html lang="en" className={cn("font-sans", inter.variable, brand.variable)}>
       <body className="antialiased min-h-screen bg-background text-foreground selection:bg-primary/20">
         <AuthProvider>
-          {children}
-          <Toaster />
-          <AppDialogs />
+          <LanguageProvider>
+            {children}
+            <Toaster />
+            <AppDialogs />
+          </LanguageProvider>
         </AuthProvider>
       </body>
     </html>

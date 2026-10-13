@@ -9,6 +9,7 @@ import { X } from "lucide-react";
 import { toast } from "sonner";
 import { auth } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n/translate";
 
 const DISMISSED_KEY = "emailBannerDismissedUntil";
 const SENDS_KEY = "emailVerificationSends";
@@ -51,16 +52,16 @@ export function EmailVerificationBanner() {
     try { sends = JSON.parse(readStorage(SENDS_KEY) || "[]"); } catch { sends = []; }
     sends = sends.filter(t => Date.now() - t < HOUR);
     if (sends.length >= MAX_SENDS_PER_HOUR) {
-      toast.error("You can resend the email 3 times an hour. Please try again later.");
+      toast.error(t("verifyEmail.limit"));
       return;
     }
     setSending(true);
     try {
       await sendEmailVerification(current);
       writeStorage(SENDS_KEY, JSON.stringify([...sends, Date.now()]));
-      toast.success(`Email sent to ${current.email}. Check your inbox (and spam folder).`);
+      toast.success(t("verifyEmail.sent", { email: current.email || "" }));
     } catch {
-      toast.error("Could not send the email right now. Please try again later.");
+      toast.error(t("verifyEmail.failed"));
     } finally {
       setSending(false);
     }
@@ -74,11 +75,11 @@ export function EmailVerificationBanner() {
   if (!visible) return null;
   return (
     <div className="flex flex-wrap items-center gap-3 border-b border-border bg-secondary px-4 py-2.5 text-sm md:px-8">
-      <p className="flex-1 min-w-[200px] font-medium">Please confirm your email so you can always recover your account.</p>
+      <p className="flex-1 min-w-[200px] font-medium">{t("verifyEmail.prompt")}</p>
       <Button onClick={resend} disabled={sending} size="sm" variant="outline">
-        {sending ? "Sending…" : "Resend email"}
+        {sending ? t("verifyEmail.sending") : t("verifyEmail.resend")}
       </Button>
-      <Button onClick={dismiss} size="icon-sm" variant="ghost" aria-label="Dismiss">
+      <Button onClick={dismiss} size="icon-sm" variant="ghost" aria-label={t("common.dismiss")}>
         <X />
       </Button>
     </div>

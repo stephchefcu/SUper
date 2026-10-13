@@ -8,6 +8,7 @@ import {
   Combobox, ComboboxChip, ComboboxChips, ComboboxChipsInput, ComboboxContent, ComboboxEmpty,
   ComboboxInput, ComboboxItem, ComboboxList, ComboboxValue, useComboboxAnchor,
 } from "@/components/ui/combobox";
+import { t } from "@/i18n/translate";
 
 const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -27,7 +28,7 @@ export function SearchSelect({ id, value, onChange, options, placeholder, invali
       <ComboboxInput id={id} placeholder={placeholder} showClear={!!value} aria-invalid={invalid || undefined}
         className="h-11 w-full rounded-xl bg-background [&_input]:text-base md:[&_input]:text-sm" />
       <ComboboxContent>
-        <ComboboxEmpty>No matches. Try another word.</ComboboxEmpty>
+        <ComboboxEmpty>{t("picker.noMatches")}</ComboboxEmpty>
         <ComboboxList>
           {(item: string) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}
         </ComboboxList>
@@ -84,11 +85,11 @@ export function SearchMultiSelect({ id, values, onChange, options, placeholder, 
         </ComboboxValue>
       </ComboboxChips>
       <ComboboxContent anchor={anchor}>
-        <ComboboxEmpty>{full ? `Up to ${max}. Remove one to add another.` : "No matches. Try another word."}</ComboboxEmpty>
+        <ComboboxEmpty>{full ? t("picker.full", { max: max ?? 0 }) : t("picker.noMatches")}</ComboboxEmpty>
         <ComboboxList>
           {(item: string) => (
             <ComboboxItem key={item} value={item}>
-              {canAdd && item === typed ? <>Add &ldquo;{item}&rdquo;</> : item}
+              {canAdd && item === typed ? t("picker.add", { item }) : item}
             </ComboboxItem>
           )}
         </ComboboxList>

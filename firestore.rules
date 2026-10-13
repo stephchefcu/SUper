@@ -48,7 +48,8 @@ service cloud.firestore {
         allow read: if isSelf(userId) || isSuperAdmin();
         allow create, delete: if false;
         allow update: if isSelf(userId) && isActive() && docId == 'account'
-          && changedOnly(['notificationPrefs', 'dismissedAnnouncements', 'lastLogin'])
+          && changedOnly(['notificationPrefs', 'dismissedAnnouncements', 'lastLogin', 'language'])
+          && request.resource.data.get('language', 'en') in ['en', 'uz', 'ru']
           && request.resource.data.get('notificationPrefs', {}) is map
           && request.resource.data.get('dismissedAnnouncements', []) is list
           && request.resource.data.get('dismissedAnnouncements', []).size() <= 50;
