@@ -25,8 +25,9 @@ export async function loadShareEvent(id: string): Promise<ShareEvent | null> {
     title: String(e.title || "Event"),
     category: String(e.category || ""),
     when,
-    place: e.locationType === "Virtual" ? "Online"
-      : [String(e.location || ""), e.city && !String(e.location || "").toLowerCase().includes(String(e.city).toLowerCase()) ? String(e.city) : ""].filter(Boolean).join(" · "),
+    // Previews are public (anyone with the link, signed in or not), so a physical event shows only
+    // its city, never the room or building: the exact place is on the event page, behind sign-in.
+    place: e.locationType === "Virtual" ? "Online" : String(e.city || "") || "In person",
     host: String(e.organizerName || ""),
     going: Number(e.registeredCount || 0),
     cancelled: e.status === "Cancelled",
