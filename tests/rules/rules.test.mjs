@@ -267,11 +267,38 @@ describe("community", () => {
     await assertFails(updateDoc(doc(as(ALICE), "posts", "post1"), { isDeleted: true }));
     await assertFails(deleteDoc(doc(as(ALICE), "posts", "post1")));
   });
-  test("votes: own doc only, value must be +1 / -1", async () => {
-    await assertSucceeds(setDoc(doc(as(BOB), "posts/post1/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
-    await assertSucceeds(setDoc(doc(as(BOB), "posts/post1/votes", BOB), { userId: BOB, value: -1, createdAt: serverTimestamp() }));
-    await assertFails(setDoc(doc(as(BOB), "posts/post1/votes", BOB), { userId: BOB, value: 50 }));
-    await assertFails(setDoc(doc(as(BOB), "posts/post1/votes", ALICE), { userId: ALICE, value: 1 }));
+  describe("votes", () => {
+    beforeEach(async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        const thread = { authorId: ALICE, authorType: "User", postType: "SUgram", title: "Best robot?", content: "", isDeleted: false, isQuarantined: false, upvotes: 0, downvotes: 0 };
+        await setDoc(doc(db, "posts", "thread1"), thread);
+        await setDoc(doc(db, "posts", "gone"), { ...thread, isDeleted: true });
+        await setDoc(doc(db, "posts", "held"), { ...thread, isQuarantined: true });
+        await setDoc(doc(db, "posts", "talk"), { ...thread, postType: "Discussion" });
+        await setDoc(doc(db, "posts/thread1/comments", "r1"), { authorId: ALICE, content: "this one", isDeleted: false, isQuarantined: false });
+        await setDoc(doc(db, "posts/thread1/comments", "r2"), { authorId: ALICE, content: "removed", isDeleted: true, isQuarantined: false });
+      });
+    });
+    test("own doc only, value must be +1 / -1", async () => {
+      await assertSucceeds(setDoc(doc(as(BOB), "posts/thread1/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
+      await assertSucceeds(setDoc(doc(as(BOB), "posts/thread1/votes", BOB), { userId: BOB, value: -1, createdAt: serverTimestamp() }));
+      await assertFails(setDoc(doc(as(BOB), "posts/thread1/votes", BOB), { userId: BOB, value: 50 }));
+      await assertFails(setDoc(doc(as(BOB), "posts/thread1/votes", ALICE), { userId: ALICE, value: 1 }));
+    });
+    test("only live SUgram threads take votes: not Community posts, removed or held threads, or missing ones", async () => {
+      for (const id of ["post1", "talk", "gone", "held", "nope"]) {
+        await assertFails(setDoc(doc(as(BOB), `posts/${id}/votes`, BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
+      }
+    });
+    test("replies on a live thread take votes; removed replies don't", async () => {
+      await assertSucceeds(setDoc(doc(as(BOB), "posts/thread1/comments/r1/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
+      await assertFails(setDoc(doc(as(BOB), "posts/thread1/comments/r2/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
+      await assertFails(setDoc(doc(as(BOB), "posts/talk/comments/r1/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
+    });
+    test("taking a vote back always works", async () => {
+      await assertSucceeds(deleteDoc(doc(as(BOB), "posts/talk/votes", BOB)));
+    });
   });
   test("reporting goes through reportContent: clients cannot write flags or reports", async () => {
     await assertFails(setDoc(doc(as(BOB), "posts/post1/flags", BOB), { reason: "spam", createdAt: serverTimestamp() }));
@@ -372,6 +399,17 @@ describe("admin & public config", () => {
   });
   test("a role stored in a document grants nothing", async () => {
     await assertFails(getDoc(doc(as(BOB, { role: "Student" }), "feedback", "f1")));
+  });
+  test("settings: students read the crisis helplines only; the moderation list and limits are admin-only", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "config", "helplines"), { list: [] });
+      await setDoc(doc(ctx.firestore(), "config", "moderation"), { blocklist: ["word"] });
+    });
+    await assertSucceeds(getDoc(doc(as(BOB), "config", "helplines")));
+    await assertFails(getDoc(doc(as(BOB), "config", "moderation")));
+    await assertFails(getDoc(doc(as(BOB), "config", "games")));
+    await assertSucceeds(getDoc(doc(admin(), "config", "moderation")));
+    await assertFails(setDoc(doc(admin(), "config", "moderation"), { blocklist: [] }));
   });
   test("unpublished legal drafts are admin-only", async () => {
     await assertFails(getDoc(doc(as(ALICE), "legalDrafts", "terms")));
