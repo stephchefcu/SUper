@@ -183,6 +183,16 @@ service cloud.firestore {
             || isSuperAdmin());
     }
 
+    // A SUgram thread that can take votes (on itself or its replies): exists, not removed, not held.
+    function votableThread(postId) {
+      let post = get(/databases/$(database)/documents/posts/$(postId)).data;
+      return post.postType == 'SUgram' && post.isDeleted == false && post.isQuarantined == false;
+    }
+    function votableReply(postId, commentId) {
+      let reply = get(/databases/$(database)/documents/posts/$(postId)/comments/$(commentId)).data;
+      return reply.isDeleted == false && reply.isQuarantined == false;
+    }
+
     match /posts/{postId} {
       allow read: if visibleContent();
       // Created by createPost (screened); edits, soft deletes and counters are server-side.
@@ -190,12 +200,14 @@ service cloud.firestore {
       allow create, update, delete: if false;
 
       // Votes (+1 / -1): the client writes only its own vote doc; onPostVote applies the delta.
+      // Only SUgram threads have votes (Community posts don't), and only while they're visible.
       match /votes/{userId} {
         allow read: if isSelf(userId);
         allow create, update: if isSelf(userId) && isActive()
           && request.resource.data.keys().hasOnly(['userId', 'value', 'createdAt'])
           && request.resource.data.userId == request.auth.uid
-          && request.resource.data.value in [1, -1];
+          && request.resource.data.value in [1, -1]
+          && votableThread(postId);
         allow delete: if isSelf(userId);
       }
 
@@ -223,7 +235,9 @@ service cloud.firestore {
           allow create, update: if isSelf(userId) && isActive()
             && request.resource.data.keys().hasOnly(['userId', 'value', 'createdAt'])
             && request.resource.data.userId == request.auth.uid
-            && request.resource.data.value in [1, -1];
+            && request.resource.data.value in [1, -1]
+            && votableThread(postId)
+            && votableReply(postId, commentId);
           allow delete: if isSelf(userId);
         }
 
@@ -323,8 +337,10 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
+    // Platform settings: the crisis helplines are shown to every student (MindSpark); the rest
+    // (the moderation word list, AI and game limits) only to admins, so they can't be gamed.
     match /config/{docId} {
-      allow read: if signedIn();
+      allow read: if (signedIn() && docId == 'helplines') || isSuperAdmin();
       allow write: if false;
     }
     // Terms & Privacy are public, including to signed-out visitors.

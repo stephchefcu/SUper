@@ -138,6 +138,29 @@ describe("cancelRegistration (leaveEvent)", () => {
     assert.equal(event.registeredCount, 1);
     assert.equal(event.waitlistCount, 0);
   });
+
+  test("once the event has started the registration stays, and nobody is promoted late", async () => {
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: 1 });
+    const [a, b] = [id("s"), id("s")];
+    const [ta, tb] = await Promise.all([a, b].map((u) => createTestUser(u)));
+    await call("joinEvent", { eventId }, { token: ta });
+    await call("joinEvent", { eventId }, { token: tb });
+    await db.doc(`events/${eventId}`).update({ startDateTime: Timestamp.fromMillis(Date.now() - 60e3) });
+
+    assert.equal((await call("leaveEvent", { eventId }, { token: ta })).error?.status, "FAILED_PRECONDITION");
+    assert.equal((await attendee(eventId, a)).status, "Registered");
+    assert.equal((await attendee(eventId, b)).status, "Waitlisted");
+  });
+
+  test("event IDs must be plain IDs", async () => {
+    for (const eventId of [undefined, 42, { a: 1 }, "x/attendees/y"]) {
+      const token = await createTestUser(id("s")); // one student per try: both calls are rate limited
+      assert.equal((await call("leaveEvent", { eventId }, { token })).error?.status, "INVALID_ARGUMENT");
+      assert.equal((await call("joinEvent", { eventId }, { token })).error?.status, "INVALID_ARGUMENT");
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------------------

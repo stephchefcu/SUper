@@ -128,10 +128,7 @@ async function enforceRateLimit(uid: string, action: RateLimitAction) {
 export const joinEvent = functions.https.onCall(reported('joinEvent', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'eventRegistration');
-  const { eventId } = data;
-  if (!eventId) {
-    throw new functions.https.HttpsError('invalid-argument', 'Missing eventId.');
-  }
+  const eventId = requireDocId(data?.eventId, 'eventId');
 
   const eventRef = db.collection('events').doc(eventId);
   const attendeeRef = db.collection(`events/${eventId}/attendees`).doc(uid);
@@ -191,14 +188,19 @@ export const joinEvent = functions.https.onCall(reported('joinEvent', async (dat
 
 export const leaveEvent = functions.https.onCall(reported('leaveEvent', async (data, context) => {
   // App Check + auth + suspension (claim AND public doc), like every write callable
-  await requireActiveCaller(context);
-  await enforceRateLimit(context.auth.uid, 'eventCancellation');
-  const { eventId } = data;
-  if (!eventId) {
-    throw new functions.https.HttpsError('invalid-argument', 'Missing eventId.');
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'eventCancellation');
+  const eventId = requireDocId(data?.eventId, 'eventId');
+
+  // Only before the event: once it has started (or was cancelled) a spot freed now would go to
+  // someone on the waitlist too late to use it, and the attendance record must stay.
+  const event = (await db.collection('events').doc(eventId).get()).data();
+  if (!event) throw new functions.https.HttpsError('not-found', 'Event does not exist.');
+  if (event.status === 'Cancelled' || (event.startDateTime?.toMillis?.() ?? 0) <= Date.now()) {
+    throw new functions.https.HttpsError('failed-precondition', 'This event has already started, so the registration stays.');
   }
-  
-  await removeAttendee(eventId, context.auth.uid);
+
+  await removeAttendee(eventId, uid);
   return { success: true };
 }));
 
@@ -2638,6 +2640,13 @@ function requireString(value: unknown, field: string, maxLength: number, require
     throw new functions.https.HttpsError('invalid-argument', `Invalid ${field}.`);
   }
   return value.trim();
+}
+
+// A document ID from the client: a string without "/", so it can't point into another path.
+function requireDocId(value: unknown, field: string): string {
+  const id = requireString(value, field, 128);
+  if (id.includes('/')) throw new functions.https.HttpsError('invalid-argument', `Invalid ${field}.`);
+  return id;
 }
 
 function requireStringArray(value: unknown, field: string, maxItems: number, maxLength: number): string[] {
