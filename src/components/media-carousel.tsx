@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { StorageImage } from "@/components/storage-image";
+import { t } from "@/i18n/translate";
 
 type Media = { url: string; altText?: string };
 
@@ -24,11 +25,11 @@ export function MediaCarousel({ media, sizes = "(max-width: 768px) 100vw, 768px"
   };
 
   return (
-    <div className="group relative aspect-4/5 max-h-[75vh] w-full bg-secondary" role="region" aria-roledescription="carousel" aria-label="Photos">
+    <div className="group relative aspect-4/5 max-h-[75vh] w-full bg-secondary" role="region" aria-roledescription="carousel" aria-label={t("upload.photos")}>
       <div ref={track} onScroll={onScroll} className="flex size-full snap-x snap-mandatory overflow-x-auto no-scrollbar">
         {media.map((m, i) => (
-          <div key={m.url} className="relative size-full shrink-0 snap-center" aria-roledescription="slide" aria-label={`${i + 1} of ${media.length}`}>
-            <StorageImage src={m.url} alt={m.altText || `Photo ${i + 1}`} sizes={sizes} priority={i === 0} />
+          <div key={m.url} className="relative size-full shrink-0 snap-center" aria-roledescription="slide" aria-label={t("upload.slide", { n: i + 1, total: media.length })}>
+            <StorageImage src={m.url} alt={m.altText || t("upload.photo", { n: i + 1 })} sizes={sizes} priority={i === 0} />
           </div>
         ))}
       </div>
@@ -39,20 +40,20 @@ export function MediaCarousel({ media, sizes = "(max-width: 768px) 100vw, 768px"
             {index + 1}/{media.length}
           </span>
           {index > 0 && (
-            <button type="button" onClick={() => go(index - 1)} aria-label="Previous photo"
+            <button type="button" onClick={() => go(index - 1)} aria-label={t("upload.previous")}
               className="absolute top-1/2 left-2 hidden size-8 -translate-y-1/2 items-center justify-center rounded-full bg-background/90 shadow-sm transition-opacity hover:bg-background md:flex md:opacity-0 md:group-hover:opacity-100">
               <ChevronLeft className="size-4" />
             </button>
           )}
           {index < media.length - 1 && (
-            <button type="button" onClick={() => go(index + 1)} aria-label="Next photo"
+            <button type="button" onClick={() => go(index + 1)} aria-label={t("upload.next")}
               className="absolute top-1/2 right-2 hidden size-8 -translate-y-1/2 items-center justify-center rounded-full bg-background/90 shadow-sm transition-opacity hover:bg-background md:flex md:opacity-0 md:group-hover:opacity-100">
               <ChevronRight className="size-4" />
             </button>
           )}
           <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5">
             {media.map((m, i) => (
-              <button key={m.url} type="button" onClick={() => go(i)} aria-label={`Go to photo ${i + 1}`}
+              <button key={m.url} type="button" onClick={() => go(i)} aria-label={t("upload.goTo", { n: i + 1 })}
                 className={`size-1.5 rounded-full transition-colors ${i === index ? "bg-white" : "bg-white/50"}`} />
             ))}
           </div>

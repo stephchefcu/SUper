@@ -7,6 +7,7 @@ import { ImageIcon, X, Loader2, Plus } from "lucide-react";
 import { auth, storage } from "@/lib/firebase";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { StorageImage } from "@/components/storage-image";
+import { t } from "@/i18n/translate";
 
 type Aspect = "1:1" | "4:5" | "16:9" | "auto";
 const CSS_ASPECT: Record<Aspect, string> = { "1:1": "1/1", "4:5": "4/5", "16:9": "16/9", auto: "auto" };
@@ -15,7 +16,7 @@ const CSS_ASPECT: Record<Aspect, string> = { "1:1": "1/1", "4:5": "4/5", "16:9":
 // re-check type and size, since client compression isn't trusted). Resolves to the download URL.
 async function uploadImage(file: File, { maxSizeMB, maxDimension }: { maxSizeMB: number; maxDimension: number }, onProgress?: (percent: number) => void) {
   const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error("Sign in first.");
+  if (!uid) throw new Error(t("eventForm.signIn"));
   // Loaded on first upload, so pages with an upload button don't download the compressor up front.
   const { default: imageCompression } = await import("browser-image-compression");
   // Only JPEG, PNG, WebP and GIF are stored (the Storage rules enforce it): anything else, such as an
@@ -57,7 +58,7 @@ export function ImageUpload({ value, onChange, aspectRatio = "auto", maxSizeMB =
       onChange(await uploadImage(file, { maxSizeMB, maxDimension: aspectRatio === "16:9" ? 1920 : 1080 }, setProgress));
     } catch (error) {
       console.error("Upload failed", error);
-      toast.error("Upload failed. Please try again.");
+      toast.error(t("upload.failed"));
     } finally {
       setUploading(false);
     }
@@ -66,8 +67,8 @@ export function ImageUpload({ value, onChange, aspectRatio = "auto", maxSizeMB =
   if (value) {
     return (
       <div className="group relative overflow-hidden rounded-2xl border border-border bg-secondary" style={{ aspectRatio: aspectRatio === "auto" ? "16/9" : CSS_ASPECT[aspectRatio] }}>
-        <StorageImage src={value} alt="Uploaded image" sizes="(max-width: 768px) 100vw, 640px" />
-        <Button type="button" variant="secondary" size="icon-sm" onClick={() => onChange("")} aria-label="Remove image" className="absolute top-2 right-2 bg-background/90 shadow-sm">
+        <StorageImage src={value} alt={t("upload.uploaded")} sizes="(max-width: 768px) 100vw, 640px" />
+        <Button type="button" variant="secondary" size="icon-sm" onClick={() => onChange("")} aria-label={t("upload.remove")} className="absolute top-2 right-2 bg-background/90 shadow-sm">
           <X />
         </Button>
       </div>
@@ -91,7 +92,7 @@ export function ImageUpload({ value, onChange, aspectRatio = "auto", maxSizeMB =
         ) : (
           <>
             <ImageIcon className="size-6" />
-            <span className="font-medium">Upload an image</span>
+            <span className="font-medium">{t("upload.upload")}</span>
             <span className="text-xs">JPG, PNG or WebP, up to {maxSizeMB} MB</span>
           </>
         )}
@@ -112,7 +113,7 @@ export function MultiImageUpload({ value, onChange, max = 4, maxSizeMB = 5 }: { 
     const files = Array.from(e.target.files || []).slice(0, Math.max(0, room));
     e.target.value = "";
     if (!files.length) return;
-    if ((e.target.files?.length || 0) > files.length) toast.info(`You can add up to ${max} photos.`);
+    if ((e.target.files?.length || 0) > files.length) toast.info(t("upload.max", { max }));
     // Uploads run in parallel; photos are added together, in the order they were picked.
     setPending((n) => n + files.length);
     const urls = await Promise.all(files.map(async (file) => {
@@ -120,7 +121,7 @@ export function MultiImageUpload({ value, onChange, max = 4, maxSizeMB = 5 }: { 
         return await uploadImage(file, { maxSizeMB, maxDimension: 1440 });
       } catch (error) {
         console.error("Upload failed", error);
-        toast.error(`Couldn't upload ${file.name}.`);
+        toast.error(t("upload.fileFailed", { name: file.name }));
         return null;
       }
     }));
@@ -134,8 +135,8 @@ export function MultiImageUpload({ value, onChange, max = 4, maxSizeMB = 5 }: { 
       <div className="grid grid-cols-4 gap-2">
         {value.map((url, i) => (
           <div key={url} className="relative aspect-4/5 overflow-hidden rounded-xl bg-secondary">
-            <StorageImage src={url} alt={`Photo ${i + 1}`} sizes="120px" />
-            <button type="button" onClick={() => onChange(value.filter((u) => u !== url))} aria-label={`Remove photo ${i + 1}`}
+            <StorageImage src={url} alt={t("upload.photo", { n: i + 1 })} sizes="120px" />
+            <button type="button" onClick={() => onChange(value.filter((u) => u !== url))} aria-label={t("upload.removePhoto", { n: i + 1 })}
               className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-background/90 shadow-sm hover:bg-background">
               <X className="size-3.5" />
             </button>
@@ -147,14 +148,14 @@ export function MultiImageUpload({ value, onChange, max = 4, maxSizeMB = 5 }: { 
           </div>
         ))}
         {!full && (
-          <button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Add photos"
+          <button type="button" onClick={() => fileInputRef.current?.click()} aria-label={t("upload.addPhotos")}
             className="flex aspect-4/5 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-input text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
             <Plus className="size-5" />
-            Add
+            {t("upload.add")}
           </button>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">Up to {max} photos. The first one is the cover.</p>
+      <p className="text-xs text-muted-foreground">{t("upload.hint", { max })}</p>
       <input type="file" accept="image/*" multiple ref={fileInputRef} onChange={handleFiles} className="hidden" />
     </div>
   );

@@ -22,6 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { ReviewStatus } from "@/components/review-status";
 import { errorText } from "@/lib/errors";
 import { SearchSelect } from "@/components/search-select";
+import { t, tRich } from "@/i18n/translate";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -66,7 +67,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
         const uMemRef = doc(db, `projects/${params.id}/members`, user.uid);
         const uMemSnap = await getDoc(uMemRef);
         if (!uMemSnap.exists() || uMemSnap.data().role !== "Leader") {
-          toast.error("Only project leaders can open project settings.");
+          toast.error(t("manage.leadersOnly"));
           router.push(`/projects/${params.id}`);
           return;
         }
@@ -129,7 +130,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
       return res.data || {};
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
-      toast.error(errorText(e, "Something went wrong."));
+      toast.error(errorText(e, t("manage.failed")));
       return false;
     }
   };
@@ -146,12 +147,12 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
     if (!ok) return;
     if (ok.result === "pendingReview") {
       setHasPendingEdit(true);
-      toast.success("Changes submitted for review. The live page stays unchanged until approved.");
+      toast.success(t("manage.pendingReview"));
     } else if (ok.result === "resubmitted") {
       setProject(prev => prev ? { ...prev, approvalStatus: "Pending", rejectionReason: undefined, changesRequested: undefined } : prev);
-      toast.success("Resubmitted for review.");
+      toast.success(t("manage.resubmitted"));
     } else {
-      toast.success("Project updated.");
+      toast.success(t("manage.updated"));
     }
   };
 
@@ -173,7 +174,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
       isRecruiting,
       openRoles: openRoles.filter(r => r.trim() !== ""),
     });
-    if (ok) toast.success("Saved recruitment settings.");
+    if (ok) toast.success(t("manage.recruitingSaved"));
   };
 
   const handleApp = async (appId: string, applicantId: string, action: "Accepted" | "Rejected") => {
@@ -189,14 +190,13 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
         ? prev.map(m => m.id === applicantId && roleTitle ? { ...m, roleTitle } : m)
         : [...prev, { id: applicantId, role: "Member", roleTitle }]);
     }
-    const what = app?.targetRole ? "Application" : "Join request";
-    toast.success(decision === "Accepted" ? `${what} accepted.` : `${what} declined.`);
+    toast.success(t(`manage.${app?.targetRole ? "role" : "join"}${decision}`));
   };
 
   const removeMember = async (memberId: string) => {
-    if (memberId === user?.uid) return toast.error("You cannot remove yourself.");
+    if (memberId === user?.uid) return toast.error(t("manage.cantRemoveSelf"));
     const target = members.find(m => m.id === memberId);
-    if (target?.role === "Leader") return toast.error("You cannot remove another Leader.");
+    if (target?.role === "Leader") return toast.error(t("manage.cantRemoveLeader"));
 
     if (await callFn("updateMember", { projectId: params.id, memberId, action: "remove" })) {
       setMembers(prev => prev.filter(m => m.id !== memberId));
@@ -212,38 +212,38 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
   // Leadership & Archive Cascade: the only Leader hands over by promoting a member and stepping down
   // in one transaction (updateMember transferLeadership).
   const transferLeadership = async (memberId: string) => {
-    const name = (usersCache[memberId]?.fullName || usersCache[memberId]?.username) || "this member";
-    if (!await confirmAction({ title: `Make ${name} the Leader?`, description: "You will stay on the project as a Member.", confirmLabel: "Make leader" })) return;
+    const name = (usersCache[memberId]?.fullName || usersCache[memberId]?.username) || t("manage.thisMember");
+    if (!await confirmAction({ title: t("manage.transferTitle", { name }), description: t("manage.staysMember"), confirmLabel: t("manage.makeLeader") })) return;
     if (await callFn("updateMember", { projectId: params.id, memberId, action: "transferLeadership" })) {
-      toast.success(`${name} is now the Leader.`);
+      toast.success(t("manage.transferred", { name }));
       router.push(`/projects/${params.id}`);
     }
   };
 
   const stepDown = async () => {
-    if (!user || !await confirmAction({ title: "Step down as Leader?", description: "You will stay on the project as a Member.", confirmLabel: "Step down" })) return;
+    if (!user || !await confirmAction({ title: t("manage.stepDownTitle"), description: t("manage.staysMember"), confirmLabel: t("manage.stepDown") })) return;
     if (await callFn("updateMember", { projectId: params.id, action: "stepDown" })) {
-      toast.success("You are now a Member.");
+      toast.success(t("manage.nowMember"));
       router.push(`/projects/${params.id}`);
     }
   };
 
   const restoreProject = async () => {
     if (await callFn("restoreProject", { projectId: params.id })) {
-      toast.success("Project restored.");
+      toast.success(t("manage.restored"));
       setProject(prev => prev ? { ...prev, approvalStatus: "Approved", archivedBy: null } : prev);
     }
   };
 
     const archiveProject = async () => {
-    if (await confirmAction({ title: "Archive this project?", description: "All its events are cancelled and pending applications are rejected. This cannot be undone.", confirmLabel: "Archive", destructive: true })) {
+    if (await confirmAction({ title: t("manage.archiveTitle"), description: t("manage.archiveBody"), confirmLabel: t("manage.archive"), destructive: true })) {
       const archiveProjectFn = httpsCallable(functions, 'archiveProject');
       try {
         await archiveProjectFn({ projectId: params.id });
-        toast.success("Project archived.");
+        toast.success(t("manage.archived"));
         router.push("/projects");
       } catch (e) {
-        toast.error(errorText(e, "Couldn't archive the project. Try again."));
+        toast.error(errorText(e, t("manage.archiveFailed")));
       }
     }
   };
@@ -253,7 +253,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <BackLink href={`/projects/${params.id}`} label={project.name} />
-      <PageHeader title="Project settings" description="Members, applications, recruiting and project details." />
+      <PageHeader title={t("manage.title")} description={t("manage.intro")} />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-8 md:data-[orientation=horizontal]:flex-row">
         
@@ -261,20 +261,20 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
         <div className="w-full md:w-64 shrink-0">
           <TabsList className="flex h-auto! w-full gap-1 overflow-x-auto bg-transparent p-0 no-scrollbar md:flex-col md:items-stretch">
             <TabsTrigger value="general" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
-              <Settings className="mr-3 size-4" /> General details
+              <Settings className="mr-3 size-4" /> {t("manage.general")}
             </TabsTrigger>
             <TabsTrigger value="recruitment" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
-              <UserPlus className="mr-3 size-4" /> Recruiting
+              <UserPlus className="mr-3 size-4" /> {t("manage.recruiting")}
             </TabsTrigger>
             <TabsTrigger value="applications" className="group h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
-              <Inbox className="mr-3 size-4" /> Requests
+              <Inbox className="mr-3 size-4" /> {t("manage.requests")}
               {applications.length > 0 && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground group-data-active:bg-white group-data-active:text-primary">{applications.length}</span>}
             </TabsTrigger>
             <TabsTrigger value="roster" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
-              <Users className="mr-3 size-4" /> Members
+              <Users className="mr-3 size-4" /> {t("manage.members")}
             </TabsTrigger>
             <TabsTrigger value="danger" className="h-10 flex-none justify-start rounded-xl px-3.5 text-destructive hover:bg-destructive/5 hover:text-destructive data-active:bg-destructive/10 data-active:text-destructive data-active:shadow-none">
-              <AlertTriangle className="mr-3 size-4" /> Danger zone
+              <AlertTriangle className="mr-3 size-4" /> {t("manage.danger")}
             </TabsTrigger>
           </TabsList>
         </div>
@@ -283,50 +283,50 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
         <div className="min-w-0 flex-1">
           
           <TabsContent value="general" className="mt-0 outline-hidden space-y-6">
-            <h2 className="text-lg font-bold tracking-tight">General details</h2>
+            <h2 className="text-lg font-bold tracking-tight">{t("manage.general")}</h2>
             <div className="max-w-2xl"><ReviewStatus status={project.approvalStatus} rejectionReason={project.rejectionReason} changesNote={project.changesRequested?.note} /></div>
             {hasPendingEdit && (
               <div className="max-w-2xl rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm font-medium">
-                Changes pending review. The live project page stays unchanged until an admin approves them.
+                {t("manage.pendingBanner")}
               </div>
             )}
             <div className="space-y-4 max-w-2xl">
               <div>
-                <label className="mb-2 block text-sm font-semibold">Project name</label>
+                <label className="mb-2 block text-sm font-semibold">{t("projectForm.name")}</label>
                 <Input value={name} onChange={e=>setName(e.target.value)} />
               </div>
               
               <div>
-                <label htmlFor="manage-category" className="mb-2 block text-sm font-semibold">Category</label>
+                <label htmlFor="manage-category" className="mb-2 block text-sm font-semibold">{t("eventForm.category")}</label>
                 <SearchSelect id="manage-category" value={settings.projectCategories.find(c => c.toLowerCase() === category.toLowerCase()) || category}
-                  onChange={setCategory} options={settings.projectCategories} placeholder="Type to search categories" />
+                  onChange={setCategory} options={settings.projectCategories} placeholder={t("eventForm.categoryPlaceholder")} />
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-semibold">Project logo</label>
+                <label className="mb-2 block text-sm font-semibold">{t("projectForm.logo")}</label>
                 <ImageUpload value={logoUrl} onChange={setLogoUrl} />
               </div>
               
               <div>
-                <label className="mb-2 block text-sm font-semibold">Description</label>
+                <label className="mb-2 block text-sm font-semibold">{t("eventForm.description")}</label>
                 <RichTextEditor value={description} onChange={setDescription} />
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-semibold">Social links</label>
+                <label className="mb-2 block text-sm font-semibold">{t("projectForm.links")}</label>
                 <div className="space-y-3 mb-3">
                   {socialLinks.map((link, idx) => (
                     <div key={idx} className="flex gap-2">
                       <Input value={link} onChange={e => handleLinkChange(idx, e.target.value)} placeholder="https://..." className="flex-1" />
-                      <Button variant="outline" size="icon" aria-label="Remove link" onClick={() => handleRemoveLink(idx)} className="shrink-0 text-muted-foreground hover:text-destructive"><Trash2 /></Button>
+                      <Button variant="outline" size="icon" aria-label={t("manage.removeLink")} onClick={() => handleRemoveLink(idx)} className="shrink-0 text-muted-foreground hover:text-destructive"><Trash2 /></Button>
                     </div>
                   ))}
                 </div>
-                <Button variant="ghost" onClick={handleAddLink} className="-ml-2 text-primary hover:text-primary"><Plus data-icon="inline-start" /> Add link</Button>
+                <Button variant="ghost" onClick={handleAddLink} className="-ml-2 text-primary hover:text-primary"><Plus data-icon="inline-start" /> {t("manage.addLink")}</Button>
               </div>
 
               <Button onClick={saveGeneral}>
-                Save changes
+                {t("eventForm.save")}
               </Button>
             </div>
           </TabsContent>
@@ -334,17 +334,17 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
           <TabsContent value="recruitment" className="mt-0 outline-hidden space-y-6">
             <div className="flex max-w-2xl items-center justify-between gap-4">
               <div>
-                <h2 className="text-lg font-bold tracking-tight">Recruiting</h2>
-                <p className="text-sm text-muted-foreground">Open roles show on your project page, each with its own Apply.</p>
+                <h2 className="text-lg font-bold tracking-tight">{t("manage.recruiting")}</h2>
+                <p className="text-sm text-muted-foreground">{t("manage.recruitingHint")}</p>
               </div>
               <label className="flex cursor-pointer items-center gap-3">
-                <span className="text-sm font-semibold">Recruiting</span>
+                <span className="text-sm font-semibold">{t("manage.recruiting")}</span>
                 <Switch checked={isRecruiting} onCheckedChange={(v) => setIsRecruiting(!!v)} />
               </label>
             </div>
             {isRecruiting && (
               <div className="space-y-4 max-w-2xl">
-                <h3 className="text-sm font-semibold">Open roles</h3>
+                <h3 className="text-sm font-semibold">{t("project.openRoles")}</h3>
                 {openRoles.map((role, idx) => (
                   <div key={idx} className="flex gap-2">
                     <Input 
@@ -354,19 +354,19 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
                         newRoles[idx] = e.target.value;
                         setOpenRoles(newRoles);
                       }}
-                      placeholder="e.g. Marketing lead"
+                      placeholder={t("manage.rolePlaceholder")}
                     />
-                    <Button type="button" variant="outline" size="icon" aria-label="Remove role" onClick={() => setOpenRoles(openRoles.filter((_, i) => i !== idx))} className="shrink-0 text-muted-foreground hover:text-destructive">
+                    <Button type="button" variant="outline" size="icon" aria-label={t("manage.removeRole")} onClick={() => setOpenRoles(openRoles.filter((_, i) => i !== idx))} className="shrink-0 text-muted-foreground hover:text-destructive">
                       <Trash2 />
                     </Button>
                   </div>
                 ))}
                 <Button type="button" variant="ghost" onClick={() => setOpenRoles([...openRoles, ""])} className="-ml-2 text-primary hover:text-primary">
-                  <Plus data-icon="inline-start" /> Add role
+                  <Plus data-icon="inline-start" /> {t("manage.addRole")}
                 </Button>
                 <div className="pt-2">
                   <Button onClick={saveRecruitment}>
-                    Save roles
+                    {t("manage.saveRoles")}
                   </Button>
                 </div>
               </div>
@@ -375,28 +375,28 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
 
           <TabsContent value="applications" className="mt-0 outline-hidden space-y-6">
             <div>
-              <h2 className="text-lg font-bold tracking-tight">Requests and applications</h2>
-              <p className="text-sm text-muted-foreground">Students who asked to join, and applications for open roles. Nobody joins until a Leader accepts.</p>
+              <h2 className="text-lg font-bold tracking-tight">{t("manage.requestsTitle")}</h2>
+              <p className="text-sm text-muted-foreground">{t("manage.requestsHint")}</p>
             </div>
             <div className="max-w-2xl divide-y divide-border">
-              {applications.length === 0 ? <p className="text-sm text-muted-foreground">Nothing waiting. Join requests and applications for open roles show up here.</p> : applications.map(app => (
+              {applications.length === 0 ? <p className="text-sm text-muted-foreground">{t("manage.noRequests")}</p> : applications.map(app => (
                 <div key={app.id} className="space-y-3 py-5 first:pt-0">
                   <div className="flex items-start justify-between">
                     <div className="flex items-center gap-3">
                       <PersonAvatar name={usersCache[app.userId]?.fullName || usersCache[app.userId]?.username} src={usersCache[app.userId]?.avatarUrl} size={40} />
                       <div>
                         <p className="font-semibold">{(usersCache[app.userId]?.fullName || usersCache[app.userId]?.username) || app.userId}</p>
-                        <p className="text-sm text-muted-foreground">{app.targetRole ? <>Applied as <span className="font-semibold text-primary">{app.targetRole}</span></> : "Asked to join"}</p>
+                        <p className="text-sm text-muted-foreground">{app.targetRole ? tRich("manage.appliedAs", { role: app.targetRole, b: (chunks: React.ReactNode) => <span className="font-semibold text-primary">{chunks}</span> }) : t("manage.askedToJoin")}</p>
                       </div>
                     </div>
                   </div>
                   {app.pitch && <p className="border-l-[3px] border-primary pl-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{app.pitch}</p>}
                   <div className="flex justify-end gap-2">
                     <Button onClick={() => handleApp(app.id, app.userId, "Rejected")} variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
-                      <X data-icon="inline-start" /> Decline
+                      <X data-icon="inline-start" /> {t("manage.decline")}
                     </Button>
                     <Button onClick={() => handleApp(app.id, app.userId, "Accepted")}>
-                      <Check data-icon="inline-start" /> Accept
+                      <Check data-icon="inline-start" /> {t("manage.accept")}
                     </Button>
                   </div>
                 </div>
@@ -405,15 +405,15 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
           </TabsContent>
 
           <TabsContent value="roster" className="mt-0 outline-hidden space-y-6">
-            <h2 className="text-lg font-bold tracking-tight">Members</h2>
+            <h2 className="text-lg font-bold tracking-tight">{t("manage.members")}</h2>
             <div className="border border-border rounded-2xl overflow-hidden">
               <table className="w-full text-sm text-left">
                 <thead className="bg-secondary/60 text-xs font-semibold text-muted-foreground">
                   <tr>
-                    <th className="px-4 py-3">Member</th>
-                    <th className="px-4 py-3">Role</th>
-                    <th className="px-4 py-3">Title</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    <th className="px-4 py-3">{t("projects.member")}</th>
+                    <th className="px-4 py-3">{t("project.role")}</th>
+                    <th className="px-4 py-3">{t("manage.roleTitle")}</th>
+                    <th className="px-4 py-3 text-right">{t("manage.actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -423,22 +423,22 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
                         <PersonAvatar name={usersCache[m.id]?.fullName || usersCache[m.id]?.username} src={usersCache[m.id]?.avatarUrl} size={32} />
                         {(usersCache[m.id]?.fullName || usersCache[m.id]?.username) || m.id}
                       </td>
-                      <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${m.role === "Leader" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>{m.role}</span></td>
+                      <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${m.role === "Leader" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>{m.role === "Leader" ? t("projects.leader") : t("projects.member")}</span></td>
                       <td className="px-4 py-3 text-muted-foreground">{m.roleTitle || "–"}</td>
                       <td className="px-4 py-3 text-right">
                         {m.id === user?.uid ? (
                           members.filter(x => x.role === "Leader").length > 1 ? (
-                            <Button onClick={stepDown} variant="outline" size="sm">Step down</Button>
+                            <Button onClick={stepDown} variant="outline" size="sm">{t("manage.stepDown")}</Button>
                           ) : (
-                            <Button variant="ghost" size="sm" disabled>Only leader</Button>
+                            <Button variant="ghost" size="sm" disabled>{t("manage.onlyLeader")}</Button>
                           )
                         ) : m.role === "Leader" ? (
-                          <span className="text-xs text-muted-foreground">Co-leader</span>
+                          <span className="text-xs text-muted-foreground">{t("manage.coLeader")}</span>
                         ) : (
                           <div className="flex justify-end gap-2">
-                            <Button onClick={() => promoteLeader(m.id)} variant="outline" size="sm">Promote to leader</Button>
-                            <Button onClick={() => transferLeadership(m.id)} variant="outline" size="sm">Transfer leadership</Button>
-                            <Button onClick={() => removeMember(m.id)} variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive">Remove</Button>
+                            <Button onClick={() => promoteLeader(m.id)} variant="outline" size="sm">{t("manage.promote")}</Button>
+                            <Button onClick={() => transferLeadership(m.id)} variant="outline" size="sm">{t("project.transfer")}</Button>
+                            <Button onClick={() => removeMember(m.id)} variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive">{t("manage.remove")}</Button>
                           </div>
                         )}
                       </td>
@@ -452,19 +452,19 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
           <TabsContent value="danger" className="mt-0 outline-hidden space-y-6">
             <div className="max-w-2xl space-y-3 rounded-2xl border border-destructive/30 p-5">
               <div>
-                <h2 className="text-lg font-bold tracking-tight text-destructive">Archive project</h2>
+                <h2 className="text-lg font-bold tracking-tight text-destructive">{t("project.archive")}</h2>
                 <p className="text-sm text-muted-foreground">
-                  Freezes the project right away: it becomes read-only and leaves Discover. Its events are cancelled.
+                  {t("manage.archiveHint")}
                 </p>
               </div>
               {project.approvalStatus === "Archived" ? (
                 project.archivedBy === "Leader" ? (
-                  <Button onClick={restoreProject}>Restore project</Button>
+                  <Button onClick={restoreProject}>{t("manage.restore")}</Button>
                 ) : (
-                  <p className="text-sm text-muted-foreground">An admin or the system archived this project. Contact an admin to restore it.</p>
+                  <p className="text-sm text-muted-foreground">{t("manage.archivedByAdmin")}</p>
                 )
               ) : (
-                <Button onClick={archiveProject} variant="outline" className="border-destructive text-destructive hover:bg-destructive hover:text-white">Archive project</Button>
+                <Button onClick={archiveProject} variant="outline" className="border-destructive text-destructive hover:bg-destructive hover:text-white">{t("project.archive")}</Button>
               )}
             </div>
           </TabsContent>

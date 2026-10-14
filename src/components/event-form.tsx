@@ -19,6 +19,7 @@ import { BackLink, PageHeader } from "@/components/page-header";
 import { toPlainText } from "@/components/rich-text";
 import { errorText } from "@/lib/errors";
 import { countryName, countryOptions } from "@/lib/countries";
+import { t } from "@/i18n/translate";
 
 // View: Create Event Form. With editEventId it becomes the Edit Event form (Flow: Edit Event &
 // Re-approval): the host project is fixed and saving calls editEvent, which decides per field what
@@ -107,27 +108,27 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
-      toast.error("Sign in first.");
+      toast.error(t("eventForm.signIn"));
       return;
     }
     if (!category) {
-      toast.error("Choose a category.");
+      toast.error(t("eventForm.chooseCategory"));
       document.getElementById("event-category")?.focus();
       return;
     }
     if (locationType === "physical" && (!country || !city.trim())) {
-      toast.error("Add the country and city, so students nearby can find it.");
+      toast.error(t("eventForm.addPlace"));
       return;
     }
     if (!toPlainText(description)) {
-      toast.error("Add a description: what happens at the event and who it's for.");
+      toast.error(t("eventForm.addDescription"));
       return;
     }
 
     setLoading(true);
     try {
       if (!hostProjectId) {
-        toast.error("Pick the host project.");
+        toast.error(t("eventForm.pickProject"));
         return;
       }
       const fields = {
@@ -147,20 +148,20 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
       if (editEventId) {
         const res = await httpsCallable<object, { result: string }>(functions, "editEvent")({ eventId: editEventId, ...fields });
         toast.success({
-          resubmitted: "Resubmitted for approval.",
-          pendingReview: "Saved. Time, place, capacity and tags are live; the other changes go live after admin review.",
-        }[res.data.result] || "Changes saved.");
+          resubmitted: t("eventForm.resubmitted"),
+          pendingReview: t("eventForm.pendingReview"),
+        }[res.data.result] || t("eventForm.saved"));
         router.push(`/events/${editEventId}`);
         return;
       }
       // submitEvent verifies the caller leads the host project and forces approvalStatus to Pending
       await httpsCallable(functions, "submitEvent")({ projectId: hostProjectId, ...fields });
-      toast.success("Event submitted for approval!");
+      toast.success(t("eventForm.submitted"));
       router.push("/events");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
       console.error(err);
-      toast.error(errorText(err, "Failed to create event."));
+      toast.error(errorText(err, t("eventForm.failed")));
     } finally {
       setLoading(false);
     }
@@ -168,56 +169,56 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <BackLink href={editEventId ? `/events/${editEventId}` : "/events"} label={editEventId ? "Back to event" : "Events"} />
+      <BackLink href={editEventId ? `/events/${editEventId}` : "/events"} label={editEventId ? t("eventForm.backToEvent") : t("nav.events")} />
       <PageHeader
-        title={editEventId ? "Edit event" : "Create an event"}
+        title={editEventId ? t("eventForm.editTitle") : t("eventForm.createTitle")}
         description={editing?.approvalStatus === "Approved"
-          ? "Time, place, capacity and tags change right away and attendees are told. New title, description, cover or meeting link go live after admin review."
-          : editEventId ? "Update your event before it is reviewed." : "Host a workshop, meetup, or online session for your project."}
+          ? t("eventForm.editLiveHint")
+          : editEventId ? t("eventForm.editPendingHint") : t("eventForm.createHint")}
       />
 
       <form onSubmit={handleSubmit} className="space-y-8">
         <section className="space-y-5 border-t border-border pt-8 first:border-t-0 first:pt-0">
-          <h2 className="text-lg font-bold tracking-tight">Basic information</h2>
+          <h2 className="text-lg font-bold tracking-tight">{t("eventForm.basics")}</h2>
           
           <div className="space-y-4">
             <div>
-              <label className="mb-2 block text-sm font-semibold">Title *</label>
-              <Input required value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Intro to Algorithms" />
+              <label className="mb-2 block text-sm font-semibold">{t("eventForm.title")} *</label>
+              <Input required value={title} onChange={e => setTitle(e.target.value)} placeholder={t("eventForm.titlePlaceholder")} />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {editEventId ? (
               <div>
-                <label className="mb-2 block text-sm font-semibold">Host project</label>
+                <label className="mb-2 block text-sm font-semibold">{t("eventForm.hostProject")}</label>
                 <p className="flex h-10 items-center rounded-xl bg-secondary px-3.5 text-sm font-medium">{editing?.organizerName}</p>
               </div>
               ) : (
               <div>
-                <label className="mb-2 block text-sm font-semibold">Host project *</label>
+                <label className="mb-2 block text-sm font-semibold">{t("eventForm.hostProject")} *</label>
                 <Select required value={hostProjectId} onValueChange={val => setHostProjectId(val || "")}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select project" />
+                    <SelectValue placeholder={t("eventForm.pickProjectPlaceholder")} />
                   </SelectTrigger>
                   <SelectContent>
                     {myProjects.map(p => (
                       <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
                     ))}
-                    {myProjects.length === 0 && <SelectItem value="personal">Personal event</SelectItem>}
+                    {myProjects.length === 0 && <SelectItem value="personal">{t("eventForm.personal")}</SelectItem>}
                   </SelectContent>
                 </Select>
               </div>
               )}
               <div>
-                <label htmlFor="event-category" className="mb-2 block text-sm font-semibold">Category *</label>
+                <label htmlFor="event-category" className="mb-2 block text-sm font-semibold">{t("eventForm.category")} *</label>
                 {/* Project Categories list; an older (retired) value on an edited event stays selected */}
                 <SearchSelect id="event-category" value={category} onChange={setCategory}
-                  options={settings.projectCategories} placeholder="Type to search categories" />
+                  options={settings.projectCategories} placeholder={t("eventForm.categoryPlaceholder")} />
               </div>
             </div>
             
             <div>
-              <label className="mb-2 block text-sm font-semibold">Cover image</label>
+              <label className="mb-2 block text-sm font-semibold">{t("eventForm.cover")}</label>
               <ImageUpload 
                 value={coverImageUrl} 
                 onChange={setCoverImageUrl} 
@@ -229,36 +230,36 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
         </section>
 
         <section className="space-y-5 border-t border-border pt-8 first:border-t-0 first:pt-0">
-          <h2 className="text-lg font-bold tracking-tight">When & where</h2>
+          <h2 className="text-lg font-bold tracking-tight">{t("eventForm.whenWhere")}</h2>
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="mb-2 block text-sm font-semibold">Starts *</label>
+              <label className="mb-2 block text-sm font-semibold">{t("eventForm.starts")} *</label>
               <Input required type="datetime-local" value={dateStr} onChange={e => setDateStr(e.target.value)} />
             </div>
             <div>
-              <label className="mb-2 block text-sm font-semibold">Ends *</label>
+              <label className="mb-2 block text-sm font-semibold">{t("eventForm.ends")} *</label>
               <Input required type="datetime-local" value={endDateStr} onChange={e => setEndDateStr(e.target.value)} />
             </div>
           </div>
 
           <div className="space-y-4">
             <div>
-              <label className="mb-2 block text-sm font-semibold">Location type</label>
+              <label className="mb-2 block text-sm font-semibold">{t("eventForm.locationType")}</label>
               <div className="inline-flex rounded-xl bg-secondary p-1">
                 <button 
                   type="button"
                   onClick={() => setLocationType("physical")}
                   className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${locationType === "physical" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                 >
-                  In person
+                  {t("eventPage.inPerson")}
                 </button>
                 <button 
                   type="button"
                   onClick={() => setLocationType("virtual")}
                   className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${locationType === "virtual" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                 >
-                  Online
+                  {t("events.online")}
                 </button>
               </div>
             </div>
@@ -266,13 +267,13 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
             {locationType === "physical" && (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
-                  <label htmlFor="event-country" className="text-sm font-bold mb-2 block">Country *</label>
-                  <SearchSelect id="event-country" value={country ? countryName(country) : ""} placeholder="Type a country"
+                  <label htmlFor="event-country" className="text-sm font-bold mb-2 block">{t("place.country")} *</label>
+                  <SearchSelect id="event-country" value={country ? countryName(country) : ""} placeholder={t("place.countryPlaceholder")}
                     onChange={name => setCountry(countries.find(c => c.name === name)?.code || "")} options={countries.map(c => c.name)} />
                 </div>
                 <div>
-                  <label htmlFor="event-city" className="text-sm font-bold mb-2 block">City *</label>
-                  <Input id="event-city" required maxLength={80} list="event-cities" value={city} onChange={e => setCity(e.target.value)} placeholder="e.g. Tashkent" />
+                  <label htmlFor="event-city" className="text-sm font-bold mb-2 block">{t("place.city")} *</label>
+                  <Input id="event-city" required maxLength={80} list="event-cities" value={city} onChange={e => setCity(e.target.value)} placeholder={t("place.cityPlaceholder")} />
                   <datalist id="event-cities">
                     {knownCities.map(c => <option key={c} value={c} />)}
                   </datalist>
@@ -282,33 +283,33 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
 
             <div>
               <label className="mb-2 block text-sm font-semibold">
-                {locationType === "physical" ? "Address or room *" : "Meeting link (Zoom, Meet…) *"}
+                {locationType === "physical" ? t("eventForm.address") : t("eventForm.meetingLink")} *
               </label>
               <Input 
                 required 
                 value={location}
                 onChange={e => setLocation(e.target.value)}
-                placeholder={locationType === "physical" ? "e.g. Room 204, Main Building" : "https://zoom.us/j/..."} 
+                placeholder={locationType === "physical" ? t("eventForm.addressPlaceholder") : "https://zoom.us/j/..."} 
               />
             </div>
           </div>
         </section>
 
         <section className="space-y-5 border-t border-border pt-8 first:border-t-0 first:pt-0">
-          <h2 className="text-lg font-bold tracking-tight">Details & capacity</h2>
+          <h2 className="text-lg font-bold tracking-tight">{t("eventForm.details")}</h2>
           
           <div>
-            <label className="mb-2 block text-sm font-semibold">Description *</label>
-            <RichTextEditor value={description} onChange={setDescription} placeholder="What is this event about?" />
+            <label className="mb-2 block text-sm font-semibold">{t("eventForm.description")} *</label>
+            <RichTextEditor value={description} onChange={setDescription} placeholder={t("eventForm.descriptionPlaceholder")} />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="mb-2 block text-sm font-semibold">Capacity (optional)</label>
-              <Input value={capacity} onChange={e => setCapacity(e.target.value)} type="number" placeholder="Leave empty for unlimited" min={1} />
+              <label className="mb-2 block text-sm font-semibold">{t("eventForm.capacity")}</label>
+              <Input value={capacity} onChange={e => setCapacity(e.target.value)} type="number" placeholder={t("eventForm.capacityPlaceholder")} min={1} />
             </div>
             <div>
-              <label className="mb-2 block text-sm font-semibold">Tags</label>
+              <label className="mb-2 block text-sm font-semibold">{t("eventForm.tags")}</label>
               {/* Event Tags list (System Settings); up to 10 */}
               <div className="flex flex-wrap gap-2">
                 {[...settings.eventTags, ...tags.filter(t => !settings.eventTags.includes(t))].map(tag => {
@@ -330,9 +331,9 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
         </section>
 
         <div className="sticky bottom-20 z-20 flex justify-end gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
-          <Link href={editEventId ? `/events/${editEventId}` : "/events"} className={buttonVariants({ variant: "ghost" })}>Cancel</Link>
+          <Link href={editEventId ? `/events/${editEventId}` : "/events"} className={buttonVariants({ variant: "ghost" })}>{t("common.cancel")}</Link>
           <Button disabled={loading} loading={loading} type="submit">
-            {loading ? "Saving…" : !editEventId ? "Submit for review" : editing?.approvalStatus === "Rejected" ? "Resubmit for review" : "Save changes"}
+            {loading ? t("common.saving") : !editEventId ? t("eventForm.submit") : editing?.approvalStatus === "Rejected" ? t("eventForm.resubmit") : t("eventForm.save")}
           </Button>
         </div>
       </form>

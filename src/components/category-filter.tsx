@@ -1,13 +1,14 @@
 "use client";
 
 import { categoryStyle } from "@/lib/category-style";
+import { t } from "@/i18n/translate";
 
 // Categories as chips in the colors their covers use; "" is All. One row that scrolls sideways
 // (admins can add many), fading out at the right edge.
 export function CategoryFilter({ categories, value, onChange }: { categories: string[]; value: string; onChange: (value: string) => void }) {
   return (
-    <div role="group" aria-label="Category" className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar md:mx-0 md:px-0 md:[mask-image:linear-gradient(to_right,black_calc(100%-3rem),transparent)] md:pr-12">
-      <Chip label="All" active={!value} onClick={() => onChange("")} />
+    <div role="group" aria-label={t("projects.category")} className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar md:mx-0 md:px-0 md:[mask-image:linear-gradient(to_right,black_calc(100%-3rem),transparent)] md:pr-12">
+      <Chip label={t("projects.all")} active={!value} onClick={() => onChange("")} />
       {categories.map(c => (
         <Chip key={c} label={c} color={categoryStyle(c).color} active={value.toLowerCase() === c.toLowerCase()} onClick={() => onChange(c)} />
       ))}

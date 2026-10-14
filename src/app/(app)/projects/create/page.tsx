@@ -17,6 +17,7 @@ import { useSettings } from "@/lib/useSettings";
 import { BackLink, PageHeader } from "@/components/page-header";
 import { toPlainText } from "@/components/rich-text";
 import { errorText } from "@/lib/errors";
+import { t } from "@/i18n/translate";
 
 export default function CreateProjectPage() {
   const { user } = useAuth();
@@ -46,17 +47,17 @@ export default function CreateProjectPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
-      toast.error("Sign in first.");
+      toast.error(t("eventForm.signIn"));
       return;
     }
     
     if (!category) {
-      toast.error("Choose a category.");
+      toast.error(t("eventForm.chooseCategory"));
       document.getElementById("project-category")?.focus();
       return;
     }
     if (!toPlainText(description)) {
-      toast.error("Add a description: what the project is about and what you plan to do.");
+      toast.error(t("projectForm.addDescription"));
       return;
     }
 
@@ -70,11 +71,11 @@ export default function CreateProjectPage() {
         logoUrl,
         socialLinks: socialLinks.filter(l => l.trim() !== "")
       });
-      toast.success("Application submitted for Admin Approval!");
+      toast.success(t("projectForm.submitted"));
       router.push("/projects");
     } catch (error) {
       console.error(error);
-      toast.error(errorText(error, "Couldn't submit the project. Please try again."));
+      toast.error(errorText(error, t("projectForm.failed")));
     } finally {
       setLoading(false);
     }
@@ -82,33 +83,33 @@ export default function CreateProjectPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <BackLink href="/projects" label="Projects" />
-      <PageHeader title="Start a project" description="Launch your initiative. The SUper team reviews it before it goes live." />
+      <BackLink href="/projects" label={t("nav.projects")} />
+      <PageHeader title={t("projects.start")} description={t("projectForm.intro")} />
 
       <form onSubmit={handleSubmit} className="space-y-8">
         {/* Section 1: Basic Info */}
         <section className="space-y-5 border-t border-border pt-8 first:border-t-0 first:pt-0">
-          <h2 className="text-lg font-bold tracking-tight">Basic information</h2>
+          <h2 className="text-lg font-bold tracking-tight">{t("eventForm.basics")}</h2>
           
           <div className="space-y-4">
             <div>
-              <label className="mb-2 block text-sm font-semibold">Project name *</label>
+              <label className="mb-2 block text-sm font-semibold">{t("projectForm.name")} *</label>
               <Input 
                 required 
                 value={name} 
                 onChange={e => setName(e.target.value)} 
-                placeholder="e.g. Robotics Club" 
+                placeholder={t("projectForm.namePlaceholder")} 
               />
             </div>
 
             <div>
-              <label htmlFor="project-category" className="mb-2 block text-sm font-semibold">Category *</label>
+              <label htmlFor="project-category" className="mb-2 block text-sm font-semibold">{t("eventForm.category")} *</label>
               <SearchSelect id="project-category" value={category} onChange={setCategory}
-                options={settings.projectCategories} placeholder="Type to search categories" />
+                options={settings.projectCategories} placeholder={t("eventForm.categoryPlaceholder")} />
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-semibold">Project logo</label>
+              <label className="mb-2 block text-sm font-semibold">{t("projectForm.logo")}</label>
               <div className="w-32 h-32">
                 <ImageUpload 
                   value={logoUrl} 
@@ -117,26 +118,26 @@ export default function CreateProjectPage() {
                   maxSizeMB={2}
                 />
               </div>
-              <p className="mt-2 text-xs text-muted-foreground">A square image, up to 2 MB. Without one, the first letter of the name is shown on the category&apos;s color.</p>
+              <p className="mt-2 text-xs text-muted-foreground">{t("projectForm.logoHint")}</p>
             </div>
           </div>
         </section>
 
         {/* Section 2: Details */}
         <section className="space-y-5 border-t border-border pt-8 first:border-t-0 first:pt-0">
-          <h2 className="text-lg font-bold tracking-tight">Project details</h2>
+          <h2 className="text-lg font-bold tracking-tight">{t("projectForm.details")}</h2>
           
           <div>
-            <label className="mb-2 block text-sm font-semibold">Description *</label>
+            <label className="mb-2 block text-sm font-semibold">{t("eventForm.description")} *</label>
             <RichTextEditor 
               value={description}
               onChange={setDescription}
-              placeholder="What is this project about? What are your goals?" 
+              placeholder={t("projectForm.descriptionPlaceholder")} 
             />
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold">Social links</label>
+            <label className="mb-2 block text-sm font-semibold">{t("projectForm.links")}</label>
             <div className="space-y-3">
               {socialLinks.map((link, idx) => (
                 <div key={idx} className="flex gap-2">
@@ -164,7 +165,7 @@ export default function CreateProjectPage() {
                 onClick={handleAddLink}
                 className="-ml-2 text-primary hover:text-primary"
               >
-                <Plus data-icon="inline-start" /> Add another link
+                <Plus data-icon="inline-start" /> {t("projectForm.addLink")}
               </Button>
             </div>
           </div>
@@ -173,15 +174,15 @@ export default function CreateProjectPage() {
         {/* Section 3: Admin Pitch */}
         <section className="space-y-5 border-t border-border pt-8">
           <div>
-            <h2 className="text-lg font-bold tracking-tight">Pitch to the admins *</h2>
+            <h2 className="text-lg font-bold tracking-tight">{t("projectForm.pitch")} *</h2>
             <p className="mt-1 mb-4 text-sm text-muted-foreground">
-              Only the SUper admins see this. Tell them why this project should be approved.
+              {t("projectForm.pitchHint")}
             </p>
             <Textarea 
               required 
               value={adminPitch}
               onChange={e => setAdminPitch(e.target.value)}
-              placeholder="How does this benefit the student body? Are you replacing an inactive club?" 
+              placeholder={t("projectForm.pitchPlaceholder")} 
               className="min-h-[120px] resize-none"
             />
           </div>
@@ -189,9 +190,9 @@ export default function CreateProjectPage() {
 
         {/* Actions: stick to the bottom of the content column, above the mobile tab bar */}
         <div className="sticky bottom-20 z-20 flex justify-end gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
-          <Link href="/projects" className={buttonVariants({ variant: "ghost" })}>Cancel</Link>
+          <Link href="/projects" className={buttonVariants({ variant: "ghost" })}>{t("common.cancel")}</Link>
           <Button disabled={loading} loading={loading} type="submit">
-            {loading ? "Submitting…" : "Submit for review"}
+            {loading ? t("projectForm.submitting") : t("eventForm.submit")}
           </Button>
         </div>
       </form>

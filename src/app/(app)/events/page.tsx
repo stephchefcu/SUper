@@ -20,6 +20,8 @@ import { CategoryFilter } from "@/components/category-filter";
 import { toPlainText } from "@/components/rich-text";
 import { FilterSelect } from "@/components/filter-select";
 import { countryName, countryOptions } from "@/lib/countries";
+import { useTranslations } from "next-intl";
+import { intlLocale } from "@/i18n/translate";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface EventDoc { id: string; [key: string]: any }
@@ -42,6 +44,7 @@ const byStart = (a: EventDoc, b: EventDoc) => (eventStart(a)?.getTime() ?? 0) - 
 export default function EventsPage() {
   const { user } = useAuth();
   const router = useRouter();
+  const t = useTranslations("eventsPage");
   const [events, setEvents] = useState<EventDoc[] | null>(null);
   // eventId -> attendee status (Registered / Waitlisted / CheckedIn)
   const [myEventIds, setMyEventIds] = useState<Map<string, string>>(new Map());
@@ -121,7 +124,7 @@ export default function EventsPage() {
     if (projects.some(p => p.data()?.approvalStatus === "Approved")) {
       router.push("/events/create");
     } else {
-      toast.info("You must lead an approved project to host an event.");
+      toast.info(t("mustLead"));
       router.push("/projects");
     }
   };
@@ -136,7 +139,7 @@ export default function EventsPage() {
   const tickets = ofCategory(events || []).filter(e => myEventIds.has(e.id));
   // The cities with events in the picked country (and a remembered one, so it stays selectable).
   const cities = [...new Set([...(countryEvents || []).map(e => e.city as string), city, place === myCountry ? myCity : ""].filter(Boolean))].sort();
-  const placeLabel = place === ONLINE ? "online" : place ? `in ${city || countryName(place)}` : "";
+  const placeName = place === ONLINE ? "" : city || (place ? countryName(place) : "");
 
   // The soonest event this week you don't have a ticket for leads the page.
   const now = Date.now();
@@ -145,10 +148,10 @@ export default function EventsPage() {
     return t >= now && t < now + 7 * DAY && !myEventIds.has(e.id);
   }) : undefined;
   const rest = filtered.filter(e => e.id !== featured?.id);
-  const groups: [string, EventDoc[]][] = [
-    ["This week", rest.filter(e => (eventStart(e)?.getTime() ?? 0) < now + 7 * DAY)],
-    ["Next week", rest.filter(e => { const t = eventStart(e)?.getTime() ?? 0; return t >= now + 7 * DAY && t < now + 14 * DAY; })],
-    ["Later", rest.filter(e => (eventStart(e)?.getTime() ?? 0) >= now + 14 * DAY)],
+  const groups: ["thisWeek" | "nextWeek" | "later", EventDoc[]][] = [
+    ["thisWeek", rest.filter(e => (eventStart(e)?.getTime() ?? 0) < now + 7 * DAY)],
+    ["nextWeek", rest.filter(e => { const s = eventStart(e)?.getTime() ?? 0; return s >= now + 7 * DAY && s < now + 14 * DAY; })],
+    ["later", rest.filter(e => (eventStart(e)?.getTime() ?? 0) >= now + 14 * DAY)],
   ];
 
   const card = (event: EventDoc) => (
@@ -158,26 +161,26 @@ export default function EventsPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       <PageHeader
-        title="Events"
-        description="Workshops, meetups and competitions from student projects."
-        actions={<Button onClick={handleCreateEventClick}><Plus data-icon="inline-start" />Create event</Button>}
+        title={t("title")}
+        description={t("description")}
+        actions={<Button onClick={handleCreateEventClick}><Plus data-icon="inline-start" />{t("create")}</Button>}
       />
 
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
             <TabsList className="w-full sm:w-auto">
-              <TabsTrigger value="all">All events</TabsTrigger>
-              <TabsTrigger value="tickets">My tickets{myEventIds.size > 0 ? ` (${myEventIds.size})` : ""}</TabsTrigger>
+              <TabsTrigger value="all">{t("allTab")}</TabsTrigger>
+              <TabsTrigger value="tickets">{t("ticketsTab")}{myEventIds.size > 0 ? ` (${myEventIds.size})` : ""}</TabsTrigger>
             </TabsList>
           </Tabs>
           {tab === "all" && (
             <div className="flex gap-2">
-              <FilterSelect label="Location" value={place} onChange={(v) => choosePlace(v)}
-                options={[{ value: "", label: "Everywhere" }, { value: ONLINE, label: "Online only" }, ...countries.map(c => ({ value: c.code, label: c.name }))]} />
+              <FilterSelect label={t("location")} value={place} onChange={(v) => choosePlace(v)}
+                options={[{ value: "", label: t("everywhere") }, { value: ONLINE, label: t("onlineOnly") }, ...countries.map(c => ({ value: c.code, label: c.name }))]} />
               {place && place !== ONLINE && (
-                <FilterSelect label="City" value={city} onChange={(v) => choosePlace(place, v)}
-                  options={[{ value: "", label: "All cities" }, ...cities.map(c => ({ value: c, label: c }))]} />
+                <FilterSelect label={t("city")} value={city} onChange={(v) => choosePlace(place, v)}
+                  options={[{ value: "", label: t("allCities") }, ...cities.map(c => ({ value: c, label: c }))]} />
               )}
             </div>
           )}
@@ -191,14 +194,14 @@ export default function EventsPage() {
         </div>
       ) : tab === "tickets" ? (
         tickets.length === 0 ? (
-          <EmptyState title="No tickets yet" description="Events you register for show up here, with your QR ticket." />
+          <EmptyState title={t("noTickets")} description={t("noTicketsHint")} />
         ) : (
           <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">{tickets.map(card)}</div>
         )
       ) : filtered.length === 0 ? (
         <EmptyState
-          title={`No upcoming ${category ? `${category} ` : ""}events${placeLabel ? ` ${placeLabel}` : ""}`}
-          description={category || place ? `Try ${category ? "another category" : "another place"}, or check back soon.` : "Check back later for new workshops, meetups, and activities."}
+          title={place === ONLINE ? t("noneOnline", { category: category || "none" }) : placeName ? t("noneIn", { category: category || "none", place: placeName }) : t("none", { category: category || "none" })}
+          description={category ? t("tryCategory") : place ? t("tryPlace") : t("checkBack")}
         />
       ) : (
         <div className="space-y-12">
@@ -206,7 +209,7 @@ export default function EventsPage() {
           {groups.filter(([, list]) => list.length > 0).map(([label, list]) => (
             <section key={label}>
               <h2 className="mb-4 text-lg font-bold tracking-tight">
-                {label} <span className="ml-1 font-medium text-muted-foreground">{list.length}</span>
+                {t(label)} <span className="ml-1 font-medium text-muted-foreground">{list.length}</span>
               </h2>
               <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">{list.map(card)}</div>
             </section>
@@ -219,10 +222,11 @@ export default function EventsPage() {
 
 // The soonest event on a ruby band: the one thing on the page to look at first.
 function FeaturedEvent({ event }: { event: EventDoc }) {
+  const t = useTranslations("eventsPage");
   const start = eventStart(event);
   const end = event.endDateTime?.toDate?.() as Date | undefined;
   const days = start ? Math.floor((new Date(start).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / DAY) : null;
-  const when = days === 0 ? "Today" : days === 1 ? "Tomorrow" : start?.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  const when = days === 0 ? t("today") : days === 1 ? t("tomorrow") : start?.toLocaleDateString(intlLocale(), { weekday: "long", day: "numeric", month: "long" });
   const capacity = event.capacity || 0;
   const spotsLeft = capacity > 0 ? capacity - (event.registeredCount || 0) : null;
   const virtual = event.locationType === "Virtual";
@@ -238,7 +242,7 @@ function FeaturedEvent({ event }: { event: EventDoc }) {
       </div>
       <div className="min-w-0 px-2 pb-3 md:px-0 md:pb-0">
         <p className="text-xs font-bold tracking-wider text-white/80 uppercase">
-          {when}{spotsLeft !== null && spotsLeft > 0 && spotsLeft <= 10 ? ` · ${spotsLeft} ${spotsLeft === 1 ? "spot" : "spots"} left` : ""}
+          {when}{spotsLeft !== null && spotsLeft > 0 && spotsLeft <= 10 ? ` · ${t("spotsLeft", { count: spotsLeft })}` : ""}
         </p>
         <h2 className="mt-2 font-brand text-2xl leading-tight font-bold tracking-tight md:text-3xl">{event.title}</h2>
         <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-white/85">
@@ -247,9 +251,9 @@ function FeaturedEvent({ event }: { event: EventDoc }) {
         </p>
         {summary && <p className="mt-3 line-clamp-3 text-sm text-white/85">{summary}</p>}
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          <span className="inline-flex h-10 items-center rounded-xl bg-white px-4 text-sm font-semibold text-primary transition-transform group-hover:translate-x-0.5">View event</span>
-          {(event.registeredCount || 0) > 0 && <span className="text-sm text-white/85">{event.registeredCount} going</span>}
-          {event.organizerName && <span className="text-sm text-white/85">by {event.organizerName}</span>}
+          <span className="inline-flex h-10 items-center rounded-xl bg-white px-4 text-sm font-semibold text-primary transition-transform group-hover:translate-x-0.5">{t("view")}</span>
+          {(event.registeredCount || 0) > 0 && <span className="text-sm text-white/85">{t("going", { count: event.registeredCount })}</span>}
+          {event.organizerName && <span className="text-sm text-white/85">{t("by", { name: event.organizerName })}</span>}
         </div>
       </div>
     </Link>

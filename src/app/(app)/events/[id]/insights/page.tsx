@@ -10,10 +10,11 @@ import { BarList, Columns, InsightCard, SplitBar, StatTile } from "@/components/
 import { downloadCheckInCsv, getEventInsights, percent, reportEventRating, type EventInsights } from "@/lib/insights";
 import { confirmAction } from "@/components/app-dialogs";
 import { errorText } from "@/lib/errors";
+import { intlLocale, t } from "@/i18n/translate";
 
 const DAY = 24 * 60 * 60 * 1000;
-const day = (ms: number) => new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" });
-const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const day = (ms: number) => new Date(ms).toLocaleDateString(intlLocale(), { month: "short", day: "numeric" });
+const time = (ms: number) => new Date(ms).toLocaleTimeString(intlLocale(), { hour: "numeric", minute: "2-digit" });
 
 // Registrations per day from publishing to the start (per week when that's longer than three weeks).
 function registrationBins(d: EventInsights) {
@@ -44,7 +45,7 @@ function arrivalBins(d: EventInsights) {
 
 function daysLabel(ms: number) {
   const days = Math.max(1, Math.round(ms / DAY));
-  return days === 1 ? "1 day" : `${days} days`;
+  return t("eventInsights.days", { count: days });
 }
 
 function peakWindow(bins: { label: string; count: number }[]) {
@@ -57,43 +58,43 @@ function RatingsCard({ eventId, ratings, ended }: { eventId: string; ratings: Ev
   const [comments, setComments] = useState(ratings.comments || []);
   const report = async (id: string) => {
     const ok = await confirmAction({
-      title: "Report this comment?",
-      description: "It's hidden from you right away and an admin reviews it. Admins can see who wrote it.",
-      confirmLabel: "Report",
+      title: t("eventInsights.reportTitle"),
+      description: t("eventInsights.reportBody"),
+      confirmLabel: t("eventInsights.report"),
       destructive: true,
     });
     if (!ok) return;
     try {
       await reportEventRating(eventId, id);
       setComments((c) => c.filter((x) => x.id !== id));
-      toast.success("Reported. An admin will review it.");
+      toast.success(t("eventInsights.reported"));
     } catch (e) {
-      toast.error(errorText(e, "Couldn't report the comment. Try again."));
+      toast.error(errorText(e, t("eventInsights.reportFailed")));
     }
   };
 
   if (ratings.average === undefined || !ratings.distribution) {
     return (
-      <InsightCard title="Ratings" description="From people who were checked in, without names.">
+      <InsightCard title={t("eventInsights.ratings")} description={t("eventInsights.ratingsHint")}>
         <p className="text-sm text-muted-foreground">
-          {ended ? `${ratings.count} of ${ratings.minimum} ratings so far. ` : "Attendees can rate the event for 7 days after it ends. "}
-          Scores appear once {ratings.minimum} people have rated, so nobody can be identified.
+          {ended ? t("eventInsights.ratingsSoFar", { count: ratings.count, minimum: ratings.minimum }) : t("eventInsights.ratingsWindow")}{" "}
+          {t("eventInsights.ratingsMinimum", { minimum: ratings.minimum })}
         </p>
       </InsightCard>
     );
   }
   const dist = ratings.distribution;
   return (
-    <InsightCard title="Ratings" description={`${ratings.count} ratings from people who were checked in, without names.`}>
+    <InsightCard title={t("eventInsights.ratings")} description={t("eventInsights.ratingsCount", { count: ratings.count })}>
       <div className="flex items-center gap-5">
         <div className="text-center">
           <p className="font-brand text-4xl font-bold tracking-tight text-primary">{ratings.average.toFixed(1)}</p>
-          <div className="mt-1 flex justify-center" aria-label={`${ratings.average.toFixed(1)} out of 5`}>
+          <div className="mt-1 flex justify-center" aria-label={t("eventInsights.outOf5", { score: ratings.average.toFixed(1) })}>
             {[1, 2, 3, 4, 5].map((n) => <Star key={n} className={`size-4 ${n <= Math.round(ratings.average!) ? "fill-primary text-primary" : "text-muted-foreground/40"}`} />)}
           </div>
         </div>
         <div className="flex-1">
-          <BarList items={[5, 4, 3, 2, 1].map((n) => ({ label: `${n} star${n === 1 ? "" : "s"}`, count: dist[n - 1] }))} empty="" />
+          <BarList items={[5, 4, 3, 2, 1].map((n) => ({ label: t("eventInsights.stars", { count: n }), count: dist[n - 1] }))} empty="" />
         </div>
       </div>
       {comments.length > 0 && (
@@ -102,8 +103,8 @@ function RatingsCard({ eventId, ratings, ended }: { eventId: string; ratings: Ev
             <li key={c.id} className="text-sm">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <span className="font-semibold text-foreground">{c.score}/5</span>
-                <span>{new Date(c.day).toLocaleDateString([], { dateStyle: "medium" })}</span>
-                <button type="button" onClick={() => report(c.id)} className="ml-auto hover:text-destructive">Report</button>
+                <span>{new Date(c.day).toLocaleDateString(intlLocale(), { dateStyle: "medium" })}</span>
+                <button type="button" onClick={() => report(c.id)} className="ml-auto hover:text-destructive">{t("eventInsights.report")}</button>
               </div>
               <p className="mt-1 whitespace-pre-wrap">{c.comment}</p>
             </li>
@@ -120,7 +121,7 @@ export default function EventInsightsPage(props: { params: Promise<{ id: string 
   const [error, setError] = useState("");
 
   useEffect(() => {
-    getEventInsights(params.id).then(setData).catch((e) => setError(errorText(e, "Couldn't load the insights. Try again in a minute.")));
+    getEventInsights(params.id).then(setData).catch((e) => setError(errorText(e, t("eventInsights.loadFailed"))));
   }, [params.id]);
 
   if (error) return <PageMessage>{error}</PageMessage>;
@@ -133,78 +134,78 @@ export default function EventInsightsPage(props: { params: Promise<{ id: string 
   const arrBins = arrivalBins(data);
   const peak = peakWindow(arrBins);
   const firstTimers = data.audienceSize - data.returning;
-  const who = data.audienceBasis === "checkedIn" ? "Who came" : "Who's coming";
+  const who = data.audienceBasis === "checkedIn" ? t("eventInsights.whoCame") : t("eventInsights.whoComing");
 
   return (
     <div className="mx-auto max-w-5xl space-y-8">
-      <BackLink href={`/events/${event.id}`} label={event.title || "Event"} />
+      <BackLink href={`/events/${event.id}`} label={event.title || t("eventInsights.event")} />
       <PageHeader
-        title="Insights"
-        description={`${event.title} · ${new Date(event.startMs).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`}
+        title={t("eventInsights.title")}
+        description={`${event.title} · ${new Date(event.startMs).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" })}`}
         actions={data.checkedInList.length > 0 && (
           <Button variant="outline" onClick={() => downloadCheckInCsv(event.title, data.checkedInList)}>
-            <Download data-icon="inline-start" /> Attendee list (CSV)
+            <Download data-icon="inline-start" /> {t("eventInsights.csv")}
           </Button>
         )}
       />
 
-      {cancelled && <p className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">This event was cancelled.</p>}
+      {cancelled && <p className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{t("eventInsights.cancelled")}</p>}
       {!started && !cancelled && (
-        <p className="rounded-xl bg-secondary px-4 py-3 text-sm text-muted-foreground">Turnout and arrival times appear once you start checking guests in.</p>
+        <p className="rounded-xl bg-secondary px-4 py-3 text-sm text-muted-foreground">{t("eventInsights.notStarted")}</p>
       )}
       {started && !cancelled && data.checkedIn === 0 && (
-        <p className="rounded-xl bg-secondary px-4 py-3 text-sm text-muted-foreground">Nobody was checked in at this event, so turnout can&apos;t be measured. Scan tickets at the door next time.</p>
+        <p className="rounded-xl bg-secondary px-4 py-3 text-sm text-muted-foreground">{t("eventInsights.noCheckIns")}</p>
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Registered" value={data.registered} hint={event.capacity ? `${percent(data.registered, event.capacity)}% of ${event.capacity} seats` : "No seat limit"} />
-        <StatTile label="Checked in" value={data.checkedIn} hint={data.checkedIn ? `${percent(data.checkedIn, data.registered)}% turnout` : started ? "No check-ins" : "Not started yet"} />
-        <StatTile label="Waitlist" value={data.waitlisted} hint={data.promoted ? `${data.promoted} got a seat from it` : "Nobody promoted yet"} />
-        <StatTile label="Cancellations" value={data.cancelled} hint="Registrations given back" />
+        <StatTile label={t("eventInsights.registered")} value={data.registered} hint={event.capacity ? t("eventInsights.ofSeats", { percent: percent(data.registered, event.capacity), capacity: event.capacity }) : t("eventInsights.noLimit")} />
+        <StatTile label={t("events.checkedIn")} value={data.checkedIn} hint={data.checkedIn ? t("eventInsights.turnout", { percent: percent(data.checkedIn, data.registered) }) : started ? t("insights.noCheckIns") : t("eventInsights.notStartedYet")} />
+        <StatTile label={t("eventInsights.waitlist")} value={data.waitlisted} hint={data.promoted ? t("eventInsights.promoted", { count: data.promoted }) : t("eventInsights.nobodyPromoted")} />
+        <StatTile label={t("eventInsights.cancellations")} value={data.cancelled} hint={t("eventInsights.cancellationsHint")} />
       </div>
 
       <div className="grid gap-x-10 gap-y-10 lg:grid-cols-2">
         <InsightCard
-          title="Registrations over time"
+          title={t("eventInsights.registrations")}
           description={data.filledAtMs
-            ? `Full ${daysLabel(data.filledAtMs - (event.publishedMs ?? data.joins[0]))} after publishing.`
-            : "From publishing to the start."}
+            ? t("eventInsights.filledAfter", { days: daysLabel(data.filledAtMs - (event.publishedMs ?? data.joins[0])) })
+            : t("eventInsights.registrationsHint")}
         >
-          <Columns bins={regBins} empty="No registrations yet." ariaLabel="Registrations per day" />
+          <Columns bins={regBins} empty={t("eventInsights.noRegistrations")} ariaLabel={t("eventInsights.registrationsAria")} />
         </InsightCard>
 
-        <InsightCard title="Arrivals" description={peak ? `Most people arrived around ${peak}.` : "When people were checked in."}>
-          <Columns bins={arrBins} empty="Arrival times appear after check-in." ariaLabel="Check-ins per 15 minutes" />
+        <InsightCard title={t("eventInsights.arrivals")} description={peak ? t("eventInsights.peak", { time: peak }) : t("eventInsights.arrivalsHint")}>
+          <Columns bins={arrBins} empty={t("eventInsights.noArrivals")} ariaLabel={t("eventInsights.arrivalsAria")} />
         </InsightCard>
 
-        <InsightCard title={who} description={`${data.audienceSize} ${data.audienceBasis === "checkedIn" ? "checked in" : "registered"}. Groups smaller than 3 aren't shown.`}>
+        <InsightCard title={who} description={t(data.audienceBasis === "checkedIn" ? "eventInsights.audienceCheckedIn" : "eventInsights.audienceRegistered", { count: data.audienceSize })}>
           <div className="space-y-5">
             {data.audienceSize > 0 && (
-              <SplitBar a={{ label: "First time at your events", count: firstTimers }} b={{ label: "Returning", count: data.returning }} />
+              <SplitBar a={{ label: t("eventInsights.firstTime"), count: firstTimers }} b={{ label: t("eventInsights.returning"), count: data.returning }} />
             )}
             <div>
-              <p className="mb-2 text-sm font-semibold">Intended majors</p>
-              <BarList items={data.majors} empty="Not enough people share a major yet." />
+              <p className="mb-2 text-sm font-semibold">{t("eventInsights.majors")}</p>
+              <BarList items={data.majors} empty={t("eventInsights.noMajors")} />
             </div>
             <div>
-              <p className="mb-2 text-sm font-semibold">Top skills</p>
+              <p className="mb-2 text-sm font-semibold">{t("eventInsights.skills")}</p>
               {data.skills.length ? (
                 <div className="flex flex-wrap gap-2">
                   {data.skills.map((s) => (
                     <span key={s.label} className="rounded-full bg-secondary px-3 py-1 text-sm">{s.label} <span className="font-semibold">{s.count}</span></span>
                   ))}
                 </div>
-              ) : <p className="text-sm text-muted-foreground">Not enough people share a skill yet.</p>}
+              ) : <p className="text-sm text-muted-foreground">{t("eventInsights.noSkills")}</p>}
             </div>
           </div>
         </InsightCard>
 
         <RatingsCard eventId={event.id} ratings={data.ratings} ended={event.endMs <= Date.now()} />
 
-        <InsightCard title="After the event" description="Within a week of the start.">
+        <InsightCard title={t("eventInsights.after")} description={t("eventInsights.afterHint")}>
           <div className="grid grid-cols-2 gap-3">
-            <StatTile label="Photos posted" value={data.moments} hint="From check-in" />
-            <StatTile label="New followers" value={data.newFollowers} hint={event.organizerName || "Your project"} />
+            <StatTile label={t("eventInsights.photos")} value={data.moments} hint={t("eventInsights.photosHint")} />
+            <StatTile label={t("eventInsights.followers")} value={data.newFollowers} hint={event.organizerName || t("eventInsights.yourProject")} />
           </div>
         </InsightCard>
       </div>
