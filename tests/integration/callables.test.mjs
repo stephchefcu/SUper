@@ -2019,6 +2019,35 @@ describe("votes (posts: upvotes, downvotes and score)", () => {
     assert.ok(res.data, JSON.stringify(res.error));
     assert.equal((await db.doc(`posts/${res.data.postId}`).get()).data().score, 0);
   });
+
+  test("the nightly recount puts drifted counts back to the real numbers", async () => {
+    const postId = id("post");
+    const ref = db.doc(`posts/${postId}`);
+    await ref.set({ authorId: "x", postType: "SUgram", topicId: "general", title: "t", content: "", upvotes: 0, downvotes: 0, score: 0,
+      commentCount: 0, isDeleted: false, isQuarantined: false, createdAt: Timestamp.now() });
+    await db.doc(`posts/${postId}/votes/v1`).set({ userId: "v1", value: 1 });
+    await db.doc(`posts/${postId}/votes/v2`).set({ userId: "v2", value: 1 });
+    await db.doc(`posts/${postId}/comments/c1`).set({ authorId: "x", content: "hi", upvotes: 0, downvotes: 0, isDeleted: false, isQuarantined: false, createdAt: Timestamp.now() });
+    await db.doc(`posts/${postId}/comments/c1/votes/v1`).set({ userId: "v1", value: -1 });
+    const counts = async () => { const d = (await ref.get()).data(); return `${d.upvotes}/${d.downvotes}/${d.score}/${d.commentCount}`; };
+    await eventually(async () => (await counts()) === "2/0/2/1", { timeoutMs: 30000 });
+    await eventually(async () => (await db.doc(`posts/${postId}/comments/c1`).get()).data().downvotes === 1, { timeoutMs: 30000 });
+
+    // Drift: as if a trigger had run twice, or not at all.
+    await ref.update({ upvotes: 3, downvotes: 1, score: 2, commentCount: 0 });
+    await db.doc(`posts/${postId}/comments/c1`).update({ upvotes: 1, downvotes: 0 });
+    const collabId = id("post");
+    await db.doc(`posts/${collabId}`).set({ authorId: "x", postType: "Collab", title: "t", content: "", upvotes: 0, downvotes: 0,
+      commentCount: 0, applicantCount: 5, isDeleted: false, isQuarantined: false, createdAt: Timestamp.now() });
+    await db.doc(`posts/${collabId}/applicants/a1`).set({ userId: "a1", status: "Pending" });
+    await eventually(async () => (await db.doc(`posts/${collabId}`).get()).data().applicantCount === 6, { timeoutMs: 30000 });
+
+    await (await scheduled()).recountPostCounters.run({}, {});
+    assert.equal(await counts(), "2/0/2/1");
+    const reply = (await db.doc(`posts/${postId}/comments/c1`).get()).data();
+    assert.deepEqual([reply.upvotes, reply.downvotes], [0, 1]);
+    assert.equal((await db.doc(`posts/${collabId}`).get()).data().applicantCount, 1);
+  });
 });
 
 describe("where a student lives (updateProfile: country and city)", () => {

@@ -78,6 +78,10 @@ jobs:
       - name: Translations
         run: node --test tests/messages.test.mjs
 
+      # Front-end helpers: safe links, game scores, Tashkent days and weeks.
+      - name: Front-end helpers
+        run: node --experimental-strip-types --test tests/lib.test.mjs
+
       # Placeholder public config: the build only needs the variables to exist. Real values live in
       # the host (apphosting.yaml); the App Check debug token is never set outside a developer's machine.
       - name: Build

@@ -1424,6 +1424,69 @@ export const onApplicantCount = functions.firestore
     });
   }));
 
+// The counter triggers above add and subtract, and a trigger can (rarely) run twice or fail, so a
+// count can drift by one. Every night the counts of the last 30 days' posts, and of the replies on
+// their SUgram threads, are recounted from the vote / comment / applicant docs and fixed if off.
+// Count queries cost one read per 1,000 docs counted; a post is written only when a number changed.
+const RECOUNT_WINDOW_MS = 30 * DAY;
+const RECOUNT_MAX_POSTS = 1000;
+const RECOUNT_MAX_REPLIES = 200; // per thread
+
+async function countWhere(ref: FirebaseFirestore.CollectionReference, value?: number) {
+  const q = value === undefined ? ref : ref.where('value', '==', value);
+  return (await q.count().get()).data().count;
+}
+
+export const recountPostCounters = functions
+  .runWith({ timeoutSeconds: 540 })
+  .pubsub.schedule('every day 04:00').timeZone('Asia/Tashkent')
+  .onRun(reported('recountPostCounters', async () => {
+    const posts = await db.collection('posts')
+      .where('createdAt', '>=', Timestamp.fromMillis(Date.now() - RECOUNT_WINDOW_MS))
+      .orderBy('createdAt', 'desc').limit(RECOUNT_MAX_POSTS).get();
+    let fixedPosts = 0;
+    let fixedReplies = 0;
+
+    for (const post of posts.docs) {
+      const p = post.data();
+      const [up, down, comments, applicants] = await Promise.all([
+        countWhere(post.ref.collection('votes'), 1),
+        countWhere(post.ref.collection('votes'), -1),
+        countWhere(post.ref.collection('comments')),
+        p.postType === 'Collab' ? countWhere(post.ref.collection('applicants')) : Promise.resolve(null),
+      ]);
+      const fix: Record<string, number> = {};
+      if ((p.upvotes || 0) !== up) fix.upvotes = up;
+      if ((p.downvotes || 0) !== down) fix.downvotes = down;
+      // SUgram's Top sort orders by score, so a thread without one would be left out.
+      if (p.score !== up - down && (p.score !== undefined || p.postType === 'SUgram')) fix.score = up - down;
+      if ((p.commentCount || 0) !== comments) fix.commentCount = comments;
+      if (applicants !== null && (p.applicantCount || 0) !== applicants) fix.applicantCount = applicants;
+      if (Object.keys(fix).length) {
+        await post.ref.update(fix);
+        fixedPosts++;
+        console.warn(`Recount fixed post ${post.id}: ${JSON.stringify(fix)}`);
+      }
+
+      // Replies have votes only on SUgram threads.
+      if (p.postType !== 'SUgram' || !comments) continue;
+      const replies = await post.ref.collection('comments').orderBy('createdAt', 'desc').limit(RECOUNT_MAX_REPLIES).get();
+      for (const reply of replies.docs) {
+        const r = reply.data();
+        const [rUp, rDown] = await Promise.all([
+          countWhere(reply.ref.collection('votes'), 1),
+          countWhere(reply.ref.collection('votes'), -1),
+        ]);
+        if ((r.upvotes || 0) !== rUp || (r.downvotes || 0) !== rDown) {
+          await reply.ref.update({ upvotes: rUp, downvotes: rDown });
+          fixedReplies++;
+        }
+      }
+    }
+    console.log(`Recount: ${posts.size} posts checked, ${fixedPosts} posts and ${fixedReplies} replies fixed.`);
+    return null;
+  }));
+
 
 // --- EVENT REMINDERS ---
 // Flow: Event Reminders. 24h and 1h reminders to Registered attendees only (waitlisted students have
