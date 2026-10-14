@@ -384,6 +384,7 @@
     "showCode": "Show this code at the door",
     "registering": "Registering…",
     "full": "Event full",
+    "closed": "Registration closed",
     "register": "Register",
     "youreOnWaitlistN": "You're #{n} on the waitlist",
     "youreOnWaitlist": "You're on the waitlist",

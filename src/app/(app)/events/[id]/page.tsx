@@ -216,6 +216,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   const shortDate = dateObj.toLocaleDateString(intlLocale(), { weekday: 'short', day: 'numeric', month: 'short' });
   const timeStr = formatTime(dateObj);
   const showActions = userContext !== "organizer" && event.status !== "Cancelled";
+  // Registering and cancelling close when the event starts (the server enforces the same).
+  const started = (event.startDateTime?.toMillis?.() ?? 0) <= Date.now();
 
   // The ticket, opened from the panel or the phone bar: full screen on a phone, like a real
   // ticket at the door. Ruby top with what and when, the QR code on white below the tear line.
@@ -281,8 +283,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
     if (user && checkingTicket) return <div className={`animate-pulse rounded-xl bg-secondary ${compact ? "h-10 w-32" : "h-12 w-full"}`} />;
     if (userContext === "standard") {
       return (
-        <Button size="lg" disabled={isSoldOut || loading} onClick={handleRegister} className={compact ? "shrink-0 px-6" : "w-full"}>
-          {loading ? t("eventPage.registering") : isSoldOut ? t("eventPage.full") : t("eventPage.register")}
+        <Button size="lg" disabled={isSoldOut || loading || started} onClick={handleRegister} className={compact ? "shrink-0 px-6" : "w-full"}>
+          {loading ? t("eventPage.registering") : started ? t("eventPage.closed") : isSoldOut ? t("eventPage.full") : t("eventPage.register")}
         </Button>
       );
     }
@@ -294,10 +296,12 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         {!waitlistStatus && ticketDialog(
           <Button size="lg" className={compact ? "" : "w-full"}><QrCode data-icon="inline-start" /> {t("eventPage.viewTicket")}</Button>
         )}
-        <Button size={compact ? "lg" : "default"} disabled={loading} variant={compact ? "outline" : "ghost"} onClick={handleLeaveEvent}
-          className={compact ? "text-destructive" : "w-full text-destructive hover:bg-destructive/10 hover:text-destructive"}>
-          {waitlistStatus ? t("eventPage.leaveWaitlist") : compact ? t("common.cancel") : t("eventPage.cancelReg")}
-        </Button>
+        {!started && (
+          <Button size={compact ? "lg" : "default"} disabled={loading} variant={compact ? "outline" : "ghost"} onClick={handleLeaveEvent}
+            className={compact ? "text-destructive" : "w-full text-destructive hover:bg-destructive/10 hover:text-destructive"}>
+            {waitlistStatus ? t("eventPage.leaveWaitlist") : compact ? t("common.cancel") : t("eventPage.cancelReg")}
+          </Button>
+        )}
       </div>
     );
   };
