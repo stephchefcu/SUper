@@ -61,7 +61,13 @@ production only through the `deploy` job in `.github/workflows/ci.yml`, after th
 
 - **Variable** `FIREBASE_PROD_PROJECT`: the production project ID.
 - **Secret** `FIREBASE_SERVICE_ACCOUNT_PROD`: a deploy service-account key (JSON) for that project.
-- **Optional secret** `FUNCTIONS_SENTRY_DSN`: written to `functions/.env.<project>` at deploy time.
+- **Optional secret** `FUNCTIONS_SENTRY_DSN`: added to `functions/.env.<project>` at deploy time when
+  that file doesn't set `SENTRY_DSN` (the test project's committed file is kept as is).
+
+Until `super-prod` exists, `FIREBASE_PROD_PROJECT` can be `super-satashkent`, so every merge to `main`
+deploys the test backend; deploy runs wait for each other instead of colliding. The web app is
+separate: App Hosting rolls out `main` by itself once the backend is connected to the repository
+(Firebase console > App Hosting > `super-test` > Settings > Deployment).
 
 ## Configuration
 

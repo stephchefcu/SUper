@@ -95,16 +95,21 @@ jobs:
           NEXT_PUBLIC_FIREBASE_APP_ID: 1:000000000000:web:ci
           NEXT_PUBLIC_RECAPTCHA_SITE_KEY: ci-placeholder
 
-  # Environments & CI/CD: rules, indexes, Storage rules and functions reach production only from
-  # here, after the tests and build pass on main. Off until the repository has the variable
-  # FIREBASE_PROD_PROJECT and the secret FIREBASE_SERVICE_ACCOUNT_PROD (see README).
+  # Environments & CI/CD: rules, indexes, Storage rules and functions reach the deployed project
+  # only from here, after the tests and build pass on main. Off until the repository has the
+  # variable FIREBASE_PROD_PROJECT and the secret FIREBASE_SERVICE_ACCOUNT_PROD (see README). Until
+  # super-prod exists, the variable may point at the test project (super-satashkent).
   deploy:
     name: Deploy backend to production
     needs: [tests, build]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.FIREBASE_PROD_PROJECT != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     environment: production
+    # One deploy at a time: a later merge waits for the running deploy instead of colliding with it.
+    concurrency:
+      group: deploy-backend
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
 
@@ -125,14 +130,21 @@ jobs:
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PROD }}
 
-      # Non-secret runtime settings for the functions (Telegram secrets live in Secret Manager).
+      # Non-secret runtime settings for the functions (Telegram secrets live in Secret Manager). A
+      # project's committed file (the test project's) is kept as is; the Sentry DSN from the secret is
+      # added only where the file doesn't set one.
       - name: Write functions/.env for the project
+        env:
+          SENTRY_DSN: ${{ secrets.FUNCTIONS_SENTRY_DSN }}
         run: |
-          {
-            echo "SENTRY_DSN=${{ secrets.FUNCTIONS_SENTRY_DSN }}"
-          } > "functions/.env.${{ vars.FIREBASE_PROD_PROJECT }}"
+          f="functions/.env.${{ vars.FIREBASE_PROD_PROJECT }}"
+          if [ -n "$SENTRY_DSN" ] && ! grep -q '^SENTRY_DSN=' "$f" 2>/dev/null; then
+            echo "SENTRY_DSN=$SENTRY_DSN" >> "$f"
+          fi
 
       - name: Deploy
+        env:
+          FUNCTIONS_DISCOVERY_TIMEOUT: "120" # loading ~90 functions can take longer than the 10 s default
         run: >
           npx firebase deploy
           --only firestore:rules,firestore:indexes,storage,functions
