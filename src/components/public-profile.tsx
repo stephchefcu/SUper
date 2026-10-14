@@ -21,6 +21,7 @@ import { SectionTitle } from "@/components/section-title";
 import { MediaCarousel } from "@/components/media-carousel";
 import { errorText } from "@/lib/errors";
 import { profileLinkHref } from "@/lib/links";
+import { intlLocale, t } from "@/i18n/translate";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
@@ -88,7 +89,7 @@ export function PublicProfile({ uid }: { uid: string }) {
       setFollowing(res.data.following);
       setProfile(p => p && { ...p, followersCount: Math.max(0, (p.followersCount || 0) + (res.data.following ? 1 : -1)) });
     } catch (e) {
-      toast.error(errorText(e, "Could not update follow."));
+      toast.error(errorText(e, t("project.followFailed")));
     } finally {
       setFollowBusy(false);
     }
@@ -98,8 +99,8 @@ export function PublicProfile({ uid }: { uid: string }) {
   if (status === "unavailable" || !profile) {
     return (
       <div className="mx-auto max-w-md space-y-4 py-24 text-center">
-        <h1 className={`text-2xl ${TITLE_CLASS}`}>This account is unavailable</h1>
-        <Link href="/community" className={buttonVariants({ variant: "outline" })}>Back to community</Link>
+        <h1 className={`text-2xl ${TITLE_CLASS}`}>{t("profile.unavailable")}</h1>
+        <Link href="/community" className={buttonVariants({ variant: "outline" })}>{t("profile.backToCommunity")}</Link>
       </div>
     );
   }
@@ -119,12 +120,12 @@ export function PublicProfile({ uid }: { uid: string }) {
         bio={profile.bio}
         available={profile.isAvailableForProjects !== false}
         stats={[
-          { label: ["project", "projects"], value: projects.length },
-          { label: ["follower", "followers"], value: profile.followersCount || 0 },
+          { key: "projects", value: projects.length },
+          { key: "followers", value: profile.followersCount || 0 },
         ]}
         actions={<>
           <Button onClick={toggleFollow} disabled={followBusy} className={following ? HEADER_BUTTON : HEADER_BUTTON_MAIN}>
-            {following ? <><UserCheck data-icon="inline-start" /> Following</> : <><UserPlus data-icon="inline-start" /> Follow</>}
+            {following ? <><UserCheck data-icon="inline-start" /> {t("project.following")}</> : <><UserPlus data-icon="inline-start" /> {t("project.follow")}</>}
           </Button>
           {links.map(([kind, href]) => (
             <a key={kind} href={href} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "ghost", className: `capitalize ${HEADER_BUTTON}` })}>
@@ -137,9 +138,9 @@ export function PublicProfile({ uid }: { uid: string }) {
       <ProfileDetails profile={profile} />
 
       <section>
-        <SectionTitle title="Projects" />
+        <SectionTitle title={t("nav.projects")} />
         {projects.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Not in any projects yet.</p>
+          <p className="text-sm text-muted-foreground">{t("profile.noProjectsOther")}</p>
         ) : (
           <div className="divide-y divide-border">
             {projects.map(p => <ProjectRow key={p.id} project={p} role={p.role} roleTitle={p.roleTitle} />)}
@@ -148,9 +149,9 @@ export function PublicProfile({ uid }: { uid: string }) {
       </section>
 
       <section>
-        <SectionTitle title="Posts" />
+        <SectionTitle title={t("profile.posts")} />
         {moments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No posts yet.</p>
+          <p className="text-sm text-muted-foreground">{t("community.empty")}.</p>
         ) : (
           <div className="space-y-6">
             {moments.map(m => (
@@ -162,7 +163,7 @@ export function PublicProfile({ uid }: { uid: string }) {
                   </div>
                 )}
                 {m.createdAt?.toDate && (
-                  <p className="mt-1.5 text-xs text-muted-foreground">{m.createdAt.toDate().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</p>
+                  <p className="mt-1.5 text-xs text-muted-foreground">{m.createdAt.toDate().toLocaleDateString(intlLocale(), { day: "numeric", month: "short", year: "numeric" })}</p>
                 )}
               </article>
             ))}

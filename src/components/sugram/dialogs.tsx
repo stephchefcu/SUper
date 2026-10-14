@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { SearchSelect } from "@/components/search-select";
 import { errorText } from "@/lib/errors";
 import { GENERAL_TOPIC, type Topic } from "@/lib/topics";
+import { t } from "@/i18n/translate";
 
 /** Start a thread: a topic, a title, and (optionally) more detail. Opens the thread once it's up. */
 export function NewThreadDialog({ open, onOpenChange, topics, topicId }: {
@@ -30,7 +31,7 @@ export function NewThreadDialog({ open, onOpenChange, topics, topicId }: {
   const current = topics?.find((t) => t.id === topic);
 
   const post = async () => {
-    if (!user) return toast.error("Sign in first.");
+    if (!user) return toast.error(t("eventForm.signIn"));
     setPosting(true);
     try {
       const res = await httpsCallable<object, { postId: string; quarantined: boolean }>(functions, "createPost")({
@@ -39,10 +40,10 @@ export function NewThreadDialog({ open, onOpenChange, topics, topicId }: {
       setTitle("");
       setContent("");
       onOpenChange(false);
-      if (res.data.quarantined) toast.info("Your thread is waiting for a quick safety review. Only you can see it for now.");
+      if (res.data.quarantined) toast.info(t("sugram.threadHeld"));
       router.push(`/sugram/thread/${res.data.postId}`);
     } catch (e) {
-      toast.error(errorText(e, "Couldn't start the thread. Try again."));
+      toast.error(errorText(e, t("sugram.threadFailed")));
     } finally {
       setPosting(false);
     }
@@ -51,20 +52,20 @@ export function NewThreadDialog({ open, onOpenChange, topics, topicId }: {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader><DialogTitle className="text-lg font-bold">New thread</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle className="text-lg font-bold">{t("sugram.newThread")}</DialogTitle></DialogHeader>
         <div className="space-y-4 pt-1">
           <div className="space-y-2">
-            <label htmlFor="thread-topic" className="text-sm font-semibold">Topic</label>
-            <SearchSelect id="thread-topic" value={current?.name || ""} options={names} placeholder="Pick a topic"
+            <label htmlFor="thread-topic" className="text-sm font-semibold">{t("sugram.topic")}</label>
+            <SearchSelect id="thread-topic" value={current?.name || ""} options={names} placeholder={t("sugram.pickTopic")}
               onChange={(name) => setTopic(topics?.find((t) => t.name === name)?.id || GENERAL_TOPIC)} />
           </div>
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={150} aria-label="Title"
-            placeholder="Title: ask a question or name the topic" />
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={150} aria-label={t("eventForm.title")}
+            placeholder={t("sugram.titlePlaceholder")} />
           <Textarea value={content} onChange={(e) => setContent(e.target.value)} maxLength={10000}
-            placeholder="More detail (optional)" className="min-h-[140px] resize-none" />
+            placeholder={t("sugram.detailPlaceholder")} className="min-h-[140px] resize-none" />
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button onClick={post} loading={posting} disabled={posting || !title.trim()}>Post thread</Button>
+            <Button variant="ghost" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
+            <Button onClick={post} loading={posting} disabled={posting || !title.trim()}>{t("sugram.postThread")}</Button>
           </div>
         </div>
       </DialogContent>
@@ -82,12 +83,12 @@ export function RequestTopicDialog({ open, onOpenChange }: { open: boolean; onOp
     setSending(true);
     try {
       await httpsCallable(functions, "requestTopic")({ name: name.trim(), description: description.trim() });
-      toast.success("Sent. You'll get a notification when an admin decides.");
+      toast.success(t("sugram.requestSent"));
       setName("");
       setDescription("");
       onOpenChange(false);
     } catch (e) {
-      toast.error(errorText(e, "Couldn't send the request. Try again."));
+      toast.error(errorText(e, t("sugram.requestFailed")));
     } finally {
       setSending(false);
     }
@@ -96,15 +97,15 @@ export function RequestTopicDialog({ open, onOpenChange }: { open: boolean; onOp
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader><DialogTitle className="text-lg font-bold">Request a topic</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle className="text-lg font-bold">{t("sugram.requestTopic")}</DialogTitle></DialogHeader>
         <div className="space-y-4 pt-1">
-          <p className="text-sm text-muted-foreground">Topics are for subjects many students talk about. An admin reviews each request.</p>
-          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} aria-label="Topic name" placeholder="Name, e.g. IELTS" />
+          <p className="text-sm text-muted-foreground">{t("sugram.requestHint")}</p>
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} aria-label={t("sugram.topicName")} placeholder={t("sugram.topicNamePlaceholder")} />
           <Textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300}
-            placeholder="What would people talk about here?" className="min-h-[90px] resize-none" />
+            placeholder={t("sugram.topicAboutPlaceholder")} className="min-h-[90px] resize-none" />
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button onClick={send} loading={sending} disabled={sending || name.trim().length < 2}>Send request</Button>
+            <Button variant="ghost" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
+            <Button onClick={send} loading={sending} disabled={sending || name.trim().length < 2}>{t("project.sendRequest")}</Button>
           </div>
         </div>
       </DialogContent>

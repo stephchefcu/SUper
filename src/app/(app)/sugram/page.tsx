@@ -11,6 +11,7 @@ import { ThreadList } from "@/components/sugram/thread-list";
 import { TopicNav } from "@/components/sugram/topic-nav";
 import { NewThreadDialog, RequestTopicDialog } from "@/components/sugram/dialogs";
 import { useTopics } from "@/lib/topics";
+import { t } from "@/i18n/translate";
 
 // SUgram: Reddit-like threads in topics, each topic with a live chat (/sugram/{topic}).
 export default function SugramPage() {
@@ -30,8 +31,8 @@ export default function SugramPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <PageHeader title="SUgram" description="Threads and live chats by topic. Ask, answer, discuss."
-        actions={<Button onClick={() => setComposing(true)}><PenSquare data-icon="inline-start" /> New thread</Button>} />
+      <PageHeader title="SUgram" description={t("sugram.description")}
+        actions={<Button onClick={() => setComposing(true)}><PenSquare data-icon="inline-start" /> {t("sugram.newThread")}</Button>} />
       <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
         <TopicNav topics={topics} onRequest={() => setRequesting(true)} />
         <ThreadList topics={topics} onNewThread={() => setComposing(true)} />

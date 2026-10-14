@@ -6,6 +6,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { PublicProfile } from "@/components/public-profile";
+import { t } from "@/i18n/translate";
 
 export default function UsernameProfilePage(props: { params: Promise<{ username: string }> }) {
   const params = use(props.params);
@@ -20,7 +21,7 @@ export default function UsernameProfilePage(props: { params: Promise<{ username:
       .catch(() => setUid(null));
   }, [params.username, user]);
 
-  if (uid === undefined) return <div className="text-center py-24 font-bold text-muted-foreground">Loading…</div>;
-  if (uid === null) return <div className="text-center py-24 font-bold">No student with that username.</div>;
+  if (uid === undefined) return <div className="text-center py-24 font-bold text-muted-foreground">{t("common.loading")}</div>;
+  if (uid === null) return <div className="text-center py-24 font-bold">{t("profile.noSuchUser")}</div>;
   return <PublicProfile uid={uid} />;
 }

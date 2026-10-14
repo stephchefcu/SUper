@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { topicColor, type Topic } from "@/lib/topics";
+import { t } from "@/i18n/translate";
 
 /** The topics beside the threads (desktop) or as a row of chips (phones). */
 export function TopicNav({ topics, activeId, onRequest }: { topics: Topic[] | null; activeId?: string; onRequest: () => void }) {
@@ -9,23 +10,23 @@ export function TopicNav({ topics, activeId, onRequest }: { topics: Topic[] | nu
     <>
       {/* Phones: one row of chips that scrolls sideways */}
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar lg:hidden">
-        <TopicChip href="/sugram" label="All topics" active={!activeId} />
+        <TopicChip href="/sugram" label={t("sugram.allTopics")} active={!activeId} />
         {(topics || []).map((t) => <TopicChip key={t.id} href={`/sugram/${t.id}`} label={t.name} color={topicColor(t)} active={activeId === t.id} />)}
         <button type="button" onClick={onRequest} className="inline-flex h-9 shrink-0 items-center rounded-full px-3 text-sm font-semibold whitespace-nowrap text-primary">
-          Request a topic
+          {t("sugram.requestTopic")}
         </button>
       </div>
 
       {/* Larger screens: a list with each topic's thread count */}
       <aside className="hidden lg:block">
-        <h2 className="mb-2 px-3 text-sm font-semibold text-muted-foreground">Topics</h2>
-        <nav aria-label="Topics" className="space-y-0.5">
-          <TopicLink href="/sugram" label="All topics" active={!activeId} />
+        <h2 className="mb-2 px-3 text-sm font-semibold text-muted-foreground">{t("sugram.topics")}</h2>
+        <nav aria-label={t("sugram.topics")} className="space-y-0.5">
+          <TopicLink href="/sugram" label={t("sugram.allTopics")} active={!activeId} />
           {topics === null
             ? [1, 2, 3].map((i) => <div key={i} className="mx-3 my-2 h-5 animate-pulse rounded bg-secondary" />)
             : topics.map((t) => <TopicLink key={t.id} href={`/sugram/${t.id}`} label={t.name} color={topicColor(t)} count={t.threadCount} active={activeId === t.id} />)}
         </nav>
-        <button type="button" onClick={onRequest} className="mt-3 px-3 text-sm font-semibold text-primary hover:underline">Request a topic</button>
+        <button type="button" onClick={onRequest} className="mt-3 px-3 text-sm font-semibold text-primary hover:underline">{t("sugram.requestTopic")}</button>
       </aside>
     </>
   );

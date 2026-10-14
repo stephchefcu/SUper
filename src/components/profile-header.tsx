@@ -1,5 +1,6 @@
 import { TITLE_CLASS } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
+import { t, tRich } from "@/i18n/translate";
 
 // The top of a profile (yours or someone else's): ruby, with the handle set huge behind it.
 export function ProfileHeader({ name, username, avatarUrl, bio, available, badges, stats, actions, emptyBio }: {
@@ -9,7 +10,7 @@ export function ProfileHeader({ name, username, avatarUrl, bio, available, badge
   bio?: string;
   available: boolean;
   badges?: React.ReactNode;
-  stats: { label: [string, string]; value: number }[];
+  stats: { key: "projects" | "followers"; value: number }[];
   actions: React.ReactNode;
   /** Shown in place of the bio when there is none (your own profile). */
   emptyBio?: React.ReactNode;
@@ -28,7 +29,7 @@ export function ProfileHeader({ name, username, avatarUrl, bio, available, badge
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className={`text-3xl leading-tight md:text-4xl ${TITLE_CLASS}`}>{name}</h1>
             <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${available ? "bg-white text-success" : "bg-white/15 text-white"}`}>
-              {available ? "Open to projects" : "Busy"}
+              {available ? t("profile.open") : t("profile.busy")}
             </span>
             {badges}
           </div>
@@ -37,8 +38,8 @@ export function ProfileHeader({ name, username, avatarUrl, bio, available, badge
           {shown.length > 0 && (
             <p className="flex gap-5 pt-1 text-sm text-white/75">
               {shown.map((s) => (
-                <span key={s.label[1]}>
-                  <b className="mr-1 font-brand text-lg text-white">{s.value}</b>{s.value === 1 ? s.label[0] : s.label[1]}
+                <span key={s.key}>
+                  {tRich(`profile.stats.${s.key}`, { count: s.value, b: (chunks: React.ReactNode) => <b className="font-brand text-lg text-white">{chunks}</b> })}
                 </span>
               ))}
             </p>
@@ -58,10 +59,10 @@ export const HEADER_BUTTON = "bg-white/15 text-white hover:bg-white/25 hover:tex
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function ProfileDetails({ profile }: { profile: { [key: string]: any } }) {
   const rows = ([
-    ["Wants to study", profile.intendedMajor ? [profile.intendedMajor] : []],
-    ["Dream university", profile.dreamUniversity ? [profile.dreamUniversity] : []],
-    ["Skills", profile.skills || []],
-    ["Languages", profile.languages || []],
+    [t("profile.wantsToStudy"), profile.intendedMajor ? [profile.intendedMajor] : []],
+    [t("profile.dreamUniversity"), profile.dreamUniversity ? [profile.dreamUniversity] : []],
+    [t("profile.skills"), profile.skills || []],
+    [t("profile.languages"), profile.languages || []],
   ] as [string, string[]][]).filter(([, v]) => v.length > 0);
   if (rows.length === 0) return null;
   return (

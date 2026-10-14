@@ -29,6 +29,7 @@ import type { AnyDoc } from "@/lib/types";
 import { errorText } from "@/lib/errors";
 import { postTypeName, postHref, COMMUNITY_SECTIONS, COMMUNITY_TYPES } from "@/lib/post-types";
 import { useRouter, useSearchParams } from "next/navigation";
+import { t } from "@/i18n/translate";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface PostData { id: string; [key: string]: any }
@@ -136,14 +137,14 @@ export function CommunityFeed() {
   }, [fetchPosts, hasMore, loading]);
 
   const handleFlag = async (postId: string) => {
-    if (!user) return toast.error("Sign in first.");
-    if (!await confirmAction({ title: "Report this post?", description: "An admin reviews it. Thanks for keeping SUper safe.", confirmLabel: "Report", destructive: true })) return;
+    if (!user) return toast.error(t("eventForm.signIn"));
+    if (!await confirmAction({ title: t("community.reportPostTitle"), description: t("community.reportBody"), confirmLabel: t("eventInsights.report"), destructive: true })) return;
     try {
       // One report per student per post (rate limited); flagCount is maintained server-side
       await httpsCallable(functions, "reportContent")({ targetType: "Post", postId, reason: "Inappropriate content" });
-      toast.success("Reported. An admin will review it.");
+      toast.success(t("eventInsights.reported"));
     } catch (e) {
-      toast.error(errorText(e, "Failed to report post."));
+      toast.error(errorText(e, t("community.reportPostFailed")));
     }
   };
 
@@ -151,14 +152,14 @@ export function CommunityFeed() {
 
   return (
     <div className="relative mx-auto max-w-2xl space-y-6">
-      <PageHeader title="Community" description="Posts and teammate requests from students and projects." />
+      <PageHeader title={t("nav.community")} description={t("community.description")} />
 
       {/* Share something: opens the composer, already on the type you picked */}
       <div className="flex items-center gap-3 rounded-2xl border border-border p-2.5 pl-3.5">
         <PersonAvatar name={user?.displayName || user?.username} src={user?.photoURL} size={36} />
         <button type="button" onClick={() => setComposer({ open: true, type: defaultType })}
           className="min-w-0 flex-1 truncate py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground">
-          Share something or find teammates…
+          {t("community.sharePrompt")}
         </button>
         <div className="hidden items-center gap-0.5 sm:flex">
           {([["Moment", ImageIcon], ["Collab", Users]] as const).map(([type, Icon]) => (
@@ -170,19 +171,19 @@ export function CommunityFeed() {
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <FilterChips label="Section" value={section.slug} onChange={setSection}
-          options={COMMUNITY_SECTIONS.map(s => ({ value: s.slug, label: s.label }))} />
+        <FilterChips label={t("community.sectionLabel")} value={section.slug} onChange={setSection}
+          options={COMMUNITY_SECTIONS.map(s => ({ value: s.slug, label: t(`community.section.${s.tab}`) }))} />
         {/* For You is ranked by forYouScore, so it has no sort */}
         {activeTab !== "foryou" && (
           <Tabs value={activeSort} onValueChange={(v) => setActiveSort(String(v))}>
             <TabsList>
-              <TabsTrigger value="latest">Latest</TabsTrigger>
-              <TabsTrigger value="trending">Trending</TabsTrigger>
+              <TabsTrigger value="latest">{t("community.latest")}</TabsTrigger>
+              <TabsTrigger value="trending">{t("community.trending")}</TabsTrigger>
             </TabsList>
           </Tabs>
         )}
       </div>
-      <p className="-mt-3 text-sm text-muted-foreground">{section.hint}</p>
+      <p className="-mt-3 text-sm text-muted-foreground">{t(`community.sectionHint.${section.tab}`)}</p>
 
       <div>
         <PostUpdateContext.Provider value={updatePost}>
@@ -199,15 +200,15 @@ export function CommunityFeed() {
         )}
         {!loading && posts.length === 0 && (
           <EmptyState
-            title={activeTab === "foryou" ? "Nothing for you yet" : "No posts yet"}
-            description={activeTab === "foryou" ? "Follow people and projects, and their posts show up here." : "Be the first to share something."}
+            title={activeTab === "foryou" ? t("community.emptyForYou") : t("community.empty")}
+            description={activeTab === "foryou" ? t("community.emptyForYouHint") : t("community.emptyHint")}
           />
         )}
         <div ref={observerTarget} className="h-10" />
       </div>
 
       {/* Phones: a button to post that stays in reach */}
-      <Button size="icon-lg" aria-label="Create post" onClick={() => setComposer({ open: true, type: defaultType })}
+      <Button size="icon-lg" aria-label={t("community.createPost")} onClick={() => setComposer({ open: true, type: defaultType })}
         className="fixed right-5 bottom-24 z-30 size-14 rounded-2xl shadow-lg shadow-primary/30 md:hidden">
         <Plus className="size-6" />
       </Button>
@@ -259,28 +260,28 @@ function CollabCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   const hoursLeft = post.expiresAt ? Math.max(0, Math.round((post.expiresAt.toDate().getTime() - Date.now()) / 3600e3)) : null;
 
   const handleClose = async () => {
-    if (!await confirmAction({ title: "Close this post?", description: "No new applications will come in. You can still review the ones you have.", confirmLabel: "Close post", destructive: true })) return;
+    if (!await confirmAction({ title: t("community.closeTitle"), description: t("community.closeBody"), confirmLabel: t("community.closePost"), destructive: true })) return;
     try {
       await httpsCallable(functions, "closeCollab")({ postId: post.id });
       updatePost(post.id, { collabStatus: "Closed" });
-      toast.success("Post closed.");
+      toast.success(t("community.closed"));
     } catch (e) {
-      toast.error(errorText(e, "Could not close the post."));
+      toast.error(errorText(e, t("community.closeFailed")));
     }
   };
 
   const handleApply = async () => {
-    if (!user) return toast.error("Sign in first.");
+    if (!user) return toast.error(t("eventForm.signIn"));
 
     // Hint only; applyToCollab enforces the 60% gate with the server-computed profileCompletion
     if ((user?.userData?.profileCompletion || 0) < 60) {
-      return toast.error("Complete your profile to at least 60% to apply to “Looking for” posts.");
+      return toast.error(t("community.needProfile"));
     }
 
     setApplying(true);
     try {
       await httpsCallable(functions, "applyToCollab")({ postId: post.id, pitch });
-      toast.success("Application sent!");
+      toast.success(t("community.applied"));
       setModalOpen(false);
       setPitch("");
     } catch (e) {
@@ -308,10 +309,10 @@ function CollabCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
     try {
       const decideFn = httpsCallable(functions, 'decideCollabApplicant');
       await decideFn({ postId: post.id, applicantId, decision });
-      toast.success(`Applicant ${decision}!`);
+      toast.success(decision === "Accepted" ? t("community.applicantAccepted") : t("community.applicantDeclined"));
       loadApplicants();
     } catch (e) {
-      toast.error(errorText(e, "Failed to update applicant."));
+      toast.error(errorText(e, t("community.decideFailed")));
     }
   };
 
@@ -319,7 +320,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
     <article className="py-4 first:pt-0">
       <PostHeader post={post} onFlag={onFlag} />
       <div className="mt-2.5 rounded-2xl border border-border p-4">
-      <p className="text-xs font-bold tracking-wider text-primary uppercase">Looking for</p>
+      <p className="text-xs font-bold tracking-wider text-primary uppercase">{t("postTypes.Collab")}</p>
       <div className="mt-1 mb-3">
         <h3 className="mb-1 font-brand text-lg leading-tight font-bold tracking-tight">{post.title}</h3>
         <ClampedText text={post.content} lines={3} className="text-sm text-foreground/80" />
@@ -337,41 +338,41 @@ function CollabCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
         <div className={`flex items-center gap-2 text-sm font-semibold ${status === "Open" && hoursLeft !== null && hoursLeft < 6 ? "text-destructive" : status === "Open" ? "text-foreground" : "text-muted-foreground"}`}>
           <Clock className="w-4 h-4" />
           {status === "Open"
-            ? (hoursLeft !== null && hoursLeft < 48 ? `Closes in ${hoursLeft}h` : "Open")
-            : `${status}${isAuthor && post.applicantCount ? ` · ${post.applicantCount} applicants to review` : ""}`}
+            ? (hoursLeft !== null && hoursLeft < 48 ? t("community.closesIn", { hours: hoursLeft }) : t("community.status.Open"))
+            : `${t(`community.status.${status}`)}${isAuthor && post.applicantCount ? ` · ${t("community.toReview", { count: post.applicantCount })}` : ""}`}
         </div>
 
         {isAuthor ? (
           <div className="flex flex-wrap gap-2">
           {status === "Open" && (
-            <Button size="sm" variant="outline" onClick={handleClose}>Close post</Button>
+            <Button size="sm" variant="outline" onClick={handleClose}>{t("community.closePost")}</Button>
           )}
           <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
             <DialogTrigger render={<Button size="sm" onClick={loadApplicants}>
-                <Users data-icon="inline-start" /> Review applicants
+                <Users data-icon="inline-start" /> {t("community.reviewApplicants")}
               </Button>} />
             <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-md">
               <DialogHeader>
-                <DialogTitle className="text-lg font-bold">Applicants for {post.title}</DialogTitle>
+                <DialogTitle className="text-lg font-bold">{t("community.applicantsFor", { title: post.title })}</DialogTitle>
               </DialogHeader>
               <div className="divide-y divide-border">
-                {applicants.length === 0 && <p className="py-4 text-sm text-muted-foreground">No applicants yet.</p>}
+                {applicants.length === 0 && <p className="py-4 text-sm text-muted-foreground">{t("community.noApplicants")}</p>}
                 {applicants.map(app => (
                   <div key={app.id} className="space-y-3 py-4">
                     <div className="flex items-center gap-3">
                       <PersonAvatar name={app.profile.fullName || app.profile.username} src={app.profile.avatarUrl} size={36} />
                       <div>
-                        <p className="leading-tight font-semibold">{app.profile.fullName || app.profile.username || "Student"}</p>
-                        <Link href={`/profile/${app.id}`} className="text-xs font-semibold text-primary hover:underline">View profile</Link>
+                        <p className="leading-tight font-semibold">{app.profile.fullName || app.profile.username || t("project.student")}</p>
+                        <Link href={`/profile/${app.id}`} className="text-xs font-semibold text-primary hover:underline">{t("community.viewProfile")}</Link>
                       </div>
                     </div>
                     <p className="border-l-[3px] border-primary pl-3 text-sm">{app.pitch}</p>
                     <div className="flex items-center justify-between">
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${app.status === "Accepted" ? "bg-success/10 text-success" : "bg-secondary text-muted-foreground"}`}>{app.status || "Pending"}</span>
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${app.status === "Accepted" ? "bg-success/10 text-success" : "bg-secondary text-muted-foreground"}`}>{t(`community.applicantStatus.${app.status === "Accepted" || app.status === "Declined" ? app.status : "Pending"}`)}</span>
                       {(!app.status || app.status === 'Pending') && (
                         <div className="space-x-2">
-                          <Button size="sm" variant="outline" onClick={() => handleDecide(app.id, 'Declined')} className="text-destructive">Decline</Button>
-                          <Button size="sm" onClick={() => handleDecide(app.id, 'Accepted')}>Accept</Button>
+                          <Button size="sm" variant="outline" onClick={() => handleDecide(app.id, 'Declined')} className="text-destructive">{t("manage.decline")}</Button>
+                          <Button size="sm" onClick={() => handleDecide(app.id, 'Accepted')}>{t("manage.accept")}</Button>
                         </div>
                       )}
                     </div>
@@ -384,19 +385,19 @@ function CollabCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
         ) : (
           <Dialog open={modalOpen} onOpenChange={setModalOpen}>
             <DialogTrigger render={<Button size="sm" disabled={status !== "Open"} className="disabled:opacity-50">
-                {status === "Open" ? "I'm interested" : "Closed"}
+                {status === "Open" ? t("community.interested") : t("community.status.Closed")}
               </Button>} />
             <DialogContent className="sm:max-w-md">
               <DialogHeader>
-                <DialogTitle className="text-lg font-bold">Connect with {post.authorName}</DialogTitle>
+                <DialogTitle className="text-lg font-bold">{t("community.connectWith", { name: post.authorName })}</DialogTitle>
               </DialogHeader>
               <div className="space-y-4 py-2">
-                <p className="text-sm text-muted-foreground">Tell them in a few lines why you&apos;re a good fit.</p>
-                <Textarea value={pitch} onChange={e=>setPitch(e.target.value)} maxLength={280} className="min-h-[120px] resize-none" placeholder="Short pitch…" />
+                <p className="text-sm text-muted-foreground">{t("community.pitchHint")}</p>
+                <Textarea value={pitch} onChange={e=>setPitch(e.target.value)} maxLength={280} className="min-h-[120px] resize-none" placeholder={t("community.pitchPlaceholder")} />
                 <div className="flex justify-end gap-2">
-                  <Button variant="ghost" onClick={()=>setModalOpen(false)}>Cancel</Button>
+                  <Button variant="ghost" onClick={()=>setModalOpen(false)}>{t("common.cancel")}</Button>
                   <Button onClick={handleApply} disabled={applying || !pitch}>
-                    Send request
+                    {t("project.sendRequest")}
                   </Button>
                 </div>
               </div>
@@ -416,15 +417,15 @@ export function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => voi
   const isAuthor = user?.uid === post.authorId;
 
   const handleFollow = async () => {
-    if (!user) return toast.error("Sign in first.");
+    if (!user) return toast.error(t("eventForm.signIn"));
     try {
       const res = await httpsCallable<object, { following: boolean }>(functions, "toggleFollow")(
         post.authorType === "Project" && post.linkedProjectId
           ? { targetId: post.linkedProjectId, targetType: "project" }
           : { targetId: post.authorId, targetType: "user" });
-      toast.success(res.data.following ? `Following ${post.authorName}` : `Unfollowed ${post.authorName}`);
+      toast.success(res.data.following ? t("community.nowFollowing", { name: post.authorName }) : t("community.unfollowed", { name: post.authorName }));
     } catch {
-      toast.error("Failed to follow");
+      toast.error(t("project.followFailed"));
     }
   };
 
@@ -445,37 +446,37 @@ export function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => voi
             <p className="text-sm leading-tight font-semibold">{post.authorName}</p>
           )}
           {isProject && (
-            <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">Project</span>
+            <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">{t("projectInsights.project")}</span>
           )}
           {post.authorType === "User" && post.authorLeaderOf && (
-            <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">Leads {post.authorLeaderOf}</span>
+            <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{t("community.leads", { project: post.authorLeaderOf })}</span>
           )}
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground">
           {post.postType === "SUgram" && post.topicId ? (
-            <Link href={`/sugram/${post.topicId}`} className="font-semibold text-foreground/80 hover:underline">{post.topicName || "General"}</Link>
+            <Link href={`/sugram/${post.topicId}`} className="font-semibold text-foreground/80 hover:underline">{post.topicName || t("sugram.general")}</Link>
           ) : postTypeName(post.postType)}
           {post.createdAt?.toDate ? ` · ${timeAgo(post.createdAt.toDate())}` : ""}
-          {post.editedAt ? " · edited" : ""}
+          {post.editedAt ? ` · ${t("community.edited")}` : ""}
         </p>
         {post.isQuarantined && (
-          <p className="mt-1 text-xs font-semibold text-primary">Pending safety review. Only you can see it for now.</p>
+          <p className="mt-1 text-xs font-semibold text-primary">{t("community.heldPost")}</p>
         )}
       </div>
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
-        <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label="More actions" className="ml-auto text-muted-foreground"><MoreHorizontal className="size-5" /></Button>} />
+        <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label={t("eventPage.moreActions")} className="ml-auto text-muted-foreground"><MoreHorizontal className="size-5" /></Button>} />
         <PopoverContent align="end" className="w-60 p-1">
           {isAuthor ? (
             <button type="button" onClick={() => { setEditOpen(true); setMenuOpen(false); }} className={`${menuItem} hover:bg-muted`}>
-              <PenSquare /> Edit post
+              <PenSquare /> {t("community.editPost")}
             </button>
           ) : (
             <>
               <button type="button" onClick={() => { handleFollow(); setMenuOpen(false); }} className={`${menuItem} hover:bg-muted`}>
-                <UserPlus /> <span className="truncate">Follow or unfollow {post.authorName}</span>
+                <UserPlus /> <span className="truncate">{t("community.followToggle", { name: post.authorName })}</span>
               </button>
               <button type="button" onClick={() => { onFlag(); setMenuOpen(false); }} className={`${menuItem} text-destructive hover:bg-destructive/10`}>
-                <Flag /> Report post
+                <Flag /> {t("community.reportPost")}
               </button>
             </>
           )}
@@ -500,7 +501,7 @@ function DeepLinkedPost() {
         if (snap.data().postType === "SUgram") router.replace(`/sugram/thread/${id}${window.location.hash}`);
         else setPost({ id: snap.id, ...snap.data() });
       })
-      .catch(() => toast.error("That post is not available."));
+      .catch(() => toast.error(t("community.postUnavailable")));
   }, [router]);
   return post ? <SinglePostModal key={post.id} post={post} defaultOpen /> : null;
 }
@@ -521,7 +522,7 @@ export function ClampedText({ text, lines, className = "" }: { text?: string; li
       </p>
       {(overflows || expanded) && (
         <button type="button" onClick={() => setExpanded((e) => !e)} className="mt-0.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
-          {expanded ? "Show less" : "Show more"}
+          {expanded ? t("community.showLess") : t("community.showMore")}
         </button>
       )}
     </div>
@@ -560,10 +561,10 @@ function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: bo
       const tags = tagsStr.split(",").map((t: string) => t.trim()).filter(Boolean);
       const res = await httpsCallable<object, { quarantined: boolean }>(functions, "editPost")({ postId: post.id, title, content, tags });
       updatePost(post.id, { title, content, tags, isQuarantined: res.data.quarantined });
-      toast.success(res.data.quarantined ? "Saved. Your post is waiting for a safety review." : "Post updated.");
+      toast.success(res.data.quarantined ? t("community.savedHeld") : t("community.updated"));
       onOpenChange(false);
     } catch (e) {
-      toast.error(errorText(e, "Could not save your changes."));
+      toast.error(errorText(e, t("community.saveFailed")));
     } finally {
       setSaving(false);
     }
@@ -573,18 +574,18 @@ function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: bo
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-lg font-bold">Edit post</DialogTitle>
+          <DialogTitle className="text-lg font-bold">{t("community.editPost")}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 py-2">
           {hasTitle && (
-            <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={150} placeholder="Title" aria-label="Title" />
+            <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={150} placeholder={t("eventForm.title")} aria-label={t("eventForm.title")} />
           )}
           <Textarea value={content} onChange={e => setContent(e.target.value)} maxLength={10000} className="min-h-[140px]" />
-          <Input value={tagsStr} onChange={e => setTagsStr(e.target.value)} placeholder="Tags, comma separated (max 5)" />
+          <Input value={tagsStr} onChange={e => setTagsStr(e.target.value)} placeholder={t("community.tagsPlaceholder")} />
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button variant="ghost" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
             <Button onClick={save} disabled={saving || (!content.trim() && !bodyOptional) || (post.postType === "Collab" && !title.trim())}>
-              {saving ? "Saving…" : "Save"}
+              {saving ? t("common.saving") : t("community.save")}
             </Button>
           </div>
         </div>
@@ -597,12 +598,12 @@ function PostActions({ post }: { post: PostData }) {
   return (
     <div className="-ml-2 flex items-center gap-1">
       <SinglePostModal post={post}>
-        <Button variant="ghost" size="sm" aria-label="Comments" className="text-muted-foreground hover:text-foreground">
-          <MessageSquare data-icon="inline-start" /> {post.commentCount ? post.commentCount : "Comment"}
+        <Button variant="ghost" size="sm" aria-label={t("community.comments")} className="text-muted-foreground hover:text-foreground">
+          <MessageSquare data-icon="inline-start" /> {post.commentCount ? post.commentCount : t("community.comment")}
         </Button>
       </SinglePostModal>
-      <Button variant="ghost" size="icon-sm" aria-label="Copy link to post" className="ml-auto text-muted-foreground hover:text-foreground"
-        onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(`${window.location.origin}${postHref(post)}`); toast.success("Post link copied!"); }}>
+      <Button variant="ghost" size="icon-sm" aria-label={t("community.copyLink")} className="ml-auto text-muted-foreground hover:text-foreground"
+        onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(`${window.location.origin}${postHref(post)}`); toast.success(t("community.linkCopied")); }}>
         <Share2 />
       </Button>
     </div>
@@ -651,7 +652,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
     setSending(true);
     const tempId = `pending-${Date.now()}`;
     const target = replyTo;
-    setPending((p) => [...p, { id: tempId, authorName: user.displayName || "You", authorAvatar: user.photoURL, content: text, parentId: target?.id || null, parentName: target?.name || null, _pending: true }]);
+    setPending((p) => [...p, { id: tempId, authorName: user.displayName || t("community.you"), authorAvatar: user.photoURL, content: text, parentId: target?.id || null, parentName: target?.name || null, _pending: true }]);
     setCommentText("");
     setReplyTo(null);
     try {
@@ -664,7 +665,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
     } catch (e) {
       setCommentText((current) => current || text);
       setReplyTo((current) => current || target);
-      toast.error(errorText(e, "Couldn't post your comment. Try again."));
+      toast.error(errorText(e, t("community.commentFailed")));
     } finally {
       setPending((p) => p.filter((c) => c.id !== tempId));
       sendingRef.current = false;
@@ -674,13 +675,13 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
   };
 
   const handleCommentFlag = async (commentId: string) => {
-    if (!user) return toast.error("Sign in first.");
-    if (!await confirmAction({ title: "Report this comment?", description: "An admin reviews it. Thanks for keeping SUper safe.", confirmLabel: "Report", destructive: true })) return;
+    if (!user) return toast.error(t("eventForm.signIn"));
+    if (!await confirmAction({ title: t("eventInsights.reportTitle"), description: t("community.reportBody"), confirmLabel: t("eventInsights.report"), destructive: true })) return;
     try {
       await httpsCallable(functions, "reportContent")({ targetType: "Comment", postId: post.id, commentId, reason: "Inappropriate content" });
-      toast.success("Reported. An admin will review it.");
+      toast.success(t("eventInsights.reported"));
     } catch (e) {
-      toast.error(errorText(e, "Failed to report comment."));
+      toast.error(errorText(e, t("eventInsights.reportFailed")));
     }
   };
 
@@ -710,7 +711,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
           </div>
 
           <div className="space-y-4">
-            {comments.length === 0 && pending.length === 0 && <p className="text-center text-sm text-muted-foreground">No comments yet. Start the conversation.</p>}
+            {comments.length === 0 && pending.length === 0 && <p className="text-center text-sm text-muted-foreground">{t("community.noComments")}</p>}
             {[...comments, ...pending].map(c => (
               <div key={c.id} id={`comment-${c.id}`} className={`flex gap-3 transition-opacity ${c.parentId ? "ml-8" : ""} ${c._pending ? "opacity-60" : ""}`}>
                 <PersonAvatar name={c.authorName} src={c.authorAvatar} size={32} />
@@ -722,15 +723,15 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
                     )}
                     <span className="text-sm wrap-break-word"><MentionText text={c.content} /></span>
                     {c.isQuarantined && (
-                      <span className="block text-xs font-bold text-primary mt-1">Pending safety review. Only you can see this.</span>
+                      <span className="block text-xs font-bold text-primary mt-1">{t("community.heldComment")}</span>
                     )}
                   </div>
                   {c._pending ? (
-                    <p className="mt-1 ml-2 text-xs font-medium text-muted-foreground">Sending…</p>
+                    <p className="mt-1 ml-2 text-xs font-medium text-muted-foreground">{t("project.sending")}</p>
                   ) : (
                   <div className="mt-1 ml-1 flex items-center gap-3 text-xs font-semibold text-muted-foreground">
-                    <button className="hover:text-foreground transition-colors" onClick={() => handleReplyClick(c)}>Reply</button>
-                    <button onClick={() => handleCommentFlag(c.id)} className="hover:text-destructive transition-colors ml-auto flex items-center gap-1"><Flag className="w-3 h-3" /> Report</button>
+                    <button className="hover:text-foreground transition-colors" onClick={() => handleReplyClick(c)}>{t("community.reply")}</button>
+                    <button onClick={() => handleCommentFlag(c.id)} className="hover:text-destructive transition-colors ml-auto flex items-center gap-1"><Flag className="w-3 h-3" /> {t("eventInsights.report")}</button>
                   </div>
                   )}
                 </div>
@@ -742,14 +743,14 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
         <div className="flex flex-col gap-2 border-t border-border bg-background p-4">
           {replyTo && (
             <div className="flex w-max items-center justify-between rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold">
-              <span>Replying to {replyTo.name}</span>
-              <button onClick={() => setReplyTo(null)} className="ml-2 text-muted-foreground hover:text-foreground">✕</button>
+              <span>{t("community.replyingTo", { name: replyTo.name })}</span>
+              <button onClick={() => setReplyTo(null)} aria-label={t("community.cancelReply")} className="ml-2 text-muted-foreground hover:text-foreground">✕</button>
             </div>
           )}
           <div className="flex items-center gap-2">
-            <Input ref={inputRef} value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="Write a comment…" aria-label="Write a comment" maxLength={2000} className="flex-1"
+            <Input ref={inputRef} value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder={t("community.commentPlaceholder")} aria-label={t("community.commentAria")} maxLength={2000} className="flex-1"
               onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); handleSend(); } }} />
-            <Button onClick={handleSend} size="icon" aria-label="Send comment" loading={sending} disabled={!commentText.trim() && !sending} className="size-11 shrink-0">
+            <Button onClick={handleSend} size="icon" aria-label={t("community.sendComment")} loading={sending} disabled={!commentText.trim() && !sending} className="size-11 shrink-0">
               <Send />
             </Button>
           </div>
@@ -791,7 +792,7 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
   }, [open, user]);
 
   const handlePost = async () => {
-    if (!user) return toast.error("Please login first.");
+    if (!user) return toast.error(t("eventForm.signIn"));
     setLoading(true);
     try {
       // createPost screens the text, decides the author identity and sets every server field
@@ -805,16 +806,16 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
         expiry: postType === "Collab" ? expiry : null,
       });
       if (res.data.quarantined) {
-        toast.info("Your post is being reviewed by our safety team. It will appear in the feed once approved. You can see it on your profile.");
+        toast.info(t("community.postHeld"));
       } else {
-        toast.success("Posted!");
+        toast.success(t("community.posted"));
       }
       setOpen(false);
       setContent("");
       setTitle("");
       setMediaUrls([]);
     } catch (e) {
-      toast.error(errorText(e, "Couldn't post. Try again."));
+      toast.error(errorText(e, t("eventPage.postFailed")));
     } finally {
       setLoading(false);
     }
@@ -822,17 +823,17 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
 
   const label = "text-sm font-semibold";
   const TYPES = [
-    { value: "Moment", name: postTypeName("Moment"), icon: ImageIcon, hint: "An update, with photos if you like" },
-    { value: "Collab", name: postTypeName("Collab"), icon: Users, hint: "Find people for a project" },
+    { value: "Moment", name: postTypeName("Moment"), icon: ImageIcon, hint: t("community.momentHint") },
+    { value: "Collab", name: postTypeName("Collab"), icon: Users, hint: t("community.collabHint") },
   ];
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-lg font-bold">New post</DialogTitle>
+          <DialogTitle className="text-lg font-bold">{t("community.newPost")}</DialogTitle>
         </DialogHeader>
         <div className="space-y-5 pt-1">
-          <div role="radiogroup" aria-label="Type" className="grid grid-cols-2 gap-2">
+          <div role="radiogroup" aria-label={t("community.type")} className="grid grid-cols-2 gap-2">
             {TYPES.map(({ value, name, icon: Icon, hint }) => (
               <button key={value} type="button" role="radio" aria-checked={postType === value} onClick={() => setPostType(value)}
                 className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors ${postType === value ? "border-primary bg-primary/5" : "border-border hover:border-foreground/30"}`}>
@@ -845,11 +846,11 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
 
           {ledProjects.length > 0 && (
             <div className="space-y-2">
-              <label className={label}>Post as</label>
-              <Select value={authorType} onValueChange={v => v && setAuthorType(v)} items={{ User: "Yourself", ...Object.fromEntries(ledProjects.map(p => [p.id, p.name])) }}>
+              <label className={label}>{t("community.postAs")}</label>
+              <Select value={authorType} onValueChange={v => v && setAuthorType(v)} items={{ User: t("community.yourself"), ...Object.fromEntries(ledProjects.map(p => [p.id, p.name])) }}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="User">Yourself</SelectItem>
+                  <SelectItem value="User">{t("community.yourself")}</SelectItem>
                   {ledProjects.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                 </SelectContent>
               </Select>
@@ -859,24 +860,24 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
           <div className="space-y-3">
             {postType === "Moment" && (
               <>
-                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="What's new? What did you make, learn or go to?" className="min-h-[110px] resize-none" />
+                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder={t("community.momentPlaceholder")} className="min-h-[110px] resize-none" />
                 <MultiImageUpload value={mediaUrls} onChange={setMediaUrls} max={4} />
               </>
             )}
 
             {postType === "Collab" && (
               <>
-                <Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="What are you looking for? e.g. A designer for our app" aria-label="Title" />
-                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder="Details: the project, the work, the time it takes…" className="min-h-[100px] resize-none" />
-                <Input value={tagsStr} onChange={e=>setTagsStr(e.target.value)} placeholder="Skills you need, comma separated" aria-label="Skills" />
+                <Input value={title} onChange={e=>setTitle(e.target.value)} placeholder={t("community.collabTitlePlaceholder")} aria-label={t("eventForm.title")} />
+                <Textarea value={content} onChange={e=>setContent(e.target.value)} placeholder={t("community.collabBodyPlaceholder")} className="min-h-[100px] resize-none" />
+                <Input value={tagsStr} onChange={e=>setTagsStr(e.target.value)} placeholder={t("community.skillsPlaceholder")} aria-label={t("community.skills")} />
                 <div className="flex items-center gap-3">
-                  <label className={`${label} shrink-0`}>Open for</label>
-                  <Select value={expiry} onValueChange={v => v && setExpiry(v)} items={{ "24h": "24 hours", "48h": "48 hours", "1w": "1 week" }}>
+                  <label className={`${label} shrink-0`}>{t("community.openFor")}</label>
+                  <Select value={expiry} onValueChange={v => v && setExpiry(v)} items={{ "24h": t("community.hours", { count: 24 }), "48h": t("community.hours", { count: 48 }), "1w": t("community.oneWeek") }}>
                     <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="24h">24 hours</SelectItem>
-                      <SelectItem value="48h">48 hours</SelectItem>
-                      <SelectItem value="1w">1 week</SelectItem>
+                      <SelectItem value="24h">{t("community.hours", { count: 24 })}</SelectItem>
+                      <SelectItem value="48h">{t("community.hours", { count: 48 })}</SelectItem>
+                      <SelectItem value="1w">{t("community.oneWeek")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -885,9 +886,9 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
           </div>
 
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={()=>setOpen(false)}>Cancel</Button>
+            <Button variant="ghost" onClick={()=>setOpen(false)}>{t("common.cancel")}</Button>
             <Button disabled={loading} onClick={handlePost}>
-              {loading ? "Posting…" : "Post"}
+              {loading ? t("eventPage.posting") : t("community.post")}
             </Button>
           </div>
         </div>

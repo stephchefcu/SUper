@@ -35,10 +35,7 @@ export function useTopics(): Topic[] | null {
   return topics;
 }
 
-// Thread sorts, Reddit's names: Hot (precomputed trendingScore), New, Top (most upvoted).
-export const THREAD_SORTS = [
-  { value: "hot", label: "Hot" },
-  { value: "new", label: "New" },
-  { value: "top", label: "Top" },
-] as const;
-export type ThreadSort = (typeof THREAD_SORTS)[number]["value"];
+// Thread sorts, Reddit's names: Hot (precomputed trendingScore), New, Top (most upvoted). Shown as
+// sugram.sort.{value}.
+export const THREAD_SORTS = ["hot", "new", "top"] as const;
+export type ThreadSort = (typeof THREAD_SORTS)[number];

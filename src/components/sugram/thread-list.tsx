@@ -14,6 +14,7 @@ import { timeAgo } from "@/lib/time";
 import { THREAD_SORTS, topicColor, type ThreadSort, type Topic } from "@/lib/topics";
 import type { PostData } from "@/components/community/feed";
 import { VoteControl, netScore, votePost } from "@/components/vote-control";
+import { t } from "@/i18n/translate";
 
 const PAGE = 20;
 
@@ -96,18 +97,18 @@ export function ThreadList({ topicId, topics, onNewThread }: { topicId?: string;
 
   return (
     <div>
-      <FilterChips label="Sort" value={sort} onChange={(v) => setSort(v as ThreadSort)} options={THREAD_SORTS.map((s) => ({ ...s }))} />
+      <FilterChips label={t("sugram.sortLabel")} value={sort} onChange={(v) => setSort(v as ThreadSort)} options={THREAD_SORTS.map((s) => ({ value: s, label: t(`sugram.sort.${s}`) }))} />
       <ul className="mt-4 divide-y divide-border">
-        {threads.map((t) => (
-          <ThreadRow key={t.id} thread={t} showTopic={!topicId} topic={topicById(t.topicId)}
-            onVote={(v) => (user ? votePost(user.uid, t, v, (c) => update(t.id, c)) : toast.error("Sign in first."))} />
+        {threads.map((th) => (
+          <ThreadRow key={th.id} thread={th} showTopic={!topicId} topic={topicById(th.topicId)}
+            onVote={(v) => (user ? votePost(user.uid, th, v, (c) => update(th.id, c)) : toast.error(t("eventForm.signIn")))} />
         ))}
       </ul>
       {loading && (
         <div className="space-y-3 py-4">{[1, 2, 3].map((i) => <div key={i} className="h-20 animate-pulse rounded-2xl bg-secondary" />)}</div>
       )}
       {!loading && threads.length === 0 && (
-        <EmptyState title="No threads yet" description="Start the first one: ask a question or share what you think." action={onNewThread ? { label: "Start a thread", onClick: onNewThread } : undefined} />
+        <EmptyState title={t("sugram.noThreads")} description={t("sugram.noThreadsHint")} action={onNewThread ? { label: t("sugram.startThread"), onClick: onNewThread } : undefined} />
       )}
       <div ref={observerTarget} className="h-8" />
     </div>
@@ -129,7 +130,7 @@ function ThreadRow({ thread, showTopic, topic, onVote }: { thread: PostData; sho
             <Link href={`/sugram/${thread.topicId || "general"}`} onClick={(e) => e.stopPropagation()}
               className="inline-flex items-center gap-1.5 font-semibold text-foreground/80 hover:underline">
               <span className="size-2 rounded-full" style={{ background: topicColor(topic) }} />
-              {topic?.name || thread.topicName || "General"}
+              {topic?.name || thread.topicName || t("sugram.general")}
             </Link>
           )}
           {showTopic && <span aria-hidden>·</span>}
@@ -147,7 +148,7 @@ function ThreadRow({ thread, showTopic, topic, onVote }: { thread: PostData; sho
           )}
         </Link>
         <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
-          <MessageSquare className="size-4" /> {replies ? `${replies} ${replies === 1 ? "reply" : "replies"}` : "No replies yet"}
+          <MessageSquare className="size-4" /> {replies ? t("sugram.replies", { count: replies }) : t("sugram.noReplies")}
         </p>
       </div>
     </li>

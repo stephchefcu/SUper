@@ -31,6 +31,8 @@ import { errorText } from "@/lib/errors";
 import { profileLinkHref } from "@/lib/links";
 import { SearchSelect, SearchMultiSelect } from "@/components/search-select";
 import { PlaceFields } from "@/components/place-fields";
+import { intlLocale, t, tRich } from "@/i18n/translate";
+import { postTypeName } from "@/lib/post-types";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -86,14 +88,14 @@ export default function ProfilePage() {
       }
       await current.getIdToken(true);
       await httpsCallable(functions, "requestDeletion")({ confirmUsername: deleteConfirm.trim(), deletePosts });
-      toast.success("Your account will be deleted in 14 days. You can restore it by signing in before then.");
+      toast.success(t("profile.deletionScheduled"));
       await auth.signOut();
       window.location.href = "/";
     } catch (e) {
       const err = e as { code?: string; message?: string; details?: { projects?: { id: string; name: string }[] } };
       if (err.details?.projects?.length) setBlockingProjects(err.details.projects);
       const wrongPassword = err.code === "auth/wrong-password" || err.code === "auth/invalid-credential";
-      toast.error(wrongPassword ? "That password is not correct." : errorText(err, "Could not delete your account."));
+      toast.error(wrongPassword ? t("profile.wrongPassword") : errorText(err, t("profile.deleteFailed")));
     } finally {
       setDeleting(false);
     }
@@ -200,7 +202,7 @@ export default function ProfilePage() {
         await updateProfile(auth.currentUser, { photoURL: avatarUrl });
       }
       if (newPassword && newPassword.length < 8) {
-        toast.error("Use a password of at least 8 characters.");
+        toast.error(t("profile.passwordShort"));
         return;
       }
       if (auth.currentUser && newPassword) {
@@ -228,20 +230,20 @@ export default function ProfilePage() {
         }
       });
       await reloadUser();
-      toast.success("Settings saved successfully!");
+      toast.success(t("profile.saved"));
     } catch (e) {
       console.error(e);
       if ((e as { code?: string })?.code === 'auth/requires-recent-login') {
-        toast.error("Changing password requires a recent login. Please log out and log back in.");
+        toast.error(t("profile.recentLogin"));
       } else {
-        toast.error(errorText(e, "Couldn't save your settings. Try again in a minute."));
+        toast.error(errorText(e, t("profile.saveFailed")));
       }
     } finally {
       setSaving(false);
     }
   };
 
-  if (!user) return <div className="text-center py-24 font-bold">Please log in.</div>;
+  if (!user) return <div className="text-center py-24 font-bold">{t("eventPage.logInFirst")}</div>;
 
   const heroAvatar = userData.avatarUrl || user.photoURL;
   const isAdmin = userData.role === "SuperAdmin" || user.role === "SuperAdmin";
@@ -260,20 +262,20 @@ export default function ProfilePage() {
         avatarUrl={heroAvatar}
         bio={userData.bio}
         available={userData.isAvailableForProjects !== false}
-        badges={isAdmin && <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold"><Shield className="size-3.5" /> Admin</span>}
+        badges={isAdmin && <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold"><Shield className="size-3.5" /> {t("nav.admin")}</span>}
         emptyBio={
           <button type="button" onClick={() => setTab("settings")} className="text-left text-white/80 underline-offset-4 hover:text-white hover:underline">
-            Add a short bio so others know what you&apos;re into.
+            {t("profile.addBio")}
           </button>
         }
         stats={[
-          { label: ["project", "projects"], value: projects.length },
-          { label: ["follower", "followers"], value: userData.followersCount || 0 },
+          { key: "projects", value: projects.length },
+          { key: "followers", value: userData.followersCount || 0 },
         ]}
         actions={<>
-          <Button onClick={() => setTab("settings")} className={HEADER_BUTTON_MAIN}><Pencil data-icon="inline-start" /> Edit profile</Button>
-          <Button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/@${user.username}`); toast.success("Profile link copied"); }} className={HEADER_BUTTON}>
-            <Share2 data-icon="inline-start" /> Share
+          <Button onClick={() => setTab("settings")} className={HEADER_BUTTON_MAIN}><Pencil data-icon="inline-start" /> {t("profile.edit")}</Button>
+          <Button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/@${user.username}`); toast.success(t("profile.linkCopied")); }} className={HEADER_BUTTON}>
+            <Share2 data-icon="inline-start" /> {t("profile.share")}
           </Button>
           {externalLinks.map(([key, url]) => (
             <a key={key} href={url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "ghost", className: HEADER_BUTTON })}>
@@ -287,10 +289,10 @@ export default function ProfilePage() {
 
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="w-full gap-8">
         <TabsList className="w-full justify-start overflow-x-auto no-scrollbar sm:w-auto">
-          <TabsTrigger value="overview" className="flex-none">Overview</TabsTrigger>
-          <TabsTrigger value="tickets" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><QrCode /> My tickets</TabsTrigger>
-          <TabsTrigger value="vault" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><Bookmark /> Private vault</TabsTrigger>
-          <TabsTrigger value="settings" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><Settings /> Settings</TabsTrigger>
+          <TabsTrigger value="overview" className="flex-none">{t("profile.overview")}</TabsTrigger>
+          <TabsTrigger value="tickets" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><QrCode /> {t("eventsPage.ticketsTab")}</TabsTrigger>
+          <TabsTrigger value="vault" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><Bookmark /> {t("profile.vault")}</TabsTrigger>
+          <TabsTrigger value="settings" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><Settings /> {t("profile.settings")}</TabsTrigger>
         </TabsList>
 
         {/* Overview: what others see, plus your own posts with their review status */}
@@ -298,9 +300,9 @@ export default function ProfilePage() {
           <ProfileDetails profile={userData} />
 
           <section>
-            <SectionTitle title="Projects" />
+            <SectionTitle title={t("nav.projects")} />
             {loading ? <ListSkeleton /> : projects.length === 0 ? (
-              <p className="text-sm text-muted-foreground">You&apos;re not in any projects yet. <Link href="/projects" className="font-semibold text-primary hover:underline">Find one</Link></p>
+              <p className="text-sm text-muted-foreground">{t("profile.noProjects")} <Link href="/projects" className="font-semibold text-primary hover:underline">{t("profile.findOne")}</Link></p>
             ) : (
               <div className="divide-y divide-border">
                 {projects.map(p => <ProjectRow key={p.id} project={p} role={p.role} />)}
@@ -309,19 +311,19 @@ export default function ProfilePage() {
           </section>
 
           <section>
-            <SectionTitle title="Your posts" />
+            <SectionTitle title={t("profile.yourPosts")} />
             {loading ? <ListSkeleton /> : activityFeed.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nothing posted yet. <Link href="/community" className="font-semibold text-primary hover:underline">Share something in Community</Link></p>
+              <p className="text-sm text-muted-foreground">{t("profile.nothingPosted")} <Link href="/community" className="font-semibold text-primary hover:underline">{t("profile.shareInCommunity")}</Link></p>
             ) : (
               <div className="space-y-6">
                 {activityFeed.map(post => (
                   <article key={post.id} className="border-l-[3px] border-primary pl-4">
-                    <p className="text-xs font-semibold tracking-wide text-primary uppercase">{post.postType || post.type}</p>
+                    <p className="text-xs font-semibold tracking-wide text-primary uppercase">{postTypeName(post.postType || post.type)}</p>
                     <p className="mt-1 line-clamp-3 whitespace-pre-line">{post.content || post.title}</p>
                     <p className="mt-1.5 text-xs text-muted-foreground">
-                      {post.createdAt?.toDate ? post.createdAt.toDate().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Just now"}
-                      {post.isQuarantined && !post.isDeleted && <span className="font-semibold text-primary"> · Pending safety review. Only you can see it for now.</span>}
-                      {post.isDeleted && <span className="font-semibold"> · Removed by moderators.</span>}
+                      {post.createdAt?.toDate ? post.createdAt.toDate().toLocaleDateString(intlLocale(), { day: "numeric", month: "short", year: "numeric" }) : t("profile.justNow")}
+                      {post.isQuarantined && !post.isDeleted && <span className="font-semibold text-primary"> · {t("community.heldPost")}</span>}
+                      {post.isDeleted && <span className="font-semibold"> · {t("profile.removed")}</span>}
                     </p>
                   </article>
                 ))}
@@ -333,7 +335,7 @@ export default function ProfilePage() {
         {/* My tickets: upcoming events, as rows */}
         <TabsContent value="tickets" className="outline-hidden">
           {loading ? <ListSkeleton /> : myEvents.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No upcoming tickets. <Link href="/events" className="font-semibold text-primary hover:underline">Browse events</Link></p>
+            <p className="text-sm text-muted-foreground">{t("profile.noTickets")} <Link href="/events" className="font-semibold text-primary hover:underline">{t("dashboard.browseEvents")}</Link></p>
           ) : (
             <div className="divide-y divide-border">
               {myEvents.map(e => {
@@ -348,11 +350,11 @@ export default function ProfilePage() {
                         {[start ? formatTime(start) : null, eventPlace(e)].filter(Boolean).join(" · ")}
                       </p>
                       <p className={`mt-0.5 text-xs font-semibold ${waitlisted ? "text-muted-foreground" : e.attendeeStatus === "CheckedIn" ? "text-success" : "text-primary"}`}>
-                        {waitlisted ? (e.waitlistPosition ? `Waitlist #${e.waitlistPosition}` : "Waitlisted") : e.attendeeStatus === "CheckedIn" ? "Checked in" : "Registered"}
+                        {waitlisted ? (e.waitlistPosition ? t("events.waitlistPosition", { n: e.waitlistPosition }) : t("events.waitlisted")) : e.attendeeStatus === "CheckedIn" ? t("events.checkedIn") : t("profile.registered")}
                       </p>
                     </div>
                     <Link href={`/events/${e.id}`} className={buttonVariants({ variant: waitlisted ? "outline" : "default", size: "sm", className: "shrink-0" })}>
-                      {waitlisted ? "View event" : <><QrCode data-icon="inline-start" /> Ticket</>}
+                      {waitlisted ? t("eventsPage.view") : <><QrCode data-icon="inline-start" /> {t("eventPage.ticket")}</>}
                     </Link>
                   </div>
                 );
@@ -365,9 +367,9 @@ export default function ProfilePage() {
         <TabsContent value="vault" className="outline-hidden">
           {reports.length === 0 ? (
             <div className="space-y-1">
-              <p className="font-semibold">Your private vault is empty</p>
+              <p className="font-semibold">{t("profile.vaultEmpty")}</p>
               <p className="max-w-md text-sm text-muted-foreground">
-                Reports you save from <Link href="/mindspark" className="font-semibold text-primary hover:underline">MindSpark</Link> appear here. Only you can see them.
+                {tRich("profile.vaultHint", { link: (chunks: React.ReactNode) => <Link href="/mindspark" className="font-semibold text-primary hover:underline">{chunks}</Link> })}
               </p>
             </div>
           ) : (
@@ -375,12 +377,12 @@ export default function ProfilePage() {
               {reports.map(r => (
                 <article key={r.id} className="space-y-1.5 py-4 first:pt-0">
                   <div className="flex items-start justify-between gap-4">
-                    <h3 className="font-semibold leading-snug">{stripMarkdown(r.generatedTitle || "MindSpark report")}</h3>
+                    <h3 className="font-semibold leading-snug">{stripMarkdown(r.generatedTitle || t("profile.reportTitle"))}</h3>
                     <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary capitalize">{r.aiPersona}Spark</span>
                   </div>
                   <p className="line-clamp-3 text-sm text-muted-foreground">{stripMarkdown(r.theVerdict)}</p>
                   <p className="text-xs text-muted-foreground">
-                    {r.createdAt?.toDate ? r.createdAt.toDate().toLocaleDateString([], { dateStyle: "medium" }) : "Just now"}
+                    {r.createdAt?.toDate ? r.createdAt.toDate().toLocaleDateString(intlLocale(), { dateStyle: "medium" }) : t("profile.justNow")}
                   </p>
                 </article>
               ))}
@@ -391,26 +393,26 @@ export default function ProfilePage() {
         {/* Settings: sections separated by space, one Save at the end */}
         <TabsContent value="settings" className="space-y-10 outline-hidden">
           <section className="space-y-4">
-            <SectionTitle title="Personal details" className="mb-0" />
+            <SectionTitle title={t("profile.personal")} className="mb-0" />
             <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
               <div className="space-y-2">
-                <label className={label}>Profile picture</label>
+                <label className={label}>{t("profile.picture")}</label>
                 <ImageUpload value={avatarUrl} onChange={setAvatarUrl} aspectRatio="1:1" />
               </div>
               <div className="min-w-0 flex-1 space-y-4">
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div className="space-y-2">
-                    <label className={label}>Display name</label>
+                    <label className={label}>{t("profile.displayName")}</label>
                     <Input value={displayName} onChange={e=>setDisplayName(e.target.value)} />
                   </div>
                   <div className="space-y-2">
-                    <label className={label}>Username</label>
+                    <label className={label}>{t("insights.csvUsername")}</label>
                     <Input value={user.username || ""} disabled className="cursor-not-allowed opacity-60" />
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <label className={label}>Bio</label>
-                  <Textarea value={bio} onChange={e=>setBio(e.target.value)} placeholder="Aspiring software engineer…" className="min-h-[100px] resize-none" />
+                  <label className={label}>{t("profile.bio")}</label>
+                  <Textarea value={bio} onChange={e=>setBio(e.target.value)} placeholder={t("profile.bioPlaceholder")} className="min-h-[100px] resize-none" />
                 </div>
               </div>
             </div>
@@ -418,49 +420,49 @@ export default function ProfilePage() {
 
           <section className="space-y-4">
             <div>
-              <SectionTitle title="Where you live" className="mb-0" />
-              <p className="mt-1 text-sm text-muted-foreground">Only you can see this. Events near you show first.</p>
+              <SectionTitle title={t("profile.whereYouLive")} className="mb-0" />
+              <p className="mt-1 text-sm text-muted-foreground">{t("profile.whereYouLiveHint")}</p>
             </div>
             <PlaceFields idPrefix="profile" country={country} city={city} onCountry={setCountry} onCity={setCity} />
           </section>
 
           <section className="space-y-4">
-            <SectionTitle title="Studies and skills" className="mb-0" />
+            <SectionTitle title={t("profile.studies")} className="mb-0" />
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <label htmlFor="profile-major" className={label}>Intended major</label>
+                <label htmlFor="profile-major" className={label}>{t("profile.major")}</label>
                 <SearchSelect id="profile-major" value={intendedMajor === "none" ? "" : intendedMajor} onChange={setIntendedMajor}
-                  options={settings.majors} placeholder="Type to search, or leave empty if undecided" />
+                  options={settings.majors} placeholder={t("profile.undecidedPlaceholder")} />
               </div>
               <div className="space-y-2">
-                <label htmlFor="profile-university" className={label}>Dream university</label>
+                <label htmlFor="profile-university" className={label}>{t("profile.dreamUniversity")}</label>
                 <SearchSelect id="profile-university" value={dreamUni === "none" ? "" : dreamUni} onChange={setDreamUni}
-                  options={settings.universities} placeholder="Type to search, or leave empty if undecided" />
+                  options={settings.universities} placeholder={t("profile.undecidedPlaceholder")} />
               </div>
               <div className="space-y-2 md:col-span-2">
-                <label htmlFor="profile-skills" className={label}>Skills</label>
+                <label htmlFor="profile-skills" className={label}>{t("profile.skills")}</label>
                 <SearchMultiSelect id="profile-skills" values={skills} onChange={setSkills} options={settings.skills}
-                  max={30} allowCustom placeholder={skills.length ? "Add another" : "Type a skill, e.g. Python"} />
+                  max={30} allowCustom placeholder={skills.length ? t("profile.addAnother") : t("profile.skillPlaceholder")} />
               </div>
               <div className="space-y-2">
-                <label className={label}>Languages</label>
-                <Input value={languagesStr} onChange={e=>setLanguagesStr(e.target.value)} placeholder="English, Uzbek" />
-                <p className="text-xs text-muted-foreground">Separate them with commas.</p>
+                <label className={label}>{t("profile.languages")}</label>
+                <Input value={languagesStr} onChange={e=>setLanguagesStr(e.target.value)} placeholder={t("profile.languagesPlaceholder")} />
+                <p className="text-xs text-muted-foreground">{t("profile.commas")}</p>
               </div>
             </div>
           </section>
 
           <section className="space-y-4">
             <div>
-              <SectionTitle title="Links" className="mb-1" />
-              <p className="text-sm text-muted-foreground">How students reach you after you accept them on a “Looking for” post. A full link or just your handle.</p>
+              <SectionTitle title={t("profile.links")} className="mb-1" />
+              <p className="text-sm text-muted-foreground">{t("profile.linksHint")}</p>
             </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {([
                 ["telegram", "Telegram", "@username"],
                 ["instagram", "Instagram", "@username"],
                 ["linkedin", "LinkedIn", "https://linkedin.com/in/..."],
-                ["github", "GitHub", "username"],
+                ["github", "GitHub", t("profile.usernamePlaceholder")],
               ] as const).map(([key, name, placeholder]) => (
                 <div key={key} className="space-y-2">
                   <label className={label}>{name}</label>
@@ -471,19 +473,15 @@ export default function ProfilePage() {
           </section>
 
           <section className="space-y-4">
-            <SectionTitle title="Notifications" className="mb-0" />
+            <SectionTitle title={t("profile.notifications")} className="mb-0" />
             <div className="divide-y divide-border">
               {([
-                ["eventReminders", "Event reminders", "24 hours and 1 hour before events you registered for."],
-                ["applicationUpdates", "Application updates", "When a project accepts or declines your role application."],
-                ["collabRequests", "Applications to your posts", "When someone applies to one of your “Looking for” posts."],
-                ["mentions", "Mentions", "When someone @mentions you in a post or comment."],
-                ["comments", "Comments and replies", "When someone comments on your post or replies to your comment."],
-              ] as const).map(([key, name, hint]) => (
+                "eventReminders", "applicationUpdates", "collabRequests", "mentions", "comments",
+              ] as const).map((key) => (
                 <div key={key} className="flex items-center justify-between gap-4 py-3 first:pt-0">
                   <div>
-                    <p className="text-sm font-semibold">{name}</p>
-                    <p className="text-sm text-muted-foreground">{hint}</p>
+                    <p className="text-sm font-semibold">{t(`profile.prefs.${key}`)}</p>
+                    <p className="text-sm text-muted-foreground">{t(`profile.prefsHint.${key}`)}</p>
                   </div>
                   <Switch checked={notificationPrefs[key]} onCheckedChange={(v) => setNotificationPrefs(p => ({ ...p, [key]: !!v }))} />
                 </div>
@@ -492,84 +490,84 @@ export default function ProfilePage() {
           </section>
 
           <section className="space-y-4">
-            <SectionTitle title="Password" className="mb-0" />
+            <SectionTitle title={t("profile.password")} className="mb-0" />
             <div className="max-w-md space-y-2">
-              <Input type="password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="New password (at least 8 characters)" aria-label="New password" />
-              <p className="text-xs text-muted-foreground">Leave it empty to keep your password. Only for email sign-in.</p>
+              <Input type="password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder={t("profile.newPasswordPlaceholder")} aria-label={t("profile.newPassword")} />
+              <p className="text-xs text-muted-foreground">{t("profile.passwordHint")}</p>
             </div>
           </section>
 
           <div className="sticky bottom-20 z-10 flex justify-end md:bottom-4">
             <Button size="lg" onClick={handleSave} disabled={saving} className="px-10 shadow-lg shadow-primary/20">
-              {saving ? "Saving…" : "Save changes"}
+              {saving ? t("common.saving") : t("eventForm.save")}
             </Button>
           </div>
 
           <section className="space-y-2">
-            <SectionTitle title="Legal" className="mb-0" />
+            <SectionTitle title={t("profile.legal")} className="mb-0" />
             <div className="flex gap-4 text-sm font-semibold">
-              <Link href="/terms" className="text-primary hover:underline">Terms of Service</Link>
-              <Link href="/privacy" className="text-primary hover:underline">Privacy Policy</Link>
+              <Link href="/terms" className="text-primary hover:underline">{t("profile.terms")}</Link>
+              <Link href="/privacy" className="text-primary hover:underline">{t("profile.privacy")}</Link>
             </div>
             {userData.termsVersion && (
               <p className="text-sm text-muted-foreground">
-                You accepted version {userData.termsVersion}
-                {userData.termsAcceptedAt?.toDate ? ` on ${userData.termsAcceptedAt.toDate().toLocaleDateString([], { dateStyle: "medium" })}` : ""}.
+                {userData.termsAcceptedAt?.toDate
+                  ? t("profile.acceptedOn", { version: userData.termsVersion, date: userData.termsAcceptedAt.toDate().toLocaleDateString(intlLocale(), { dateStyle: "medium" }) })
+                  : t("profile.accepted", { version: userData.termsVersion })}
               </p>
             )}
           </section>
 
           <section className="space-y-3 rounded-2xl border border-destructive/30 p-5">
-            <h2 className="text-lg font-bold tracking-tight text-destructive">Delete account</h2>
+            <h2 className="text-lg font-bold tracking-tight text-destructive">{t("profile.deleteAccount")}</h2>
             <p className="text-sm text-muted-foreground">
-              Deleting your account hides your profile right away and removes your data after 14 days.
-              You can change your mind by signing in during that time.
+              {t("profile.deleteHint")}
             </p>
             <Button onClick={() => setDeleteOpen(true)} variant="outline" className="border-destructive text-destructive hover:bg-destructive hover:text-white">
-              Delete account
+              {t("profile.deleteAccount")}
             </Button>
           </section>
 
           <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
             <DialogContent className="sm:max-w-md">
               <DialogHeader>
-                <DialogTitle className="text-xl font-bold">Delete your account?</DialogTitle>
+                <DialogTitle className="text-xl font-bold">{t("profile.deleteTitle")}</DialogTitle>
                 <DialogDescription>
-                  Your registrations are cancelled now and your data is removed after 14 days.
+                  {t("profile.deleteBody")}
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4">
                 {blockingProjects.length > 0 && (
                   <div className="space-y-2 rounded-2xl bg-destructive/10 p-4 text-sm">
-                    <p className="font-semibold">You are the only Leader of these projects. Transfer leadership or archive them first:</p>
+                    <p className="font-semibold">{t("profile.onlyLeader")}</p>
                     {blockingProjects.map(p => (
                       <Link key={p.id} href={`/projects/${p.id}/manage`} className="block font-semibold text-primary hover:underline">{p.name}</Link>
                     ))}
                   </div>
                 )}
                 <div className="space-y-2">
-                  <label className={label}>Type your username (<span className="font-mono">{user?.username}</span>) to confirm</label>
+                  <label className={label}>{tRich("profile.typeUsername", { username: user?.username || "", code: (chunks: React.ReactNode) => <span className="font-mono">{chunks}</span> })}</label>
                   <Input value={deleteConfirm} onChange={e => setDeleteConfirm(e.target.value)} autoComplete="off" />
                 </div>
                 {usesPassword && (
                   <div className="space-y-2">
-                    <label className={label}>Your password</label>
+                    <label className={label}>{t("profile.yourPassword")}</label>
                     <Input type="password" value={deletePassword} onChange={e => setDeletePassword(e.target.value)} autoComplete="current-password" />
                   </div>
                 )}
                 <label className="flex cursor-pointer items-center gap-3 text-sm font-medium">
                   <input type="checkbox" checked={deletePosts} onChange={e => setDeletePosts(e.target.checked)} className="size-4 accent-primary" />
-                  Also delete my posts and comments
+                  {t("profile.deletePosts")}
                 </label>
               </div>
               <DialogFooter>
-                <Button variant="ghost" onClick={() => setDeleteOpen(false)}>Cancel</Button>
+                <Button variant="ghost" onClick={() => setDeleteOpen(false)}>{t("common.cancel")}</Button>
                 <Button
                   onClick={handleRequestDeletion}
                   disabled={deleting || deleteConfirm.trim().toLowerCase() !== (user?.username || "") || (usesPassword && !deletePassword)}
                   variant="destructive"
                 >
-                  {deleting ? "Deleting…" : usesPassword ? "Delete my account" : "Confirm with Google & delete"}
+                  {deleting ? t("profile.deleting") : usesPassword ? t("profile.deleteMine") : t("profile.deleteGoogle")}
                 </Button>
               </DialogFooter>
             </DialogContent>
