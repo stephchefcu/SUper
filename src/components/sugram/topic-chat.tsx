@@ -15,6 +15,7 @@ import { confirmAction } from "@/components/app-dialogs";
 import { MentionText } from "@/components/community/feed";
 import { errorText } from "@/lib/errors";
 import type { AnyDoc } from "@/lib/types";
+import { intlLocale, t } from "@/i18n/translate";
 
 const SHOWN = 100; // the latest messages; older ones are in the topic's threads, not the chat
 const GROUP_MS = 5 * 60 * 1000; // one sender's lines within 5 minutes share a name and avatar
@@ -43,10 +44,10 @@ export function TopicChat({ topicId, topicName }: { topicId: string; topicName: 
 
   const send = async () => {
     const line = text.trim();
-    if (!user) return toast.error("Sign in first.");
+    if (!user) return toast.error(t("eventForm.signIn"));
     if (!line || sendingRef.current) return;
     sendingRef.current = true;
-    const temp = { id: `pending-${Date.now()}`, authorId: user.uid, authorName: user.displayName || "You", authorAvatar: user.photoURL, text: line, _pending: true };
+    const temp = { id: `pending-${Date.now()}`, authorId: user.uid, authorName: user.displayName || t("community.you"), authorAvatar: user.photoURL, text: line, _pending: true };
     setPending((p) => [...p, temp]);
     setText("");
     atBottom.current = true;
@@ -54,7 +55,7 @@ export function TopicChat({ topicId, topicName }: { topicId: string; topicName: 
       await httpsCallable(functions, "sendTopicMessage")({ topicId, text: line });
     } catch (e) {
       setText((t) => t || line);
-      toast.error(errorText(e, "Couldn't send that. Try again."));
+      toast.error(errorText(e, t("sugram.sendFailed")));
     } finally {
       setPending((p) => p.filter((m) => m.id !== temp.id));
       sendingRef.current = false;
@@ -62,26 +63,26 @@ export function TopicChat({ topicId, topicName }: { topicId: string; topicName: 
   };
 
   const report = async (m: AnyDoc) => {
-    if (!await confirmAction({ title: "Report this message?", description: "An admin reviews it. Thanks for keeping SUper safe.", confirmLabel: "Report", destructive: true })) return;
+    if (!await confirmAction({ title: t("sugram.reportMessageTitle"), description: t("community.reportBody"), confirmLabel: t("eventInsights.report"), destructive: true })) return;
     try {
       await httpsCallable(functions, "reportContent")({ targetType: "Message", topicId, messageId: m.id, reason: "Inappropriate content" });
-      toast.success("Reported. An admin will review it.");
+      toast.success(t("eventInsights.reported"));
     } catch (e) {
-      toast.error(errorText(e, "Failed to report."));
+      toast.error(errorText(e, t("sugram.reportFailed")));
     }
   };
 
   const all = [...(messages || []), ...pending];
   const ms = (m?: AnyDoc) => m?.createdAt?.toMillis?.() ?? Date.now();
-  const time = (m: AnyDoc) => new Date(ms(m)).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const time = (m: AnyDoc) => new Date(ms(m)).toLocaleTimeString(intlLocale(), { hour: "numeric", minute: "2-digit" });
 
   return (
     <div className="flex h-[calc(100dvh-20rem)] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-border">
       <div ref={listRef} onScroll={(e) => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}
         className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4 sm:px-4" aria-live="polite">
-        {messages === null && <p className="py-10 text-center text-sm text-muted-foreground">Loading the chat…</p>}
+        {messages === null && <p className="py-10 text-center text-sm text-muted-foreground">{t("sugram.chatLoading")}</p>}
         {messages?.length === 0 && pending.length === 0 && (
-          <p className="py-10 text-center text-sm text-muted-foreground">No messages yet. Say hi to everyone in {topicName}.</p>
+          <p className="py-10 text-center text-sm text-muted-foreground">{t("sugram.chatEmpty", { topic: topicName })}</p>
         )}
         {all.map((m, i) => {
           const prev = all[i - 1];
@@ -98,13 +99,13 @@ export function TopicChat({ topicId, topicName }: { topicId: string; topicName: 
                     {m.authorUsername ? (
                       <Link href={`/@${m.authorUsername}`} className="font-semibold hover:underline">{m.authorName}</Link>
                     ) : <span className="font-semibold">{m.authorName}</span>}
-                    <span className="text-xs text-muted-foreground">{m._pending ? "Sending…" : time(m)}</span>
+                    <span className="text-xs text-muted-foreground">{m._pending ? t("project.sending") : time(m)}</span>
                   </p>
                 )}
                 <p className="text-[15px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"><MentionText text={m.text} /></p>
               </div>
               {!mine && !m._pending && (
-                <button type="button" onClick={() => report(m)} aria-label="Report message"
+                <button type="button" onClick={() => report(m)} aria-label={t("sugram.reportMessage")}
                   className="self-start rounded-md p-1.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100">
                   <Flag className="size-3.5" />
                 </button>
@@ -114,10 +115,10 @@ export function TopicChat({ topicId, topicName }: { topicId: string; topicName: 
         })}
       </div>
       <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex items-center gap-2 border-t border-border p-3">
-        <Input value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder={`Message ${topicName}`} aria-label="Message" className="flex-1" />
-        <Button type="submit" size="icon" aria-label="Send" disabled={!text.trim()} className="size-11 shrink-0"><Send /></Button>
+        <Input value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder={t("sugram.messagePlaceholder", { topic: topicName })} aria-label={t("sugram.message")} className="flex-1" />
+        <Button type="submit" size="icon" aria-label={t("sugram.send")} disabled={!text.trim()} className="size-11 shrink-0"><Send /></Button>
       </form>
-      <p className="px-3 pb-2 text-center text-[11px] text-muted-foreground">Be kind. Messages are public to SUper students and disappear after 90 days.</p>
+      <p className="px-3 pb-2 text-center text-[11px] text-muted-foreground">{t("sugram.chatRules")}</p>
     </div>
   );
 }

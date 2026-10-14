@@ -19,6 +19,7 @@ import { VoteControl, netScore, votePost } from "@/components/vote-control";
 import { errorText } from "@/lib/errors";
 import { timeAgo } from "@/lib/time";
 import type { AnyDoc } from "@/lib/types";
+import { t } from "@/i18n/translate";
 
 const MAX_INDENT = 6; // deeper replies keep this indent so phones stay readable
 
@@ -40,25 +41,25 @@ export function ThreadView({ threadId }: { threadId: string }) {
       .catch(() => setThread(null));
   }, [threadId, user]);
 
-  if (thread === undefined) return <PageMessage>Loading…</PageMessage>;
-  if (thread === null) return <PageMessage>This thread isn&apos;t available. It may have been removed.</PageMessage>;
+  if (thread === undefined) return <PageMessage>{t("common.loading")}</PageMessage>;
+  if (thread === null) return <PageMessage>{t("thread.missing")}</PageMessage>;
 
   const update = (changes: Partial<PostData>) => setThread((t) => (t ? { ...t, ...changes } : t));
   const report = async () => {
-    if (!user) return toast.error("Sign in first.");
-    if (!await confirmAction({ title: "Report this thread?", description: "An admin reviews it. Thanks for keeping SUper safe.", confirmLabel: "Report", destructive: true })) return;
+    if (!user) return toast.error(t("eventForm.signIn"));
+    if (!await confirmAction({ title: t("thread.reportThreadTitle"), description: t("community.reportBody"), confirmLabel: t("eventInsights.report"), destructive: true })) return;
     try {
       await httpsCallable(functions, "reportContent")({ targetType: "Post", postId: thread.id, reason: "Inappropriate content" });
-      toast.success("Reported. An admin will review it.");
+      toast.success(t("eventInsights.reported"));
     } catch (e) {
-      toast.error(errorText(e, "Failed to report."));
+      toast.error(errorText(e, t("sugram.reportFailed")));
     }
   };
 
   return (
     <PostUpdateContext.Provider value={(_, changes) => update(changes)}>
       <div className="mx-auto max-w-3xl space-y-6">
-        <BackLink href={`/sugram/${thread.topicId || "general"}`} label={thread.topicName || "General"} />
+        <BackLink href={`/sugram/${thread.topicId || "general"}`} label={thread.topicName || t("sugram.general")} />
         <article className="space-y-4">
           <PostHeader post={thread} onFlag={report} />
           {thread.title && <h1 className={`text-2xl leading-tight md:text-[28px] ${TITLE_CLASS}`}>{thread.title}</h1>}
@@ -68,12 +69,12 @@ export function ThreadView({ threadId }: { threadId: string }) {
           )}
           <div className="flex items-center gap-2">
             <VoteControl score={netScore(thread)} myVote={thread.myVote || 0}
-              onVote={(v) => (user ? votePost(user.uid, thread, v, update) : toast.error("Sign in first."))} />
+              onVote={(v) => (user ? votePost(user.uid, thread, v, update) : toast.error(t("eventForm.signIn")))} />
             <span className="inline-flex items-center gap-1.5 px-2 text-sm font-medium text-muted-foreground">
               <MessageSquare className="size-4" /> {thread.commentCount || 0}
             </span>
-            <Button variant="ghost" size="icon-sm" aria-label="Copy link to thread" className="ml-auto text-muted-foreground"
-              onClick={() => { navigator.clipboard.writeText(window.location.href.split("#")[0]); toast.success("Link copied."); }}>
+            <Button variant="ghost" size="icon-sm" aria-label={t("thread.copyLink")} className="ml-auto text-muted-foreground"
+              onClick={() => { navigator.clipboard.writeText(window.location.href.split("#")[0]); toast.success(t("thread.linkCopied")); }}>
               <Share2 />
             </Button>
           </div>
@@ -146,7 +147,7 @@ function Replies({ thread }: { thread: PostData }) {
   }, [comments, sort]);
 
   const vote = async (c: AnyDoc, value: 1 | -1) => {
-    if (!user) return toast.error("Sign in to vote.");
+    if (!user) return toast.error(t("thread.signInToVote"));
     const current = myVotes[c.id] || 0;
     const next = current === value ? 0 : value;
     setMyVotes((v) => ({ ...v, [c.id]: next }));
@@ -158,18 +159,18 @@ function Replies({ thread }: { thread: PostData }) {
     } catch {
       setMyVotes((v) => ({ ...v, [c.id]: current }));
       setVoteShift((s) => { const n = { ...s }; delete n[c.id]; return n; });
-      toast.error("Couldn't save your vote. Try again.");
+      toast.error(t("thread.voteFailed"));
     }
   };
 
   const report = async (c: AnyDoc) => {
-    if (!user) return toast.error("Sign in first.");
-    if (!await confirmAction({ title: "Report this reply?", description: "An admin reviews it. Thanks for keeping SUper safe.", confirmLabel: "Report", destructive: true })) return;
+    if (!user) return toast.error(t("eventForm.signIn"));
+    if (!await confirmAction({ title: t("thread.reportReplyTitle"), description: t("community.reportBody"), confirmLabel: t("eventInsights.report"), destructive: true })) return;
     try {
       await httpsCallable(functions, "reportContent")({ targetType: "Comment", postId: thread.id, commentId: c.id, reason: "Inappropriate content" });
-      toast.success("Reported. An admin will review it.");
+      toast.success(t("eventInsights.reported"));
     } catch (e) {
-      toast.error(errorText(e, "Failed to report."));
+      toast.error(errorText(e, t("sugram.reportFailed")));
     }
   };
 
@@ -194,28 +195,28 @@ function Replies({ thread }: { thread: PostData }) {
           <div className="min-w-0 flex-1 pb-3">
             <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
               <span className="font-semibold text-foreground">{c.authorName}</span>
-              {c.authorId === thread.authorId && <span className="rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold text-primary-foreground">OP</span>}
+              {c.authorId === thread.authorId && <span className="rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold text-primary-foreground" title={t("thread.opTitle")}>{t("thread.op")}</span>}
               {c.createdAt?.toDate && <span>· {timeAgo(c.createdAt.toDate())}</span>}
               {isCollapsed && (
                 <button type="button" onClick={() => toggle(c.id)} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
-                  <Plus className="size-3" /> {hidden ? `${hidden} more` : "Show"}
+                  <Plus className="size-3" /> {hidden ? t("thread.more", { count: hidden }) : t("thread.show")}
                 </button>
               )}
             </p>
             {!isCollapsed && (
               <>
                 <p className="mt-1 text-[15px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"><MentionText text={c.content} /></p>
-                {c.isQuarantined && <p className="mt-1 text-xs font-semibold text-primary">Pending safety review. Only you can see this.</p>}
+                {c.isQuarantined && <p className="mt-1 text-xs font-semibold text-primary">{t("community.heldComment")}</p>}
                 <div className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-muted-foreground">
                   <VoteControl size="sm" score={score(c)} myVote={myVotes[c.id] || 0} onVote={(v) => vote(c, v)} />
-                  <button type="button" onClick={() => setReplyingTo(replyingTo === c.id ? null : c.id)} className="rounded-full px-2 py-1.5 hover:bg-secondary hover:text-foreground">Reply</button>
+                  <button type="button" onClick={() => setReplyingTo(replyingTo === c.id ? null : c.id)} className="rounded-full px-2 py-1.5 hover:bg-secondary hover:text-foreground">{t("community.reply")}</button>
                   {c.children.length > 0 && (
                     <button type="button" onClick={() => toggle(c.id)} className="inline-flex items-center gap-1 rounded-full px-2 py-1.5 hover:bg-secondary hover:text-foreground">
-                      <Minus className="size-3" /> Hide replies
+                      <Minus className="size-3" /> {t("thread.hideReplies")}
                     </button>
                   )}
                   {user?.uid !== c.authorId && (
-                    <button type="button" onClick={() => report(c)} aria-label="Report reply" className="ml-auto rounded-full p-1.5 hover:bg-secondary hover:text-destructive"><Flag className="size-3.5" /></button>
+                    <button type="button" onClick={() => report(c)} aria-label={t("thread.reportReply")} className="ml-auto rounded-full p-1.5 hover:bg-secondary hover:text-destructive"><Flag className="size-3.5" /></button>
                   )}
                 </div>
                 {replyingTo === c.id && (
@@ -236,15 +237,15 @@ function Replies({ thread }: { thread: PostData }) {
 
   return (
     <section className="space-y-4 border-t border-border pt-6">
-      <ReplyBox threadId={thread.id} placeholder="Add a reply…" />
+      <ReplyBox threadId={thread.id} placeholder={t("thread.addReply")} />
       {comments && comments.length > 1 && (
-        <FilterChips label="Sort replies" value={sort} onChange={(v) => setSort(v as "top" | "new")}
-          options={[{ value: "top", label: "Top" }, { value: "new", label: "New" }]} />
+        <FilterChips label={t("thread.sortReplies")} value={sort} onChange={(v) => setSort(v as "top" | "new")}
+          options={[{ value: "top", label: t("sugram.sort.top") }, { value: "new", label: t("sugram.sort.new") }]} />
       )}
       {comments === null ? (
         <div className="space-y-3">{[1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-secondary" />)}</div>
       ) : comments.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">No replies yet. Be the first.</p>
+        <p className="py-6 text-center text-sm text-muted-foreground">{t("thread.noReplies")}</p>
       ) : (
         <ul>{tree.map((c) => renderReply(c, 1))}</ul>
       )}
@@ -262,7 +263,7 @@ function ReplyBox({ threadId, parent, placeholder, autoFocus, onDone }: {
 
   const send = async () => {
     const content = text.trim();
-    if (!user) return toast.error("Sign in first.");
+    if (!user) return toast.error(t("eventForm.signIn"));
     if (!content || sending) return;
     setSending(true);
     try {
@@ -270,10 +271,10 @@ function ReplyBox({ threadId, parent, placeholder, autoFocus, onDone }: {
         postId: threadId, content, parentId: parent?.id || null, parentName: parent?.authorName || null,
       });
       setText("");
-      if (res.data.quarantined) toast.info("Your reply is waiting for a quick safety review. Only you can see it for now.");
+      if (res.data.quarantined) toast.info(t("thread.replyHeld"));
       onDone?.();
     } catch (e) {
-      toast.error(errorText(e, "Couldn't post your reply. Try again."));
+      toast.error(errorText(e, t("thread.replyFailed")));
     } finally {
       setSending(false);
     }
@@ -282,12 +283,12 @@ function ReplyBox({ threadId, parent, placeholder, autoFocus, onDone }: {
   return (
     <div className="mt-2 space-y-2">
       <Textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} autoFocus={autoFocus}
-        placeholder={placeholder || `Reply to ${parent?.authorName || "this"}…`} aria-label={placeholder || "Write a reply"}
+        placeholder={placeholder || (parent?.authorName ? t("thread.replyTo", { name: parent.authorName }) : t("thread.addReply"))} aria-label={placeholder || t("thread.writeReply")}
         className="min-h-[76px] resize-none"
         onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} />
       <div className="flex justify-end gap-2">
-        {onDone && <Button variant="ghost" size="sm" onClick={onDone}>Cancel</Button>}
-        <Button size="sm" onClick={send} loading={sending} disabled={!text.trim() || sending}>Reply</Button>
+        {onDone && <Button variant="ghost" size="sm" onClick={onDone}>{t("common.cancel")}</Button>}
+        <Button size="sm" onClick={send} loading={sending} disabled={!text.trim() || sending}>{t("community.reply")}</Button>
       </div>
     </div>
   );

@@ -14,6 +14,7 @@ import { TopicChat } from "@/components/sugram/topic-chat";
 import { TopicNav } from "@/components/sugram/topic-nav";
 import { NewThreadDialog, RequestTopicDialog } from "@/components/sugram/dialogs";
 import { GENERAL_TOPIC, topicColor, useTopics, type Topic } from "@/lib/topics";
+import { t } from "@/i18n/translate";
 
 // One SUgram topic: its threads, and its live chat (/sugram/{topic}?tab=chat).
 export default function TopicPage(props: { params: Promise<{ topic: string }> }) {
@@ -35,10 +36,10 @@ function TopicView({ topicId }: { topicId: string }) {
       : topicId === GENERAL_TOPIC ? { id: GENERAL_TOPIC, name: "General", approvalStatus: "Approved" } : null),
     () => setTopic(null)), [topicId]);
 
-  if (topic === undefined) return <PageMessage>Loading…</PageMessage>;
-  if (topic === null) return <PageMessage>This topic doesn&apos;t exist.</PageMessage>;
+  if (topic === undefined) return <PageMessage>{t("common.loading")}</PageMessage>;
+  if (topic === null) return <PageMessage>{t("sugram.topicMissing")}</PageMessage>;
   if (topic.approvalStatus !== "Approved") {
-    return <PageMessage>{topic.approvalStatus === "Rejected" ? `"${topic.name}" wasn't approved.` : `"${topic.name}" is waiting for an admin to approve it.`}</PageMessage>;
+    return <PageMessage>{topic.approvalStatus === "Rejected" ? t("sugram.topicRejected", { name: topic.name }) : t("sugram.topicPending", { name: topic.name })}</PageMessage>;
   }
   const open = !topic.archived;
 
@@ -52,25 +53,25 @@ function TopicView({ topicId }: { topicId: string }) {
             <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>{topic.name}</h1>
             {topic.description && <p className="mt-1.5 max-w-xl text-white/85">{topic.description}</p>}
             <p className="mt-3 text-sm font-medium text-white/75">
-              {topic.threadCount ? `${topic.threadCount} ${topic.threadCount === 1 ? "thread" : "threads"}` : "No threads yet"}
-              {!open && " · Archived"}
+              {topic.threadCount ? t("sugram.threadCount", { count: topic.threadCount }) : t("sugram.noThreads")}
+              {!open && ` · ${t("sugram.archived")}`}
             </p>
           </header>
 
           <div className="flex items-center justify-between gap-3">
             <Tabs value={tab} onValueChange={(v) => router.replace(`/sugram/${topicId}${v === "chat" ? "?tab=chat" : ""}`, { scroll: false })}>
               <TabsList>
-                <TabsTrigger value="threads">Threads</TabsTrigger>
-                <TabsTrigger value="chat"><MessagesSquare data-icon="inline-start" /> Chat</TabsTrigger>
+                <TabsTrigger value="threads">{t("sugram.threads")}</TabsTrigger>
+                <TabsTrigger value="chat"><MessagesSquare data-icon="inline-start" /> {t("sugram.chat")}</TabsTrigger>
               </TabsList>
             </Tabs>
             {open && tab === "threads" && (
-              <Button onClick={() => setComposing(true)}><PenSquare data-icon="inline-start" /> New thread</Button>
+              <Button onClick={() => setComposing(true)}><PenSquare data-icon="inline-start" /> {t("sugram.newThread")}</Button>
             )}
           </div>
 
           {tab === "chat" ? (
-            open ? <TopicChat topicId={topicId} topicName={topic.name} /> : <PageMessage>This topic is archived, so its chat is closed.</PageMessage>
+            open ? <TopicChat topicId={topicId} topicName={topic.name} /> : <PageMessage>{t("sugram.chatClosed")}</PageMessage>
           ) : (
             <ThreadList topicId={topicId} topics={topics} onNewThread={open ? () => setComposing(true) : undefined} />
           )}

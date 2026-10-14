@@ -4,6 +4,7 @@ import { deleteDoc, doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { ArrowBigDown, ArrowBigUp } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/firebase";
+import { t } from "@/i18n/translate";
 
 // Up and down votes with the score between them (upvotes minus downvotes), for SUgram threads and
 // replies and Community posts and comments. Tapping your own vote again takes it back.
@@ -15,12 +16,12 @@ export function VoteControl({ score, myVote, onVote, size = "md" }: {
   const click = (value: 1 | -1) => (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); onVote(value); };
   return (
     <div className="inline-flex items-center gap-0.5 rounded-full bg-secondary p-0.5">
-      <button type="button" onClick={click(1)} aria-label={myVote === 1 ? "Remove upvote" : "Upvote"} aria-pressed={myVote === 1}
+      <button type="button" onClick={click(1)} aria-label={myVote === 1 ? t("vote.removeUp") : t("vote.up")} aria-pressed={myVote === 1}
         className={`${button} ${myVote === 1 ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
         <ArrowBigUp className={icon} fill={myVote === 1 ? "currentColor" : "none"} />
       </button>
       <span className={`min-w-4 text-center font-semibold tabular-nums ${size === "md" ? "text-sm" : "text-xs"} ${myVote ? "text-primary" : ""}`}>{score}</span>
-      <button type="button" onClick={click(-1)} aria-label={myVote === -1 ? "Remove downvote" : "Downvote"} aria-pressed={myVote === -1}
+      <button type="button" onClick={click(-1)} aria-label={myVote === -1 ? t("vote.removeDown") : t("vote.down")} aria-pressed={myVote === -1}
         className={`${button} ${myVote === -1 ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
         <ArrowBigDown className={icon} fill={myVote === -1 ? "currentColor" : "none"} />
       </button>
@@ -45,7 +46,7 @@ export async function votePost(uid: string, post: Votable, value: 1 | -1, update
     else await setDoc(ref, { userId: uid, value: next, createdAt: serverTimestamp() });
   } catch {
     update({ myVote: current, upvotes: post.upvotes, downvotes: post.downvotes });
-    toast.error("Couldn't save your vote. Try again.");
+    toast.error(t("thread.voteFailed"));
   }
 }
 
