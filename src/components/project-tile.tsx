@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { StorageImage } from "@/components/storage-image";
 import { categoryStyle } from "@/lib/category-style";
+import { t } from "@/i18n/translate";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ProjectLike = { id?: string; [key: string]: any };
@@ -25,12 +26,12 @@ export function ProjectRow({ project, role, roleTitle }: { project: ProjectLike 
       <span className="min-w-0 flex-1 leading-tight">
         <span className="block truncate font-semibold transition-colors group-hover:text-primary">{project.name}</span>
         <span className="block truncate text-sm text-muted-foreground">
-          {project.category}{project.approvalStatus && project.approvalStatus !== "Approved" ? ` · ${project.approvalStatus === "Pending" ? "In review" : project.approvalStatus}` : ""}
+          {project.category}{project.approvalStatus && project.approvalStatus !== "Approved" ? ` · ${project.approvalStatus === "Pending" ? t("projects.inReview") : project.approvalStatus === "Rejected" ? t("projects.rejected") : project.approvalStatus}` : ""}
         </span>
       </span>
       {role && (
         <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${role === "Leader" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>
-          {role === "Leader" ? "Leader" : roleTitle || "Member"}
+          {role === "Leader" ? t("projects.leader") : roleTitle || t("projects.member")}
         </span>
       )}
     </Link>

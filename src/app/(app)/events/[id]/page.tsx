@@ -23,6 +23,7 @@ import { errorText } from "@/lib/errors";
 import { Input } from "@/components/ui/input";
 import { RateEventCard } from "@/components/rate-event";
 import { MediaCarousel } from "@/components/media-carousel";
+import { intlLocale, t } from "@/i18n/translate";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -129,7 +130,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
       .catch(() => setHasPendingEdit(false));
   }, [isOrganizer, params.id]);
 
-  if (missing) return <PageMessage>This event doesn&apos;t exist or was removed. <Link href="/events" className="font-semibold text-primary hover:underline">See all events</Link></PageMessage>;
+  if (missing) return <PageMessage>{t("eventPage.missing")} <Link href="/events" className="font-semibold text-primary hover:underline">{t("eventPage.seeAll")}</Link></PageMessage>;
   if (!event) return <DetailSkeleton />;
 
   const registeredAttendees = event.registeredCount || 0;
@@ -149,20 +150,20 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
 
   const handleRegister = async () => {
     if (!user) {
-      toast.error("Please log in first.");
+      toast.error(t("eventPage.logInFirst"));
       return;
     }
     setLoading(true);
     try {
       const res = await joinEvent(user.uid, event.id);
       if (res.status === 'waitlisted') {
-        toast.success("Event is full. You've been added to the waitlist!");
+        toast.success(t("eventPage.waitlistedToast"));
       } else {
-        toast.success("Registered successfully!");
+        toast.success(t("eventPage.registeredToast"));
       }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
-      toast.error(errorText(e, "Couldn't register you. Try again."));
+      toast.error(errorText(e, t("eventPage.registerFailed")));
     } finally {
       setLoading(false);
     }
@@ -171,29 +172,29 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   const handleLeaveEvent = async () => {
     if (!user) return;
     const ok = await confirmAction(waitlistStatus
-      ? { title: "Leave the waitlist?", description: "You will lose your place in line.", confirmLabel: "Leave waitlist", cancelLabel: "Stay on waitlist", destructive: true }
-      : { title: "Cancel your registration?", description: "Your ticket stops working and your spot goes to the next person waiting.", confirmLabel: "Cancel registration", cancelLabel: "Keep my spot", destructive: true });
+      ? { title: t("eventPage.leaveWaitlistTitle"), description: t("eventPage.leaveWaitlistBody"), confirmLabel: t("eventPage.leaveWaitlist"), cancelLabel: t("eventPage.stayWaitlist"), destructive: true }
+      : { title: t("eventPage.cancelRegTitle"), description: t("eventPage.cancelRegBody"), confirmLabel: t("eventPage.cancelReg"), cancelLabel: t("eventPage.keepSpot"), destructive: true });
     if (!ok) return;
     setLoading(true);
     try {
       await leaveEvent(user.uid, event.id);
-      toast.success(waitlistStatus ? "Left waitlist." : "Registration cancelled successfully!");
+      toast.success(waitlistStatus ? t("eventPage.leftWaitlist") : t("eventPage.regCancelled"));
     } catch (e) {
-      toast.error(errorText(e, "Couldn't cancel your registration. Try again."));
+      toast.error(errorText(e, t("eventPage.cancelRegFailed")));
     } finally {
       setLoading(false);
     }
   };
 
   const handleCancelEvent = async () => {
-    if (!await confirmAction({ title: "Cancel this event?", description: "Everyone registered gets a notification. This cannot be undone.", confirmLabel: "Cancel event", cancelLabel: "Keep event", destructive: true })) return;
+    if (!await confirmAction({ title: t("eventPage.cancelEventTitle"), description: t("eventPage.cancelEventBody"), confirmLabel: t("eventPage.cancelEvent"), cancelLabel: t("eventPage.keepEvent"), destructive: true })) return;
     try {
       // cancelEvent sets status Cancelled (permanent) and notifies every Registered + Waitlisted attendee
       await httpsCallable(functions, "cancelEvent")({ eventId: event.id });
-      toast.success("Event cancelled and notifications sent.");
+      toast.success(t("eventPage.eventCancelled"));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
-      toast.error(errorText(e, "Couldn't cancel the event. Try again."));
+      toast.error(errorText(e, t("eventPage.cancelEventFailed")));
     }
   };
 
@@ -211,9 +212,9 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
 
   const dateObj = event.startDateTime?.toDate ? event.startDateTime.toDate() : new Date();
   const endObj: Date | null = event.endDateTime?.toDate ? event.endDateTime.toDate() : null;
-  const dateStr = dateObj.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-  const shortDate = dateObj.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-  const timeStr = dateObj.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const dateStr = dateObj.toLocaleDateString(intlLocale(), { weekday: 'long', month: 'long', day: 'numeric' });
+  const shortDate = dateObj.toLocaleDateString(intlLocale(), { weekday: 'short', day: 'numeric', month: 'short' });
+  const timeStr = formatTime(dateObj);
   const showActions = userContext !== "organizer" && event.status !== "Cancelled";
 
   // The ticket, opened from the panel or the phone bar: full screen on a phone, like a real
@@ -230,24 +231,24 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             <span aria-hidden className="absolute -right-[0.08em] -bottom-[0.3em] -z-10 font-brand text-[11rem] leading-none font-bold tracking-[-0.06em] text-white/[0.08] select-none">SU</span>
             <div className="flex items-center justify-between">
               <span className="font-brand text-lg font-bold tracking-[-0.045em]">SUper</span>
-              <DialogClose render={<Button variant="ghost" size="icon-sm" className="-mr-2 text-white hover:bg-white/15 hover:text-white" aria-label="Close" />}>
+              <DialogClose render={<Button variant="ghost" size="icon-sm" className="-mr-2 text-white hover:bg-white/15 hover:text-white" aria-label={t("common.close")} />}>
                 <X />
               </DialogClose>
             </div>
-            <p className="mt-6 text-xs font-bold tracking-wider text-white/75 uppercase">{checkedIn ? "Ticket · Checked in" : "Ticket"}</p>
+            <p className="mt-6 text-xs font-bold tracking-wider text-white/75 uppercase">{checkedIn ? t("eventPage.ticketCheckedIn") : t("eventPage.ticket")}</p>
             <DialogTitle className="mt-1 font-brand text-2xl leading-tight font-bold tracking-tight text-white">{event.title}</DialogTitle>
             <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-              <div><dt className="text-xs text-white/70">Date</dt><dd className="font-semibold">{shortDate}</dd></div>
-              <div><dt className="text-xs text-white/70">Time</dt><dd className="font-semibold">{timeStr}{endObj ? ` – ${formatTime(endObj)}` : ""}</dd></div>
+              <div><dt className="text-xs text-white/70">{t("eventPage.date")}</dt><dd className="font-semibold">{shortDate}</dd></div>
+              <div><dt className="text-xs text-white/70">{t("eventPage.time")}</dt><dd className="font-semibold">{timeStr}{endObj ? ` – ${formatTime(endObj)}` : ""}</dd></div>
               <div className="col-span-2 min-w-0">
-                <dt className="text-xs text-white/70">{virtual ? "Online" : "Place"}</dt>
+                <dt className="text-xs text-white/70">{virtual ? t("events.online") : t("eventPage.place")}</dt>
                 <dd className="truncate font-semibold">
                   {virtual && event.location
-                    ? <a href={event.location} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Join the meeting</a>
+                    ? <a href={event.location} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{t("eventPage.joinMeeting")}</a>
                     : eventPlace(event)}
                 </dd>
               </div>
-              <div className="col-span-2"><dt className="text-xs text-white/70">Name</dt><dd className="font-semibold">{user?.displayName || user?.username}</dd></div>
+              <div className="col-span-2"><dt className="text-xs text-white/70">{t("eventPage.name")}</dt><dd className="font-semibold">{user?.displayName || user?.username}</dd></div>
             </dl>
           </div>
           {/* The tear line */}
@@ -257,15 +258,15 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
               <QRCodeSVG value={qrPayload} size={232} level="H" includeMargin={false} bgColor="#FFFFFF" fgColor="#000000" className={checkedIn ? "opacity-25" : ""} />
               {checkedIn && (
                 <span className="absolute inset-0 m-auto flex h-fit w-fit -rotate-6 items-center gap-2 rounded-2xl border-4 border-success bg-white px-4 py-2 font-brand text-lg font-bold text-success">
-                  <CheckCircle2 className="size-5" /> Checked in
+                  <CheckCircle2 className="size-5" /> {t("events.checkedIn")}
                 </span>
               )}
             </div>
             {checkedIn ? (
-              <p className="text-sm text-muted-foreground">You&apos;re in. Enjoy the event.</p>
+              <p className="text-sm text-muted-foreground">{t("eventPage.youreIn")}</p>
             ) : (
               <>
-                <p className="font-semibold">Show this code at the door</p>
+                <p className="font-semibold">{t("eventPage.showCode")}</p>
                 <p className="font-mono text-xs break-all text-muted-foreground">{ticketId}</p>
               </>
             )}
@@ -281,21 +282,21 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
     if (userContext === "standard") {
       return (
         <Button size="lg" disabled={isSoldOut || loading} onClick={handleRegister} className={compact ? "shrink-0 px-6" : "w-full"}>
-          {loading ? "Registering…" : isSoldOut ? "Event full" : "Register"}
+          {loading ? t("eventPage.registering") : isSoldOut ? t("eventPage.full") : t("eventPage.register")}
         </Button>
       );
     }
     return (
       <div className={compact ? "flex shrink-0 gap-2" : "space-y-2"}>
         {!compact && waitlistStatus && (
-          <p className="text-center text-sm font-semibold">{waitlistPosition ? `You're #${waitlistPosition} on the waitlist` : "You're on the waitlist"}</p>
+          <p className="text-center text-sm font-semibold">{waitlistPosition ? t("eventPage.youreOnWaitlistN", { n: waitlistPosition }) : t("eventPage.youreOnWaitlist")}</p>
         )}
         {!waitlistStatus && ticketDialog(
-          <Button size="lg" className={compact ? "" : "w-full"}><QrCode data-icon="inline-start" /> View ticket</Button>
+          <Button size="lg" className={compact ? "" : "w-full"}><QrCode data-icon="inline-start" /> {t("eventPage.viewTicket")}</Button>
         )}
         <Button size={compact ? "lg" : "default"} disabled={loading} variant={compact ? "outline" : "ghost"} onClick={handleLeaveEvent}
           className={compact ? "text-destructive" : "w-full text-destructive hover:bg-destructive/10 hover:text-destructive"}>
-          {waitlistStatus ? "Leave waitlist" : compact ? "Cancel" : "Cancel registration"}
+          {waitlistStatus ? t("eventPage.leaveWaitlist") : compact ? t("common.cancel") : t("eventPage.cancelReg")}
         </Button>
       </div>
     );
@@ -303,31 +304,31 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
 
   return (
     <div className="relative mx-auto max-w-6xl space-y-6">
-      <BackLink href="/events" label="Events" />
+      <BackLink href="/events" label={t("nav.events")} />
 
       {isOrganizer && event.approvalStatus === "Rejected" && (
         <div className="rounded-2xl border border-destructive/25 bg-destructive/5 p-4 text-sm text-destructive">
-          <span className="font-semibold">This event was not approved.</span> {event.rejectionReason ? `Reason: ${event.rejectionReason}` : ""} Edit it and resubmit.
+          <span className="font-semibold">{t("eventPage.notApproved")}</span> {event.rejectionReason ? t("eventPage.reason", { reason: event.rejectionReason }) : ""} {t("eventPage.editResubmitHint")}
         </div>
       )}
       {isOrganizer && event.approvalStatus === "Pending" && event.changesRequested?.note && (
         <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm text-primary">
-          <span className="font-semibold">Changes requested:</span> {event.changesRequested.note}
+          <span className="font-semibold">{t("eventPage.changesRequested")}</span> {event.changesRequested.note}
         </div>
       )}
       {isOrganizer && hasPendingEdit && (
         <div className="rounded-2xl border border-border bg-secondary p-4 text-sm text-muted-foreground">
-          <span className="font-semibold text-foreground">Changes pending review.</span> The live event stays as it is until an admin approves your edit.
+          <span className="font-semibold text-foreground">{t("eventPage.pendingReview")}</span> {t("eventPage.pendingReviewHint")}
         </div>
       )}
 
       {canReport && !event.report && (
         <div className="flex flex-col gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
-            <p className="font-semibold">This event has ended. Share how it went.</p>
-            <p className="text-sm text-muted-foreground">Photos and a few lines. The report shows here for everyone and the photos are posted to Community.</p>
+            <p className="font-semibold">{t("eventPage.reportDueTitle")}</p>
+            <p className="text-sm text-muted-foreground">{t("eventPage.reportDueBody")}</p>
           </div>
-          <Link href={`/events/${event.id}/report`} className={buttonVariants({ className: "shrink-0" })}>Write the report</Link>
+          <Link href={`/events/${event.id}/report`} className={buttonVariants({ className: "shrink-0" })}>{t("eventPage.writeReport")}</Link>
         </div>
       )}
 
@@ -339,7 +340,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           <CoverArt category={event.category} />
         )}
         {event.status === "Cancelled" && (
-          <span className="absolute top-4 left-4 rounded-full bg-destructive px-3 py-1 text-sm font-semibold text-white">Cancelled</span>
+          <span className="absolute top-4 left-4 rounded-full bg-destructive px-3 py-1 text-sm font-semibold text-white">{t("eventPage.cancelled")}</span>
         )}
       </div>
 
@@ -349,7 +350,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             {event.category && <CategoryTag category={event.category} />}
             <h1 className={`text-3xl leading-tight md:text-4xl ${TITLE_CLASS}`}>{event.title}</h1>
             <p className="text-muted-foreground">
-              Hosted by <Link href={`/projects/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>
+              {t("eventPage.hostedBy")} <Link href={`/projects/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>
             </p>
             {/* Organizer tools: check-in first, then edit and insights; cancelling sits in the menu. */}
             {(isOrganizer || user?.role === "SuperAdmin") && (
@@ -357,11 +358,11 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                 {isOrganizer && event.status !== "Cancelled" && (
                   <Dialog open={scannerOpen} onOpenChange={setScannerOpen}>
                     <DialogTrigger render={<Button size="sm">
-                        <Scan data-icon="inline-start" /> Check in guests
+                        <Scan data-icon="inline-start" /> {t("eventPage.checkInGuests")}
                       </Button>} />
                     <DialogContent className="overflow-hidden p-6 sm:max-w-md">
                       <DialogHeader>
-                        <DialogTitle className="text-center text-lg font-bold">Scan a ticket</DialogTitle>
+                        <DialogTitle className="text-center text-lg font-bold">{t("eventPage.scanTicket")}</DialogTitle>
                       </DialogHeader>
                       {scannerOpen && (
                         <QrScannerView
@@ -374,7 +375,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                         />
                       )}
                       <p className="-mt-2 text-center text-sm text-muted-foreground">
-                        <span className="font-brand font-bold text-foreground">{event.checkedInCount || 0}</span> of {registeredAttendees} checked in
+                        {t("eventPage.checkedInOf", { n: event.checkedInCount || 0, total: registeredAttendees })}
                       </p>
                       {scanResult && (
                         <div role="status" key={scanResult.at} className={`flex animate-in items-center gap-3 rounded-2xl p-4 text-white duration-200 zoom-in-95 fade-in ${scanResult.success ? "bg-success" : "bg-destructive"}`}>
@@ -387,22 +388,22 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                 )}
                 {isOrganizer && canEdit && (
                   <Link href={`/events/${event.id}/edit`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                    {event.approvalStatus === "Rejected" ? "Edit and resubmit" : "Edit event"}
+                    {event.approvalStatus === "Rejected" ? t("eventPage.editResubmit") : t("eventPage.edit")}
                   </Link>
                 )}
                 {canReport && event.report && (
                   <Link href={`/events/${event.id}/report`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                    <NotebookPen data-icon="inline-start" /> Edit report
+                    <NotebookPen data-icon="inline-start" /> {t("eventPage.editReport")}
                   </Link>
                 )}
                 {event.approvalStatus === "Approved" && (
                   <Link href={`/events/${event.id}/insights`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                    <BarChart3 data-icon="inline-start" /> Insights
+                    <BarChart3 data-icon="inline-start" /> {t("eventPage.insights")}
                   </Link>
                 )}
                 {isOrganizer && event.status !== "Cancelled" && (
                   <Popover open={menuOpen} onOpenChange={setMenuOpen}>
-                    <PopoverTrigger render={<Button variant="outline" size="icon-sm" className="size-9" aria-label="More actions">
+                    <PopoverTrigger render={<Button variant="outline" size="icon-sm" className="size-9" aria-label={t("eventPage.moreActions")}>
                         <MoreHorizontal />
                       </Button>} />
                     <PopoverContent align="end" className="w-52 p-1">
@@ -411,7 +412,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                         onClick={() => { setMenuOpen(false); handleCancelEvent(); }}
                         className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10"
                       >
-                        <XCircle className="size-4" /> Cancel event
+                        <XCircle className="size-4" /> {t("eventPage.cancelEvent")}
                       </button>
                     </PopoverContent>
                   </Popover>
@@ -425,13 +426,13 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             <Fact icon={<CalendarIcon />} title={dateStr} detail={endObj ? `${timeStr} – ${formatTime(endObj)}` : timeStr} />
             <Fact
               icon={event.locationType === "Virtual" ? <Video /> : <MapPin />}
-              title={event.locationType === "Virtual" ? "Online" : event.location || "Location to be announced"}
-              detail={event.locationType === "Virtual" ? "The meeting link appears on your ticket" : eventCityCountry(event) || "In person"}
+              title={event.locationType === "Virtual" ? t("events.online") : event.location || t("events.locationTba")}
+              detail={event.locationType === "Virtual" ? t("eventPage.linkOnTicket") : eventCityCountry(event) || t("eventPage.inPerson")}
             />
             <Fact
               icon={<Users />}
-              title={spotsLeft !== null ? (spotsLeft > 0 ? `${spotsLeft} ${spotsLeft === 1 ? "spot" : "spots"} left` : "Full") : registeredAttendees > 0 ? `${registeredAttendees} going` : "Open to everyone"}
-              detail={capacity > 0 ? `${registeredAttendees} of ${capacity} registered` : registeredAttendees > 0 ? "Open to everyone" : "Be the first to register"}
+              title={spotsLeft !== null ? (spotsLeft > 0 ? t("eventPage.spotsLeft", { count: spotsLeft }) : t("eventPage.full")) : registeredAttendees > 0 ? t("events.going", { count: registeredAttendees }) : t("eventPage.openToAll")}
+              detail={capacity > 0 ? t("eventPage.registeredOf", { n: registeredAttendees, total: capacity }) : registeredAttendees > 0 ? t("eventPage.openToAll") : t("eventPage.beFirst")}
             />
           </div>
 
@@ -441,24 +442,24 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
 
           {event.report && (
             <section>
-              <h2 className="mb-3 text-lg font-bold tracking-tight">How it went</h2>
+              <h2 className="mb-3 text-lg font-bold tracking-tight">{t("eventPage.howItWent")}</h2>
               {event.report.media?.length > 0 && (
                 <div className="mb-4 max-w-xl overflow-hidden rounded-2xl">
                   <MediaCarousel media={event.report.media} sizes="(max-width: 640px) 100vw, 576px" />
                 </div>
               )}
               <p className="max-w-prose whitespace-pre-wrap text-foreground/80 [overflow-wrap:anywhere]">{event.report.text}</p>
-              <p className="mt-2 text-xs text-muted-foreground">Report by the organizers of {event.organizerName}</p>
+              <p className="mt-2 text-xs text-muted-foreground">{t("eventPage.reportBy", { name: event.organizerName || "" })}</p>
             </section>
           )}
 
           <section>
-            <h2 className="mb-3 text-lg font-bold tracking-tight">About</h2>
+            <h2 className="mb-3 text-lg font-bold tracking-tight">{t("eventPage.about")}</h2>
             <RichText html={event.description} className="max-w-prose text-foreground/80" />
           </section>
 
           <section>
-            <h2 className="mb-4 text-lg font-bold tracking-tight">Who&apos;s coming</h2>
+            <h2 className="mb-4 text-lg font-bold tracking-tight">{t("eventPage.whosComing")}</h2>
             <div className="flex items-center gap-4">
               {attendeePreview.length > 0 && (
                 <div className="flex -space-x-2.5">
@@ -470,7 +471,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                 </div>
               )}
               <p className="text-sm text-muted-foreground">
-                {registeredAttendees === 0 ? "Nobody yet. Be the first to register." : registeredAttendees > attendeePreview.length ? `${registeredAttendees} going` : `${registeredAttendees} going`}
+                {registeredAttendees === 0 ? t("eventPage.nobodyYet") : t("events.going", { count: registeredAttendees })}
               </p>
             </div>
           </section>
@@ -481,14 +482,14 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           <aside className="hidden lg:block">
             <div className="sticky top-6 space-y-4 rounded-3xl border border-border bg-card p-6 shadow-xl shadow-black/5">
               <div className="flex items-baseline justify-between gap-3">
-                <span className="font-brand text-2xl font-bold tracking-tight text-primary">Free</span>
+                <span className="font-brand text-2xl font-bold tracking-tight text-primary">{t("eventPage.free")}</span>
                 <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
-                  {registeredAttendees > 0 ? `${registeredAttendees} going` : "Open"}
+                  {registeredAttendees > 0 ? t("events.going", { count: registeredAttendees }) : t("eventPage.open")}
                 </span>
               </div>
               <p className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarIcon className="size-4" />{shortDate} · {timeStr}</p>
               {renderActions(false)}
-              {userContext === "standard" && !isSoldOut && <p className="text-center text-xs text-muted-foreground">You&apos;ll get a QR ticket to check in.</p>}
+              {userContext === "standard" && !isSoldOut && <p className="text-center text-xs text-muted-foreground">{t("eventPage.qrHint")}</p>}
             </div>
           </aside>
         )}
@@ -500,7 +501,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-sm font-semibold">{shortDate} · {timeStr}</p>
             <p className="truncate text-xs text-muted-foreground">
-              {waitlistStatus ? (waitlistPosition ? `#${waitlistPosition} on the waitlist` : "On the waitlist") : registeredAttendees > 0 ? `Free · ${registeredAttendees} going` : "Free"}
+              {waitlistStatus ? (waitlistPosition ? t("eventPage.waitlistN", { n: waitlistPosition }) : t("eventPage.onWaitlist")) : registeredAttendees > 0 ? `${t("eventPage.free")} · ${t("events.going", { count: registeredAttendees })}` : t("eventPage.free")}
             </p>
           </div>
           {renderActions(true)}
@@ -513,8 +514,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
            <div className="mx-auto mb-2 flex size-16 items-center justify-center rounded-full bg-success/10 text-success">
              <CheckCircle2 className="size-8" />
            </div>
-           <DialogTitle className="text-xl font-bold">You&apos;re checked in</DialogTitle>
-           <p className="mb-4 text-muted-foreground">Share a photo from this event in Community.</p>
+           <DialogTitle className="text-xl font-bold">{t("eventPage.checkedInTitle")}</DialogTitle>
+           <p className="mb-4 text-muted-foreground">{t("eventPage.sharePrompt")}</p>
            <CheckInMomentForm
              eventTitle={event.title}
              eventId={event.id}
@@ -551,7 +552,7 @@ function QrScannerView({
     try {
       const ticketId = decodedText.trim();
       if (!ticketId) {
-        report({ success: false, message: "Invalid QR code for this event." });
+        report({ success: false, message: t("eventPage.invalidQr") });
         processingRef.current = false;
         return;
       }
@@ -560,18 +561,18 @@ function QrScannerView({
       const response = await checkInTicket(eventId, ticketId);
 
       if (response.result === "checkedIn") {
-        report({ success: true, message: `${response.name} checked in successfully!` });
+        report({ success: true, message: t("eventPage.scanOk", { name: response.name || "" }) });
       } else if (response.result === "duplicate") {
         const time = response.checkedInAt
-          ? new Date(response.checkedInAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+          ? formatTime(new Date(response.checkedInAt))
           : "";
-        report({ success: false, message: `${response.name} is already checked in${time ? ` at ${time}` : ""}.` });
+        report({ success: false, message: time ? t("eventPage.alreadyAt", { name: response.name || "", time }) : t("eventPage.already", { name: response.name || "" }) });
       } else {
-        report({ success: false, message: response.message || "Invalid ticket for this event." });
+        report({ success: false, message: response.message || t("eventPage.invalidTicket") });
       }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
-      report({ success: false, message: errorText(e, "Check-in failed. Try again.") });
+      report({ success: false, message: errorText(e, t("eventPage.checkInFailed")) });
     }
 
     // Allow next scan after a brief delay
@@ -603,7 +604,7 @@ function QrScannerView({
         );
       } catch (err) {
         console.error("Camera access failed:", err);
-        report({ success: false, message: "Camera unavailable. Enter the ticket code below instead." });
+        report({ success: false, message: t("eventPage.noCamera") });
       }
     };
 
@@ -620,7 +621,7 @@ function QrScannerView({
     <div className="relative overflow-hidden rounded-2xl">
       <div id="qr-scanner-viewport" ref={scannerRef} className="w-full" />
       <p className="text-center text-sm text-muted-foreground mt-3 font-medium">
-        Point the camera at an attendee&apos;s QR code
+        {t("eventPage.pointCamera")}
       </p>
       {/* Fallback when the camera is denied or fails: the code printed under the attendee's QR */}
       <form
@@ -637,11 +638,11 @@ function QrScannerView({
         <Input
           value={manualCode}
           onChange={(e) => setManualCode(e.target.value)}
-          placeholder="Enter code manually"
-          aria-label="Ticket code"
+          placeholder={t("eventPage.enterCode")}
+          aria-label={t("eventPage.ticketCode")}
           className="flex-1 font-mono"
         />
-        <Button type="submit" disabled={!manualCode.trim()} loading={manualBusy}>Check in</Button>
+        <Button type="submit" disabled={!manualCode.trim()} loading={manualBusy}>{t("eventPage.checkIn")}</Button>
       </form>
     </div>
   );
@@ -654,21 +655,21 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
   const [loading, setLoading] = useState(false);
 
   const handlePost = async () => {
-    if (!user) return toast.error('Please login first.');
-    if (!content.trim()) return toast.error('Please write something!');
+    if (!user) return toast.error(t("eventPage.logInFirst"));
+    if (!content.trim()) return toast.error(t("eventPage.writeSomething"));
     
     setLoading(true);
     try {
       await httpsCallable(functions, 'createPost')({
         postType: 'Moment',
-        content: `${content}\n\n📍 At: ${eventTitle}`,
+        content: `${content}\n\n📍 ${t("eventPage.at", { title: eventTitle })}`,
         tags: ['CheckIn', eventId],
         media: [],
       });
-      toast.success('Shared in Community!');
+      toast.success(t("eventPage.shared"));
       onDone();
     } catch (e) {
-      toast.error(errorText(e, "Couldn't post. Try again."));
+      toast.error(errorText(e, t("eventPage.postFailed")));
     } finally {
       setLoading(false);
     }
@@ -678,16 +679,16 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
     <div className="space-y-4">
       <textarea 
         className="w-full p-4 border border-border rounded-xl resize-none focus:outline-hidden focus:ring-2 focus:ring-primary h-32"
-        placeholder={`Had a great time at ${eventTitle}! Share your thoughts…`}
+        placeholder={t("eventPage.sharePlaceholder", { title: eventTitle })}
         value={content}
         onChange={(e) => setContent(e.target.value)}
       />
       <div className="flex gap-3">
         <Button onClick={onDone} variant="outline" className="flex-1" disabled={loading}>
-          Skip
+          {t("eventPage.skip")}
         </Button>
         <Button onClick={handlePost} className="flex-1" disabled={loading}>
-          {loading ? 'Posting…' : 'Share in Community'}
+          {loading ? t("eventPage.posting") : t("eventPage.shareInCommunity")}
         </Button>
       </div>
     </div>

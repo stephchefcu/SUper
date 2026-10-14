@@ -1,5 +1,6 @@
 import { httpsCallable } from "firebase/functions";
 import { functions } from "./firebase";
+import { intlLocale, t } from "@/i18n/translate";
 
 // Attendance insights (project Leaders for their own events and projects; SuperAdmins for all).
 export interface EventInsights {
@@ -81,9 +82,9 @@ export const percent = (part: number, whole: number) => (whole > 0 ? Math.round(
 
 // Turnout counts only where check-in was used: an event nobody scanned says nothing about turnout.
 export function turnoutLabel(row: { registered: number; checkedIn: number; startMs: number; status?: string }) {
-  if (row.status === "Cancelled") return "Cancelled";
-  if (row.startMs > Date.now()) return "Upcoming";
-  if (row.checkedIn === 0) return "No check-ins";
+  if (row.status === "Cancelled") return t("insights.cancelled");
+  if (row.startMs > Date.now()) return t("insights.upcoming");
+  if (row.checkedIn === 0) return t("insights.noCheckIns");
   return `${percent(row.checkedIn, row.registered)}%`;
 }
 
@@ -91,8 +92,8 @@ export function turnoutLabel(row: { registered: number; checkedIn: number; start
 export function downloadCheckInCsv(title: string, rows: EventInsights["checkedInList"]) {
   const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
   const lines = [
-    ["Name", "Username", "Checked in"].map(cell).join(","),
-    ...rows.map((r) => [r.name, r.username ? `@${r.username}` : "", r.checkedInAt ? new Date(r.checkedInAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : ""].map(cell).join(",")),
+    [t("insights.csvName"), t("insights.csvUsername"), t("insights.csvCheckedIn")].map(cell).join(","),
+    ...rows.map((r) => [r.name, r.username ? `@${r.username}` : "", r.checkedInAt ? new Date(r.checkedInAt).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" }) : ""].map(cell).join(",")),
   ];
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);

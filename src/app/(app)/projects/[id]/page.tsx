@@ -27,7 +27,7 @@ function socialLabel(link: string) {
   if (/discord/.test(host)) return "Discord";
   if (/linkedin/.test(host)) return "LinkedIn";
   if (/github/.test(host)) return "GitHub";
-  return host || "Website";
+  return host || t("project.website");
 }
 import { useAuth } from "@/components/auth-provider";
 
@@ -42,6 +42,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { AnyDoc } from "@/lib/types";
 import { errorText } from "@/lib/errors";
+import { t } from "@/i18n/translate";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -135,21 +136,21 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
       setFollowing(res.data.following);
       setProject(p => p && { ...p, followerCount: Math.max(0, (p.followerCount || 0) + (res.data.following ? 1 : -1)) });
     } catch (e) {
-      toast.error(errorText(e, "Could not update follow."));
+      toast.error(errorText(e, t("project.followFailed")));
     }
   };
 
   // Joining is a request: the project's Leaders accept or decline it, and the student is notified.
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return toast.error("Sign in first.");
+    if (!user) return toast.error(t("eventForm.signIn"));
     setJoining(true);
     try {
       await httpsCallable(functions, "joinProject")({ projectId: params.id, message: joinNote.trim() });
       setMyRequest({ id: user.uid, type: "Join", status: "Pending" });
       setJoinOpen(false);
       setJoinNote("");
-      toast.success("Request sent. You'll get a notification when a Leader answers.");
+      toast.success(t("project.requestSent"));
     } catch (err) {
       toast.error(errorText(err));
     } finally {
@@ -162,9 +163,9 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
     try {
       await deleteDoc(doc(db, `projects/${params.id}/applicants`, user.uid));
       setMyRequest(null);
-      toast.success("Request withdrawn.");
+      toast.success(t("project.withdrawn"));
     } catch (err) {
-      toast.error(errorText(err, "Could not withdraw the request."));
+      toast.error(errorText(err, t("project.withdrawFailed")));
     }
   };
 
@@ -174,7 +175,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
       await httpsCallable(functions, "leaveProject")({ projectId: params.id });
 
       setUserRole("none");
-      toast.success("Left project.");
+      toast.success(t("project.left"));
     } catch (e) {
       toast.error(errorText(e));
     }
@@ -187,7 +188,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
     try {
       await httpsCallable(functions, "applyForRole")({ projectId: params.id, targetRole, pitch });
       setMyRequest({ id: user.uid, type: "Role", targetRole, status: "Pending" });
-      toast.success("Application sent. You'll get a notification when a Leader answers.");
+      toast.success(t("project.applicationSent"));
       setModalOpen(false);
       setPitch("");
       setTargetRole("");
@@ -199,7 +200,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
   };
 
   if (loading) return <DetailSkeleton withLogo />;
-  if (!project) return <PageMessage>This project doesn&apos;t exist or was removed.</PageMessage>;
+  if (!project) return <PageMessage>{t("project.missing")}</PageMessage>;
   const now = Date.now();
   const shownEvents = events.filter(ev => ev.status !== "Cancelled" && (ev.approvalStatus === "Approved" || isLeader));
   const endMs = (ev: AnyDoc) => ev.endDateTime?.toMillis?.() ?? eventStart(ev)?.getTime() ?? 0;
@@ -213,7 +214,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
 
   return (
     <div className="mx-auto max-w-5xl space-y-8 pb-16">
-      <BackLink href="/projects" label="Projects" />
+      <BackLink href="/projects" label={t("nav.projects")} />
 
       {userRole === "Leader" && (
         <ReviewStatus status={project.approvalStatus} rejectionReason={project.rejectionReason}
@@ -231,8 +232,8 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
             <h1 className={`text-3xl leading-tight md:text-4xl ${TITLE_CLASS}`}>{project.name}</h1>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
               {project.category && <CategoryTag category={project.category} />}
-              <span>{memberCount} {memberCount === 1 ? "member" : "members"}</span>
-              {followerCount > 0 && <span>{followerCount} {followerCount === 1 ? "follower" : "followers"}</span>}
+              <span>{t("projects.members", { count: memberCount })}</span>
+              {followerCount > 0 && <span>{t("projectInsights.followers", { count: followerCount })}</span>}
             </div>
           </div>
         </div>
@@ -242,28 +243,28 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
           {myRequest && userRole !== "Leader" && (
             <>
               <Badge variant="secondary" className="h-9 px-3 text-sm">
-                {myRequest.targetRole ? `Applied as ${myRequest.targetRole}` : "Request sent"} · waiting for a Leader
+                {myRequest.targetRole ? t("project.appliedAs", { role: myRequest.targetRole }) : t("project.requestSentShort")} · {t("project.waitingLeader")}
               </Badge>
-              <Button variant="ghost" size="sm" onClick={withdrawRequest}>Withdraw</Button>
+              <Button variant="ghost" size="sm" onClick={withdrawRequest}>{t("project.withdraw")}</Button>
             </>
           )}
           {userRole === "none" && !myRequest && project.approvalStatus === "Approved" && (
             <Dialog open={joinOpen} onOpenChange={setJoinOpen}>
-              <DialogTrigger render={<Button>Ask to join</Button>} />
+              <DialogTrigger render={<Button>{t("project.askToJoin")}</Button>} />
               <DialogContent className="gap-0 p-6 sm:max-w-md">
                 <DialogHeader>
-                  <DialogTitle className="text-lg font-bold">Ask to join {project.name}</DialogTitle>
+                  <DialogTitle className="text-lg font-bold">{t("project.askToJoinName", { name: project.name })}</DialogTitle>
                 </DialogHeader>
                 <form onSubmit={handleJoin} className="grid gap-4 py-4">
-                  <p className="text-sm text-muted-foreground">The project&apos;s Leaders will accept or decline your request. You&apos;ll get a notification either way.</p>
+                  <p className="text-sm text-muted-foreground">{t("project.joinHint")}</p>
                   <div className="space-y-2">
-                    <label htmlFor="join-note" className="text-sm font-semibold">Message to the Leaders (optional)</label>
+                    <label htmlFor="join-note" className="text-sm font-semibold">{t("project.joinMessage")}</label>
                     <Textarea id="join-note" value={joinNote} onChange={e => setJoinNote(e.target.value)} maxLength={300}
-                      placeholder="Why do you want to join?" className="min-h-24 resize-none" />
+                      placeholder={t("project.joinPlaceholder")} className="min-h-24 resize-none" />
                   </div>
                   <div className="flex justify-end gap-2">
-                    <Button type="button" variant="ghost" onClick={() => setJoinOpen(false)}>Cancel</Button>
-                    <Button type="submit" disabled={joining} loading={joining}>{joining ? "Sending…" : "Send request"}</Button>
+                    <Button type="button" variant="ghost" onClick={() => setJoinOpen(false)}>{t("common.cancel")}</Button>
+                    <Button type="submit" disabled={joining} loading={joining}>{joining ? t("project.sending") : t("project.sendRequest")}</Button>
                   </div>
                 </form>
               </DialogContent>
@@ -271,27 +272,27 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
           )}
           {project.approvalStatus === "Approved" && (
             <Button onClick={handleFollow} variant={following ? "secondary" : "outline"}>
-              {following ? "Following" : "Follow"}
+              {following ? t("project.following") : t("project.follow")}
             </Button>
           )}
           {userRole === "Member" && (
-            <Button onClick={handleLeave} variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">Leave project</Button>
+            <Button onClick={handleLeave} variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">{t("project.leave")}</Button>
           )}
           {(userRole === "Leader" || user?.role === "SuperAdmin") && project.approvalStatus === "Approved" && (
             <Link href={`/projects/${params.id}/insights`} className={buttonVariants({ variant: "outline" })}>
-              <BarChart3 data-icon="inline-start" /> Insights
+              <BarChart3 data-icon="inline-start" /> {t("eventInsights.title")}
             </Link>
           )}
           {userRole === "Leader" && (
             <>
-              <Link href={`/projects/${params.id}/manage`} className={buttonVariants()}>Manage project</Link>
+              <Link href={`/projects/${params.id}/manage`} className={buttonVariants()}>{t("project.manage")}</Link>
               {(project?.leaderCount || 0) > 1 ? (
-                <Button onClick={handleLeave} variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">Leave project</Button>
+                <Button onClick={handleLeave} variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">{t("project.leave")}</Button>
               ) : (
                 // The only Leader can't leave: hand over or archive instead.
                 <>
-                  <Link href={`/projects/${params.id}/manage#roster`} className={buttonVariants({ variant: "outline" })}>Transfer leadership</Link>
-                  <Link href={`/projects/${params.id}/manage#danger`} className={buttonVariants({ variant: "ghost", className: "text-destructive hover:bg-destructive/10 hover:text-destructive" })}>Archive project</Link>
+                  <Link href={`/projects/${params.id}/manage#roster`} className={buttonVariants({ variant: "outline" })}>{t("project.transfer")}</Link>
+                  <Link href={`/projects/${params.id}/manage#danger`} className={buttonVariants({ variant: "ghost", className: "text-destructive hover:bg-destructive/10 hover:text-destructive" })}>{t("project.archive")}</Link>
                 </>
               )}
             </>
@@ -302,7 +303,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-12">
         <div className="min-w-0 space-y-10">
           <section>
-            <h2 className="mb-3 text-lg font-bold tracking-tight">About</h2>
+            <h2 className="mb-3 text-lg font-bold tracking-tight">{t("project.about")}</h2>
             <RichText html={project.description} className="max-w-prose text-foreground/80" />
             {project.socialLinks && project.socialLinks.length > 0 && (
               <div className="mt-5 flex flex-wrap gap-2">
@@ -320,10 +321,10 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
           {project.isRecruiting && openRoles.length > 0 && (
             <section>
               <h2 className="mb-1 text-lg font-bold tracking-tight">
-                Open roles <span className="ml-1 font-medium text-muted-foreground">{openRoles.length}</span>
+                {t("project.openRoles")} <span className="ml-1 font-medium text-muted-foreground">{openRoles.length}</span>
               </h2>
               <p className="mb-4 text-sm text-muted-foreground">
-                {canApply ? "Apply with a short note on why you're a good fit." : userRole === "Leader" ? "Students can apply for these from this page." : "The roles this project is looking for."}
+                {canApply ? t("project.rolesApply") : userRole === "Leader" ? t("project.rolesLeader") : t("project.rolesOther")}
               </p>
               <div className="divide-y divide-border">
                 {openRoles.map((role) => (
@@ -333,7 +334,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
                     </span>
                     <p className="min-w-0 flex-1 truncate font-semibold">{role}</p>
                     {canApply && (
-                      <Button size="sm" variant="outline" onClick={() => { setTargetRole(role); setModalOpen(true); }}>Apply</Button>
+                      <Button size="sm" variant="outline" onClick={() => { setTargetRole(role); setModalOpen(true); }}>{t("project.apply")}</Button>
                     )}
                   </div>
                 ))}
@@ -343,7 +344,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
 
           {upcomingEvents.length > 0 && (
             <section>
-              <h2 className="mb-4 text-lg font-bold tracking-tight">Coming up</h2>
+              <h2 className="mb-4 text-lg font-bold tracking-tight">{t("projectInsights.comingUp")}</h2>
               <div className="divide-y divide-border">
                 {upcomingEvents.map(ev => <ProjectEventRow key={ev.id} ev={ev} highlight={userRole !== "none"} />)}
               </div>
@@ -352,7 +353,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
 
           {pastEvents.length > 0 && (
             <section>
-              <h2 className="mb-4 text-lg font-bold tracking-tight">Past events</h2>
+              <h2 className="mb-4 text-lg font-bold tracking-tight">{t("projectInsights.past")}</h2>
               <div className="divide-y divide-border">
                 {pastEvents.map(ev => <ProjectEventRow key={ev.id} ev={ev} />)}
               </div>
@@ -361,17 +362,17 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
         </div>
 
         <aside className="min-w-0">
-          <h2 className="mb-4 text-lg font-bold tracking-tight">Team</h2>
+          <h2 className="mb-4 text-lg font-bold tracking-tight">{t("project.team")}</h2>
           {leaders.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No members yet.</p>
+            <p className="text-sm text-muted-foreground">{t("project.noMembers")}</p>
           ) : (
             <div className="space-y-1">
               {leaders.map((m) => (
                 <Link key={m.id} href={`/profile/${m.id}`} className="group -mx-2 flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-muted">
                   <PersonAvatar name={m.fullName || m.username} src={m.avatarUrl} size={40} />
                   <span className="min-w-0 leading-tight">
-                    <span className="block truncate font-semibold">{m.fullName || m.username || "Student"}</span>
-                    <span className="block truncate text-sm text-muted-foreground">{m.role === "Leader" ? "Leader" : m.roleTitle || "Member"}</span>
+                    <span className="block truncate font-semibold">{m.fullName || m.username || t("project.student")}</span>
+                    <span className="block truncate text-sm text-muted-foreground">{m.role === "Leader" ? t("projects.leader") : m.roleTitle || t("projects.member")}</span>
                   </span>
                 </Link>
               ))}
@@ -384,14 +385,14 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="gap-0 p-6 sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold">Apply to join {project.name}</DialogTitle>
+            <DialogTitle className="text-lg font-bold">{t("project.applyTitle", { name: project.name })}</DialogTitle>
           </DialogHeader>
           <form onSubmit={submitApplication} className="grid gap-4 py-4">
             <div className="space-y-2">
-              <label className="text-sm font-semibold">Role</label>
+              <label className="text-sm font-semibold">{t("project.role")}</label>
               <Select value={targetRole} onValueChange={v => v && setTargetRole(v)} required>
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Choose a role" />
+                  <SelectValue placeholder={t("project.chooseRole")} />
                 </SelectTrigger>
                 <SelectContent>
                   {openRoles.map((role: string) => (
@@ -401,22 +402,22 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
               </Select>
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-semibold">Why you?</label>
+              <label className="text-sm font-semibold">{t("project.whyYou")}</label>
               <Textarea
                 value={pitch}
                 onChange={e => setPitch(e.target.value)}
                 maxLength={500}
-                placeholder="Why are you a good fit for this role?"
+                placeholder={t("project.whyYouPlaceholder")}
                 className="min-h-32 resize-none"
                 required
               />
             </div>
             <div className="mt-2 flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setModalOpen(false)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={applying} loading={applying}>
-                {applying ? "Sending…" : "Send application"}
+                {applying ? t("project.sending") : t("project.sendApplication")}
               </Button>
             </div>
           </form>
@@ -436,7 +437,7 @@ function ProjectEventRow({ ev, highlight = false }: { ev: AnyDoc; highlight?: bo
         <h3 className="truncate font-semibold transition-colors group-hover:text-primary">{ev.title}</h3>
         <p className="truncate text-sm text-muted-foreground">{[start ? formatTime(start) : null, eventPlace(ev)].filter(Boolean).join(" · ")}</p>
       </div>
-      {ev.approvalStatus !== "Approved" && <Badge variant="secondary">{ev.approvalStatus === "Pending" ? "In review" : ev.approvalStatus}</Badge>}
+      {ev.approvalStatus !== "Approved" && <Badge variant="secondary">{ev.approvalStatus === "Pending" ? t("projects.inReview") : ev.approvalStatus === "Rejected" ? t("projects.rejected") : ev.approvalStatus}</Badge>}
       <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
     </Link>
   );

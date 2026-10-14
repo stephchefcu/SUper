@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { percent, turnoutLabel, type InsightsEventRow } from "@/lib/insights";
+import { intlLocale, t } from "@/i18n/translate";
 
 export function StatTile({ label, value, hint }: { label: string; value: React.ReactNode; hint?: React.ReactNode }) {
   return (
@@ -86,14 +87,16 @@ export function SplitBar({ a, b }: { a: { label: string; count: number }; b: { l
   );
 }
 
-const date = (ms: number) => new Date(ms).toLocaleDateString([], { dateStyle: "medium" });
+const date = (ms: number) => new Date(ms).toLocaleDateString(intlLocale(), { dateStyle: "medium" });
 
 // One event: registered vs checked in, turnout, link to its insights.
 export function EventRow({ e, showProject = false }: { e: InsightsEventRow; showProject?: boolean }) {
   const past = e.startMs <= Date.now() && e.status !== "Cancelled";
   // Past: who came out of who registered. Upcoming: registrations against the seats.
   const fill = past ? (e.checkedIn ? percent(e.checkedIn, e.registered) : 0) : e.capacity ? percent(e.registered, e.capacity) : 0;
-  const caption = past ? `${e.checkedIn} of ${e.registered} came` : `${e.registered}${e.capacity ? ` of ${e.capacity}` : ""} registered`;
+  const caption = past
+    ? t("insights.came", { came: e.checkedIn, registered: e.registered })
+    : e.capacity ? t("insights.registeredOf", { registered: e.registered, capacity: e.capacity }) : t("insights.registered", { registered: e.registered });
   return (
     <li>
       <Link href={`/events/${e.id}/insights`} className="group flex items-center gap-4 rounded-xl px-3 py-3 transition-colors hover:bg-muted">

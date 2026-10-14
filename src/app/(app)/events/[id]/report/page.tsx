@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { MultiImageUpload } from "@/components/image-upload";
 import { errorText } from "@/lib/errors";
+import { t } from "@/i18n/translate";
 
 const MAX_PHOTOS = 8;
 
@@ -44,53 +45,53 @@ export default function EventReportPage(props: { params: Promise<{ id: string }>
   }, [id, user]);
 
   const save = async () => {
-    if (!text.trim()) return toast.error("Write a few lines about how it went.");
+    if (!text.trim()) return toast.error(t("eventReport.writeSomething"));
     setSaving(true);
     try {
       const res = await httpsCallable<object, { postId: string | null }>(functions, "saveEventReport")({
         eventId: id, text: text.trim(), media: photos.map((url) => ({ url, aspectRatio: "4:5" })),
       });
-      toast.success(res.data.postId ? "Report saved. The photos are in Community too." : "Report saved.");
+      toast.success(res.data.postId ? t("eventReport.savedWithPhotos") : t("eventReport.saved"));
       router.push(`/events/${id}`);
     } catch (err) {
-      toast.error(errorText(err, "Couldn't save the report. Try again."));
+      toast.error(errorText(err, t("eventReport.failed")));
     } finally {
       setSaving(false);
     }
   };
 
-  if (state === "loading") return <PageMessage>Loading…</PageMessage>;
-  if (state === "missing") return <PageMessage>This event doesn&apos;t exist, or didn&apos;t take place.</PageMessage>;
-  if (state === "notLeader") return <PageMessage>Only the host project&apos;s Leaders can write this report.</PageMessage>;
-  if (state === "notEnded") return <PageMessage>You can write the report once the event has ended.</PageMessage>;
+  if (state === "loading") return <PageMessage>{t("common.loading")}</PageMessage>;
+  if (state === "missing") return <PageMessage>{t("eventReport.missing")}</PageMessage>;
+  if (state === "notLeader") return <PageMessage>{t("eventReport.notLeader")}</PageMessage>;
+  if (state === "notEnded") return <PageMessage>{t("eventReport.notEnded")}</PageMessage>;
 
   const editing = !!event.report;
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <BackLink href={`/events/${id}`} label={event.title} />
       <PageHeader
-        title={editing ? "Edit the event report" : "How did it go?"}
-        description="Share photos and a few lines about the event. The report shows on the event page for everyone, and the photos are posted to Community from your project. You can edit it any time."
+        title={editing ? t("eventReport.editTitle") : t("eventReport.title")}
+        description={t("eventReport.intro")}
       />
 
       <section className="space-y-2">
-        <label htmlFor="report-text" className="text-sm font-semibold">What happened</label>
+        <label htmlFor="report-text" className="text-sm font-semibold">{t("eventReport.whatHappened")}</label>
         <Textarea id="report-text" value={text} onChange={(e) => setText(e.target.value)} maxLength={5000}
-          placeholder="Who came, what you did, highlights, what you'd do differently next time…" className="min-h-40 resize-y" />
+          placeholder={t("eventReport.placeholder")} className="min-h-40 resize-y" />
         <p className="text-right text-xs text-muted-foreground tabular-nums">{text.length} / 5000</p>
       </section>
 
       <section className="space-y-2">
-        <p className="text-sm font-semibold">Photos <span className="font-normal text-muted-foreground">(up to {MAX_PHOTOS}, optional)</span></p>
+        <p className="text-sm font-semibold">{t("eventReport.photos")} <span className="font-normal text-muted-foreground">{t("eventReport.photosHint", { max: MAX_PHOTOS })}</span></p>
         <MultiImageUpload value={photos} onChange={setPhotos} max={MAX_PHOTOS} />
         {editing && event.report?.postId && photos.length === 0 && (
-          <p className="text-xs text-muted-foreground">Without photos, the Community post is removed. The report stays on the event page.</p>
+          <p className="text-xs text-muted-foreground">{t("eventReport.noPhotosHint")}</p>
         )}
       </section>
 
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={() => router.push(`/events/${id}`)}>Cancel</Button>
-        <Button onClick={save} disabled={saving} loading={saving}>{saving ? "Saving…" : editing ? "Save changes" : "Share the report"}</Button>
+        <Button variant="ghost" onClick={() => router.push(`/events/${id}`)}>{t("common.cancel")}</Button>
+        <Button onClick={save} disabled={saving} loading={saving}>{saving ? t("common.saving") : editing ? t("eventForm.save") : t("eventReport.share")}</Button>
       </div>
     </div>
   );

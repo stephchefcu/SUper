@@ -16,7 +16,7 @@ export function eventStart(event: EventLike): Date | null {
 // "Thu, Oct 2 · 3:30 PM" in the viewer's locale
 export function formatEventWhen(event: EventLike) {
   const d = eventStart(event);
-  if (!d) return "Date to be announced";
+  if (!d) return t("events.dateTba");
   const day = d.toLocaleDateString(intlLocale(), { weekday: "short", month: "short", day: "numeric" });
   const time = d.toLocaleTimeString(intlLocale(), { hour: "numeric", minute: "2-digit" });
   return `${day} · ${time}`;
@@ -100,7 +100,7 @@ export function DateBlock({ date, highlight = false }: { date: Date | null; high
           </span>
         </>
       ) : (
-        <span className="block py-3 text-xs font-semibold text-muted-foreground">TBA</span>
+        <span className="block py-3 text-xs font-semibold text-muted-foreground">{t("events.tba")}</span>
       )}
     </div>
   );
@@ -142,14 +142,14 @@ export function EventCard({ event, ticketStatus, waitlistPosition, compact = fal
             <span className="truncate">{eventPlace(event)}</span>
           </span>
         </p>
-        {going > 0 && <p className="text-xs text-muted-foreground">{going} going</p>}
+        {going > 0 && <p className="text-xs text-muted-foreground">{t("events.going", { count: going })}</p>}
         {ticketStatus && (
           <div className="pt-1.5">
             {ticketStatus === "Waitlisted" ? (
-              <Badge variant="secondary">{waitlistPosition ? `Waitlist #${waitlistPosition}` : "Waitlisted"}</Badge>
+              <Badge variant="secondary">{waitlistPosition ? t("events.waitlistPosition", { n: waitlistPosition }) : t("events.waitlisted")}</Badge>
             ) : (
               <Badge>
-                <QrCode data-icon="inline-start" /> {ticketStatus === "CheckedIn" ? "Checked in" : "Ticket ready"}
+                <QrCode data-icon="inline-start" /> {ticketStatus === "CheckedIn" ? t("events.checkedIn") : t("events.ticketReady")}
               </Badge>
             )}
           </div>

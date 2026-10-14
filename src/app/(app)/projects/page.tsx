@@ -16,6 +16,7 @@ import { db } from "@/lib/firebase";
 import { EmptyState } from "@/components/empty-state";
 import { useAuth } from "@/components/auth-provider";
 import { useSettings } from "@/lib/useSettings";
+import { t } from "@/i18n/translate";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface ProjectDoc { id: string; [key: string]: any }
@@ -82,21 +83,21 @@ export default function ProjectsPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       <PageHeader
-        title="Projects"
-        description="Discover, join, or lead student initiatives."
-        actions={<Link href="/projects/create" className={buttonVariants()}><Plus data-icon="inline-start" />Start a project</Link>}
+        title={t("nav.projects")}
+        description={t("projects.intro")}
+        actions={<Link href="/projects/create" className={buttonVariants()}><Plus data-icon="inline-start" />{t("projects.start")}</Link>}
       />
 
       <Tabs defaultValue="discover" className="w-full gap-6">
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <TabsList className="w-full sm:w-auto">
-              <TabsTrigger value="discover">Discover</TabsTrigger>
-              <TabsTrigger value="my-projects">My projects{myProjects.length > 0 ? ` (${myProjects.length})` : ""}</TabsTrigger>
+              <TabsTrigger value="discover">{t("projects.discover")}</TabsTrigger>
+              <TabsTrigger value="my-projects">{t("projects.mine")}{myProjects.length > 0 ? ` (${myProjects.length})` : ""}</TabsTrigger>
             </TabsList>
             <div className="relative w-full sm:w-72">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input placeholder="Search projects" aria-label="Search projects" value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />
+              <Input placeholder={t("projects.search")} aria-label={t("projects.search")} value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />
             </div>
           </div>
           <CategoryFilter categories={settings.projectCategories} value={category} onChange={setCategory} />
@@ -105,9 +106,9 @@ export default function ProjectsPage() {
         <TabsContent value="discover">
           {filteredProjects.length === 0 ? (
             <EmptyState
-              title={search || category ? "No projects match" : "No projects yet"}
-              description={search || category ? "Try another word or category." : "Be the first: start a project and invite your friends."}
-              action={search || category ? undefined : { href: "/projects/create", label: "Start a project" }}
+              title={search || category ? t("projects.noMatch") : t("projects.none")}
+              description={search || category ? t("projects.noMatchHint") : t("projects.noneHint")}
+              action={search || category ? undefined : { href: "/projects/create", label: t("projects.start") }}
             />
           ) : (
             <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">
@@ -118,7 +119,7 @@ export default function ProjectsPage() {
           )}
           {hasMore && (
             <div className="mt-10 flex justify-center">
-              <Button variant="outline" size="lg" onClick={() => setMax((m) => m + PAGE)}>Show more projects</Button>
+              <Button variant="outline" size="lg" onClick={() => setMax((m) => m + PAGE)}>{t("projects.showMore")}</Button>
             </div>
           )}
         </TabsContent>
@@ -126,9 +127,9 @@ export default function ProjectsPage() {
         <TabsContent value="my-projects">
           {myProjects.length === 0 ? (
             <EmptyState
-              title="You're not in a project yet"
-              description="Join one from Discover, or start your own."
-              action={{ href: "/projects/create", label: "Start a project" }}
+              title={t("projects.notInOne")}
+              description={t("projects.notInOneHint")}
+              action={{ href: "/projects/create", label: t("projects.start") }}
             />
           ) : (
             <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">
@@ -155,13 +156,13 @@ function ProjectCard({ project }: { project: ProjectData }) {
       <div className="relative aspect-[16/7] overflow-hidden rounded-2xl bg-secondary">
         <CoverArt category={project.category} word={String(project.name || "").split(/\s+/)[0]} />
         {project.isRecruiting && (project.openRoles || []).length > 0 && (
-          <span className="absolute top-3 right-3 rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground shadow-sm">Recruiting</span>
+          <span className="absolute top-3 right-3 rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground shadow-sm">{t("projects.recruiting")}</span>
         )}
       </div>
       <ProjectLogo project={project} size={56} className="relative -mt-7 ml-3 border-[3px] border-background" />
       <div className="mt-2 space-y-1 px-0.5">
         <h3 className="truncate text-base font-bold transition-colors group-hover:text-primary">{project.name}</h3>
-        <p className="truncate text-sm text-muted-foreground">{[project.category, `${members} ${members === 1 ? "member" : "members"}`].filter(Boolean).join(" · ")}</p>
+        <p className="truncate text-sm text-muted-foreground">{[project.category, t("projects.members", { count: members })].filter(Boolean).join(" · ")}</p>
         <p className="line-clamp-2 text-sm text-foreground/75">{toPlainText(project.description)}</p>
       </div>
     </Link>

@@ -38,3 +38,10 @@ export function t(key: string, values?: Record<string, any>): string {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (active as any)(key, values);
 }
+
+/** t() with tags: tRich("key", { b: (chunks) => <b>{chunks}</b> }). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function tRich(key: string, values?: Record<string, any>): React.ReactNode {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (active as any).rich(key, values);
+}
