@@ -1067,5 +1067,239 @@
     "deleting": "O‘chirilmoqda…",
     "deleteMine": "Hisobimni o‘chirish",
     "deleteGoogle": "Google orqali tasdiqlab o‘chirish"
+  },
+  "games": {
+    "ms": "{ms} ms",
+    "slower": "Rekordingizdan {ms} ms sekinroq.",
+    "short": "Rekordingizga {points} yetmadi.",
+    "description": "Darslar orasidagi qisqa tanaffuslar uchun. Rekordingizni yangilang va har bir o‘yin reytingida yuqoriga chiqing.",
+    "yourBest": "Rekordingiz <b>{score}</b>",
+    "notPlayed": "Hali o‘ynalmagan",
+    "pixelsprint": {
+      "desc": "Kunu tun bloklar ustidan sakrang va qushlardan qoching.",
+      "howTo": "Sakrash uchun ekranga bosing, Space yoki ↑ tugmasini bosing; balandroq sakrash uchun havoda yana bosing. Past uchayotgan qushlar ustidan sakrang, baland uchayotganlar ostidan o‘ting. Yo‘l davomida dunyo rangi o‘zgaradi."
+    },
+    "grid2048": {
+      "desc": "2048 ga yetish uchun plitkalarni suring va birlashtiring.",
+      "howTo": "Plitkalarni strelka tugmalari yoki surish bilan siljiting. Bir xil plitkalar birlashadi."
+    },
+    "wordsprint": {
+      "desc": "Kun so‘zini toping yoki cheksiz tasodifiy so‘zlar bilan mashq qiling.",
+      "howTo": "5 harfli inglizcha so‘zni 6 urinishda toping. Kun so‘zi reytingga hisoblanadi."
+    },
+    "brainmatch": {
+      "desc": "Kartalarni oching va barcha juftlarni iloji boricha kam yurishda toping.",
+      "howTo": "Bir vaqtda ikkita kartani oching va barcha 8 juftni tez va kam xato bilan toping."
+    },
+    "snake": {
+      "desc": "Arkada klassikasi: yeng, o‘sing, dumingizni tishlamang.",
+      "howTo": "O‘sish va ochko to‘plash uchun yeng. Devordan o‘tsangiz, narigi tomondan chiqasiz; faqat dumingizni tishlamang."
+    },
+    "reflextester": {
+      "desc": "Ekran yashil bo‘lgan zahoti bosing.",
+      "howTo": "Maydon yashil bo‘lishi bilan bosing. Besh raund, o‘rtacha vaqtingiz hisoblanadi."
+    },
+    "startFailed": "Ochkoli o‘yinni boshlab bo‘lmadi. Bu o‘yin hisobga olinmaydi.",
+    "saveFailed": "Natijangizni saqlab bo‘lmadi. Qaytadan urinib ko‘ring.",
+    "missing": "Bunday o‘yin yo‘q.",
+    "seeAll": "Barcha o‘yinlar",
+    "shareText": "SUper’dagi {game} o‘yinida natijam: {score}. Undan yaxshiroq qila olasanmi?",
+    "shareCopied": "Nusxalandi. Do‘stlaringizga yuborib, ularni bellashuvga chorlang.",
+    "thisWeekRank": "Shu hafta <b>{score}</b>, #{rank}",
+    "ready": "Tayyormisiz?",
+    "play": "O‘ynash",
+    "orSpace": "yoki Space tugmasini bosing",
+    "newBest": "Yangi rekord",
+    "bestThisWeek": "Haftaning eng yaxshisi",
+    "gameOver": "O‘yin tugadi",
+    "saving": "Natijangiz saqlanmoqda…",
+    "notSaved": "Bu natija saqlanmadi.",
+    "rankBoth": "Siz umumiy reytingda #{all}, shu haftada #{week}-o‘rindasiz.",
+    "rankAll": "Siz umumiy reytingda #{all}-o‘rindasiz.",
+    "savedToProfile": "Profilingizga saqlandi.",
+    "rankWeek": "Siz shu haftada #{week}-o‘rindasiz.",
+    "weekBestRun": "Shu haftadagi eng yaxshi natijangiz.",
+    "playAgain": "Yana o‘ynash",
+    "shareScore": "Natijani ulashish",
+    "leaderboard": "Reyting",
+    "thisWeek": "Shu hafta",
+    "allTime": "Umumiy",
+    "weekHint": "Dushanbadan beri eng yaxshi natija. Har dushanba yangidan boshlanadi.",
+    "allHint": "Barcha vaqtlardagi eng yaxshi natijalar. Top 50.",
+    "weekEmpty": "Shu hafta hali natijalar yo‘q. O‘ynab, birinchi o‘rinni egallang.",
+    "allEmpty": "Hali natijalar yo‘q. Birinchi bo‘ling.",
+    "notInTop": "Rekordingiz (hali top 50 da emas)",
+    "score": "Ochko",
+    "length": "Uzunlik",
+    "snakeHint": "Burilish uchun strelkalar, WASD yoki surishdan foydalaning. Devorlardan o‘tish mumkin.",
+    "tooEarly": "Juda erta. Raund qaytadan boshlanadi.",
+    "falseStart": "Fal’start. Raund qaytadan boshlanadi.",
+    "average": "O‘rtacha {ms} ms",
+    "round": "Raund",
+    "roundOf": "{total} dan {n}",
+    "waitGreen": "Yashilni kuting…",
+    "tapNow": "Bosing!",
+    "reflexHint": "Maydon yashil bo‘lishi bilan unga bosing (yoki Space).",
+    "misses": "Xatolar",
+    "time": "Vaqt",
+    "seconds": "{s} s",
+    "cards": {
+      "Rocket": "Raketa",
+      "Palette": "Palitra",
+      "Flask": "Kolba",
+      "Book": "Kitob",
+      "Music": "Musiqa",
+      "Trophy": "Kubok",
+      "Brain": "Miya",
+      "Light bulb": "Lampochka"
+    },
+    "hiddenCard": "Yopiq karta",
+    "matchHint": "Barcha 8 juftni toping. Xato va vaqt qancha kam bo‘lsa, ochko shuncha ko‘p.",
+    "zones": {
+      "Day": "Kunduz",
+      "Sunset": "Shom",
+      "Dusk": "G‘ira-shira",
+      "Night": "Tun",
+      "Dawn": "Tong"
+    },
+    "pixelAria": "Pixel Sprint o‘yini",
+    "pixelHint": "Sakrash uchun ekranga bosing, sichqoncha, Space yoki ↑ tugmasini bosing; havoda yana bossangiz, ikki marta sakraysiz. Past uchayotgan qushlar ustidan sakrang, baland uchayotganlar ostidan o‘ting.",
+    "bestTile": "Eng katta plitka",
+    "gridHint": "Plitkalarni birlashtirish uchun strelkalar yoki surishdan foydalaning."
+  },
+  "mindspark": {
+    "description": "Profilingizni biladigan sun’iy intellekt maslahatchilari. Har birida o‘z suhbatlari bor.",
+    "sparksHint": "Har bir xabar Sparks sarflaydi. Ular har kuni to‘ladi.",
+    "sparksLeft": "bugungi Sparks",
+    "counselors": {
+      "major": "Nima o‘qishni bilmayapsizmi? Qiziqishlaringizni mutaxassislik va kasblar bilan solishtiring.",
+      "activity": "Darsdan tashqari faoliyatni rejalashtiring: maqsadlaringizga mos loyihalar, klublar va tadbirlar.",
+      "uni": "Muvozanatli universitetlar ro‘yxatini tuzing: orzudagi, mos va zaxira universitetlar."
+    },
+    "start": "Suhbatni boshlash"
+  },
+  "wordsprint": {
+    "startFailed": "WordSprint’ni boshlab bo‘lmadi. Qaytadan urinib ko‘ring.",
+    "notEnough": "Harflar yetarli emas",
+    "notInList": "Bu so‘z ro‘yxatda yo‘q",
+    "checkFailed": "So‘zni tekshirib bo‘lmadi. Qaytadan urinib ko‘ring.",
+    "copied": "Nusxalandi. Do‘stlaringizga yuboring.",
+    "copyFailed": "Nusxalab bo‘lmadi. Qaytadan urinib ko‘ring.",
+    "countdown": "{h} soat {m} daqiqa",
+    "stats": {
+      "streak": "Ketma-ket",
+      "maxStreak": "Eng uzun seriya",
+      "played": "O‘ynalgan",
+      "won": "G‘alaba"
+    },
+    "title": "So‘zni toping",
+    "rules": "Besh harf, olti urinish. Har bir urinish haqiqiy inglizcha so‘z bo‘lishi kerak.",
+    "colorsAria": "Ranglar nimani bildiradi",
+    "legend": {
+      "correct": "Harf bor va o‘z joyida",
+      "present": "Harf bor, lekin boshqa joyda",
+      "absent": "Bu harf so‘zda yo‘q"
+    },
+    "seeToday": "Bugungi natija",
+    "playToday": "Kun so‘zini o‘ynash",
+    "practice": "Cheksiz mashq",
+    "nextIn": "Keyingi so‘z {time} dan keyin.",
+    "dailyHint": "Kun so‘zi hamma uchun bir xil va reytingga hisoblanadi. Kuniga bir urinish.",
+    "todaysWord": "Kun so‘zi",
+    "practiceShort": "Mashq",
+    "guessesAria": "Urinishlaringiz",
+    "aria": {
+      "correct": "o‘z joyida",
+      "present": "boshqa joyda",
+      "absent": "so‘zda yo‘q"
+    },
+    "firstTry": "Birinchi urinishda!",
+    "solvedIn": "{n}/{tries} urinishda topildi",
+    "notThisTime": "Bu safar chiqmadi",
+    "wordWas": "So‘z: <b>{word}</b>",
+    "points": "Reytingga <b>{points}</b> ochko",
+    "nextInRich": "Keyingi so‘z <b>{time}</b> dan keyin",
+    "nextWord": "Keyingi so‘z",
+    "keyboard": "Klaviatura",
+    "enter": "Kiritish",
+    "deleteLetter": "Harfni o‘chirish"
+  },
+  "chat": {
+    "helplines": {
+      "Emergency": "Favqulodda xizmat",
+      "Ambulance": "Tez yordam"
+    },
+    "deleteTitle": "Bu suhbatni o‘chirasizmi?",
+    "deleteBody": "Uning barcha xabarlari o‘chiriladi.",
+    "delete": "O‘chirish",
+    "deleteFailed": "Suhbatni o‘chirib bo‘lmadi.",
+    "renameFailed": "Chat nomini o‘zgartirib bo‘lmadi.",
+    "sendFailed": "{name} bilan bog‘lanib bo‘lmadi. Qaytadan urinib ko‘ring.",
+    "reportBody": "SUper jamoasi sun’iy intellektning bu javobini ko‘rib chiqadi.",
+    "reported": "Rahmat. SUper jamoasi bu javobni ko‘rib chiqadi.",
+    "reportFailed": "Bu javobdan shikoyat qilib bo‘lmadi.",
+    "joinSent": "So‘rov yuborildi. Loyiha liderlari uni qabul qiladi yoki rad etadi.",
+    "needSparks": "Hisobot uchun 2 ta Sparks kerak.",
+    "reportSaved": "Hisobot shaxsiy xazinangizga saqlandi!",
+    "reportGenFailed": "Hisobotni tuzib bo‘lmadi. Qaytadan urinib ko‘ring.",
+    "sharedHeld": "Ulashildi. Qisqa xavfsizlik tekshiruvidan keyin lentada chiqadi.",
+    "shared": "Hamjamiyat lentasida ulashildi!",
+    "shareFailed": "Hisobotni ulashib bo‘lmadi.",
+    "newChat": "Yangi chat",
+    "sessions": "{name} bilan suhbatlar",
+    "noSessions": "{name} bilan hali suhbatlar yo‘q.",
+    "chatName": "Chat nomi",
+    "rename": "Nomini o‘zgartirish",
+    "back": "MindSpark’ga qaytish",
+    "aiCounselor": "SI maslahatchi",
+    "reportHint": "Bu suhbatni saqlanadigan hisobotga aylantiradi. 2 ta Sparks sarflanadi.",
+    "generating": "Tuzilmoqda…",
+    "makeReport": "Hisobot tuzish",
+    "sessionsAria": "Suhbatlar",
+    "switchAria": "Maslahatchini almashtirish",
+    "switch": "Almashtirish",
+    "switchHandoff": "Yangi maslahatchi avval bu suhbatni o‘qib chiqadi.",
+    "switchFresh": "Boshqa maslahatchi bilan gaplashing.",
+    "blurbs": {
+      "major": "Qiziqishlaringizga mos mutaxassislik va kasblar.",
+      "activity": "Maqsadlaringiz uchun loyihalar, klublar va tadbirlar.",
+      "uni": "Orzudagi, mos va zaxira universitetlarning muvozanatli ro‘yxati."
+    },
+    "sparksTitle": "Bugun {total} tadan {left} ta Sparks qoldi",
+    "sparks": "Sparks",
+    "notAlone": "Siz yolg‘iz emassiz.",
+    "talkToSomeone": "Ishonchli ota-onangiz, o‘qituvchingiz yoki maktab psixologi bilan gaplashing. Shuningdek, qo‘ng‘iroq qilishingiz mumkin:",
+    "hide": "Yashirish",
+    "loadOlder": "Oldingi xabarlarni yuklash",
+    "hello": "Salom, <highlight>{name}</highlight>",
+    "intro": "Men {name}. Nima ustida ishlayotganingizni ayting yoki quyidagi mavzulardan birini tanlang.",
+    "introHandoff": "Men {name}. Oldingi suhbatingizni o‘qib chiqdim, shu joydan davom etishimiz mumkin.",
+    "starters": {
+      "major": {
+        "0": "Qiziqishlarimga qaysi mutaxassisliklar mos keladi?",
+        "1": "Biologiya bo‘yicha o‘qisam, qanday kasblar bor?",
+        "2": "Men uchun Computer Science va Data Science’ni solishtirib ber."
+      },
+      "activity": {
+        "0": "Darsdan tashqari yutuqlarimni baholab ber.",
+        "1": "Noyob shaxsiy loyiha g‘oyasini o‘ylab topishga yordam ber.",
+        "2": "SUper’dagi qaysi loyihalar maqsadlarimga mos?"
+      },
+      "uni": {
+        "0": "Muvozanatli universitetlar ro‘yxatini tuzishga yordam ber.",
+        "1": "Yetakchi universitetlar abituriyentlarda nimani qidiradi?",
+        "2": "Mening sohamda qaysi universitetlar kuchli?"
+      }
+    },
+    "thinking": "{name} o‘ylamoqda…",
+    "outOfSparks": "Bugungi barcha Sparks’ingizni ishlatib bo‘ldingiz.",
+    "messagePlaceholder": "{name} uchun xabar…",
+    "disclaimer": "{name} — sun’iy intellekt, u xato qilishi mumkin.",
+    "reportOf": "{name} hisoboti",
+    "savedToVault": "Shaxsiy xazinangizga saqlandi",
+    "why": "Nega",
+    "nextSteps": "Keyingi qadamlar",
+    "sharing": "Ulashilmoqda…",
+    "shareToCommunity": "Hamjamiyatda ulashish"
   }
 }

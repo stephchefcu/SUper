@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
 import { CoverArt } from "@/components/event-card";
 import { GAMES, formatGameScore, type LeaderboardEntry } from "@/lib/games";
+import { t, tRich } from "@/i18n/translate";
 
 export default function GamesHubPage() {
   const { user } = useAuth();
@@ -27,7 +28,7 @@ export default function GamesHubPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
-      <PageHeader title="Games" description="Quick breaks between classes. Beat your best and climb each game's leaderboard." />
+      <PageHeader title={t("nav.games")} description={t("games.description")} />
 
       <div className="grid grid-cols-2 gap-x-4 gap-y-7 md:grid-cols-3">
         {GAMES.map((game) => {
@@ -40,11 +41,11 @@ export default function GamesHubPage() {
               </div>
               <div className="px-0.5">
                 <h2 className="font-bold transition-colors group-hover:text-primary">{game.name}</h2>
-                <p className="hidden text-sm text-muted-foreground md:block">{game.desc}</p>
+                <p className="hidden text-sm text-muted-foreground md:block">{t(`games.${game.id}.desc`)}</p>
                 <p className="mt-1 flex items-baseline justify-between gap-2 text-sm text-muted-foreground">
                   {bests[game.id] ? (
-                    <>Your best <b className="font-brand text-base tracking-tight text-foreground">{formatGameScore(game.id, bests[game.id])}</b></>
-                  ) : "Not played yet"}
+                    tRich("games.yourBest", { score: formatGameScore(game.id, bests[game.id]), b: (chunks: React.ReactNode) => <b className="font-brand text-base tracking-tight text-foreground">{chunks}</b> })
+                  ) : t("games.notPlayed")}
                 </p>
               </div>
             </Link>

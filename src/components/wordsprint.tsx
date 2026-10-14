@@ -13,6 +13,7 @@ import { errorText } from "@/lib/errors";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { msUntilTashkentMidnight, tashkentDayKey } from "@/lib/games";
+import { intlLocale, t, tRich } from "@/i18n/translate";
 
 type LetterResult = "correct" | "present" | "absent";
 type Stats = { played: number; wins: number; streak: number; maxStreak: number; lastDay: string; lastWinDay: string };
@@ -45,7 +46,7 @@ const KEY: Record<LetterResult, string> = {
 const EMOJI: Record<LetterResult, string> = { correct: "🟩", present: "🟨", absent: "⬜" };
 
 // "10 Oct" from "2026-10-10"
-const shortDate = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const shortDate = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(intlLocale(), { day: "numeric", month: "short", timeZone: "UTC" });
 
 function useNow(everyMs: number) {
   const [now, setNow] = useState(() => Date.now());
@@ -90,7 +91,7 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
       setRevealRow(-1);
       setNote(null);
     } catch (e) {
-      toast.error(errorText(e, "Couldn't start WordSprint. Try again."));
+      toast.error(errorText(e, t("wordsprint.startFailed")));
     } finally {
       setBusy(false);
     }
@@ -98,7 +99,7 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
 
   const submit = useCallback(async () => {
     if (!game?.sessionToken || busy) return;
-    if (input.length !== LENGTH) return say("Not enough letters", true);
+    if (input.length !== LENGTH) return say(t("wordsprint.notEnough"), true);
     setBusy(true);
     try {
       const res = await httpsCallable<object, WordSprintView>(functions, "submitGuess")({ mode: game.mode, jwt: game.sessionToken, guess: input });
@@ -111,8 +112,8 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
       }
     } catch (e) {
       // A made-up word doesn't use up a try: the row shakes and stays for editing.
-      if ((e as { code?: string }).code === "functions/invalid-argument") say("Not in the word list", true);
-      else toast.error(errorText(e, "Couldn't check that guess. Try again."));
+      if ((e as { code?: string }).code === "functions/invalid-argument") say(t("wordsprint.notInList"), true);
+      else toast.error(errorText(e, t("wordsprint.checkFailed")));
     } finally {
       setBusy(false);
     }
@@ -160,26 +161,26 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
     }
     try {
       await navigator.clipboard.writeText(text);
-      toast.success("Copied. Paste it anywhere to show your friends.");
+      toast.success(t("wordsprint.copied"));
     } catch {
-      toast.error("Couldn't copy. Try again.");
+      toast.error(t("wordsprint.copyFailed"));
     }
   };
 
   const left = msUntilTashkentMidnight(now);
-  const countdown = `${Math.floor(left / 3_600_000)}h ${Math.floor((left % 3_600_000) / 60_000)}m`;
+  const countdown = t("wordsprint.countdown", { h: Math.floor(left / 3_600_000), m: Math.floor((left % 3_600_000) / 60_000) });
 
   const statsRow = stats && stats.played > 0 && (
     <dl className="grid grid-cols-4 gap-2 text-center">
       {[
-        ["Streak", streak],
-        ["Best streak", stats.maxStreak],
-        ["Played", stats.played],
-        ["Won", `${Math.round((stats.wins / stats.played) * 100)}%`],
-      ].map(([label, value]) => (
-        <div key={label}>
-          <dd className={`font-brand text-2xl font-bold tracking-tight tabular-nums ${label === "Streak" && streak > 0 ? "text-primary" : ""}`}>{value}</dd>
-          <dt className="text-xs text-muted-foreground">{label}</dt>
+        ["streak", streak],
+        ["maxStreak", stats.maxStreak],
+        ["played", stats.played],
+        ["won", `${Math.round((stats.wins / stats.played) * 100)}%`],
+      ].map(([key, value]) => (
+        <div key={key}>
+          <dd className={`font-brand text-2xl font-bold tracking-tight tabular-nums ${key === "streak" && streak > 0 ? "text-primary" : ""}`}>{value}</dd>
+          <dt className="text-xs text-muted-foreground">{t(`wordsprint.stats.${key}`)}</dt>
         </div>
       ))}
     </dl>
@@ -190,25 +191,25 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
     return (
       <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
         <div>
-          <h2 className="font-brand text-2xl font-bold tracking-tight">Guess the word</h2>
-          <p className="mt-2 text-muted-foreground">Five letters, six tries. Each guess must be a real word.</p>
+          <h2 className="font-brand text-2xl font-bold tracking-tight">{t("wordsprint.title")}</h2>
+          <p className="mt-2 text-muted-foreground">{t("wordsprint.rules")}</p>
         </div>
-        <ul className="grid w-full gap-2 text-left text-sm" aria-label="How the colors work">
-          {([["correct", "S", "In the word, right spot"], ["present", "A", "In the word, wrong spot"], ["absent", "X", "Not in the word"]] as const).map(([r, ch, label]) => (
+        <ul className="grid w-full gap-2 text-left text-sm" aria-label={t("wordsprint.colorsAria")}>
+          {([["correct", "S"], ["present", "A"], ["absent", "X"]] as const).map(([r, ch]) => (
             <li key={r} className="flex items-center gap-3">
               <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg font-bold ${TILE[r]}`}>{ch}</span>
-              {label}
+              {t(`wordsprint.legend.${r}`)}
             </li>
           ))}
         </ul>
         <div className="flex w-full flex-col gap-2.5">
           <Button size="lg" onClick={() => start("daily")} disabled={busy}>
-            {doneToday ? "See today's result" : "Play today's word"}
+            {doneToday ? t("wordsprint.seeToday") : t("wordsprint.playToday")}
           </Button>
-          <Button size="lg" variant="outline" onClick={() => start("practice")} disabled={busy}>Endless practice</Button>
+          <Button size="lg" variant="outline" onClick={() => start("practice")} disabled={busy}>{t("wordsprint.practice")}</Button>
         </div>
         <p className="text-sm text-muted-foreground">
-          {doneToday ? `Next word in ${countdown}.` : "Today's word is the same for everyone and counts for the leaderboard. One try a day."}
+          {doneToday ? t("wordsprint.nextIn", { time: countdown }) : t("wordsprint.dailyHint")}
         </p>
         {statsRow && <div className="w-full border-t border-border pt-5">{statsRow}</div>}
       </div>
@@ -222,17 +223,17 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
   return (
     <div className="flex w-full max-w-md flex-col items-center gap-4">
       <p className="text-sm font-semibold text-muted-foreground">
-        {game.mode === "daily" ? `Today's word · ${shortDate(game.day)}` : "Practice"}
+        {game.mode === "daily" ? `${t("wordsprint.todaysWord")} · ${shortDate(game.day)}` : t("wordsprint.practiceShort")}
       </p>
 
-      <div className="grid gap-1.5 sm:gap-2" role="group" aria-label="Your guesses">
+      <div className="grid gap-1.5 sm:gap-2" role="group" aria-label={t("wordsprint.guessesAria")}>
         {rows.map((row, r) => {
           const current = r === game.guesses.length && !game.finished;
           return (
             <div
               key={current ? `row-${r}-${shake}` : `row-${r}`}
               className={`grid grid-cols-5 gap-1.5 sm:gap-2 ${current && shake ? "animate-ws-shake motion-reduce:animate-none" : ""}`}
-              aria-label={row?.feedback ? `${row.guess.toUpperCase()}: ${row.feedback.map((f, i) => `${row.guess[i].toUpperCase()} ${f === "correct" ? "right spot" : f === "present" ? "wrong spot" : "not in the word"}`).join(", ")}` : undefined}
+              aria-label={row?.feedback ? `${row.guess.toUpperCase()}: ${row.feedback.map((f, i) => `${row.guess[i].toUpperCase()} ${t(`wordsprint.aria.${f}`)}`).join(", ")}` : undefined}
             >
               {Array.from({ length: LENGTH }, (_, c) => {
                 const letter = row?.guess?.[c] || "";
@@ -261,40 +262,40 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
         <div className="w-full space-y-5 text-center">
           <div>
             <p className="font-brand text-2xl font-bold tracking-tight">
-              {game.solved ? (game.guesses.length === 1 ? "First try!" : `Solved in ${game.guesses.length}/${TRIES}`) : "Not this time"}
+              {game.solved ? (game.guesses.length === 1 ? t("wordsprint.firstTry") : t("wordsprint.solvedIn", { n: game.guesses.length, tries: TRIES })) : t("wordsprint.notThisTime")}
             </p>
             {!game.solved && game.word && (
-              <p className="mt-1 text-muted-foreground">The word was <span className="font-brand font-bold tracking-wide text-primary uppercase">{game.word}</span></p>
+              <p className="mt-1 text-muted-foreground">{tRich("wordsprint.wordWas", { word: game.word, b: (chunks: React.ReactNode) => <span className="font-brand font-bold tracking-wide text-primary uppercase">{chunks}</span> })}</p>
             )}
             {game.mode === "daily" && game.solved && (
-              <p className="mt-1 text-sm text-muted-foreground"><span className="font-semibold text-foreground tabular-nums">{game.score.toLocaleString()}</span> points for the leaderboard</p>
+              <p className="mt-1 text-sm text-muted-foreground">{tRich("wordsprint.points", { points: game.score.toLocaleString(intlLocale()), b: (chunks: React.ReactNode) => <span className="font-semibold text-foreground tabular-nums">{chunks}</span> })}</p>
             )}
           </div>
 
           {game.mode === "daily" ? (
             <>
               {statsRow}
-              <p className="text-sm text-muted-foreground">Next word in <span className="font-semibold text-foreground tabular-nums">{countdown}</span></p>
+              <p className="text-sm text-muted-foreground">{tRich("wordsprint.nextInRich", { time: countdown, b: (chunks: React.ReactNode) => <span className="font-semibold text-foreground tabular-nums">{chunks}</span> })}</p>
               <div className="flex flex-col justify-center gap-2.5 sm:flex-row">
-                <Button size="lg" onClick={share}><Share2 data-icon="inline-start" /> Share</Button>
-                <Button size="lg" variant="outline" onClick={() => start("practice")} disabled={busy}>Endless practice</Button>
+                <Button size="lg" onClick={share}><Share2 data-icon="inline-start" /> {t("profile.share")}</Button>
+                <Button size="lg" variant="outline" onClick={() => start("practice")} disabled={busy}>{t("wordsprint.practice")}</Button>
               </div>
             </>
           ) : (
             <div className="flex flex-col justify-center gap-2.5 sm:flex-row">
-              <Button size="lg" onClick={() => start("practice")} disabled={busy} autoFocus>Next word</Button>
-              {!doneToday && <Button size="lg" variant="outline" onClick={() => start("daily")} disabled={busy}>Today&apos;s word</Button>}
+              <Button size="lg" onClick={() => start("practice")} disabled={busy} autoFocus>{t("wordsprint.nextWord")}</Button>
+              {!doneToday && <Button size="lg" variant="outline" onClick={() => start("daily")} disabled={busy}>{t("wordsprint.todaysWord")}</Button>}
             </div>
           )}
         </div>
       ) : (
         // Tap keyboard: keys don't take focus, so Enter on a physical keyboard never "clicks" one.
-        <div className="-mx-2 w-[calc(100%+1rem)] space-y-1.5 select-none sm:mx-0 sm:w-full" aria-label="Keyboard">
+        <div className="-mx-2 w-[calc(100%+1rem)] space-y-1.5 select-none sm:mx-0 sm:w-full" aria-label={t("wordsprint.keyboard")}>
           {KEY_ROWS.map((keys, i) => (
             <div key={keys} className="flex justify-center gap-1.5">
               {i === 2 && (
-                <KeyButton label="Enter" wide onPress={() => press("enter")} disabled={busy}>
-                  <span className="text-xs font-bold">Enter</span>
+                <KeyButton label={t("wordsprint.enter")} wide onPress={() => press("enter")} disabled={busy}>
+                  <span className="text-xs font-bold">{t("wordsprint.enter")}</span>
                 </KeyButton>
               )}
               {[...keys].map((k) => (
@@ -303,7 +304,7 @@ export function WordSprintGame({ onGameOver }: { onGameOver: (score: number) => 
                 </KeyButton>
               ))}
               {i === 2 && (
-                <KeyButton label="Delete letter" wide onPress={() => press("back")}>
+                <KeyButton label={t("wordsprint.deleteLetter")} wide onPress={() => press("back")}>
                   <Delete className="size-5" />
                 </KeyButton>
               )}

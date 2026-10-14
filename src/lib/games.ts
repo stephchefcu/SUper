@@ -1,11 +1,14 @@
-// The mini games, with the color and word their cards use (same muted palette as categories).
+import { intlLocale, t } from "@/i18n/translate";
+
+// The mini games, with the color and word their cards use (same muted palette as categories). The
+// names are the same in every language; what each one is and how to play it are games.{id}.*.
 export const GAMES = [
-  { id: "pixelsprint", name: "Pixel Sprint", category: "Endless runner", desc: "Jump blocks and dodge birds through day and night.", color: "#1B6468", word: "RUN" },
-  { id: "grid2048", name: "Grid 2048", category: "Logic", desc: "Slide and combine tiles to reach 2048.", color: "#34489E", word: "2048" },
-  { id: "wordsprint", name: "WordSprint", category: "Word puzzle", desc: "Guess the daily word, or practice with endless random ones.", color: "#9A5A1A", word: "WORD" },
-  { id: "brainmatch", name: "Brain Match", category: "Memory", desc: "Flip cards and find every pair in as few moves as you can.", color: "#5E3F8C", word: "PAIRS" },
-  { id: "snake", name: "Retro Snake", category: "Reflexes", desc: "The arcade classic: eat, grow, don't bite your tail.", color: "#4F6420", word: "SNAKE" },
-  { id: "reflextester", name: "Reflex Tester", category: "Reflexes", desc: "Click the moment the screen turns green.", color: "#1F6B52", word: "GO!" },
+  { id: "pixelsprint", name: "Pixel Sprint", color: "#1B6468", word: "RUN" },
+  { id: "grid2048", name: "Grid 2048", color: "#34489E", word: "2048" },
+  { id: "wordsprint", name: "WordSprint", color: "#9A5A1A", word: "WORD" },
+  { id: "brainmatch", name: "Brain Match", color: "#5E3F8C", word: "PAIRS" },
+  { id: "snake", name: "Retro Snake", color: "#4F6420", word: "SNAKE" },
+  { id: "reflextester", name: "Reflex Tester", color: "#1F6B52", word: "GO!" },
 ] as const;
 
 export type GameId = (typeof GAMES)[number]["id"];
@@ -23,14 +26,14 @@ export function isBetterScore(gameId: string, score: number, best: number): bool
 
 // How a score reads to a student: "245 ms" for Reflex Tester, "12,400" for the rest.
 export function formatGameScore(gameId: string, score: number): string {
-  if (LOWER_IS_BETTER.has(gameId)) return `${score} ms`;
-  return score.toLocaleString();
+  if (LOWER_IS_BETTER.has(gameId)) return t("games.ms", { ms: score });
+  return score.toLocaleString(intlLocale());
 }
 
 // The gap to a personal best, in the game's own terms ("12 ms slower", "340 short").
 export function scoreGap(gameId: string, score: number, best: number): string {
-  if (LOWER_IS_BETTER.has(gameId)) return `${score - best} ms slower than your best.`;
-  return `${(best - score).toLocaleString()} short of your best.`;
+  if (LOWER_IS_BETTER.has(gameId)) return t("games.slower", { ms: score - best });
+  return t("games.short", { points: (best - score).toLocaleString(intlLocale()) });
 }
 
 // The week a moment falls in, as the date of its Monday in Tashkent (UTC+5, no daylight saving).

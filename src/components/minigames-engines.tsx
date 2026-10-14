@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { BookOpen, Brain, FlaskConical, Lightbulb, Music, Palette, Rocket, Trophy, type LucideIcon } from "lucide-react";
+import { t } from "@/i18n/translate";
 
 type GameProps = { onGameOver: (score: number) => void };
 
@@ -116,7 +117,7 @@ export function SnakeGame({ onGameOver }: GameProps) {
 
   return (
     <div className="flex w-full flex-col items-center">
-      <ScoreLine label="Score" value={score} extra={<span>Length <span className="font-semibold text-foreground tabular-nums">{snake.length}</span></span>} />
+      <ScoreLine label={t("games.score")} value={score} extra={<span>{t("games.length")} <span className="font-semibold text-foreground tabular-nums">{snake.length}</span></span>} />
       <div {...swipe} className="relative size-[300px] touch-none overflow-hidden rounded-2xl border border-border bg-secondary sm:size-[400px]">
         <div className="absolute rounded-full bg-foreground" style={{ width: "4%", height: "4%", left: `${food.x * 5 + 0.5}%`, top: `${food.y * 5 + 0.5}%` }} />
         {snake.map((seg, i) => (
@@ -127,7 +128,7 @@ export function SnakeGame({ onGameOver }: GameProps) {
           />
         ))}
       </div>
-      <p className="mt-4 text-sm text-muted-foreground">Arrow keys, WASD or swipe to turn. You can go through the walls.</p>
+      <p className="mt-4 text-sm text-muted-foreground">{t("games.snakeHint")}</p>
     </div>
   );
 }
@@ -157,7 +158,7 @@ export function ReflexGame({ onGameOver }: GameProps) {
 
   const press = () => {
     if (state === "waiting") {
-      setMessage("Too early. This round starts again.");
+      setMessage(t("games.tooEarly"));
       setState("result");
       setTimeout(() => setState("waiting"), 1000);
       return;
@@ -165,17 +166,17 @@ export function ReflexGame({ onGameOver }: GameProps) {
     if (state !== "ready") return;
     const ms = Math.round(performance.now() - readyAt.current);
     if (ms < MIN_HUMAN_REACTION_MS) {
-      setMessage("False start. This round starts again.");
+      setMessage(t("games.falseStart"));
       setState("result");
       setTimeout(() => setState("waiting"), 1000);
       return;
     }
     const next = [...times, ms];
     setTimes(next);
-    setMessage(`${ms} ms`);
+    setMessage(t("games.ms", { ms }));
     if (next.length >= REFLEX_ROUNDS) {
       const avg = Math.round(next.reduce((sum, t) => sum + t, 0) / next.length);
-      setMessage(`Average ${avg} ms`);
+      setMessage(t("games.average", { ms: avg }));
       setState("done");
       over.current(avg);
     } else {
@@ -197,16 +198,16 @@ export function ReflexGame({ onGameOver }: GameProps) {
   const tone = state === "ready" ? "bg-success text-white" : state === "waiting" ? "bg-foreground text-background" : "bg-secondary text-foreground";
   return (
     <div className="flex w-full flex-col items-center">
-      <ScoreLine label="Round" value={`${Math.min(times.length + 1, REFLEX_ROUNDS)} of ${REFLEX_ROUNDS}`} />
+      <ScoreLine label={t("games.round")} value={t("games.roundOf", { n: Math.min(times.length + 1, REFLEX_ROUNDS), total: REFLEX_ROUNDS })} />
       <button
         type="button"
         onPointerDown={(e) => { e.preventDefault(); press(); }}
         className={`flex h-64 w-full max-w-sm touch-none items-center justify-center rounded-3xl p-4 text-center text-2xl font-bold transition-colors duration-75 select-none ${tone}`}
       >
-        {state === "waiting" ? "Wait for green…" : state === "ready" ? "Tap now" : message}
+        {state === "waiting" ? t("games.waitGreen") : state === "ready" ? t("games.tapNow") : message}
       </button>
       <p className="mt-4 min-h-5 text-sm text-muted-foreground tabular-nums">
-        {times.length > 0 ? times.map((t) => `${t} ms`).join("  ·  ") : "Tap the box (or press Space) the moment it turns green."}
+        {times.length > 0 ? times.map((ms) => t("games.ms", { ms })).join("  ·  ") : t("games.reflexHint")}
       </p>
     </div>
   );
@@ -272,7 +273,7 @@ export function BrainMatchGame({ onGameOver }: GameProps) {
 
   return (
     <div className="flex w-full flex-col items-center">
-      <ScoreLine label="Misses" value={misses} extra={<span>Time <span className="font-semibold text-foreground tabular-nums">{seconds}s</span></span>} />
+      <ScoreLine label={t("games.misses")} value={misses} extra={<span>{t("games.time")} <span className="font-semibold text-foreground tabular-nums">{t("games.seconds", { s: seconds })}</span></span>} />
       <div className="grid w-full max-w-[320px] grid-cols-4 gap-2 sm:max-w-[380px]">
         {cards.map((c) => {
           const { Icon, name } = CARD_FACES[c.face];
@@ -283,7 +284,7 @@ export function BrainMatchGame({ onGameOver }: GameProps) {
               type="button"
               onClick={() => handleFlip(c.id)}
               disabled={c.matched}
-              aria-label={shown ? name : "Hidden card"}
+              aria-label={shown ? t(`games.cards.${name}`) : t("games.hiddenCard")}
               className={`flex aspect-square items-center justify-center rounded-xl border transition-all duration-200 ${
                 c.matched ? "border-primary/20 bg-primary/5 text-primary/50"
                   : c.flipped ? "border-primary bg-background text-primary shadow-sm"
@@ -294,7 +295,7 @@ export function BrainMatchGame({ onGameOver }: GameProps) {
           );
         })}
       </div>
-      <p className="mt-4 text-sm text-muted-foreground">Find all 8 pairs. Fewer misses and less time score more.</p>
+      <p className="mt-4 text-sm text-muted-foreground">{t("games.matchHint")}</p>
     </div>
   );
 }
@@ -477,7 +478,7 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
         ctx.globalAlpha = Math.min(1, (1600 - sinceZone) / 400);
         ctx.textAlign = "center";
         ctx.font = "700 20px ui-sans-serif, system-ui, sans-serif";
-        ctx.fillText(Z.name, W / 2, 60);
+        ctx.fillText(t(`games.zones.${Z.name}`), W / 2, 60);
         ctx.globalAlpha = 1;
       }
     };
@@ -564,10 +565,10 @@ export function PixelSprintGame({ onGameOver }: GameProps) {
         onPointerDown={(e) => { e.preventDefault(); jumpPressedAt.current = performance.now(); }}
         className="w-full cursor-pointer touch-none overflow-hidden rounded-2xl border border-border select-none"
       >
-        <canvas ref={canvasRef} className="block" aria-label="Pixel Sprint game" role="img" />
+        <canvas ref={canvasRef} className="block" aria-label={t("games.pixelAria")} role="img" />
       </div>
       <p className="mt-4 text-center text-sm text-muted-foreground">
-        Tap, click, Space or ↑ to jump, and again in the air for a double jump. Jump over low birds, run under high ones.
+        {t("games.pixelHint")}
       </p>
     </div>
   );
@@ -674,7 +675,7 @@ export function Grid2048Game({ onGameOver }: GameProps) {
 
   return (
     <div className="flex w-full flex-col items-center">
-      <ScoreLine label="Score" value={score} extra={<span>Best tile <span className="font-semibold text-foreground tabular-nums">{Math.max(...grid)}</span></span>} />
+      <ScoreLine label={t("games.score")} value={score} extra={<span>{t("games.bestTile")} <span className="font-semibold text-foreground tabular-nums">{Math.max(...grid)}</span></span>} />
       <div {...swipe} className="grid size-[300px] touch-none grid-cols-4 gap-2 rounded-2xl bg-secondary p-2 sm:size-[340px]">
         {grid.map((val, i) => (
           <div
@@ -685,7 +686,7 @@ export function Grid2048Game({ onGameOver }: GameProps) {
           </div>
         ))}
       </div>
-      <p className="mt-4 text-sm text-muted-foreground">Arrow keys or swipe to merge tiles.</p>
+      <p className="mt-4 text-sm text-muted-foreground">{t("games.gridHint")}</p>
     </div>
   );
 }
