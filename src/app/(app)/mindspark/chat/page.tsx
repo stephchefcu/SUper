@@ -20,6 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { AnyDoc } from "@/lib/types";
 import { errorText } from "@/lib/errors";
+import { intlLocale, t, tRich } from "@/i18n/translate";
 
 const SPARKS_PER_DAY = 20;
 const PAGE_SIZE = 30;
@@ -36,6 +37,8 @@ const FALLBACK_HELPLINES: Helpline[] = [
   { name: "Emergency", phone: "112" },
   { name: "Ambulance", phone: "103" },
 ];
+// The fallback names in the reader's language (the admin-managed list is shown as written).
+const helplineName = (name: string) => (name === "Emergency" || name === "Ambulance" ? t(`chat.helplines.${name}`) : name);
 
 // Asia/Tashkent (UTC+5) calendar day, same as the server's daily Spark reset
 const tashkentDay = (ms: number) => new Date(ms + 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -168,13 +171,13 @@ function ChatInterface() {
 
   const deleteSession = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    if (!await confirmAction({ title: "Delete this session?", description: "All of its messages are removed.", confirmLabel: "Delete", destructive: true })) return;
+    if (!await confirmAction({ title: t("chat.deleteTitle"), description: t("chat.deleteBody"), confirmLabel: t("chat.delete"), destructive: true })) return;
     try {
       await httpsCallable(functions, "deleteMindsparkSession")({ sessionId: id });
       if (sessionId === id) router.push(`/mindspark/chat?agent=${agentType}`);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
-      toast.error(errorText(err, "Could not delete the session."));
+      toast.error(errorText(err, t("chat.deleteFailed")));
     }
   };
 
@@ -206,7 +209,7 @@ function ChatInterface() {
     const title = editTitle.trim().slice(0, 200);
     if (!title || title === sessions.find(s => s.id === id)?.sessionTitle) return;
     updateDoc(doc(db, "mindspark_sessions", id), { sessionTitle: title })
-      .catch(() => toast.error("Couldn't rename that chat."));
+      .catch(() => toast.error(t("chat.renameFailed")));
   };
 
   // A ref, not just state: two Enters in the same moment would both see isGenerating === false.
@@ -247,7 +250,7 @@ function ChatInterface() {
     } catch (error: any) {
       console.error(error);
       setInput(promptText);
-      toast.error(errorText(error, `Couldn't reach ${counselor.name}. Try again.`));
+      toast.error(errorText(error, t("chat.sendFailed", { name: counselor.name })));
     } finally {
       setPendingText(null);
       setIsGenerating(false);
@@ -257,23 +260,23 @@ function ChatInterface() {
 
   const reportReply = async (messageId: string) => {
     if (!sessionId) return;
-    if (!await confirmAction({ title: "Report this reply?", description: "The SUper team will review this AI reply.", confirmLabel: "Report" })) return;
+    if (!await confirmAction({ title: t("thread.reportReplyTitle"), description: t("chat.reportBody"), confirmLabel: t("eventInsights.report") })) return;
     try {
       await httpsCallable(functions, "reportMindsparkReply")({ sessionId, messageId });
-      toast.success("Thanks. The SUper team will review this reply.");
+      toast.success(t("chat.reported"));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
-      toast.error(errorText(err, "Could not report this reply."));
+      toast.error(errorText(err, t("chat.reportFailed")));
     }
   };
 
   const joinProject = async (projectId: string) => {
     try {
       await httpsCallable(functions, "joinProject")({ projectId });
-      toast.success("Request sent. The project's Leaders will accept or decline it.");
+      toast.success(t("chat.joinSent"));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
-      toast.error(errorText(err, "Could not send the request."));
+      toast.error(errorText(err, t("sugram.requestFailed")));
     }
   };
 
@@ -288,7 +291,7 @@ function ChatInterface() {
   const generateReport = async () => {
     if (!sessionId || !user) return;
     if (tokens < 2) {
-      toast.error("You need 2 AI Sparks to generate a report.");
+      toast.error(t("chat.needSparks"));
       return;
     }
     setGeneratingReport(true);
@@ -297,10 +300,10 @@ function ChatInterface() {
       setTokens(t => Math.max(0, t - 2));
       const snap = await getDoc(doc(db, "mindspark_reports", res.data.reportId));
       if (snap.exists()) setReport({ id: snap.id, ...snap.data() } as SavedReport);
-      toast.success("Report saved to your Private Vault!");
+      toast.success(t("chat.reportSaved"));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
-      toast.error(errorText(e, "Error generating report."));
+      toast.error(errorText(e, t("chat.reportGenFailed")));
     } finally {
       setGeneratingReport(false);
     }
@@ -317,13 +320,11 @@ function ChatInterface() {
         tags: [],
         media: [],
       });
-      toast.success(res.data.quarantined
-        ? "Shared. It will appear in the feed after a quick safety review."
-        : "Shared to the Community feed!");
+      toast.success(res.data.quarantined ? t("chat.sharedHeld") : t("chat.shared"));
       setReport(null);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
-      toast.error(errorText(e, "Could not share the report."));
+      toast.error(errorText(e, t("chat.shareFailed")));
     } finally {
       setSharing(false);
     }
@@ -334,18 +335,18 @@ function ChatInterface() {
     <>
     <div className="shrink-0 border-b border-border p-4">
       <Button onClick={() => { setHistoryOpen(false); handleNewChat(); }} className="w-full">
-        <Plus data-icon="inline-start" /> New chat
+        <Plus data-icon="inline-start" /> {t("chat.newChat")}
       </Button>
     </div>
     <div className="flex-1 overflow-y-auto p-4 space-y-2">
-      <p className="mb-2 px-2 text-xs font-semibold text-muted-foreground">{counselor.name} sessions</p>
-      {counselorSessions.length === 0 && <p className="px-2 text-sm text-muted-foreground">No sessions with {counselor.name} yet.</p>}
+      <p className="mb-2 px-2 text-xs font-semibold text-muted-foreground">{t("chat.sessions", { name: counselor.name })}</p>
+      {counselorSessions.length === 0 && <p className="px-2 text-sm text-muted-foreground">{t("chat.noSessions", { name: counselor.name })}</p>}
       {counselorSessions.map(s => (
         <div key={s.id} onClick={() => { setHistoryOpen(false); router.push(`/mindspark/chat?agent=${s.aiPersona}&session=${s.id}`); }} className={`group relative cursor-pointer rounded-xl p-3 transition-colors ${sessionId === s.id ? "bg-muted" : "hover:bg-muted/60"}`}>
           {editingSessionId === s.id ? (
             <input
               autoFocus
-              aria-label="Chat name"
+              aria-label={t("chat.chatName")}
               maxLength={200}
               className="-mx-1.5 block w-[calc(100%+0.75rem)] rounded-md bg-card px-1.5 text-sm font-semibold outline-none ring-2 ring-primary/30"
               value={editTitle}
@@ -360,10 +361,10 @@ function ChatInterface() {
           )}
           <p className="text-xs text-muted-foreground truncate">{s.lastMessagePreview || <span>{PERSONA_NAMES[s.aiPersona] || "MindSpark"}</span>}</p>
           <div className={`absolute top-1/2 right-2 -translate-y-1/2 gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100 ${editingSessionId === s.id ? "hidden" : "flex"}`}>
-            <button onClick={(e) => handleRenameSession(e, s.id, s.sessionTitle)} className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-background hover:text-foreground" title="Rename">
+            <button onClick={(e) => handleRenameSession(e, s.id, s.sessionTitle)} className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-background hover:text-foreground" title={t("chat.rename")}>
               <Edit2 className="size-3.5" />
             </button>
-            <button onClick={(e) => deleteSession(e, s.id)} className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-background hover:text-destructive" title="Delete">
+            <button onClick={(e) => deleteSession(e, s.id)} className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-background hover:text-destructive" title={t("chat.delete")}>
               <Trash2 className="size-3.5" />
             </button>
           </div>
@@ -389,7 +390,7 @@ function ChatInterface() {
         <div className="z-10 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-3 sm:h-16 sm:gap-3 md:px-5">
           <div className="flex min-w-0 items-center gap-3">
             <Link href="/mindspark">
-              <Button variant="ghost" size="icon-sm" className="-ml-1 text-muted-foreground md:hidden" aria-label="Back to MindSpark">
+              <Button variant="ghost" size="icon-sm" className="-ml-1 text-muted-foreground md:hidden" aria-label={t("chat.back")}>
                 <ArrowLeft />
               </Button>
             </Link>
@@ -401,40 +402,40 @@ function ChatInterface() {
               <div className="min-w-0">
                 <h2 className="text-base leading-tight font-bold">{counselor.name}</h2>
                 <p className="hidden max-w-48 truncate text-xs text-muted-foreground sm:block">
-                  {sessions.find(s => s.id === sessionId)?.sessionTitle || "AI Counselor"}
+                  {sessions.find(s => s.id === sessionId)?.sessionTitle || t("chat.aiCounselor")}
                 </p>
               </div>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-            <Button onClick={generateReport} disabled={generatingReport || !sessionId} variant="outline" size="sm" className="hidden lg:inline-flex" title="Turns this conversation into a saved report. Uses 2 Sparks.">
-              <FileText data-icon="inline-start" /> {generatingReport ? "Generating…" : "Make report"}
+            <Button onClick={generateReport} disabled={generatingReport || !sessionId} variant="outline" size="sm" className="hidden lg:inline-flex" title={t("chat.reportHint")}>
+              <FileText data-icon="inline-start" /> {generatingReport ? t("chat.generating") : t("chat.makeReport")}
             </Button>
             <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
-              <DialogTrigger render={<Button variant="ghost" size="sm" className="md:hidden" aria-label="Sessions"><History data-icon="inline-start" /></Button>} />
+              <DialogTrigger render={<Button variant="ghost" size="sm" className="md:hidden" aria-label={t("chat.sessionsAria")}><History data-icon="inline-start" /></Button>} />
               <DialogContent className="flex max-h-[80dvh] flex-col gap-0 overflow-hidden p-0 pt-10 sm:max-w-sm">
-                <DialogTitle className="sr-only">{counselor.name} sessions</DialogTitle>
+                <DialogTitle className="sr-only">{t("chat.sessions", { name: counselor.name })}</DialogTitle>
                 {sessionsPanel}
               </DialogContent>
             </Dialog>
             <Popover open={switchOpen} onOpenChange={setSwitchOpen}>
-              <PopoverTrigger render={<Button variant="ghost" size="sm" aria-label="Switch counselor"><Repeat data-icon="inline-start" /><span className="hidden sm:inline">Switch</span></Button>} />
+              <PopoverTrigger render={<Button variant="ghost" size="sm" aria-label={t("chat.switchAria")}><Repeat data-icon="inline-start" /><span className="hidden sm:inline">{t("chat.switch")}</span></Button>} />
               <PopoverContent align="end" className="w-72 p-1.5">
                 <p className="px-2.5 pt-1.5 pb-2 text-xs text-muted-foreground">
-                  {sessionId ? "The new counselor reads this conversation first." : "Talk to a different counselor."}
+                  {sessionId ? t("chat.switchHandoff") : t("chat.switchFresh")}
                 </p>
                 {Object.keys(PERSONA_NAMES).filter(k => k !== agentType).map(k => (
                   <button key={k} type="button" onClick={() => switchCounselor(k)} className="flex w-full flex-col items-start rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted">
                     <span className="text-sm font-semibold">{PERSONA_NAMES[k]}</span>
-                    <span className="text-xs text-muted-foreground">{PERSONA_BLURBS[k]}</span>
+                    <span className="text-xs text-muted-foreground">{t(`chat.blurbs.${k}`)}</span>
                   </button>
                 ))}
               </PopoverContent>
             </Popover>
-            <div className="flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-sm text-primary-foreground" title={`${tokens} of ${SPARKS_PER_DAY} Sparks left today`}>
+            <div className="flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-sm text-primary-foreground" title={t("chat.sparksTitle", { left: tokens, total: SPARKS_PER_DAY })}>
               <Zap className="size-3.5" />
               <span className="font-brand font-bold">{tokens}</span>
-              <span className="hidden text-white/85 sm:inline">Sparks</span>
+              <span className="hidden text-white/85 sm:inline">{t("chat.sparks")}</span>
             </div>
           </div>
         </div>
@@ -444,12 +445,12 @@ function ChatInterface() {
           <div className="mx-4 mt-4 shrink-0 rounded-2xl border border-primary/30 bg-primary/5 p-5 md:mx-6">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-lg font-bold">You&apos;re not alone.</p>
+                <p className="text-lg font-bold">{t("chat.notAlone")}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Talk to a parent, teacher or school counselor you trust. You can also call:
+                  {t("chat.talkToSomeone")}
                 </p>
               </div>
-              <button onClick={() => setCrisisDismissed(true)} className="p-1 text-muted-foreground hover:text-foreground" title="Hide">
+              <button onClick={() => setCrisisDismissed(true)} className="p-1 text-muted-foreground hover:text-foreground" title={t("chat.hide")}>
                 <X className="size-4" />
               </button>
             </div>
@@ -458,7 +459,7 @@ function ChatInterface() {
                 <li key={`${h.name}-${h.phone}`}>
                   <a href={`tel:${h.phone.replace(/\s/g, "")}`} className="flex items-center gap-3 rounded-xl border border-border bg-background px-4 py-3 font-semibold hover:border-primary">
                     <Phone className="size-4 text-primary" />
-                    <span>{h.name}: {h.phone}</span>
+                    <span>{helplineName(h.name)}: {h.phone}</span>
                     {h.hours && <span className="ml-auto text-xs font-medium text-muted-foreground">{h.hours}</span>}
                   </a>
                 </li>
@@ -472,7 +473,7 @@ function ChatInterface() {
           {hasOlder && (
             <div className="flex justify-center">
               <Button variant="ghost" onClick={() => setPageCount(p => p + 1)} className="text-muted-foreground">
-                Load older messages
+                {t("chat.loadOlder")}
               </Button>
             </div>
           )}
@@ -482,14 +483,14 @@ function ChatInterface() {
               <div className="mb-5 flex size-16 items-center justify-center rounded-2xl font-brand text-sm font-bold tracking-tight text-white" style={{ background: counselor.color }}>
                 {counselor.word}
               </div>
-              <h3 className="mb-2 font-brand text-2xl font-bold tracking-tight">Hello, <span className="text-primary">{user?.displayName?.split(" ")[0] || "there"}</span></h3>
+              <h3 className="mb-2 font-brand text-2xl font-bold tracking-tight">{tRich("chat.hello", { name: user?.displayName?.split(" ")[0] || t("dashboard.there"), highlight: (chunks: React.ReactNode) => <span className="text-primary">{chunks}</span> })}</h3>
               <p className="mb-8 text-muted-foreground">
-                I&apos;m {counselor.name}.{handoffSessionId ? " I've read your previous conversation, so we can pick up from there." : " Tell me what you're working on or pick a topic below to get started."}
+                {handoffSessionId ? t("chat.introHandoff", { name: counselor.name }) : t("chat.intro", { name: counselor.name })}
               </p>
 
               {/* Blank State: Prompt Starters */}
               <div className="flex w-full flex-col gap-2">
-                {(PERSONA_STARTERS[agentType] || PERSONA_STARTERS.activity).map(p => (
+                {[0, 1, 2].map(i => t(`chat.starters.${agentType in PERSONA_NAMES ? agentType : "activity"}.${i}`)).map(p => (
                   <Button key={p} onClick={() => handleSend(undefined, p)} disabled={tokens <= 0 || isGenerating} variant="outline" className="h-auto w-full justify-start py-3 text-left whitespace-normal">
                     {p}
                   </Button>
@@ -524,15 +525,15 @@ function ChatInterface() {
                         <Link href={`/projects/${card.id}`} className="block truncate font-semibold hover:underline">{card.name}</Link>
                         <p className="truncate text-xs text-muted-foreground">{card.category}</p>
                       </div>
-                      <Button size="sm" onClick={() => joinProject(card.id)}>Ask to join</Button>
+                      <Button size="sm" onClick={() => joinProject(card.id)}>{t("project.askToJoin")}</Button>
                     </div>
                   ))}
                 </div>
               )}
 
               {msg.sender === "AI" && msg.id !== animatingId && (
-                <button onClick={() => reportReply(msg.id)} className="mt-1 ml-2 flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-destructive" title="Report this reply">
-                  <Flag className="size-3" /> Report
+                <button onClick={() => reportReply(msg.id)} className="mt-1 ml-2 flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-destructive" title={t("thread.reportReplyTitle")}>
+                  <Flag className="size-3" /> {t("eventInsights.report")}
                 </button>
               )}
             </div>
@@ -549,7 +550,7 @@ function ChatInterface() {
             <div className="flex justify-start">
               <div className="rounded-2xl rounded-bl-md bg-secondary px-4 py-3">
                 <div className="flex items-center gap-2.5 text-sm font-medium text-muted-foreground">
-                  <RefreshCw className="size-4 animate-spin" /> {counselor.name} is thinking…
+                  <RefreshCw className="size-4 animate-spin" /> {t("chat.thinking", { name: counselor.name })}
                 </div>
               </div>
             </div>
@@ -564,20 +565,21 @@ function ChatInterface() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               maxLength={2000}
-              placeholder={tokens <= 0 ? "You have used all your AI Sparks for today." : `Message ${counselor.name}…`}
+              placeholder={tokens <= 0 ? t("chat.outOfSparks") : t("chat.messagePlaceholder", { name: counselor.name })}
               className="h-12 rounded-2xl pr-14 pl-4 text-base"
               disabled={isGenerating || tokens <= 0}
             />
             <Button
               type="submit"
               size="icon"
+              aria-label={t("sugram.send")}
               disabled={!input.trim() || isGenerating || tokens <= 0}
               className="absolute inset-y-0 right-1.5 my-auto size-9 rounded-xl"
             >
               <Send />
             </Button>
           </form>
-          <p className="mt-2 text-center text-xs text-muted-foreground">{counselor.name} is an AI and can make mistakes.</p>
+          <p className="mt-2 text-center text-xs text-muted-foreground">{t("chat.disclaimer", { name: counselor.name })}</p>
         </div>
       </div>
 
@@ -586,14 +588,14 @@ function ChatInterface() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setReport(null)}>
           <div className="max-h-[90vh] w-full max-w-lg space-y-6 overflow-y-auto rounded-3xl bg-background p-6 shadow-2xl md:p-8" onClick={e => e.stopPropagation()}>
             <div className="space-y-1">
-              <p className="text-xs font-bold tracking-wider text-primary uppercase">{COUNSELORS[report.aiPersona as CounselorId]?.name || "MindSpark"} report</p>
+              <p className="text-xs font-bold tracking-wider text-primary uppercase">{t("chat.reportOf", { name: COUNSELORS[report.aiPersona as CounselorId]?.name || "MindSpark" })}</p>
               <h3 className="font-brand text-2xl leading-tight font-bold tracking-tight">{stripMarkdown(report.generatedTitle)}</h3>
-              <p className="text-xs text-muted-foreground">{new Date().toLocaleDateString([], { dateStyle: "medium" })} · Saved to your private vault</p>
+              <p className="text-xs text-muted-foreground">{new Date().toLocaleDateString(intlLocale(), { dateStyle: "medium" })} · {t("chat.savedToVault")}</p>
             </div>
             <p className="border-l-[3px] border-primary pl-4 text-lg leading-snug font-semibold">{stripMarkdown(report.theVerdict)}</p>
             {report.reasoningBullets.length > 0 && (
               <div>
-                <h4 className="mb-2 font-bold">Why</h4>
+                <h4 className="mb-2 font-bold">{t("chat.why")}</h4>
                 <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
                   {report.reasoningBullets.map((b, i) => <li key={i}>{stripMarkdown(b)}</li>)}
                 </ul>
@@ -601,7 +603,7 @@ function ChatInterface() {
             )}
             {report.nextSteps.length > 0 && (
               <div>
-                <h4 className="mb-2 font-bold">Next steps</h4>
+                <h4 className="mb-2 font-bold">{t("chat.nextSteps")}</h4>
                 <ol className="space-y-3">
                   {report.nextSteps.map((step, idx) => (
                     <li key={idx} className="flex items-start gap-3 text-sm">
@@ -614,10 +616,10 @@ function ChatInterface() {
             )}
             <div className="flex gap-3 pt-2">
               <Button onClick={shareReport} disabled={sharing} className="flex-1">
-                {sharing ? "Sharing…" : "Share to Community"}
+                {sharing ? t("chat.sharing") : t("chat.shareToCommunity")}
               </Button>
               <Button onClick={() => setReport(null)} variant="outline">
-                Close
+                {t("common.close")}
               </Button>
             </div>
           </div>
@@ -628,21 +630,12 @@ function ChatInterface() {
 }
 
 const PERSONA_NAMES: Record<string, string> = Object.fromEntries(Object.entries(COUNSELORS).map(([k, c]) => [k, c.name]));
-// Suggested first messages, one set per counselor.
-const PERSONA_STARTERS: Record<string, string[]> = {
-  major: ["Which majors fit my interests?", "What careers does a Biology degree lead to?", "Compare Computer Science vs Data Science for me."],
-  activity: ["Review my extracurricular portfolio.", "Help me brainstorm a unique passion project.", "Which projects on SUper fit my goals?"],
-  uni: ["Help me build a balanced university list.", "What do top universities look for in applicants?", "Which universities are strong in my field?"],
-};
-const PERSONA_BLURBS: Record<string, string> = {
-  major: "Majors and career paths that fit your interests.",
-  activity: "Projects, clubs and events for your goals.",
-  uni: "A balanced list of reach, match and safety schools.",
-};
+// Suggested first messages (chat.starters.{counselor}.0-2) and the switcher's blurbs (chat.blurbs)
+// are in the message files.
 
 export default function MindSparkChatPage() {
   return (
-    <Suspense fallback={<div className="flex h-[calc(100vh-8rem)] items-center justify-center text-muted-foreground">Loading…</div>}>
+    <Suspense fallback={<div className="flex h-[calc(100vh-8rem)] items-center justify-center text-muted-foreground">{t("common.loading")}</div>}>
       <ChatInterface />
     </Suspense>
   );

@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
 import { COUNSELORS } from "@/lib/counselors";
 import { CoverArt } from "@/components/event-card";
+import { t } from "@/i18n/translate";
 
 // Mirrors the server's lazy daily reset (functions: spendSparks, Asia/Tashkent day).
 const SPARKS_PER_DAY = 20;
@@ -20,12 +21,12 @@ export default function MindSparkHubPage() {
     <div className="mx-auto max-w-6xl space-y-8">
       <PageHeader
         title="MindSpark"
-        description="AI counselors that know your profile. Each one keeps its own conversations."
+        description={t("mindspark.description")}
         actions={
-          <div className="flex items-center gap-2 rounded-full bg-primary px-3.5 py-1.5 text-sm text-primary-foreground" title="Each message uses Sparks. They refill every day.">
+          <div className="flex items-center gap-2 rounded-full bg-primary px-3.5 py-1.5 text-sm text-primary-foreground" title={t("mindspark.sparksHint")}>
             <Zap className="size-4" />
             <span className="font-brand font-bold">{sparks}</span>
-            <span className="text-white/85">Sparks left today</span>
+            <span className="text-white/85">{t("mindspark.sparksLeft")}</span>
           </div>
         }
       />
@@ -38,9 +39,9 @@ export default function MindSparkHubPage() {
             </div>
             <div className="px-0.5">
               <h2 className="text-lg font-bold transition-colors group-hover:text-primary">{c.name}</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">{c.desc}</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">{t(`mindspark.counselors.${id}`)}</p>
               <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-primary">
-                Start a session <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+                {t("mindspark.start")} <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
               </span>
             </div>
           </Link>

@@ -1067,5 +1067,239 @@
     "deleting": "Deleting…",
     "deleteMine": "Delete my account",
     "deleteGoogle": "Confirm with Google and delete"
+  },
+  "games": {
+    "ms": "{ms} ms",
+    "slower": "{ms} ms slower than your best.",
+    "short": "{points} short of your best.",
+    "description": "Quick breaks between classes. Beat your best and climb each game's leaderboard.",
+    "yourBest": "Your best <b>{score}</b>",
+    "notPlayed": "Not played yet",
+    "pixelsprint": {
+      "desc": "Jump blocks and dodge birds through day and night.",
+      "howTo": "Tap, Space or ↑ to jump; tap again in the air to jump higher. Jump low birds, stay under high ones. The world changes color as you go."
+    },
+    "grid2048": {
+      "desc": "Slide and combine tiles to reach 2048.",
+      "howTo": "Slide the tiles with the arrow keys or a swipe. Equal tiles merge."
+    },
+    "wordsprint": {
+      "desc": "Guess the daily word, or practice with endless random ones.",
+      "howTo": "Guess the 5-letter word in 6 tries. The daily word counts for the leaderboard."
+    },
+    "brainmatch": {
+      "desc": "Flip cards and find every pair in as few moves as you can.",
+      "howTo": "Flip two cards at a time and find all 8 pairs, fast and with few misses."
+    },
+    "snake": {
+      "desc": "The arcade classic: eat, grow, don't bite your tail.",
+      "howTo": "Eat to grow and score. Go through a wall to come out the other side; just don't bite your tail."
+    },
+    "reflextester": {
+      "desc": "Click the moment the screen turns green.",
+      "howTo": "Tap the moment the box turns green. Five rounds; your average counts."
+    },
+    "startFailed": "Couldn't start a scored game. This run won't count.",
+    "saveFailed": "Your score couldn't be saved. Try again.",
+    "missing": "That game doesn't exist.",
+    "seeAll": "See all games",
+    "shareText": "I scored {score} in {game} on SUper. Can you beat it?",
+    "shareCopied": "Copied. Paste it anywhere to challenge your friends.",
+    "thisWeekRank": "This week <b>{score}</b>, #{rank}",
+    "ready": "Ready?",
+    "play": "Play",
+    "orSpace": "or press Space",
+    "newBest": "New best",
+    "bestThisWeek": "Best this week",
+    "gameOver": "Game over",
+    "saving": "Saving your score…",
+    "notSaved": "This score wasn't saved.",
+    "rankBoth": "You're #{all} of all time and #{week} this week.",
+    "rankAll": "You're #{all} of all time.",
+    "savedToProfile": "Saved to your profile.",
+    "rankWeek": "You're #{week} this week.",
+    "weekBestRun": "Your best run this week.",
+    "playAgain": "Play again",
+    "shareScore": "Share score",
+    "leaderboard": "Leaderboard",
+    "thisWeek": "This week",
+    "allTime": "All time",
+    "weekHint": "Best run since Monday. Starts over every Monday.",
+    "allHint": "Everyone's best ever. Top 50.",
+    "weekEmpty": "No scores this week yet. Play to take the top spot.",
+    "allEmpty": "No scores yet. Be the first.",
+    "notInTop": "Your best (not in the top 50 yet)",
+    "score": "Score",
+    "length": "Length",
+    "snakeHint": "Arrow keys, WASD or swipe to turn. You can go through the walls.",
+    "tooEarly": "Too early. This round starts again.",
+    "falseStart": "False start. This round starts again.",
+    "average": "Average {ms} ms",
+    "round": "Round",
+    "roundOf": "{n} of {total}",
+    "waitGreen": "Wait for green…",
+    "tapNow": "Tap now",
+    "reflexHint": "Tap the box (or press Space) the moment it turns green.",
+    "misses": "Misses",
+    "time": "Time",
+    "seconds": "{s}s",
+    "cards": {
+      "Rocket": "Rocket",
+      "Palette": "Palette",
+      "Flask": "Flask",
+      "Book": "Book",
+      "Music": "Music",
+      "Trophy": "Trophy",
+      "Brain": "Brain",
+      "Light bulb": "Light bulb"
+    },
+    "hiddenCard": "Hidden card",
+    "matchHint": "Find all 8 pairs. Fewer misses and less time score more.",
+    "zones": {
+      "Day": "Day",
+      "Sunset": "Sunset",
+      "Dusk": "Dusk",
+      "Night": "Night",
+      "Dawn": "Dawn"
+    },
+    "pixelAria": "Pixel Sprint game",
+    "pixelHint": "Tap, click, Space or ↑ to jump, and again in the air for a double jump. Jump over low birds, run under high ones.",
+    "bestTile": "Best tile",
+    "gridHint": "Arrow keys or swipe to merge tiles."
+  },
+  "mindspark": {
+    "description": "AI counselors that know your profile. Each one keeps its own conversations.",
+    "sparksHint": "Each message uses Sparks. They refill every day.",
+    "sparksLeft": "Sparks left today",
+    "counselors": {
+      "major": "Not sure what to study? Map your interests to majors and career paths.",
+      "activity": "Plan your extracurriculars: projects, clubs and events that fit your goals.",
+      "uni": "Build a balanced university list of reach, match and safety schools."
+    },
+    "start": "Start a session"
+  },
+  "wordsprint": {
+    "startFailed": "Couldn't start WordSprint. Try again.",
+    "notEnough": "Not enough letters",
+    "notInList": "Not in the word list",
+    "checkFailed": "Couldn't check that guess. Try again.",
+    "copied": "Copied. Paste it anywhere to show your friends.",
+    "copyFailed": "Couldn't copy. Try again.",
+    "countdown": "{h}h {m}m",
+    "stats": {
+      "streak": "Streak",
+      "maxStreak": "Best streak",
+      "played": "Played",
+      "won": "Won"
+    },
+    "title": "Guess the word",
+    "rules": "Five letters, six tries. Each guess must be a real word.",
+    "colorsAria": "How the colors work",
+    "legend": {
+      "correct": "In the word, right spot",
+      "present": "In the word, wrong spot",
+      "absent": "Not in the word"
+    },
+    "seeToday": "See today's result",
+    "playToday": "Play today's word",
+    "practice": "Endless practice",
+    "nextIn": "Next word in {time}.",
+    "dailyHint": "Today's word is the same for everyone and counts for the leaderboard. One try a day.",
+    "todaysWord": "Today's word",
+    "practiceShort": "Practice",
+    "guessesAria": "Your guesses",
+    "aria": {
+      "correct": "right spot",
+      "present": "wrong spot",
+      "absent": "not in the word"
+    },
+    "firstTry": "First try!",
+    "solvedIn": "Solved in {n}/{tries}",
+    "notThisTime": "Not this time",
+    "wordWas": "The word was <b>{word}</b>",
+    "points": "<b>{points}</b> points for the leaderboard",
+    "nextInRich": "Next word in <b>{time}</b>",
+    "nextWord": "Next word",
+    "keyboard": "Keyboard",
+    "enter": "Enter",
+    "deleteLetter": "Delete letter"
+  },
+  "chat": {
+    "helplines": {
+      "Emergency": "Emergency",
+      "Ambulance": "Ambulance"
+    },
+    "deleteTitle": "Delete this session?",
+    "deleteBody": "All of its messages are removed.",
+    "delete": "Delete",
+    "deleteFailed": "Couldn't delete the session.",
+    "renameFailed": "Couldn't rename that chat.",
+    "sendFailed": "Couldn't reach {name}. Try again.",
+    "reportBody": "The SUper team will review this AI reply.",
+    "reported": "Thanks. The SUper team will review this reply.",
+    "reportFailed": "Couldn't report this reply.",
+    "joinSent": "Request sent. The project's Leaders will accept or decline it.",
+    "needSparks": "You need 2 Sparks to make a report.",
+    "reportSaved": "Report saved to your private vault!",
+    "reportGenFailed": "Couldn't make the report. Try again.",
+    "sharedHeld": "Shared. It will appear in the feed after a quick safety review.",
+    "shared": "Shared to the Community feed!",
+    "shareFailed": "Couldn't share the report.",
+    "newChat": "New chat",
+    "sessions": "{name} sessions",
+    "noSessions": "No sessions with {name} yet.",
+    "chatName": "Chat name",
+    "rename": "Rename",
+    "back": "Back to MindSpark",
+    "aiCounselor": "AI counselor",
+    "reportHint": "Turns this conversation into a saved report. Uses 2 Sparks.",
+    "generating": "Generating…",
+    "makeReport": "Make report",
+    "sessionsAria": "Sessions",
+    "switchAria": "Switch counselor",
+    "switch": "Switch",
+    "switchHandoff": "The new counselor reads this conversation first.",
+    "switchFresh": "Talk to a different counselor.",
+    "blurbs": {
+      "major": "Majors and career paths that fit your interests.",
+      "activity": "Projects, clubs and events for your goals.",
+      "uni": "A balanced list of reach, match and safety schools."
+    },
+    "sparksTitle": "{left} of {total} Sparks left today",
+    "sparks": "Sparks",
+    "notAlone": "You're not alone.",
+    "talkToSomeone": "Talk to a parent, teacher or school counselor you trust. You can also call:",
+    "hide": "Hide",
+    "loadOlder": "Load older messages",
+    "hello": "Hello, <highlight>{name}</highlight>",
+    "intro": "I'm {name}. Tell me what you're working on or pick a topic below to get started.",
+    "introHandoff": "I'm {name}. I've read your previous conversation, so we can pick up from there.",
+    "starters": {
+      "major": {
+        "0": "Which majors fit my interests?",
+        "1": "What careers does a Biology degree lead to?",
+        "2": "Compare Computer Science vs Data Science for me."
+      },
+      "activity": {
+        "0": "Review my extracurricular portfolio.",
+        "1": "Help me brainstorm a unique passion project.",
+        "2": "Which projects on SUper fit my goals?"
+      },
+      "uni": {
+        "0": "Help me build a balanced university list.",
+        "1": "What do top universities look for in applicants?",
+        "2": "Which universities are strong in my field?"
+      }
+    },
+    "thinking": "{name} is thinking…",
+    "outOfSparks": "You've used all your Sparks for today.",
+    "messagePlaceholder": "Message {name}…",
+    "disclaimer": "{name} is an AI and can make mistakes.",
+    "reportOf": "{name} report",
+    "savedToVault": "Saved to your private vault",
+    "why": "Why",
+    "nextSteps": "Next steps",
+    "sharing": "Sharing…",
+    "shareToCommunity": "Share to Community"
   }
 }

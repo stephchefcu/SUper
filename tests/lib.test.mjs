@@ -3,7 +3,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { externalHref, profileLinkHref } from "../src/lib/links.ts";
-import { formatGameScore, isBetterScore, msUntilTashkentMidnight, scoreGap, tashkentDayKey, tashkentWeekKey } from "../src/lib/games.ts";
+import { isBetterScore, lowerIsBetter, msUntilTashkentMidnight, tashkentDayKey, tashkentWeekKey } from "../src/lib/games.ts";
 
 describe("links", () => {
   test("only http(s) links are ever used as an href", () => {
@@ -36,11 +36,11 @@ describe("game scores", () => {
     assert.equal(isBetterScore("snake", 10, 0), true, "any score beats no score");
     assert.equal(isBetterScore("snake", 0, 0), false, "a zero is not a score");
   });
-  test("scores read the way students expect", () => {
-    assert.equal(formatGameScore("reflextester", 245), "245 ms");
-    assert.equal(formatGameScore("snake", 12400), (12400).toLocaleString());
-    assert.equal(scoreGap("reflextester", 270, 250), "20 ms slower than your best.");
-    assert.match(scoreGap("grid2048", 1000, 1340), /^340 short of your best\.$/);
+  // How scores read (ms, thousands separators, the gap to a best) is translated: game-text.ts.
+  test("only Reflex Tester is scored as a time", () => {
+    assert.equal(lowerIsBetter("reflextester"), true);
+    assert.equal(lowerIsBetter("snake"), false);
+    assert.equal(lowerIsBetter("grid2048"), false);
   });
 });
 

@@ -15,18 +15,14 @@ import { db, functions } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { errorText } from "@/lib/errors";
-import { formatGameScore, isBetterScore, scoreGap, tashkentWeekKey, type LeaderboardEntry } from "@/lib/games";
+import { GAMES as GAME_LIST, isBetterScore, tashkentWeekKey, type LeaderboardEntry } from "@/lib/games";
+import { formatGameScore, scoreGap } from "@/lib/game-text";
 import { Segmented } from "@/components/segmented";
+import { t, tRich } from "@/i18n/translate";
 
 
-const GAMES: Record<string, { name: string; howTo: string }> = {
-  wordsprint: { name: "WordSprint", howTo: "Guess the 5-letter word in 6 tries. The daily word counts for the leaderboard." },
-  grid2048: { name: "Grid 2048", howTo: "Slide the tiles with the arrow keys or a swipe. Equal tiles merge." },
-  snake: { name: "Retro Snake", howTo: "Eat to grow and score. Go through a wall to come out the other side; just don't bite your tail." },
-  brainmatch: { name: "Brain Match", howTo: "Flip two cards at a time and find all 8 pairs, fast and with few misses." },
-  pixelsprint: { name: "Pixel Sprint", howTo: "Tap, Space or ↑ to jump; tap again in the air to jump higher. Jump low birds, stay under high ones. The world changes color as you go." },
-  reflextester: { name: "Reflex Tester", howTo: "Tap the moment the box turns green. Five rounds; your average counts." },
-};
+// How to play each one is games.{id}.howTo.
+const GAMES: Record<string, { name: string }> = Object.fromEntries(GAME_LIST.map((g) => [g.id, { name: g.name }]));
 
 export default function SingleGamePage(props: { params: Promise<{ id: string }> }) {
   const params = use(props.params);
@@ -85,7 +81,7 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
     session.current = httpsCallable<{ gameId: string }, { sessionToken: string }>(functions, "startGame")({ gameId: params.id })
       .then((res) => res.data.sessionToken)
       .catch((e) => {
-        toast.error(errorText(e, "Couldn't start a scored game. This run won't count."));
+        toast.error(errorText(e, t("games.startFailed")));
         return null;
       });
   }, [params.id]);
@@ -120,7 +116,7 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
       await loadLeaderboard();
     } catch (e) {
       setSaving("failed");
-      toast.error(errorText(e, "Your score couldn't be saved. Try again."));
+      toast.error(errorText(e, t("games.saveFailed")));
     }
   }, [user, params.id, loadLeaderboard]);
 
@@ -142,14 +138,14 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
   if (!game) {
     return (
       <PageMessage>
-        That game doesn&apos;t exist. <Link href="/minigames" className="font-semibold text-primary hover:underline">See all games</Link>
+        {t("games.missing")} <Link href="/minigames" className="font-semibold text-primary hover:underline">{t("games.seeAll")}</Link>
       </PageMessage>
     );
   }
 
   const shareScore = () => {
-    navigator.clipboard.writeText(`I scored ${formatGameScore(params.id, score)} in ${game.name} on SUper. Can you beat it?`);
-    toast.success("Copied. Paste it anywhere to challenge your friends.");
+    navigator.clipboard.writeText(t("games.shareText", { score: formatGameScore(params.id, score), game: game.name }));
+    toast.success(t("games.shareCopied"));
   };
 
   const leaderboard = boards ? boards[view] : null;
@@ -160,15 +156,15 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col space-y-4">
-      <BackLink href="/minigames" label="Games" />
+      <BackLink href="/minigames" label={t("nav.games")} />
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
         <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>{game.name}</h1>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <Trophy className="size-4 text-primary" />
           {bestScore > 0
-            ? <>Your best <span className="font-brand font-bold text-foreground tabular-nums">{formatGameScore(params.id, bestScore)}</span></>
-            : "Not played yet"}
-          {weekBest > 0 && <span>· This week <span className="font-semibold text-foreground tabular-nums">{formatGameScore(params.id, weekBest)}</span>, #{myWeekRank + 1}</span>}
+            ? tRich("games.yourBest", { score: formatGameScore(params.id, bestScore), b: (chunks: React.ReactNode) => <span className="font-brand font-bold text-foreground tabular-nums">{chunks}</span> })
+            : t("games.notPlayed")}
+          {weekBest > 0 && <span>· {tRich("games.thisWeekRank", { score: formatGameScore(params.id, weekBest), rank: myWeekRank + 1, b: (chunks: React.ReactNode) => <span className="font-semibold text-foreground tabular-nums">{chunks}</span> })}</span>}
         </p>
       </div>
 
@@ -177,12 +173,12 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
           <div className="relative flex flex-1 flex-col items-center justify-center p-5 md:p-8">
             {phase === "ready" && (
               <div className="max-w-sm text-center">
-                <h2 className="font-brand text-2xl font-bold tracking-tight">Ready?</h2>
-                <p className="mt-2 mb-6 text-muted-foreground">{game.howTo}</p>
+                <h2 className="font-brand text-2xl font-bold tracking-tight">{t("games.ready")}</h2>
+                <p className="mt-2 mb-6 text-muted-foreground">{t(`games.${params.id}.howTo`)}</p>
                 <Button size="lg" onClick={start} className="px-10" autoFocus>
-                  <Play data-icon="inline-start" /> Play
+                  <Play data-icon="inline-start" /> {t("games.play")}
                 </Button>
-                <p className="mt-3 text-xs text-muted-foreground">or press Space</p>
+                <p className="mt-3 text-xs text-muted-foreground">{t("games.orSpace")}</p>
               </div>
             )}
 
@@ -202,19 +198,19 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
                 <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground">
                   <Trophy className="size-7" />
                 </div>
-                <h2 className="text-lg font-bold">{isNewBest ? "New best" : result === "week" ? "Best this week" : "Game over"}</h2>
+                <h2 className="text-lg font-bold">{isNewBest ? t("games.newBest") : result === "week" ? t("games.bestThisWeek") : t("games.gameOver")}</h2>
                 <p className={`mt-1 font-brand text-5xl font-bold tracking-tight tabular-nums ${result !== "none" ? "text-primary" : ""}`}>{formatGameScore(params.id, score)}</p>
                 <p className="mt-1 mb-6 min-h-5 text-sm text-muted-foreground">
-                  {saving === "saving" ? "Saving your score…"
-                    : saving === "failed" ? "This score wasn't saved."
-                    : result === "allTime" ? (myRank >= 0 ? `You're #${myRank + 1} of all time${myWeekRank >= 0 ? ` and #${myWeekRank + 1} this week` : ""}.` : "Saved to your profile.")
-                    : result === "week" ? (myWeekRank >= 0 ? `You're #${myWeekRank + 1} this week.` : "Your best run this week.")
+                  {saving === "saving" ? t("games.saving")
+                    : saving === "failed" ? t("games.notSaved")
+                    : result === "allTime" ? (myRank >= 0 ? (myWeekRank >= 0 ? t("games.rankBoth", { all: myRank + 1, week: myWeekRank + 1 }) : t("games.rankAll", { all: myRank + 1 })) : t("games.savedToProfile"))
+                    : result === "week" ? (myWeekRank >= 0 ? t("games.rankWeek", { week: myWeekRank + 1 }) : t("games.weekBestRun"))
                     : bestScore > 0 && score !== bestScore && !isBetterScore(params.id, score, bestScore) ? scoreGap(params.id, score, bestScore) : ""}
                 </p>
                 <div className="flex flex-col justify-center gap-3 sm:flex-row">
-                  <Button size="lg" onClick={start} autoFocus>Play again</Button>
+                  <Button size="lg" onClick={start} autoFocus>{t("games.playAgain")}</Button>
                   <Button size="lg" onClick={shareScore} variant="outline">
-                    <Share2 data-icon="inline-start" /> Share score
+                    <Share2 data-icon="inline-start" /> {t("games.shareScore")}
                   </Button>
                 </div>
               </div>
@@ -224,24 +220,24 @@ export default function SingleGamePage(props: { params: Promise<{ id: string }> 
 
         <aside className="w-full shrink-0 lg:w-80">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="text-lg font-bold tracking-tight">Leaderboard</h2>
-            <Segmented value={view} onChange={setView} options={[{ value: "week", label: "This week" }, { value: "all", label: "All time" }]} />
+            <h2 className="text-lg font-bold tracking-tight">{t("games.leaderboard")}</h2>
+            <Segmented value={view} onChange={setView} options={[{ value: "week", label: t("games.thisWeek") }, { value: "all", label: t("games.allTime") }]} />
           </div>
           <p className="-mt-1 mb-3 text-xs text-muted-foreground">
-            {view === "week" ? "Best run since Monday. Starts over every Monday." : "Everyone's best ever. Top 50."}
+            {view === "week" ? t("games.weekHint") : t("games.allHint")}
           </p>
           <div className="max-h-[520px] overflow-y-auto">
             {leaderboard === null ? (
               <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-10 animate-pulse rounded-xl bg-secondary" />)}</div>
             ) : leaderboard.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{view === "week" ? "No scores this week yet. Play to take the top spot." : "No scores yet. Be the first."}</p>
+              <p className="text-sm text-muted-foreground">{view === "week" ? t("games.weekEmpty") : t("games.allEmpty")}</p>
             ) : (
               <LeaderboardList gameId={params.id} rows={leaderboard} me={user?.uid} />
             )}
           </div>
           {user && view === "all" && leaderboard && myRank < 0 && bestScore > 0 && (
             <div className="mt-3 flex items-center gap-3 rounded-xl bg-secondary px-3 py-2.5 text-sm">
-              <span className="flex-1 font-semibold">Your best (not in the top 50 yet)</span>
+              <span className="flex-1 font-semibold">{t("games.notInTop")}</span>
               <span className="font-brand font-bold text-primary tabular-nums">{formatGameScore(params.id, bestScore)}</span>
             </div>
           )}

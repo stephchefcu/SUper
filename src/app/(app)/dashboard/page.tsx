@@ -14,7 +14,8 @@ import { useState, useEffect } from "react";
 import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query, Timestamp, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { QRCodeSVG } from "qrcode.react";
-import { GAMES, formatGameScore, type LeaderboardEntry } from "@/lib/games";
+import { GAMES, type LeaderboardEntry } from "@/lib/games";
+import { formatGameScore } from "@/lib/game-text";
 import { useTranslations } from "next-intl";
 import { intlLocale } from "@/i18n/translate";
 
