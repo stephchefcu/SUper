@@ -18,6 +18,7 @@ import { GAMES, type LeaderboardEntry } from "@/lib/games";
 import { formatGameScore } from "@/lib/game-text";
 import { useTranslations } from "next-intl";
 import { intlLocale } from "@/i18n/translate";
+import { notificationText } from "@/lib/server-text";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
@@ -176,7 +177,7 @@ export default function DashboardPage() {
                   <li key={n.id}>
                     <Link href={n.linkUrl || "#"} className="group flex items-start gap-3 py-3 first:pt-0">
                       <span className={`mt-2 size-2 shrink-0 rounded-full ${n.isRead ? "bg-border" : "bg-primary"}`} />
-                      <span className="min-w-0 flex-1 text-sm text-foreground/85 group-hover:text-foreground">{n.message}</span>
+                      <span className="min-w-0 flex-1 text-sm text-foreground/85 group-hover:text-foreground">{notificationText(n)}</span>
                       <time className="shrink-0 text-xs text-muted-foreground">{timeAgo(n.createdAt?.toDate?.())}</time>
                     </Link>
                   </li>

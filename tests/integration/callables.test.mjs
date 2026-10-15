@@ -739,6 +739,9 @@ describe("rate limiting (Security: Platform-Wide Rate Limiting)", () => {
     const blocked = await call("joinEvent", { eventId: events[3] }, { token });
     assert.equal(blocked.error?.status, "RESOURCE_EXHAUSTED");
     assert.match(blocked.error.message, /too fast\. Try again in \d+ seconds/);
+    // The app shows it in the student's language from the key and values.
+    assert.equal(blocked.error.details?.messageKey, "tooFastSeconds");
+    assert.ok(blocked.error.details?.messageParams?.n > 0);
     assert.equal((await eventDoc(events[3])).registeredCount, 0, "the blocked call wrote nothing");
 
     const limits = (await db.doc(`users/${s}/private/rateLimits`).get()).data();
@@ -1211,6 +1214,8 @@ describe("@mentions (Flow: @Mentions Resolution & Notifications)", () => {
     assert.ok(approved.data, JSON.stringify(approved.error));
     const [mention] = await notificationsOf(fan, "Mention");
     assert.equal(mention.message, `@${author} mentioned you in a post`);
+    assert.equal(mention.messageKey, "mentionPost");
+    assert.deepEqual(mention.messageParams, { username: author });
     assert.equal(mention.linkUrl, `/community?post=${res.data.postId}`);
     assert.equal((await notificationsOf(quiet, "Mention")).length, 0, "mentions turned off (trailing dot trimmed)");
     assert.equal((await notificationsOf(gone, "Mention")).length, 0, "suspended users are skipped");
@@ -1414,6 +1419,7 @@ describe("comment notifications", () => {
     const firstId = await comment(firstToken, { content: "Nice one" });
     let [n] = await notificationsOf(author, "Comment");
     assert.equal(n.message, `@${first} commented on your post`);
+    assert.equal(n.messageKey, "commentOnPost");
     assert.equal(n.linkUrl, `/community?post=${postId}#comment-${firstId}`);
     await db.doc(`notifications/comment_${postId}_${author}`).update({ isRead: true });
 

@@ -45,3 +45,6 @@ export function tRich(key: string, values?: Record<string, any>): React.ReactNod
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (active as any).rich(key, values);
 }
+
+/** Is there an English message at this path (a key the app knows, not one from a newer server)? */
+export const hasMessage = (path: string) => typeof english(path) === "string";

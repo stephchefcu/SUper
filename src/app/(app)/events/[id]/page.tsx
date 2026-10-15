@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { RateEventCard } from "@/components/rate-event";
 import { MediaCarousel } from "@/components/media-carousel";
 import { intlLocale, t } from "@/i18n/translate";
+import { serverText } from "@/lib/server-text";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -572,7 +573,7 @@ function QrScannerView({
           : "";
         report({ success: false, message: time ? t("eventPage.alreadyAt", { name: response.name || "", time }) : t("eventPage.already", { name: response.name || "" }) });
       } else {
-        report({ success: false, message: response.message || t("eventPage.invalidTicket") });
+        report({ success: false, message: serverText("errors", response) || t("eventPage.invalidTicket") });
       }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {

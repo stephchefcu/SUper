@@ -61,7 +61,7 @@ export async function call(name, data, { token, appCheck = true } = {}) {
     method: "POST", headers, body: JSON.stringify({ data }),
   });
   const body = await res.json().catch(() => ({}));
-  if (body.error) return { error: { status: body.error.status, message: body.error.message } };
+  if (body.error) return { error: { status: body.error.status, message: body.error.message, details: body.error.details } };
   return { data: body.result };
 }
 

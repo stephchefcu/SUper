@@ -10,6 +10,7 @@ import { collection, query, where, orderBy, limit, onSnapshot, doc, updateDoc, w
 import { useRouter } from "next/navigation";
 import { timeAgo } from "@/lib/time";
 import { t } from "@/i18n/translate";
+import { notificationText } from "@/lib/server-text";
 
 // How long ago, in the app's language ("3h", "Hozir", "2 д").
 function formatTimeAgo(date: { toDate(): Date } | Date | string | number | null | undefined) {
@@ -99,7 +100,7 @@ export function NotificationsDropdown() {
               >
                 <span className={`mt-1.5 size-2 shrink-0 rounded-full ${n.isRead ? "bg-border" : "bg-primary"}`} />
                 <div>
-                  <p className={`text-sm ${n.isRead ? "text-foreground/80" : "font-medium"}`}>{n.message}</p>
+                  <p className={`text-sm ${n.isRead ? "text-foreground/80" : "font-medium"}`}>{notificationText(n)}</p>
                   <p className={`mt-0.5 text-xs ${!n.isRead ? 'font-semibold text-primary' : 'text-muted-foreground'}`}>
                     {formatTimeAgo(n.createdAt)}
                   </p>
