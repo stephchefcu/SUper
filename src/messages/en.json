@@ -971,7 +971,10 @@
     "up": "Upvote",
     "removeUp": "Remove upvote",
     "down": "Downvote",
-    "removeDown": "Remove downvote"
+    "removeDown": "Remove downvote",
+    "like": "Like",
+    "unlike": "Remove like",
+    "likes": "{count, plural, one {# like} other {# likes}}"
   },
   "profile": {
     "open": "Open to projects",

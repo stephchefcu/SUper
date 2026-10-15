@@ -49,6 +49,9 @@ export default function EventsPage() {
   // eventId -> attendee status (Registered / Waitlisted / CheckedIn)
   const [myEventIds, setMyEventIds] = useState<Map<string, string>>(new Map());
   const [waitlistPositions, setWaitlistPositions] = useState<Record<string, number>>({});
+  // Your tickets decide which event is featured (never one you already have), so the list waits for
+  // them: picking first and correcting later made the big ruby card jump to another event.
+  const [ticketsKnown, setTicketsKnown] = useState(false);
   const [category, setCategory] = useState("");
   const [tab, setTab] = useState("all");
   const { settings } = useSettings();
@@ -99,15 +102,16 @@ export default function EventsPage() {
 
   useEffect(() => {
     async function fetchMyTickets() {
-      if (!user?.uid) return;
+      if (!user?.uid) return setTicketsKnown(true);
       const q = query(collectionGroup(db, 'attendees'), where('userId', '==', user.uid));
-      const snap = await getDocs(q);
+      const snap = await getDocs(q).catch(() => null);
       const eventStatusMap = new Map<string, string>();
-      snap.docs.forEach(d => {
+      snap?.docs.forEach(d => {
         const eventId = d.ref.parent.parent?.id;
         if (eventId) eventStatusMap.set(eventId, d.data().status);
       });
       setMyEventIds(eventStatusMap);
+      setTicketsKnown(true);
       const waitlisted = [...eventStatusMap].filter(([, status]) => status === "Waitlisted").map(([id]) => id);
       setWaitlistPositions(await getWaitlistPositions(waitlisted).catch(() => ({})));
     }
@@ -130,11 +134,16 @@ export default function EventsPage() {
   };
 
   const ofCategory = (list: EventDoc[]) => list.filter(e => !category || String(e.category || "").toLowerCase() === category.toLowerCase());
+  // Events saved before events had a country can't be found by country, so they're shown under every
+  // country (but not once a city is picked); online ones are already in onlineEvents.
+  const unplaced = (events || []).filter(e => e.locationType !== "Virtual" && !e.country);
   const placed: EventDoc[] | null = !place ? events
     : place === ONLINE ? onlineEvents
-    : countryEvents && onlineEvents ? [...countryEvents.filter(e => !city || e.city === city), ...onlineEvents].sort(byStart)
-    : null;
-  const shown = tab === "tickets" ? events : placed;
+    : countryEvents && onlineEvents && events
+      ? [...new Map([...countryEvents.filter(e => !city || e.city === city), ...(city ? [] : unplaced), ...onlineEvents]
+          .map(e => [e.id, e])).values()].sort(byStart) // each event once
+      : null;
+  const shown = !ticketsKnown ? null : tab === "tickets" ? events : placed;
   const filtered = ofCategory(placed || []);
   const tickets = ofCategory(events || []).filter(e => myEventIds.has(e.id));
   // The cities with events in the picked country (and a remembered one, so it stays selectable).

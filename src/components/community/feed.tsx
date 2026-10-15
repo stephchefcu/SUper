@@ -30,6 +30,7 @@ import { errorText } from "@/lib/errors";
 import { postTypeName, postHref, COMMUNITY_SECTIONS, COMMUNITY_TYPES } from "@/lib/post-types";
 import { useRouter, useSearchParams } from "next/navigation";
 import { t } from "@/i18n/translate";
+import { LikeButton } from "@/components/vote-control";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface PostData { id: string; [key: string]: any }
@@ -219,7 +220,7 @@ export function CommunityFeed() {
 }
 
 // Subcomponents
-// Community has no votes: posts get comments, "Looking for" gets applications.
+// Community posts get likes (no dislikes) and comments; "Looking for" gets applications.
 function FeedPost({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   if (post.postType === "Moment") return <MomentCard post={post} onFlag={onFlag} />;
   if (post.postType === "Collab") return <CollabCard post={post} onFlag={onFlag} />;
@@ -597,6 +598,7 @@ function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: bo
 function PostActions({ post }: { post: PostData }) {
   return (
     <div className="-ml-2 flex items-center gap-1">
+      <LikeButton post={post} />
       <SinglePostModal post={post}>
         <Button variant="ghost" size="sm" aria-label={t("community.comments")} className="text-muted-foreground hover:text-foreground">
           <MessageSquare data-icon="inline-start" /> {post.commentCount ? post.commentCount : t("community.comment")}

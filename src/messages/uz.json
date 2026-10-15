@@ -971,7 +971,10 @@
     "up": "Yoqdi",
     "removeUp": "“Yoqdi”ni olib tashlash",
     "down": "Yoqmadi",
-    "removeDown": "“Yoqmadi”ni olib tashlash"
+    "removeDown": "“Yoqmadi”ni olib tashlash",
+    "like": "Yoqtirish",
+    "unlike": "Yoqtirishni olib tashlash",
+    "likes": "{count, plural, other {# ta yoqtirish}}"
   },
   "profile": {
     "open": "Loyihalarga ochiq",
