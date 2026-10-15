@@ -7,7 +7,8 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
 import { CoverArt } from "@/components/event-card";
-import { GAMES, formatGameScore, type LeaderboardEntry } from "@/lib/games";
+import { GAMES, type LeaderboardEntry } from "@/lib/games";
+import { formatGameScore } from "@/lib/game-text";
 import { t, tRich } from "@/i18n/translate";
 
 export default function GamesHubPage() {

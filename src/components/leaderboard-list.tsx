@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PersonAvatar } from "@/components/person-avatar";
-import { formatGameScore, type LeaderboardEntry } from "@/lib/games";
+import { type LeaderboardEntry } from "@/lib/games";
+import { formatGameScore } from "@/lib/game-text";
 import { t } from "@/i18n/translate";
 
 // A game's top players: rank, avatar, handle and score; your own row in solid ruby.

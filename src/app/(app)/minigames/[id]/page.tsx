@@ -15,7 +15,8 @@ import { db, functions } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { errorText } from "@/lib/errors";
-import { GAMES as GAME_LIST, formatGameScore, isBetterScore, scoreGap, tashkentWeekKey, type LeaderboardEntry } from "@/lib/games";
+import { GAMES as GAME_LIST, isBetterScore, tashkentWeekKey, type LeaderboardEntry } from "@/lib/games";
+import { formatGameScore, scoreGap } from "@/lib/game-text";
 import { Segmented } from "@/components/segmented";
 import { t, tRich } from "@/i18n/translate";
 
