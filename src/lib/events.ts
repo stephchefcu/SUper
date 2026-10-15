@@ -16,6 +16,8 @@ export async function leaveEvent(userId: string, eventId: string) {
 export interface CheckInResponse {
   result: 'checkedIn' | 'duplicate' | 'invalid';
   message?: string;
+  messageKey?: string;
+  messageParams?: Record<string, string | number>;
   checkedInAt?: number | null;
   name?: string;
   avatarUrl?: string | null;

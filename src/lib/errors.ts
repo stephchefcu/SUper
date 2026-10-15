@@ -1,4 +1,5 @@
 import { t } from "@/i18n/translate";
+import { serverText } from "@/lib/server-text";
 
 // Our own wording for a failed action, in the student's language. Messages we raise on the server (HttpsError with a sentence)
 // are shown as they are; Firebase's own codes and texts ("internal", "Firebase: Error (auth/...)",
@@ -31,6 +32,12 @@ export function errorText(e: unknown, fallback = t("errors.generic")): string {
   const message = typeof err.message === "string" ? err.message.trim().replace(/\s*\[\d+\]$/, "") : "";
 
   if (code.startsWith("auth/")) return byCode(code) || fallback;
+  // Our refusals carry their key (userError on the server): shown in the student's language.
+  const details = (e as { details?: { messageKey?: unknown; messageParams?: unknown } } | null)?.details;
+  if (details && typeof details.messageKey === "string") {
+    const text = serverText("errors", details);
+    if (text) return text;
+  }
   // A server sentence (our HttpsError) is more useful than any generic text.
   const isRawCode = !message || message.toLowerCase().replace(/[\s_]/g, "-") === code || /^firebase:|^internal\b|^missing or insufficient permissions/i.test(message);
   if (code === "internal" || code === "unknown") return fallback;

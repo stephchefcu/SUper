@@ -6,10 +6,41 @@ import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
 import * as crypto from 'crypto';
 import { WORDSPRINT_ANSWERS, WORDSPRINT_GUESSES } from './wordsprint-words';
+import SERVER_TEXT from './server-text.json';
 import type * as SentryNode from '@sentry/node';
 
 initializeApp();
 const db = getFirestore();
+
+// ---- Server texts in the student's language ----
+// What students read from the server (refusals, check-in answers, notifications) is written in
+// English from server-text.json and also carries its key and values, so the app shows it in the
+// student's language (server.* in src/messages). tests/messages.test.mjs keeps the two in step.
+type TextValues = Record<string, string | number>;
+type ServerErrorKey = keyof typeof SERVER_TEXT.errors;
+type NotificationKey = keyof typeof SERVER_TEXT.notifications;
+type NoteText = { message: string; messageKey?: string; messageParams?: TextValues };
+
+const fillText = (text: string, values: TextValues) =>
+  text.replace(/\{(\w+)\}/g, (whole, name) => (name in values ? String(values[name]) : whole));
+// Values are stored with the text: Firestore refuses undefined, so a missing one is left out.
+const present = (values: TextValues): TextValues =>
+  Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined && v !== null));
+
+/** A refusal the student sees, e.g. throw userError('failed-precondition', 'postClosed'). */
+function userError(code: functions.https.FunctionsErrorCode, key: ServerErrorKey, values: TextValues = {}, details: Record<string, unknown> = {}) {
+  return new functions.https.HttpsError(code, fillText(SERVER_TEXT.errors[key], values), { ...details, messageKey: key, messageParams: present(values) });
+}
+
+/** A sentence returned (not thrown) to the app, e.g. a check-in answer. */
+function serverMessage(key: ServerErrorKey, values: TextValues = {}) {
+  return { message: fillText(SERVER_TEXT.errors[key], values), messageKey: key, messageParams: present(values) };
+}
+
+/** A notification's text: the English sentence plus its key and values. */
+function noteText(key: NotificationKey, values: TextValues = {}): NoteText {
+  return { message: fillText(SERVER_TEXT.notifications[key], values), messageKey: key, messageParams: present(values) };
+}
 
 // ---- Monitoring & Observability, 1. Error Tracking (Cloud Functions) ----
 // Every callable and trigger handler is wrapped in reported(): unexpected crashes go to Sentry, tagged
@@ -99,10 +130,12 @@ const RATE_LIMITS = {
 };
 type RateLimitAction = keyof typeof RATE_LIMITS;
 
-function formatWait(seconds: number) {
-  if (seconds < 90) return `${seconds} seconds`;
-  if (seconds < 90 * 60) return `${Math.ceil(seconds / 60)} minutes`;
-  return `${Math.ceil(seconds / 3600)} hours`;
+// "Try again in 40 seconds / 3 minutes / 2 hours" (rounded up), with the wait for the app.
+function waitError(retryAfterSeconds: number) {
+  const [key, n] = retryAfterSeconds < 90 ? ['tooFastSeconds', retryAfterSeconds] as const
+    : retryAfterSeconds < 90 * 60 ? ['tooFastMinutes', Math.ceil(retryAfterSeconds / 60)] as const
+    : ['tooFastHours', Math.ceil(retryAfterSeconds / 3600)] as const;
+  return userError('resource-exhausted', key, { n }, { retryAfterSeconds });
 }
 
 async function enforceRateLimit(uid: string, action: RateLimitAction) {
@@ -116,8 +149,7 @@ async function enforceRateLimit(uid: string, action: RateLimitAction) {
     const count: number = inWindow ? (entry?.count ?? 0) : 0;
     if (count >= max) {
       const retryAfterSeconds = Math.max(1, Math.ceil((windowStartMs + windowMs - now) / 1000));
-      throw new functions.https.HttpsError('resource-exhausted',
-        `You're doing that too fast. Try again in ${formatWait(retryAfterSeconds)}.`, { retryAfterSeconds });
+      throw waitError(retryAfterSeconds);
     }
     t.set(ref, {
       [action]: { count: count + 1, windowStart: inWindow ? entry.windowStart : Timestamp.fromMillis(now) },
@@ -136,22 +168,22 @@ export const joinEvent = functions.https.onCall(reported('joinEvent', async (dat
   return await db.runTransaction(async (t) => {
     const eventDoc = await t.get(eventRef);
     if (!eventDoc.exists) {
-      throw new functions.https.HttpsError('not-found', 'Event does not exist.');
+      throw userError('not-found', 'eventMissing');
     }
     // The stored status can lag the 15-minute scheduler, so the phase comes from the timestamps.
     const event = eventDoc.data() || {};
     if (event.approvalStatus !== 'Approved' || event.status === 'Cancelled' || event.status === 'Completed') {
-      throw new functions.https.HttpsError('failed-precondition', 'This event is not open for registration.');
+      throw userError('failed-precondition', 'registrationClosed');
     }
     if ((event.startDateTime?.toMillis?.() ?? 0) <= Date.now()) {
-      throw new functions.https.HttpsError('failed-precondition', 'This event has already started.');
+      throw userError('failed-precondition', 'eventStarted');
     }
 
     const attendeeDoc = await t.get(attendeeRef);
     if (attendeeDoc.exists) {
       const status = attendeeDoc.data()?.status;
-      if (status === 'Waitlisted') throw new functions.https.HttpsError('already-exists', 'Already on waitlist.');
-      throw new functions.https.HttpsError('already-exists', 'Already registered.');
+      if (status === 'Waitlisted') throw userError('already-exists', 'alreadyWaitlisted');
+      throw userError('already-exists', 'alreadyRegistered');
     }
 
     const eventData = eventDoc.data() || {};
@@ -195,9 +227,9 @@ export const leaveEvent = functions.https.onCall(reported('leaveEvent', async (d
   // Only before the event: once it has started (or was cancelled) a spot freed now would go to
   // someone on the waitlist too late to use it, and the attendance record must stay.
   const event = (await db.collection('events').doc(eventId).get()).data();
-  if (!event) throw new functions.https.HttpsError('not-found', 'Event does not exist.');
+  if (!event) throw userError('not-found', 'eventMissing');
   if (event.status === 'Cancelled' || (event.startDateTime?.toMillis?.() ?? 0) <= Date.now()) {
-    throw new functions.https.HttpsError('failed-precondition', 'This event has already started, so the registration stays.');
+    throw userError('failed-precondition', 'leaveAfterStart');
   }
 
   await removeAttendee(eventId, uid);
@@ -275,7 +307,7 @@ export const getEventInsights = functions.runWith(INSIGHTS_RUNTIME).https.onCall
   const eventId = requireString(data?.eventId, 'eventId', 128);
   const eventRef = db.collection('events').doc(eventId);
   const [eventSnap, uid] = await Promise.all([eventRef.get(), requireActiveCaller(context)]);
-  if (!eventSnap.exists) throw new functions.https.HttpsError('not-found', 'Event not found.');
+  if (!eventSnap.exists) throw userError('not-found', 'eventNotFound');
   const event = eventSnap.data() || {};
   await requireInsightsAccess(event.projectId, uid, context);
 
@@ -373,7 +405,7 @@ export const getEventInsights = functions.runWith(INSIGHTS_RUNTIME).https.onCall
 export const getProjectInsights = functions.runWith(INSIGHTS_RUNTIME).https.onCall(reported('getProjectInsights', async (data, context) => {
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const [projectSnap, uid] = await Promise.all([db.collection('projects').doc(projectId).get(), requireActiveCaller(context)]);
-  if (!projectSnap.exists) throw new functions.https.HttpsError('not-found', 'Project not found.');
+  if (!projectSnap.exists) throw userError('not-found', 'projectNotFound');
   await requireInsightsAccess(projectId, uid, context);
   const project = projectSnap.data() || {};
 
@@ -469,32 +501,32 @@ export const rateEvent = functions.https.onCall(reported('rateEvent', async (dat
   const eventId = requireString(data?.eventId, 'eventId', 128);
   const score = data?.score;
   if (!Number.isInteger(score) || score < 1 || score > 5) {
-    throw new functions.https.HttpsError('invalid-argument', 'Pick from 1 to 5 stars.');
+    throw userError('invalid-argument', 'pickStars');
   }
   const comment = requireString(data?.comment, 'comment', 500, false).trim();
 
   const eventRef = db.collection('events').doc(eventId);
   const [eventSnap, attendeeSnap] = await Promise.all([eventRef.get(), eventRef.collection('attendees').doc(uid).get()]);
-  if (!eventSnap.exists) throw new functions.https.HttpsError('not-found', 'Event not found.');
+  if (!eventSnap.exists) throw userError('not-found', 'eventNotFound');
   const event = eventSnap.data() || {};
   if (attendeeSnap.data()?.status !== 'CheckedIn') {
-    throw new functions.https.HttpsError('permission-denied', 'Only people checked in at the event can rate it.');
+    throw userError('permission-denied', 'rateCheckedInOnly');
   }
   const endMs = millis(event.endDateTime) ?? 0;
   const now = Date.now();
   if (event.status === 'Cancelled' || now < endMs) {
-    throw new functions.https.HttpsError('failed-precondition', 'You can rate the event once it has ended.');
+    throw userError('failed-precondition', 'rateAfterEnd');
   }
   if (now > endMs + RATING_WINDOW_MS) {
-    throw new functions.https.HttpsError('failed-precondition', 'Ratings close 7 days after the event.');
+    throw userError('failed-precondition', 'ratingsClosed');
   }
 
   const ref = eventRef.collection('ratings').doc(uid);
-  if ((await ref.get()).exists) throw new functions.https.HttpsError('already-exists', "You've already rated this event.");
+  if ((await ref.get()).exists) throw userError('already-exists', 'alreadyRated');
   const screening: ScreeningResult = comment ? await screenText([comment], { onBorderline: 'quarantine' }) : { quarantine: false };
   const profile = (await db.collection('users').doc(uid).get()).data() || {};
   await db.runTransaction(async (t) => {
-    if ((await t.get(ref)).exists) throw new functions.https.HttpsError('already-exists', "You've already rated this event.");
+    if ((await t.get(ref)).exists) throw userError('already-exists', 'alreadyRated');
     t.set(ref, {
       userId: uid,
       authorName: profile.fullName || profile.username || 'Student', // for admins only
@@ -518,11 +550,11 @@ export const reportEventRating = functions.https.onCall(reported('reportEventRat
   const eventId = requireString(data?.eventId, 'eventId', 128);
   const publicId = requireString(data?.ratingId, 'ratingId', 64);
   const event = (await db.collection('events').doc(eventId).get()).data();
-  if (!event) throw new functions.https.HttpsError('not-found', 'Event not found.');
+  if (!event) throw userError('not-found', 'eventNotFound');
   const uid = await requireLeaderOrAdmin(event.projectId, context);
   await enforceRateLimit(uid, 'report');
   const match = await db.collection(`events/${eventId}/ratings`).where('publicId', '==', publicId).limit(1).get();
-  if (match.empty) throw new functions.https.HttpsError('not-found', 'That comment no longer exists.');
+  if (match.empty) throw userError('not-found', 'commentGone');
   await match.docs[0].ref.update({ flagCount: FieldValue.increment(1), reportedBy: uid, reportedAt: FieldValue.serverTimestamp() });
   return { success: true };
 }));
@@ -553,12 +585,12 @@ async function removeAttendee(eventId: string, uid: string) {
   await db.runTransaction(async (t) => {
     const eventDoc = await t.get(eventRef);
     if (!eventDoc.exists) {
-      throw new functions.https.HttpsError('not-found', 'Event does not exist.');
+      throw userError('not-found', 'eventMissing');
     }
 
     const attendeeDoc = await t.get(attendeeRef);
     if (!attendeeDoc.exists) {
-      throw new functions.https.HttpsError('not-found', 'Not registered or on waitlist.');
+      throw userError('not-found', 'notRegistered');
     }
 
     const eventData = eventDoc.data() || {};
@@ -602,7 +634,7 @@ async function removeAttendee(eventId: string, uid: string) {
           receiverId: promotedWaitlistId,
           senderId: eventData.projectId || 'system',
           type: 'WaitlistPromoted',
-          message: `A spot opened up: you're now registered for "${eventData.title}"!`,
+          ...noteText('waitlistPromoted', { title: eventData.title }),
           linkUrl: `/events/${eventId}`,
         }));
       } else {
@@ -701,7 +733,7 @@ async function getGameLimits(gameId: string): Promise<GameLimits> {
 
 function requireGameId(value: unknown): string {
   const gameId = requireString(value, 'gameId', 40);
-  if (!GAME_LIMITS[gameId]) throw new functions.https.HttpsError('invalid-argument', 'Unknown game.');
+  if (!GAME_LIMITS[gameId]) throw userError('invalid-argument', 'unknownGame');
   return gameId;
 }
 
@@ -747,11 +779,11 @@ export const submitGameScore = functions.https.onCall(reported('submitGameScore'
   }
   const score = data?.score;
   if (!Number.isInteger(score) || score < 0) {
-    throw new functions.https.HttpsError('invalid-argument', 'Invalid score.');
+    throw userError('invalid-argument', 'invalidScore');
   }
   const jti = data?.jwt;
   if (typeof jti !== 'string' || !jti || jti.length > 128) {
-    throw new functions.https.HttpsError('permission-denied', 'Invalid session.');
+    throw userError('permission-denied', 'gameSessionInvalid');
   }
   const limits = await getGameLimits(gameId);
   const sessionRef = db.collection('gameSessions').doc(`${uid}_${gameId}`);
@@ -762,7 +794,7 @@ export const submitGameScore = functions.https.onCall(reported('submitGameScore'
     const session = (await t.get(sessionRef)).data();
     // The session doc is keyed by the caller's uid, so another student's token never matches.
     if (!session || session.jti !== jti || session.status !== 'active') {
-      throw new functions.https.HttpsError('permission-denied', 'Invalid or already used session.');
+      throw userError('permission-denied', 'gameSessionUsed');
     }
     const elapsedSec = (Date.now() - session.startTime.toMillis()) / 1000;
     const reason = elapsedSec * 1000 > GAME_SESSION_MAX_AGE_MS
@@ -779,7 +811,7 @@ export const submitGameScore = functions.https.onCall(reported('submitGameScore'
   });
   if (rejection) {
     console.warn(`Anti-cheat rejected ${gameId} score ${score} from ${uid}: ${rejection}`);
-    throw new functions.https.HttpsError('permission-denied', 'Score rejected by the anti-cheat check.');
+    throw userError('permission-denied', 'scoreRejected');
   }
 
   // Every finished run counts toward this week's board; the stored bests can be better than this
@@ -948,11 +980,11 @@ export const submitGuess = functions.https.onCall(reported('submitGuess', async 
   const jti = requireString(data?.jwt, 'jwt', 128);
   const guess = requireString(data?.guess, 'guess', 20).toLowerCase();
   if (!new RegExp(`^[a-z]{${WORD_LENGTH}}$`).test(guess)) {
-    throw new functions.https.HttpsError('invalid-argument', `Guesses are ${WORD_LENGTH} letters (a-z).`);
+    throw userError('invalid-argument', 'guessLength', { n: WORD_LENGTH });
   }
   // Only real words, so a guess can't be used to test letters ("aeiou"); this doesn't use up a try.
   if (!WORDSPRINT_GUESSES.has(guess)) {
-    throw new functions.https.HttpsError('invalid-argument', 'Not in the word list.');
+    throw userError('invalid-argument', 'notInWordList');
   }
   const ref = wordSprintRef(uid, mode);
   const userRef = db.collection('users').doc(uid);
@@ -960,7 +992,7 @@ export const submitGuess = functions.https.onCall(reported('submitGuess', async 
   const outcome = await db.runTransaction(async (t) => {
     const session = (await t.get(ref)).data();
     if (!session || session.jti !== jti || session.status !== 'active') {
-      throw new functions.https.HttpsError('permission-denied', 'This game is over. Start a new one.');
+      throw userError('permission-denied', 'gameOver');
     }
     const elapsedSec = (Date.now() - session.startTime.toMillis()) / 1000;
     if (elapsedSec * 1000 > GAME_SESSION_MAX_AGE_MS) {
@@ -992,7 +1024,7 @@ export const submitGuess = functions.https.onCall(reported('submitGuess', async 
     if (stats) t.update(userRef, { wordSprint: stats });
     return { ...updated, stats };
   });
-  if (!outcome) throw new functions.https.HttpsError('failed-precondition', 'This game timed out. Start a new one.');
+  if (!outcome) throw userError('failed-precondition', 'gameTimedOut');
   if (outcome.status === 'completed' && outcome.score > 0) await recordScore(uid, 'wordsprint', outcome.score);
   return { ...wordSprintView(outcome, mode), ...(outcome.stats ? { stats: outcome.stats } : {}) };
 }));
@@ -1029,7 +1061,7 @@ export const updateEventStatuses = functions.pubsub.schedule('every 15 minutes')
       await notifyMany(await projectLeaderIds(event.projectId), {
         senderId: event.projectId,
         type: 'EventReportDue',
-        message: `"${event.title}" has ended. Share a report: photos, highlights and how it went.`,
+        ...noteText('reportDue', { title: event.title }),
         linkUrl: `/events/${d.id}/report`,
       });
     }
@@ -1040,7 +1072,7 @@ export const updateEventStatuses = functions.pubsub.schedule('every 15 minutes')
     await notifyMany(uids.filter((_, i) => prefAllows(accounts[i], 'eventReminders')), {
       senderId: event.projectId || 'system',
       type: 'RateEvent',
-      message: `How was "${event.title}"? Rate it in a few seconds.`,
+      ...noteText('rateEvent', { title: event.title }),
       linkUrl: `/events/${d.id}#rate`,
     });
   }
@@ -1061,13 +1093,13 @@ export const saveEventReport = functions.runWith({ memory: '512MB' }).https.onCa
 
   const eventRef = db.collection('events').doc(eventId);
   const event = (await eventRef.get()).data();
-  if (!event) throw new functions.https.HttpsError('not-found', 'Event not found.');
+  if (!event) throw userError('not-found', 'eventNotFound');
   await requireLeader(event.projectId, uid);
   if (event.approvalStatus !== 'Approved' || event.status === 'Cancelled') {
-    throw new functions.https.HttpsError('failed-precondition', 'Only events that took place can have a report.');
+    throw userError('failed-precondition', 'reportTookPlace');
   }
   if ((millis(event.endDateTime) ?? 0) > Date.now()) {
-    throw new functions.https.HttpsError('failed-precondition', 'You can write the report once the event has ended.');
+    throw userError('failed-precondition', 'reportAfterEnd');
   }
   await screenText([text]);
 
@@ -1169,16 +1201,15 @@ export const claimUsername = functions.https.onCall(reported('claimUsername', as
   // rejected, never silently rewritten (the student must see the exact handle they get).
   const { username } = data;
   if (data?.acceptTerms !== true) {
-    throw new functions.https.HttpsError('invalid-argument', 'Please accept the Terms of Service and Privacy Policy.');
+    throw userError('invalid-argument', 'acceptTerms');
   }
   const cleanUsername = typeof username === 'string' ? username.trim().toLowerCase() : '';
   if (!/^[a-z0-9_.]{3,20}$/.test(cleanUsername) || cleanUsername.startsWith('.') || cleanUsername.endsWith('.')
       || cleanUsername.includes('..')) {
-    throw new functions.https.HttpsError('invalid-argument',
-      'Usernames are 3-20 characters: letters, numbers, underscores and dots (not at the start or end).');
+    throw userError('invalid-argument', 'usernameFormat');
   }
   if (RESERVED_USERNAMES.has(cleanUsername)) {
-    throw new functions.https.HttpsError('invalid-argument', 'This username is reserved.');
+    throw userError('invalid-argument', 'usernameReserved');
   }
   const uid = context.auth.uid;
   const usernameRef = db.collection('usernames').doc(cleanUsername);
@@ -1188,10 +1219,10 @@ export const claimUsername = functions.https.onCall(reported('claimUsername', as
     const [usernameDoc, userDoc, termsDoc] = await Promise.all([t.get(usernameRef), t.get(userRef), t.get(LEGAL_TERMS_REF())]);
     // Usernames are read-only after the claim (@username is a shareable URL).
     if (userDoc.data()?.username) {
-      throw new functions.https.HttpsError('failed-precondition', 'You already have a username.');
+      throw userError('failed-precondition', 'hasUsername');
     }
     if (usernameDoc.exists) {
-      throw new functions.https.HttpsError('already-exists', 'Username is already taken.');
+      throw userError('already-exists', 'usernameTaken');
     }
 
     t.set(usernameRef, {
@@ -1232,12 +1263,12 @@ export const decideCollabApplicant = functions.https.onCall(reported('decideColl
   await db.runTransaction(async (t) => {
     const [postSnap, appSnap, applicantAccount] = await Promise.all([t.get(postRef), t.get(applicantRef), t.get(accountRef(applicantId))]);
     const post = postSnap.data();
-    if (!post || post.postType !== 'Collab') throw new functions.https.HttpsError('not-found', 'Post not found.');
+    if (!post || post.postType !== 'Collab') throw userError('not-found', 'postNotFound');
     if (post.authorId !== uid) {
-      throw new functions.https.HttpsError('permission-denied', 'Only the author can decide applicants.');
+      throw userError('permission-denied', 'authorOnlyDecide');
     }
     if (appSnap.data()?.status !== 'Pending') {
-      throw new functions.https.HttpsError('failed-precondition', 'This application was already decided.');
+      throw userError('failed-precondition', 'alreadyDecided');
     }
     t.update(applicantRef, { status: decision, decidedAt: FieldValue.serverTimestamp() });
 
@@ -1247,14 +1278,14 @@ export const decideCollabApplicant = functions.https.onCall(reported('decideColl
         receiverId: applicantId,
         senderId: uid,
         type: 'CollabAccepted',
-        message: `${author.fullName || 'The author'} accepted your application to their “Looking for” post! Say hi through their profile links.`,
+        ...noteText('collabAccepted', { name: author.fullName || 'The author' }),
         linkUrl: `/profile/${uid}`,
       }
       : {
         receiverId: applicantId,
         senderId: uid,
         type: 'CollabDeclined',
-        message: 'The author has moved forward with other applicants.',
+        ...noteText('collabDeclined'),
       }));
   });
   return { success: true };
@@ -1276,13 +1307,13 @@ export const onEventUpdate = functions.firestore
       || (before.city ?? null) !== (after.city ?? null) || (before.country ?? null) !== (after.country ?? null);
     if (!timeChanged && !placeChanged) return null;
 
-    const what = timeChanged && placeChanged ? 'time and location' : timeChanged ? 'time' : 'location';
+    const what = timeChanged && placeChanged ? 'eventTimePlaceChanged' : timeChanged ? 'eventTimeChanged' : 'eventPlaceChanged';
     const attendees = await change.after.ref.collection('attendees')
       .where('status', 'in', ['Registered', 'Waitlisted']).get();
     await notifyMany(attendees.docs.map((a) => a.id), {
       senderId: after.projectId,
       type: 'EventUpdate',
-      message: `The ${what} of "${after.title}" changed. Check the new details.`,
+      ...noteText(what, { title: after.title }),
       linkUrl: `/events/${context.params.eventId}`,
     });
     return null;
@@ -1299,7 +1330,7 @@ export const onApplicantCreate = functions.firestore
       receiverId: post.authorId,
       senderId: context.params.userId,
       type: 'CollabRequest',
-      message: `Someone applied to your “Looking for” post: "${post.title || 'Untitled'}"`,
+      ...noteText('collabRequest', { title: post.title || 'Untitled' }),
       linkUrl: `/community?post=${context.params.postId}`,
     }));
     return null;
@@ -1492,7 +1523,7 @@ export const recountPostCounters = functions
 // Flow: Event Reminders. 24h and 1h reminders to Registered attendees only (waitlisted students have
 // no ticket yet), skipping anyone whose notificationPrefs.eventReminders is false. The sent timestamp
 // is checked, not the exact window, so a missed run still sends the reminder on the next one.
-async function sendReminder(eventRef: FirebaseFirestore.DocumentReference, event: FirebaseFirestore.DocumentData, message: string) {
+async function sendReminder(eventRef: FirebaseFirestore.DocumentReference, event: FirebaseFirestore.DocumentData, message: NoteText) {
   let last: FirebaseFirestore.QueryDocumentSnapshot | null = null;
   for (;;) {
     let page = eventRef.collection('attendees').where('status', '==', 'Registered').orderBy('__name__').limit(400);
@@ -1503,7 +1534,7 @@ async function sendReminder(eventRef: FirebaseFirestore.DocumentReference, event
     const accounts = await db.getAll(...attendees.docs.map((a) => db.doc(`users/${a.id}/private/account`)));
     const receivers = attendees.docs.map((a) => a.id)
       .filter((_, i) => accounts[i].data()?.notificationPrefs?.eventReminders !== false);
-    await notifyMany(receivers, { senderId: event.projectId || 'system', type: 'EventReminder', message, linkUrl: `/events/${eventRef.id}` });
+    await notifyMany(receivers, { senderId: event.projectId || 'system', type: 'EventReminder', ...message, linkUrl: `/events/${eventRef.id}` });
     if (attendees.size < 400) break;
   }
 }
@@ -1524,12 +1555,12 @@ export const sendEventReminders = functions
       const msLeft = event.startDateTime.toMillis() - now;
       try {
         if (msLeft <= HOUR && !event.reminder1hSentAt) {
-          await sendReminder(eventDoc.ref, event, `Reminder: "${event.title}" starts within the hour.`);
+          await sendReminder(eventDoc.ref, event, noteText('reminderHour', { title: event.title }));
           // An event that is already this close never also gets the 24h reminder.
           await eventDoc.ref.update({ reminder1hSentAt: Timestamp.now(), reminder24hSentAt: event.reminder24hSentAt || Timestamp.now() });
         } else if (msLeft > HOUR && !event.reminder24hSentAt) {
           const hours = Math.round(msLeft / HOUR);
-          await sendReminder(eventDoc.ref, event, `Reminder: "${event.title}" starts ${hours >= 20 ? 'tomorrow' : `in about ${hours} hours`}.`);
+          await sendReminder(eventDoc.ref, event, hours >= 20 ? noteText('reminderTomorrow', { title: event.title }) : noteText('reminderHours', { title: event.title, hours }));
           await eventDoc.ref.update({ reminder24hSentAt: Timestamp.now() });
         }
       } catch (e) {
@@ -1683,7 +1714,7 @@ export const toggleFollow = functions.https.onCall(reported('toggleFollow', asyn
   const targetType = data?.targetType === 'project' ? 'project' : 'user';
   const targetId = requireString(data?.targetId ?? data?.targetUserId, 'targetId', 128);
   if (targetType === 'user' && targetId === uid) {
-    throw new functions.https.HttpsError('invalid-argument', "You can't follow yourself.");
+    throw userError('invalid-argument', 'followSelf');
   }
 
   const meRef = db.collection('users').doc(uid);
@@ -1706,12 +1737,12 @@ export const toggleFollow = functions.https.onCall(reported('toggleFollow', asyn
       return false;
     }
     const targetData = target.data();
-    if (!targetData) throw new functions.https.HttpsError('not-found', 'Not found.');
+    if (!targetData) throw userError('not-found', 'notFound');
     if (targetType === 'user' && (targetData.isSuspended || targetData.isPendingDeletion || targetData.isDeleted)) {
-      throw new functions.https.HttpsError('failed-precondition', 'This account is unavailable.');
+      throw userError('failed-precondition', 'followUnavailable');
     }
     if (targetType === 'project' && targetData.approvalStatus !== 'Approved') {
-      throw new functions.https.HttpsError('failed-precondition', 'Only approved projects can be followed.');
+      throw userError('failed-precondition', 'followApprovedOnly');
     }
     t.set(followingRef, { targetType, targetId, createdAt: FieldValue.serverTimestamp() });
     t.set(followerRef, { followerId: uid, createdAt: FieldValue.serverTimestamp() });
@@ -1741,7 +1772,7 @@ function extractMentions(text: string): string[] {
 function requireMentionLimit(text: string, max: number): string[] {
   const handles = extractMentions(text);
   if (handles.length > max) {
-    throw new functions.https.HttpsError('invalid-argument', `You can mention up to ${max} people here.`);
+    throw userError('invalid-argument', 'mentionLimit', { max });
   }
   return handles;
 }
@@ -1767,7 +1798,7 @@ async function notifyMentions(handles: string[], senderId: string, where: 'post'
   await notifyMany(receivers, {
     senderId,
     type: 'Mention',
-    message: `@${sender.data()?.username || 'someone'} mentioned you in a ${where}`,
+    ...noteText(where === 'post' ? 'mentionPost' : 'mentionComment', { username: sender.data()?.username || 'someone' }),
     linkUrl,
   });
   return receivers;
@@ -1783,11 +1814,11 @@ async function notifyComment(postId: string, commentId: string, comment: { autho
     db.collection('posts').doc(postId).get(),
     comment.parentId ? db.doc(`posts/${postId}/comments/${comment.parentId}`).get() : null,
   ]);
-  const targets = new Map<string, { id: string; what: string }>();
+  const targets = new Map<string, { id: string; what: 'commentReply' | 'commentOnPost' }>();
   const parentAuthor = parent?.data()?.isDeleted ? undefined : parent?.data()?.authorId;
-  if (parentAuthor) targets.set(parentAuthor, { id: `reply_${comment.parentId}_${parentAuthor}`, what: 'replied to your comment' });
+  if (parentAuthor) targets.set(parentAuthor, { id: `reply_${comment.parentId}_${parentAuthor}`, what: 'commentReply' });
   const postAuthor = post.data()?.authorId;
-  if (postAuthor && !targets.has(postAuthor)) targets.set(postAuthor, { id: `comment_${postId}_${postAuthor}`, what: 'commented on your post' });
+  if (postAuthor && !targets.has(postAuthor)) targets.set(postAuthor, { id: `comment_${postId}_${postAuthor}`, what: 'commentOnPost' });
   for (const u of [comment.authorId, ...skip]) targets.delete(u);
   const uids = [...targets.keys()];
   if (uids.length === 0) return;
@@ -1806,7 +1837,7 @@ async function notifyComment(postId: string, commentId: string, comment: { autho
       receiverId: u,
       senderId: comment.authorId,
       type: 'Comment',
-      message: `@${sender.data()?.username || 'someone'} ${what}`,
+      ...noteText(what, { username: sender.data()?.username || 'someone' }),
       linkUrl: `/community?post=${postId}#comment-${commentId}`,
     }));
   });
@@ -1826,13 +1857,13 @@ export const requestDeletion = functions.https.onCall(reported('requestDeletion'
   // Re-authentication: the ID token must come from a sign-in within the last 5 minutes.
   const authTimeMs = Number(context.auth?.token.auth_time || 0) * 1000;
   if (Date.now() - authTimeMs > RECENT_LOGIN_MS) {
-    throw new functions.https.HttpsError('failed-precondition', 'Please sign in again to confirm.', { reason: 'requires-recent-login' });
+    throw userError('failed-precondition', 'signInAgain', {}, { reason: 'requires-recent-login' });
   }
   const userRef = db.collection('users').doc(uid);
   const profile = (await userRef.get()).data() || {};
   const confirmUsername = requireString(data?.confirmUsername, 'confirmUsername', 40).toLowerCase();
   if (!profile.username || confirmUsername !== profile.username) {
-    throw new functions.https.HttpsError('invalid-argument', 'Type your username exactly to confirm.');
+    throw userError('invalid-argument', 'typeUsername');
   }
   const deletePosts = data?.deletePosts === true;
 
@@ -1847,9 +1878,8 @@ export const requestDeletion = functions.https.onCall(reported('requestDeletion'
     if ((await projectLeaderIds(projectId)).length <= 1) soleLeaderOf.push({ id: projectId, name: project.name || 'Untitled project' });
   }
   if (soleLeaderOf.length) {
-    throw new functions.https.HttpsError('failed-precondition',
-      `You are the only Leader of ${soleLeaderOf.map((p) => `"${p.name}"`).join(', ')}. Transfer leadership or archive it first.`,
-      { projects: soleLeaderOf });
+    throw userError('failed-precondition', 'soleLeader',
+      { projects: soleLeaderOf.map((p) => `"${p.name}"`).join(', ') }, { projects: soleLeaderOf });
   }
 
   const deletionScheduledFor = Timestamp.fromMillis(Date.now() + DELETION_GRACE_MS);
@@ -1870,7 +1900,7 @@ export const restoreAccount = functions.https.onCall(reported('restoreAccount', 
   await enforceRateLimit(uid, 'accountDeletion');
   const accountRef = db.doc(`users/${uid}/private/account`);
   if (!(await accountRef.get()).data()?.deletionScheduledFor) {
-    throw new functions.https.HttpsError('failed-precondition', 'This account is not scheduled for deletion.');
+    throw userError('failed-precondition', 'notScheduled');
   }
   const batch = db.batch();
   batch.update(accountRef, { deletionScheduledFor: FieldValue.delete(), deletePostsFlag: FieldValue.delete() });
@@ -2037,7 +2067,7 @@ export const archiveProject = functions.https.onCall(reported('archiveProject', 
 
   const projectRef = db.doc(`projects/${projectId}`);
   if ((await projectRef.get()).data()?.approvalStatus === 'Archived') {
-    throw new functions.https.HttpsError('failed-precondition', 'Project is already archived.');
+    throw userError('failed-precondition', 'alreadyArchived');
   }
   await projectRef.update({
     approvalStatus: 'Archived',
@@ -2066,7 +2096,7 @@ async function runArchiveCascade(projectId: string) {
           receiverId: event.createdBy,
           senderId: projectId,
           type: 'EventRejected',
-          message: `"${event.title}" was withdrawn because the project was archived.`,
+          ...noteText('eventWithdrawnArchived', { title: event.title }),
           linkUrl: `/events/${eventDoc.id}`,
         })));
       }
@@ -2082,7 +2112,7 @@ async function runArchiveCascade(projectId: string) {
         receiverId: attDoc.id,
         senderId: projectId,
         type: 'EventCancelled',
-        message: `"${event.title}" was cancelled because the host project was archived.`,
+        ...noteText('eventCancelledArchived', { title: event.title }),
         linkUrl: `/events/${eventDoc.id}`,
       })));
     }
@@ -2098,7 +2128,7 @@ async function runArchiveCascade(projectId: string) {
       receiverId: appDoc.data().userId || appDoc.id,
       senderId: projectId,
       type: 'ApplicationDeclined',
-      message: 'The project was archived, so your pending application was closed.',
+      ...noteText('applicationClosedArchived'),
     })));
   }
 
@@ -2115,7 +2145,7 @@ export const restoreProject = functions.https.onCall(reported('restoreProject', 
   const projectRef = db.collection('projects').doc(projectId);
   const project = (await projectRef.get()).data();
   if (project?.approvalStatus !== 'Archived' || project?.archivedBy !== 'Leader') {
-    throw new functions.https.HttpsError('failed-precondition', 'Only projects archived by a Leader can be restored here.');
+    throw userError('failed-precondition', 'restoreLeaderArchivedOnly');
   }
   await projectRef.update({ approvalStatus: 'Approved', archivedAt: null, archivedBy: null });
   return { success: true };
@@ -2166,16 +2196,16 @@ async function spendSparks(uid: string, cost: number): Promise<number> {
   const accountRef = db.doc(`users/${uid}/private/account`);
   return db.runTransaction(async (t) => {
     const account = (await t.get(accountRef)).data();
-    if (!account) throw new functions.https.HttpsError('failed-precondition', 'Account not set up.');
+    if (!account) throw userError('failed-precondition', 'accountNotSetUp');
     const today = tashkentDay(Date.now());
     const isNewDay = tashkentDay(account.lastTokenReset?.toMillis?.() ?? 0) !== today;
     const sparks = isNewDay ? SPARKS_PER_DAY : (account.dailyAiTokens ?? 0);
     const calls = account.aiCallsDate === today ? (account.aiCallsToday ?? 0) : 0;
     if (calls >= MAX_AI_CALLS_PER_DAY) {
-      throw new functions.https.HttpsError('resource-exhausted', "You've reached today's MindSpark limit. Come back tomorrow!");
+      throw userError('resource-exhausted', 'sparksLimit');
     }
     if (sparks < cost) {
-      throw new functions.https.HttpsError('resource-exhausted', 'You have used all your AI Sparks for today.');
+      throw userError('resource-exhausted', 'outOfSparks');
     }
     t.update(accountRef, {
       dailyAiTokens: sparks - cost,
@@ -2196,7 +2226,7 @@ async function requireOwnedSession(sessionId: string, uid: string) {
   const ref = db.collection('mindspark_sessions').doc(sessionId);
   const snap = await ref.get();
   if (!snap.exists || snap.data()?.userId !== uid) {
-    throw new functions.https.HttpsError('not-found', 'Session not found.');
+    throw userError('not-found', 'sessionNotFound');
   }
   return { ref, data: snap.data()! };
 }
@@ -2393,7 +2423,7 @@ export const sendMindsparkMessage = functions
       console.error('MindSpark generation failed', e);
       if (!crisis) {
         await refundSparks(uid, cost);
-        throw new functions.https.HttpsError('unavailable', 'MindSpark could not answer right now. Your Spark was refunded. Please try again.');
+        throw userError('unavailable', 'mindsparkUnavailable');
       }
       reply = CRISIS_FALLBACK_REPLY;
     }
@@ -2464,7 +2494,7 @@ export const reportMindsparkReply = functions.runWith({ secrets: TELEGRAM_SECRET
   const messageId = requireString(data?.messageId, 'messageId', 128);
   const { ref } = await requireOwnedSession(sessionId, uid);
   const message = (await ref.collection('messages').doc(messageId).get()).data();
-  if (!message || message.sender !== 'AI') throw new functions.https.HttpsError('not-found', 'Message not found.');
+  if (!message || message.sender !== 'AI') throw userError('not-found', 'messageNotFound');
 
   // Deterministic ID: reporting the same reply twice creates one alert.
   const alertId = `report_${sessionId}_${messageId}`;
@@ -2495,7 +2525,7 @@ export const generateMindsparkReport = functions
     const { ref: sessionRef, data: session } = await requireOwnedSession(sessionId, uid);
 
     const recent = await sessionRef.collection('messages').orderBy('timestamp', 'desc').limit(40).get();
-    if (recent.empty) throw new functions.https.HttpsError('failed-precondition', 'Chat session is empty.');
+    if (recent.empty) throw userError('failed-precondition', 'sessionEmpty');
     const transcript = recent.docs.reverse().map((d) => `${d.data().sender}: ${d.data().text}`).join('\n');
 
     // topicTags may only come from the admin-managed taxonomy (Intended Majors, Skills, Dream Universities)
@@ -2564,7 +2594,7 @@ export const generateMindsparkReport = functions
     } catch (e) {
       console.error('MindSpark report failed', e);
       await refundSparks(uid, 2);
-      throw new functions.https.HttpsError('unavailable', 'Could not generate the report. Your Sparks were refunded.');
+      throw userError('unavailable', 'reportFailedRefunded');
     }
   }));
 
@@ -2680,16 +2710,16 @@ async function requireActiveCaller(
     throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
   }
   if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'Must be logged in.');
+    throw userError('unauthenticated', 'signIn');
   }
   const uid = context.auth.uid;
   if (context.auth.token.suspended === true) {
-    throw new functions.https.HttpsError('permission-denied', 'Account suspended.');
+    throw userError('permission-denied', 'suspended');
   }
   const userSnap = await db.collection('users').doc(uid).get();
   const userData = userSnap.data() || {};
   if (userData.isSuspended || userData.isDeleted || (userData.isPendingDeletion && !allowPendingDeletion)) {
-    throw new functions.https.HttpsError('permission-denied', 'Account unavailable.');
+    throw userError('permission-denied', 'accountUnavailable');
   }
   return uid;
 }
@@ -2735,7 +2765,7 @@ const prefAllows = (account: FirebaseFirestore.DocumentSnapshot | undefined, pre
   account?.data()?.notificationPrefs?.[pref] !== false;
 
 // Standard notification shape (Notification Data Schema): server-created, 90-day TTL via expireAt.
-function notificationDoc(fields: { receiverId: string; senderId: string; type: string; message: string; linkUrl?: string }) {
+function notificationDoc(fields: { receiverId: string; senderId: string; type: string; linkUrl?: string } & NoteText) {
   return {
     ...fields,
     linkUrl: fields.linkUrl || null,
@@ -2757,7 +2787,7 @@ async function commitInChunks(ops: Array<(batch: FirebaseFirestore.WriteBatch) =
 async function requireLeader(projectId: string, uid: string) {
   const memberSnap = await db.doc(`projects/${projectId}/members/${uid}`).get();
   if (!memberSnap.exists || memberSnap.data()?.role !== 'Leader') {
-    throw new functions.https.HttpsError('permission-denied', 'Only project Leaders can do this.');
+    throw userError('permission-denied', 'leadersOnly');
   }
 }
 
@@ -2883,11 +2913,10 @@ async function screenText(
   if (!joined) return { quarantine: false };
   const blocklist = await getBlocklist();
   if (matchesBlocklist(joined, blocklist)) {
-    throw new functions.https.HttpsError('invalid-argument', 'Content flagged by safety guidelines.');
+    throw userError('invalid-argument', 'flagged');
   }
   if (!options.allowContacts && PII_PATTERNS.some((re) => re.test(joined))) {
-    throw new functions.https.HttpsError('invalid-argument',
-      "Please don't share phone numbers or chat invite links. Use the social links on your profile instead.");
+    throw userError('invalid-argument', 'noContacts');
   }
   if (options.classify === false) return { quarantine: false };
 
@@ -2903,11 +2932,11 @@ async function screenText(
 
   const top = topScore(scores);
   if (top >= 0.7) {
-    throw new functions.https.HttpsError('invalid-argument', 'Content flagged by safety guidelines.');
+    throw userError('invalid-argument', 'flagged');
   }
   if (top >= 0.4) {
     if (quarantineMode) return { quarantine: true, reason: 'Borderline classifier score', scores };
-    throw new functions.https.HttpsError('invalid-argument', 'Content flagged by safety guidelines.');
+    throw userError('invalid-argument', 'flagged');
   }
   return { quarantine: false, scores };
 }
@@ -2923,31 +2952,31 @@ export const checkInTicket = functions.https.onCall(reported('checkInTicket', as
   const eventRef = db.collection('events').doc(eventId);
   const eventSnap = await eventRef.get();
   if (!eventSnap.exists) {
-    throw new functions.https.HttpsError('not-found', 'Event does not exist.');
+    throw userError('not-found', 'eventMissing');
   }
   const event = eventSnap.data() || {};
 
   // 1. Caller must be a Leader of the host project
   const memberSnap = await db.doc(`projects/${event.projectId}/members/${uid}`).get();
   if (!memberSnap.exists || memberSnap.data()?.role !== 'Leader') {
-    throw new functions.https.HttpsError('permission-denied', 'Only host project Leaders can check in attendees.');
+    throw userError('permission-denied', 'checkInLeadersOnly');
   }
 
   // Phase is derived from timestamps, never from the stored status
   if (event.approvalStatus !== 'Approved' || event.status === 'Cancelled') {
-    return { result: 'invalid', message: 'This event is not open for check-in.' };
+    return { result: 'invalid', ...serverMessage('checkInNotOpen') };
   }
   const now = Date.now();
   const startMs = event.startDateTime?.toMillis?.() ?? 0;
   const endMs = event.endDateTime?.toMillis?.() ?? startMs;
   if (now < startMs - 2 * 60 * 60 * 1000 || now > endMs) {
-    return { result: 'invalid', message: 'Check-in opens 2 hours before the event starts and closes when it ends.' };
+    return { result: 'invalid', ...serverMessage('checkInWindow') };
   }
 
   // 2. Find the attendee by ticketId inside this event
   const attendeeQuery = await eventRef.collection('attendees').where('ticketId', '==', ticketId).limit(1).get();
   if (attendeeQuery.empty) {
-    return { result: 'invalid', message: 'Ticket not found for this event.' };
+    return { result: 'invalid', ...serverMessage('ticketNotFound') };
   }
   const attendeeRef = attendeeQuery.docs[0].ref;
 
@@ -3072,18 +3101,18 @@ export const joinProject = functions.https.onCall(reported('joinProject', async 
   const projectName = await db.runTransaction(async (t) => {
     const [projectSnap, memberSnap, requestSnap] = await Promise.all([t.get(projectRef), t.get(memberRef), t.get(requestRef)]);
     if (!projectSnap.exists || projectSnap.data()?.approvalStatus !== 'Approved') {
-      throw new functions.https.HttpsError('failed-precondition', 'You can only join approved projects.');
+      throw userError('failed-precondition', 'joinApprovedOnly');
     }
     if (memberSnap.exists) {
-      throw new functions.https.HttpsError('already-exists', 'Already a member.');
+      throw userError('already-exists', 'alreadyMember');
     }
     const existing = requestSnap.data();
     if (existing?.status === 'Pending') {
-      throw new functions.https.HttpsError('already-exists', 'Your request is waiting for a Leader.');
+      throw userError('already-exists', 'requestPending');
     }
     const decidedMs = existing?.decidedAt?.toMillis?.() ?? 0;
     if (existing?.status === 'Declined' && Date.now() - decidedMs < 7 * 24 * 3600e3) {
-      throw new functions.https.HttpsError('resource-exhausted', 'You can ask to join this project again 7 days after a decline.');
+      throw userError('resource-exhausted', 'rejoinWait');
     }
     t.set(requestRef, {
       projectId,
@@ -3109,7 +3138,7 @@ async function notifyLeadersOfRequest(projectId: string, projectName: string, ui
   await notifyMany((await projectLeaderIds(projectId)).filter((id) => id !== uid), {
     senderId: uid,
     type: targetRole ? 'RoleApplication' : 'JoinRequest',
-    message: targetRole ? `${who} applied to ${projectName} as ${targetRole}.` : `${who} asked to join ${projectName}.`,
+    ...(targetRole ? noteText('roleApplication', { who, project: projectName, role: targetRole }) : noteText('joinRequest', { who, project: projectName })),
     linkUrl: `/projects/${projectId}/manage#applications`,
   });
 }
@@ -3125,13 +3154,13 @@ export const leaveProject = functions.https.onCall(reported('leaveProject', asyn
   await db.runTransaction(async (t) => {
     const memberSnap = await t.get(memberRef);
     if (!memberSnap.exists) {
-      throw new functions.https.HttpsError('not-found', 'Not a member.');
+      throw userError('not-found', 'notMember');
     }
     if (memberSnap.data()?.role === 'Leader') {
       // Last Leader protection: count Leaders inside the transaction
       const leadersSnap = await t.get(projectRef.collection('members').where('role', '==', 'Leader'));
       if (leadersSnap.size <= 1) {
-        throw new functions.https.HttpsError('failed-precondition', 'The only Leader cannot leave. Transfer leadership or archive the project.');
+        throw userError('failed-precondition', 'onlyLeaderLeave');
       }
     }
     t.delete(memberRef);
@@ -3214,8 +3243,8 @@ export const reportContent = functions.https.onCall(reported('reportContent', as
   const targetRef = isMessage ? db.doc(`topics/${topicId}/chat/${messageId}`)
     : commentId ? db.doc(`posts/${postId}/comments/${commentId}`) : db.collection('posts').doc(postId);
   const target = (await targetRef.get()).data();
-  if (!target || target.isDeleted) throw new functions.https.HttpsError('not-found', 'Content not found.');
-  if (target.authorId === uid) throw new functions.https.HttpsError('failed-precondition', "You can't report your own content.");
+  if (!target || target.isDeleted) throw userError('not-found', 'contentNotFound');
+  if (target.authorId === uid) throw userError('failed-precondition', 'reportOwn');
 
   const targetId = messageId || commentId || postId;
   try {
@@ -3230,7 +3259,7 @@ export const reportContent = functions.https.onCall(reported('reportContent', as
       createdAt: FieldValue.serverTimestamp(),
     });
   } catch (e) {
-    if ((e as { code?: number }).code === 6) throw new functions.https.HttpsError('already-exists', 'You already reported this.');
+    if ((e as { code?: number }).code === 6) throw userError('already-exists', 'alreadyReported');
     throw e;
   }
   return { success: true };
@@ -3382,7 +3411,7 @@ export const createPost = functions.runWith(INTERACTIVE_AI).https.onCall(reporte
     topicId = requireString(data?.topicId, 'topicId', 60, false) || GENERAL_TOPIC;
     const topic = (await db.collection('topics').doc(topicId).get()).data();
     if (topicId !== GENERAL_TOPIC && !isOpenTopic(topic)) {
-      throw new functions.https.HttpsError('failed-precondition', 'That topic is not open for new threads.');
+      throw userError('failed-precondition', 'topicClosed');
     }
     topicName = topic?.name || 'General';
   }
@@ -3411,7 +3440,7 @@ export const createPost = functions.runWith(INTERACTIVE_AI).https.onCall(reporte
     await requireLeader(asProjectId, uid);
     const project = (await db.collection('projects').doc(asProjectId).get()).data();
     if (project?.approvalStatus !== 'Approved') {
-      throw new functions.https.HttpsError('failed-precondition', 'Only approved projects can post.');
+      throw userError('failed-precondition', 'projectPostsApprovedOnly');
     }
     authorType = 'Project';
     authorName = project.name;
@@ -3427,7 +3456,7 @@ export const createPost = functions.runWith(INTERACTIVE_AI).https.onCall(reporte
     const reportRef = db.collection('mindspark_reports').doc(linkedReportId);
     const report = await reportRef.get();
     if (!report.exists || report.data()?.userId !== uid) {
-      throw new functions.https.HttpsError('permission-denied', 'You can only share your own reports.');
+      throw userError('permission-denied', 'ownReportsOnly');
     }
     batch.update(reportRef, { isPublic: true });
   }
@@ -3477,8 +3506,8 @@ export const editPost = functions.https.onCall(reported('editPost', async (data,
   const postId = requireString(data?.postId, 'postId', 128);
   const postRef = db.collection('posts').doc(postId);
   const post = (await postRef.get()).data();
-  if (!post || post.isDeleted) throw new functions.https.HttpsError('not-found', 'Post not found.');
-  if (post.authorId !== uid) throw new functions.https.HttpsError('permission-denied', 'You can only edit your own posts.');
+  if (!post || post.isDeleted) throw userError('not-found', 'postNotFound');
+  if (post.authorId !== uid) throw userError('permission-denied', 'ownPostsOnly');
 
   const title = requireString(data?.title, 'title', 150, post.postType === 'Collab');
   const content = requireString(data?.content, 'content', 10000,
@@ -3512,9 +3541,9 @@ export const closeCollab = functions.https.onCall(reported('closeCollab', async 
   const postRef = db.collection('posts').doc(requireString(data?.postId, 'postId', 128));
   await db.runTransaction(async (t) => {
     const post = (await t.get(postRef)).data();
-    if (!post || post.isDeleted || post.postType !== 'Collab') throw new functions.https.HttpsError('not-found', 'Post not found.');
-    if (post.authorId !== uid) throw new functions.https.HttpsError('permission-denied', 'Only the author can close this post.');
-    if (post.collabStatus !== 'Open') throw new functions.https.HttpsError('failed-precondition', 'This post is already closed.');
+    if (!post || post.isDeleted || post.postType !== 'Collab') throw userError('not-found', 'postNotFound');
+    if (post.authorId !== uid) throw userError('permission-denied', 'authorOnlyClose');
+    if (post.collabStatus !== 'Open') throw userError('failed-precondition', 'postAlreadyClosed');
     // Pending applicants can still be reviewed after closing.
     t.update(postRef, { collabStatus: 'Closed', closedAt: FieldValue.serverTimestamp(), trendingScore: FieldValue.delete() });
   });
@@ -3554,9 +3583,9 @@ export const createComment = functions.runWith({ memory: '512MB' }).https.onCall
     screenText([content], { onBorderline: 'quarantine' }),
   ]);
   if (!post.exists || post.data()?.isDeleted) {
-    throw new functions.https.HttpsError('not-found', 'Post not found.');
+    throw userError('not-found', 'postNotFound');
   }
-  if (parent && !parent.exists) throw new functions.https.HttpsError('not-found', 'Reply target not found.');
+  if (parent && !parent.exists) throw userError('not-found', 'replyTargetMissing');
 
   const profile = profileSnap.data() || {};
   const commentRef = postRef.collection('comments').doc();
@@ -3600,13 +3629,13 @@ function isOpenTopic(topic: FirebaseFirestore.DocumentData | undefined) {
 // Name and description, checked and screened; the id is a readable slug when the name has one.
 async function topicInput(data: Record<string, unknown>) {
   const name = requireString(data?.name, 'name', 40).replace(/\s+/g, ' ');
-  if (name.length < 2) throw new functions.https.HttpsError('invalid-argument', 'Give the topic a name.');
+  if (name.length < 2) throw userError('invalid-argument', 'topicName');
   const description = requireString(data?.description, 'description', 300, false);
   await screenText([name, description]);
   const nameKey = name.toLowerCase();
   const taken = await db.collection('topics').where('nameKey', '==', nameKey).limit(1).get();
   if (!taken.empty && taken.docs[0].data().approvalStatus !== 'Rejected') {
-    throw new functions.https.HttpsError('already-exists', 'There is already a topic with that name.');
+    throw userError('already-exists', 'topicExists');
   }
   const slug = nameKey.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
   // "thread" is taken by the thread pages (/sugram/thread/{id}).
@@ -3706,7 +3735,7 @@ export const sendTopicMessage = functions.https.onCall(reported('sendTopicMessag
     db.collection('users').doc(uid).get(),
     screenText([text], { onBorderline: 'reject' }),
   ]);
-  if (!isOpenTopic(topic)) throw new functions.https.HttpsError('failed-precondition', 'This chat is closed.');
+  if (!isOpenTopic(topic)) throw userError('failed-precondition', 'chatClosed');
   const profile = profileSnap.data() || {};
   const ref = db.collection('topics').doc(topicId).collection('chat').doc();
   await ref.set({
@@ -3740,19 +3769,19 @@ export const applyToCollab = functions.https.onCall(reported('applyToCollab', as
     const [postSnap, applicantSnap, userSnap] = await Promise.all([t.get(postRef), t.get(applicantRef), t.get(userRef)]);
     const post = postSnap.data();
     if (!post || post.isDeleted || post.postType !== 'Collab') {
-      throw new functions.https.HttpsError('not-found', 'Post not found.');
+      throw userError('not-found', 'postNotFound');
     }
     if (post.authorId === uid) {
-      throw new functions.https.HttpsError('failed-precondition', 'You cannot apply to your own post.');
+      throw userError('failed-precondition', 'ownPost');
     }
     if (post.collabStatus !== 'Open' || (post.expiresAt && post.expiresAt.toMillis() < Date.now())) {
-      throw new functions.https.HttpsError('failed-precondition', 'This post is closed.');
+      throw userError('failed-precondition', 'postClosed');
     }
     if ((userSnap.data()?.profileCompletion || 0) < 60) {
-      throw new functions.https.HttpsError('failed-precondition', 'Complete at least 60% of your profile to apply.');
+      throw userError('failed-precondition', 'profileIncomplete');
     }
     if (applicantSnap.exists) {
-      throw new functions.https.HttpsError('already-exists', 'You already applied to this post.');
+      throw userError('already-exists', 'alreadyApplied');
     }
     t.set(applicantRef, {
       userId: uid,
@@ -3782,19 +3811,19 @@ export const applyForRole = functions.https.onCall(reported('applyForRole', asyn
     const [projectSnap, applicationSnap] = await Promise.all([t.get(projectRef), t.get(applicationRef)]);
     const project = projectSnap.data();
     if (!project || project.approvalStatus !== 'Approved') {
-      throw new functions.https.HttpsError('not-found', 'Project not found.');
+      throw userError('not-found', 'projectNotFound');
     }
     if (!project.isRecruiting || !(project.openRoles || []).includes(targetRole)) {
-      throw new functions.https.HttpsError('failed-precondition', 'This role is not open.');
+      throw userError('failed-precondition', 'roleNotOpen');
     }
     const existing = applicationSnap.data();
     if (existing?.status === 'Pending') {
-      throw new functions.https.HttpsError('already-exists', 'Application pending.');
+      throw userError('already-exists', 'applicationPending');
     }
     // The cooldown follows a decline; a member accepted through a join request can apply for a role.
     const lastMs = existing?.createdAt?.toMillis?.() ?? 0;
     if (existing && existing.status !== 'Accepted' && Date.now() - lastMs < 7 * 24 * 3600e3) {
-      throw new functions.https.HttpsError('resource-exhausted', 'You can re-apply to this project once every 7 days.');
+      throw userError('resource-exhausted', 'reapplyWait');
     }
     t.set(applicationRef, {
       projectId,
@@ -3834,7 +3863,7 @@ export const decideRoleApplication = functions.https.onCall(reported('decideRole
     ]);
     const application = applicationSnap.data();
     if (!application || application.status !== 'Pending') {
-      throw new functions.https.HttpsError('failed-precondition', 'This application was already decided.');
+      throw userError('failed-precondition', 'alreadyDecided');
     }
     const projectName = projectSnap.data()?.name || 'the project';
 
@@ -3860,9 +3889,9 @@ export const decideRoleApplication = functions.https.onCall(reported('decideRole
       receiverId: applicantId,
       senderId: projectId,
       type: accepted ? 'ApplicationAccepted' : 'ApplicationDeclined',
-      message: role
-        ? (accepted ? `${projectName} accepted your application for ${role}!` : `${projectName} has moved forward with other applicants.`)
-        : (accepted ? `You're in! ${projectName} accepted your request to join.` : `${projectName} didn't accept your request to join this time.`),
+      ...(role
+        ? noteText(accepted ? 'roleAccepted' : 'roleDeclined', { project: projectName, role })
+        : noteText(accepted ? 'joinAccepted' : 'joinDeclined', { project: projectName })),
       linkUrl: `/projects/${projectId}`,
     }));
   });
@@ -3894,36 +3923,36 @@ export const updateMember = functions.https.onCall(reported('updateMember', asyn
       t.get(callerRef), t.get(targetRef), t.get(membersRef.where('role', '==', 'Leader')),
     ]);
     if (callerSnap.data()?.role !== 'Leader') {
-      throw new functions.https.HttpsError('permission-denied', 'Only project Leaders can manage the roster.');
+      throw userError('permission-denied', 'rosterLeadersOnly');
     }
-    if (!targetSnap.exists) throw new functions.https.HttpsError('not-found', 'Member not found.');
+    if (!targetSnap.exists) throw userError('not-found', 'memberNotFound');
     const targetIsLeader = targetSnap.data()?.role === 'Leader';
 
     switch (action) {
       case 'promote':
-        if (targetIsLeader) throw new functions.https.HttpsError('failed-precondition', 'Already a Leader.');
+        if (targetIsLeader) throw userError('failed-precondition', 'alreadyLeader');
         t.update(targetRef, { role: 'Leader' });
         break;
       case 'remove':
-        if (memberId === uid) throw new functions.https.HttpsError('failed-precondition', 'Use Leave or Step Down instead.');
-        if (targetIsLeader) throw new functions.https.HttpsError('permission-denied', 'Leaders cannot remove other Leaders.');
+        if (memberId === uid) throw userError('failed-precondition', 'useLeave');
+        if (targetIsLeader) throw userError('permission-denied', 'cantRemoveLeader');
         t.delete(targetRef);
         break;
       case 'stepDown':
         if (leadersSnap.size <= 1) {
-          throw new functions.https.HttpsError('failed-precondition', 'You are the only Leader. Transfer leadership first.');
+          throw userError('failed-precondition', 'onlyLeaderTransfer');
         }
         t.update(callerRef, { role: 'Member' });
         break;
       case 'transferLeadership':
         if (memberId === uid || targetIsLeader) {
-          throw new functions.https.HttpsError('failed-precondition', 'Pick a member who is not already a Leader.');
+          throw userError('failed-precondition', 'pickNonLeader');
         }
         t.update(targetRef, { role: 'Leader' });
         t.update(callerRef, { role: 'Member' });
         break;
       case 'setRoleTitle':
-        if (targetIsLeader) throw new functions.https.HttpsError('failed-precondition', 'Leaders do not have role titles.');
+        if (targetIsLeader) throw userError('failed-precondition', 'leadersNoTitle');
         t.update(targetRef, { roleTitle: roleTitle || FieldValue.delete() });
         break;
     }
@@ -3944,7 +3973,7 @@ export const updateProjectSettings = functions.https.onCall(reported('updateProj
 
   const projectRef = db.collection('projects').doc(projectId);
   if ((await projectRef.get()).data()?.approvalStatus === 'Archived') {
-    throw new functions.https.HttpsError('failed-precondition', 'Archived projects are read-only.');
+    throw userError('failed-precondition', 'archivedReadOnly');
   }
   await projectRef.update({ isRecruiting, openRoles });
   return { success: true };
@@ -3994,7 +4023,7 @@ export const editProject = functions.https.onCall(reported('editProject', async 
     });
     return { result: 'pendingReview' };
   }
-  throw new functions.https.HttpsError('failed-precondition', 'Archived projects are read-only.');
+  throw userError('failed-precondition', 'archivedReadOnly');
 }));
 
 // ---- Events: submission, edits and cancellation ----
@@ -4014,10 +4043,10 @@ function parseEventPlace(data: Record<string, unknown>, locationType: string) {
 
 function parsePlace(data: Record<string, unknown>) {
   const country = requireString(data?.country, 'country', 2, false).toUpperCase();
-  if (country && !/^[A-Z]{2}$/.test(country)) throw new functions.https.HttpsError('invalid-argument', 'Invalid country.');
+  if (country && !/^[A-Z]{2}$/.test(country)) throw userError('invalid-argument', 'invalidCountry');
   const city = requireString(data?.city, 'city', 80, false).trim().replace(/\s+/g, ' ')
     .replace(/(^|[\s-])(\p{Ll})/gu, (_, sep, ch) => sep + ch.toUpperCase());
-  if (city && !country) throw new functions.https.HttpsError('invalid-argument', 'Pick the country of the city.');
+  if (city && !country) throw userError('invalid-argument', 'pickCountry');
   return { country: country || null, city: city || null };
 }
 
@@ -4030,13 +4059,13 @@ function parseEventInput(data: Record<string, unknown>): EventInput {
   const startMs = Number(data?.startDateTime);
   const endMs = Number(data?.endDateTime);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs || startMs <= Date.now()) {
-    throw new functions.https.HttpsError('invalid-argument', 'The event must start in the future and end after it starts.');
+    throw userError('invalid-argument', 'eventTimes');
   }
   let capacity: number | null = null;
   if (data?.capacity !== null && data?.capacity !== undefined && data?.capacity !== '') {
     capacity = Number(data.capacity);
     if (!Number.isInteger(capacity) || capacity < 1 || capacity > 100000) {
-      throw new functions.https.HttpsError('invalid-argument', 'Capacity must be a positive whole number.');
+      throw userError('invalid-argument', 'capacityInvalid');
     }
   }
   return {
@@ -4087,7 +4116,7 @@ export const submitEvent = functions.https.onCall(reported('submitEvent', async 
   await requireLeader(projectId, uid);
   const project = (await db.collection('projects').doc(projectId).get()).data();
   if (project?.approvalStatus !== 'Approved') {
-    throw new functions.https.HttpsError('failed-precondition', 'Only approved projects can host events.');
+    throw userError('failed-precondition', 'hostApprovedOnly');
   }
   await screenEventInput(input);
 
@@ -4124,11 +4153,11 @@ export const editEvent = functions.https.onCall(reported('editEvent', async (dat
   const eventId = requireString(data?.eventId, 'eventId', 128);
   const eventRef = db.collection('events').doc(eventId);
   const event = (await eventRef.get()).data();
-  if (!event) throw new functions.https.HttpsError('not-found', 'Event not found.');
+  if (!event) throw userError('not-found', 'eventNotFound');
   await requireLeader(event.projectId, uid);
   // The stored status can lag the 15-minute job, so the start time decides.
   if (event.status !== 'Upcoming' || (event.startDateTime?.toMillis?.() ?? 0) <= Date.now()) {
-    throw new functions.https.HttpsError('failed-precondition', 'Only upcoming events that have not started can be edited.');
+    throw userError('failed-precondition', 'editUpcomingOnly');
   }
   const input = parseEventInput(data);
   await screenEventInput(input);
@@ -4146,7 +4175,7 @@ export const editEvent = functions.https.onCall(reported('editEvent', async (dat
     return { result: 'resubmitted' };
   }
   if (event.approvalStatus !== 'Approved') {
-    throw new functions.https.HttpsError('failed-precondition', 'This event can no longer be edited.');
+    throw userError('failed-precondition', 'cantEdit');
   }
 
   const virtual = input.locationType === 'Virtual';
@@ -4181,8 +4210,7 @@ async function applyInstantEventEdit(eventRef: FirebaseFirestore.DocumentReferen
     const registered = event.registeredCount || 0;
     const waitlisted = event.waitlistCount || 0;
     if (capacity !== null && capacity < registered) {
-      throw new functions.https.HttpsError('failed-precondition',
-        `Capacity can't be lower than the ${registered} students already registered.`);
+      throw userError('failed-precondition', 'capacityBelow', { registered });
     }
     const freeSeats = capacity === null ? waitlisted : Math.min(waitlisted, capacity - registered);
     // Each promotion is two writes (attendee + notification); a transaction allows 500.
@@ -4204,7 +4232,7 @@ async function applyInstantEventEdit(eventRef: FirebaseFirestore.DocumentReferen
         receiverId: a.id,
         senderId: event.projectId || 'system',
         type: 'WaitlistPromoted',
-        message: `A spot opened up: you're now registered for "${String(instant.title || event.title)}"!`,
+        ...noteText('waitlistPromoted', { title: String(instant.title || event.title) }),
         linkUrl: `/events/${eventRef.id}`,
       }));
     }
@@ -4218,11 +4246,11 @@ export const cancelEvent = functions.https.onCall(reported('cancelEvent', async 
   const eventId = requireString(data?.eventId, 'eventId', 128);
   const eventRef = db.collection('events').doc(eventId);
   const event = (await eventRef.get()).data();
-  if (!event) throw new functions.https.HttpsError('not-found', 'Event not found.');
+  if (!event) throw userError('not-found', 'eventNotFound');
   await requireLeader(event.projectId, uid);
   if (event.status === 'Cancelled' || event.status === 'Completed'
       || (event.endDateTime && event.endDateTime.toMillis() < Date.now())) {
-    throw new functions.https.HttpsError('failed-precondition', 'This event can no longer be cancelled.');
+    throw userError('failed-precondition', 'cantCancel');
   }
 
   // Cancelled is permanent. Attendee docs are kept for history.
@@ -4235,7 +4263,7 @@ export const cancelEvent = functions.https.onCall(reported('cancelEvent', async 
       receiverId: a.id,
       senderId: event.projectId,
       type: 'EventCancelled',
-      message: `"${event.title}" has been cancelled by the organizer.`,
+      ...noteText('eventCancelled', { title: event.title }),
       linkUrl: `/events/${eventId}`,
     }));
   }));
@@ -4304,7 +4332,7 @@ function requireSuperAdmin(context: functions.https.CallableContext): string {
   if (!context.app && !emulatorSkipsAppCheck) {
     throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
   }
-  if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Must be logged in.');
+  if (!context.auth) throw userError('unauthenticated', 'signIn');
   if (context.auth.token.role !== 'SuperAdmin') {
     throw new functions.https.HttpsError('permission-denied', 'SuperAdmin only.');
   }
@@ -4326,7 +4354,7 @@ async function projectLeaderIds(projectId: string): Promise<string[]> {
   return snap.docs.map((d) => d.id);
 }
 
-async function notifyMany(receiverIds: string[], fields: { senderId: string; type: string; message: string; linkUrl?: string }) {
+async function notifyMany(receiverIds: string[], fields: { senderId: string; type: string; linkUrl?: string } & NoteText) {
   await commitInChunks([...new Set(receiverIds)].map((receiverId) => (b: FirebaseFirestore.WriteBatch) =>
     b.set(db.collection('notifications').doc(), notificationDoc({ receiverId, ...fields }))));
 }
@@ -4381,9 +4409,7 @@ export const adminDecideSubmission = functions.https.onCall(reported('adminDecid
     await notifyMany(await projectLeaderIds(isEvent ? live.projectId : id), {
       senderId: 'system',
       type: decision === 'approve' ? 'EditApproved' : 'EditRejected',
-      message: decision === 'approve'
-        ? `Your changes to "${name}" are now live.`
-        : `Your changes to "${name}" were not approved. Reason: ${note}`,
+      ...(decision === 'approve' ? noteText('editApproved', { name }) : noteText('editRejected', { name, note })),
       linkUrl: `/${isEvent ? 'events' : 'projects'}/${id}`,
     });
     await writeAudit(adminId, decision === 'approve' ? 'approveEdit' : 'rejectEdit', isEvent ? 'event' : 'project', id, note ? { note } : {});
@@ -4426,15 +4452,15 @@ export const adminDecideSubmission = functions.https.onCall(reported('adminDecid
   const receivers = kind === 'project'
     ? await projectLeaderIds(id)
     : (item.createdBy ? [item.createdBy] : await projectLeaderIds(item.projectId));
-  const messages: Record<string, string> = {
-    approve: `"${name}" has been approved and is now live!`,
-    reject: `"${name}" was not approved. Reason: ${note}`,
-    requestChanges: `Changes requested for "${name}": ${note}`,
+  const messages = {
+    approve: noteText('submissionApproved', { name }),
+    reject: noteText('submissionRejected', { name, note }),
+    requestChanges: noteText('changesRequested', { name, note }),
   };
   await notifyMany(receivers, {
     senderId: 'system',
     type: SUBMISSION_NOTIFICATIONS[kind][decision],
-    message: messages[decision],
+    ...messages[decision],
     linkUrl: kind === 'topic' ? `/sugram/${id}` : `/${SUBMISSION_COLLECTIONS[kind]}/${id}`,
   });
   await writeAudit(adminId, `${decision}${kind.charAt(0).toUpperCase()}${kind.slice(1)}`, kind, id, note ? { note } : {});
@@ -4597,7 +4623,7 @@ export const adminModerateContent = functions.https.onCall(reported('adminModera
   }
   const ref = messageId ? db.doc(`topics/${topicId}/chat/${messageId}`)
     : commentId ? db.doc(`posts/${postId}/comments/${commentId}`) : db.collection('posts').doc(postId);
-  if (!(await ref.get()).exists) throw new functions.https.HttpsError('not-found', 'Content not found.');
+  if (!(await ref.get()).exists) throw userError('not-found', 'contentNotFound');
 
   const openReports = await db.collection('reports')
     .where('targetType', '==', messageId ? 'Message' : commentId ? 'Comment' : 'Post')
@@ -4700,7 +4726,7 @@ export const adminHandleFeedback = functions.https.onCall(reported('adminHandleF
       receiverId: ticket.userId,
       senderId: 'system',
       type: 'FeedbackReply',
-      message: `The SUper team replied to your feedback: ${message}`,
+      ...noteText('feedbackReply', { reply: message }),
     }));
     await ref.update({ replies: FieldValue.arrayUnion({ message, adminId, at: Timestamp.now() }), lastRepliedAt: FieldValue.serverTimestamp() });
   } else {

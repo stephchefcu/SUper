@@ -28,3 +28,10 @@ for (const locale of ["uz", "ru"]) {
     }
   });
 }
+
+// The server writes these sentences itself (functions/src/server-text.json); the app's English copy
+// (server.* in en.json) must say exactly the same, so a key always reads the way the server sent it.
+test("server texts: the app's English matches the server's", () => {
+  const server = JSON.parse(readFileSync(new URL("../functions/src/server-text.json", import.meta.url), "utf8"));
+  assert.deepEqual(load("en").server, server);
+});
