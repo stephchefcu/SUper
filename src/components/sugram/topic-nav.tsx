@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { BellRing } from "lucide-react";
 import { topicColor, type Topic } from "@/lib/topics";
 import { t } from "@/i18n/translate";
 
-/** The topics beside the threads (desktop) or as a row of chips (phones). */
-export function TopicNav({ topics, activeId, onRequest }: { topics: Topic[] | null; activeId?: string; onRequest: () => void }) {
+/** The topics beside the threads (desktop) or as a row of chips (phones); a bell marks the ones you follow. */
+export function TopicNav({ topics, activeId, onRequest, followed }: { topics: Topic[] | null; activeId?: string; onRequest: () => void; followed?: Set<string> | null }) {
   return (
     <>
       {/* Phones: one row of chips that scrolls sideways */}
@@ -24,7 +25,7 @@ export function TopicNav({ topics, activeId, onRequest }: { topics: Topic[] | nu
           <TopicLink href="/sugram" label={t("sugram.allTopics")} active={!activeId} />
           {topics === null
             ? [1, 2, 3].map((i) => <div key={i} className="mx-3 my-2 h-5 animate-pulse rounded bg-secondary" />)
-            : topics.map((t) => <TopicLink key={t.id} href={`/sugram/${t.id}`} label={t.name} color={topicColor(t)} count={t.threadCount} active={activeId === t.id} />)}
+            : topics.map((tp) => <TopicLink key={tp.id} href={`/sugram/${tp.id}`} label={tp.name} color={topicColor(tp)} count={tp.threadCount} active={activeId === tp.id} followed={!!followed?.has(tp.id)} />)}
         </nav>
         <button type="button" onClick={onRequest} className="mt-3 px-3 text-sm font-semibold text-primary hover:underline">{t("sugram.requestTopic")}</button>
       </aside>
@@ -32,12 +33,13 @@ export function TopicNav({ topics, activeId, onRequest }: { topics: Topic[] | nu
   );
 }
 
-function TopicLink({ href, label, color, count, active }: { href: string; label: string; color?: string; count?: number; active: boolean }) {
+function TopicLink({ href, label, color, count, active, followed }: { href: string; label: string; color?: string; count?: number; active: boolean; followed?: boolean }) {
   return (
     <Link href={href} aria-current={active ? "page" : undefined}
       className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${active ? "bg-primary font-semibold text-primary-foreground" : "text-foreground/80 hover:bg-muted"}`}>
       {color && <span className="size-2.5 shrink-0 rounded-full ring-2 ring-white/60" style={{ background: color }} />}
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      {followed && <BellRing className={`size-3.5 shrink-0 ${active ? "text-primary-foreground/80" : "text-primary"}`} aria-label={t("sugram.followedTopic")} />}
       {!!count && <span className={`text-xs tabular-nums ${active ? "text-primary-foreground/75" : "text-muted-foreground"}`}>{count}</span>}
     </Link>
   );

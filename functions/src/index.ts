@@ -1621,8 +1621,10 @@ export const onCommentCount = functions.firestore
     const postRef = db.collection('posts').doc(postId);
     const increment = change.after.exists ? 1 : -1;
 
+    // lastReplyAt: "replied 5m ago" in the SUgram list.
     return postRef.update({
       commentCount: FieldValue.increment(increment),
+      ...(change.after.exists ? { lastReplyAt: FieldValue.serverTimestamp() } : {}),
     });
   }));
 
@@ -1686,6 +1688,14 @@ export const recountPostCounters = functions
         console.warn(`Recount fixed post ${post.id}: ${JSON.stringify(fix)}`);
       }
 
+      // Threads from before best answers and search: give them the fields their lists query.
+      if (p.postType === 'SUgram' && (p.bestAnswerId === undefined || !Array.isArray(p.searchTerms))) {
+        await post.ref.update({
+          ...(p.bestAnswerId === undefined ? { bestAnswerId: null } : {}),
+          ...(!Array.isArray(p.searchTerms) ? { searchTerms: searchTermsFor(p.title || '') } : {}),
+        });
+      }
+
       // Replies have votes only on SUgram threads.
       if (p.postType !== 'SUgram' || !comments) continue;
       const replies = await post.ref.collection('comments').orderBy('createdAt', 'desc').limit(RECOUNT_MAX_REPLIES).get();
@@ -1701,7 +1711,18 @@ export const recountPostCounters = functions
         }
       }
     }
-    console.log(`Recount: ${posts.size} posts checked, ${fixedPosts} posts and ${fixedReplies} replies fixed.`);
+    // Each topic's thread count (shown on its page and in the topic list), from the visible threads.
+    let fixedTopics = 0;
+    for (const topic of (await db.collection('topics').get()).docs) {
+      const visible = await db.collection('posts').where('postType', '==', 'SUgram').where('topicId', '==', topic.id)
+        .where('isDeleted', '==', false).where('isQuarantined', '==', false).count().get();
+      const n = visible.data().count;
+      if ((topic.data().threadCount || 0) !== n) {
+        await topic.ref.update({ threadCount: n });
+        fixedTopics++;
+      }
+    }
+    console.log(`Recount: ${posts.size} posts checked, ${fixedPosts} posts, ${fixedReplies} replies and ${fixedTopics} topics fixed.`);
     return null;
   }));
 
@@ -1897,15 +1918,16 @@ export const toggleFollow = functions.https.onCall(reported('toggleFollow', asyn
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'follow');
 
-  // targetUserId is the older, user-only form of this call.
-  const targetType = data?.targetType === 'project' ? 'project' : 'user';
+  // targetUserId is the older, user-only form of this call. Topics (SUgram) can be followed too: new
+  // threads in them are notified (notifyTopicFollowers); they don't count in followingCount.
+  const targetType = data?.targetType === 'project' ? 'project' : data?.targetType === 'topic' ? 'topic' : 'user';
   const targetId = requireString(data?.targetId ?? data?.targetUserId, 'targetId', 128);
   if (targetType === 'user' && targetId === uid) {
     throw userError('invalid-argument', 'followSelf');
   }
 
   const meRef = db.collection('users').doc(uid);
-  const targetRef = db.collection(targetType === 'user' ? 'users' : 'projects').doc(targetId);
+  const targetRef = db.collection(targetType === 'user' ? 'users' : targetType === 'topic' ? 'topics' : 'projects').doc(targetId);
   const followingRef = meRef.collection('following').doc(`${targetType}_${targetId}`);
   const legacyRef = targetType === 'user' ? meRef.collection('following').doc(targetId) : null;
   const followerRef = targetRef.collection('followers').doc(uid);
@@ -1919,7 +1941,7 @@ export const toggleFollow = functions.https.onCall(reported('toggleFollow', asyn
       t.delete(followingRef);
       if (legacyRef && legacy?.exists) t.delete(legacyRef);
       t.delete(followerRef);
-      t.update(meRef, { followingCount: FieldValue.increment(-1) });
+      if (targetType !== 'topic') t.update(meRef, { followingCount: FieldValue.increment(-1) });
       if (target.exists) t.update(targetRef, { [counter]: FieldValue.increment(-1) });
       return false;
     }
@@ -1931,9 +1953,12 @@ export const toggleFollow = functions.https.onCall(reported('toggleFollow', asyn
     if (targetType === 'project' && targetData.approvalStatus !== 'Approved') {
       throw userError('failed-precondition', 'followApprovedOnly');
     }
+    if (targetType === 'topic' && !isOpenTopic(targetData)) {
+      throw userError('failed-precondition', 'followTopicClosed');
+    }
     t.set(followingRef, { targetType, targetId, createdAt: FieldValue.serverTimestamp() });
     t.set(followerRef, { followerId: uid, createdAt: FieldValue.serverTimestamp() });
-    t.update(meRef, { followingCount: FieldValue.increment(1) });
+    if (targetType !== 'topic') t.update(meRef, { followingCount: FieldValue.increment(1) });
     t.update(targetRef, { [counter]: FieldValue.increment(1) });
     return true;
   });
@@ -3678,10 +3703,18 @@ export const createPost = functions.runWith(INTERACTIVE_AI).https.onCall(reporte
     collabStatus: postType === 'Collab' ? 'Open' : null,
     applicantCount: postType === 'Collab' ? 0 : null,
     expiresAt,
+    // SUgram threads: the reply the author marked as the best answer (null = unanswered, so the
+    // Unanswered list can query it), the latest reply's time, and the title's words for search.
+    ...(postType === 'SUgram' ? { bestAnswerId: null, lastReplyAt: null, searchTerms: searchTermsFor(title) } : {}),
     createdAt: FieldValue.serverTimestamp(),
   });
   await batch.commit();
-  if (!screening.quarantine) await notifyMentions(mentions, uid, 'post', `/community?post=${postRef.id}`);
+  if (!screening.quarantine) {
+    await notifyMentions(mentions, uid, 'post', `/community?post=${postRef.id}`);
+    if (postType === 'SUgram' && topicId) {
+      await notifyTopicFollowers(topicId, topicName || 'General', postRef.id, title || content.slice(0, 80), uid);
+    }
+  }
   return { postId: postRef.id, quarantined: screening.quarantine };
 }));
 
@@ -3709,6 +3742,7 @@ export const editPost = functions.https.onCall(reported('editPost', async (data,
     title,
     content,
     tags,
+    ...(post.postType === 'SUgram' ? { searchTerms: searchTermsFor(title) } : {}),
     isQuarantined: quarantined,
     quarantineReason: screening.reason || (quarantined ? post.quarantineReason || null : null),
     moderationScores: screening.scores || null,
@@ -3720,6 +3754,114 @@ export const editPost = functions.https.onCall(reported('editPost', async (data,
     await notifyMentions(mentions.filter((h) => !before.has(h)), uid, 'post', `/community?post=${postId}`);
   }
   return { quarantined };
+}));
+
+// New threads in a topic reach the students who follow it (topics/{id}/followers), except the author
+// and anyone suspended or leaving. At most 1,000 followers per thread.
+async function notifyTopicFollowers(topicId: string, topicName: string, threadId: string, title: string, authorId: string) {
+  const followers = await db.collection('topics').doc(topicId).collection('followers').limit(1000).get();
+  const uids = followers.docs.map((d) => d.id).filter((u) => u !== authorId);
+  if (!uids.length) return;
+  const profiles = await db.getAll(...uids.map((u) => db.collection('users').doc(u)));
+  const receivers = uids.filter((u, i) => {
+    const p = profiles[i].data();
+    return p && !p.isSuspended && !p.isPendingDeletion && !p.isDeleted;
+  });
+  await notifyMany(receivers, {
+    senderId: authorId,
+    type: 'TopicThread',
+    ...noteText('topicThread', { topic: topicName, title }),
+    linkUrl: `/sugram/thread/${threadId}`,
+  });
+}
+
+// The author takes down their own post or thread (soft delete, like moderation: replies stay stored).
+export const deletePost = functions.https.onCall(reported('deletePost', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'postEdits');
+  const postRef = db.collection('posts').doc(requireDocId(data?.postId, 'postId'));
+  const post = (await postRef.get()).data();
+  if (!post || post.isDeleted) throw userError('not-found', 'postNotFound');
+  if (post.authorId !== uid) throw userError('permission-denied', 'ownPostsDeleteOnly');
+  await postRef.update({ isDeleted: true, deletedBy: uid, deletedAt: FieldValue.serverTimestamp() });
+  return { deleted: true };
+}));
+
+async function ownComment(uid: string, data: Record<string, unknown>) {
+  const postId = requireDocId(data?.postId, 'postId');
+  const ref = db.collection('posts').doc(postId).collection('comments').doc(requireDocId(data?.commentId, 'commentId'));
+  const comment = (await ref.get()).data();
+  if (!comment || comment.isDeleted) throw userError('not-found', 'commentGone');
+  if (comment.authorId !== uid) throw userError('permission-denied', 'ownRepliesOnly');
+  return { postId, ref, comment };
+}
+
+// The author rewrites their reply: screened again; one already held for review stays held.
+export const editComment = functions.https.onCall(reported('editComment', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'postEdits');
+  const content = requireString(data?.content, 'content', 2000);
+  requireMentionLimit(content, 3);
+  const { ref, comment } = await ownComment(uid, data);
+  const screening = await screenText([content], { onBorderline: 'quarantine' });
+  const quarantined = screening.quarantine || comment.isQuarantined === true;
+  await ref.update({
+    content,
+    isQuarantined: quarantined,
+    quarantineReason: screening.reason || (quarantined ? comment.quarantineReason || null : null),
+    moderationScores: screening.scores || null,
+    editedAt: FieldValue.serverTimestamp(),
+  });
+  return { quarantined };
+}));
+
+// The author takes down their reply. Replies to it stay, shown as replying to its author. If it
+// was the thread's best answer, the thread is unanswered again.
+export const deleteComment = functions.https.onCall(reported('deleteComment', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'postEdits');
+  const { postId, ref } = await ownComment(uid, data);
+  const postRef = db.collection('posts').doc(postId);
+  await db.runTransaction(async (t) => {
+    const post = (await t.get(postRef)).data();
+    t.update(ref, { isDeleted: true, deletedBy: uid, deletedAt: FieldValue.serverTimestamp() });
+    if (post?.bestAnswerId === ref.id) t.update(postRef, { bestAnswerId: null, bestAnswerAt: null });
+  });
+  return { deleted: true };
+}));
+
+// SUgram questions: the thread's author marks one reply (someone else's, visible) as the best
+// answer, or clears it (commentId null). Its author is told the first time their reply is picked.
+export const setBestAnswer = functions.https.onCall(reported('setBestAnswer', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'postEdits');
+  const postRef = db.collection('posts').doc(requireDocId(data?.postId, 'postId'));
+  const commentId = data?.commentId === null ? null : requireDocId(data?.commentId, 'commentId');
+  const post = (await postRef.get()).data();
+  if (!post || post.isDeleted) throw userError('not-found', 'postNotFound');
+  if (post.postType !== 'SUgram') throw userError('failed-precondition', 'bestAnswerThreadsOnly');
+  if (post.authorId !== uid) throw userError('permission-denied', 'bestAnswerAuthorOnly');
+  if (!commentId) {
+    await postRef.update({ bestAnswerId: null, bestAnswerAt: null });
+    return { bestAnswerId: null };
+  }
+  const comment = (await postRef.collection('comments').doc(commentId).get()).data();
+  if (!comment || comment.isDeleted || comment.isQuarantined) throw userError('not-found', 'commentGone');
+  if (comment.authorId === uid) throw userError('failed-precondition', 'bestAnswerOwnReply');
+  await postRef.update({ bestAnswerId: commentId, bestAnswerAt: FieldValue.serverTimestamp() });
+  // One notification per reply (a fixed id), so picking it again doesn't notify twice.
+  const [author, me] = await Promise.all([db.collection('users').doc(comment.authorId).get(), db.collection('users').doc(uid).get()]);
+  const a = author.data();
+  if (a && !a.isSuspended && !a.isPendingDeletion && !a.isDeleted) {
+    await db.collection('notifications').doc(`best_${postRef.id}_${commentId}`).set(notificationDoc({
+      receiverId: comment.authorId,
+      senderId: uid,
+      type: 'BestAnswer',
+      ...noteText('bestAnswer', { username: me.data()?.username || 'someone' }),
+      linkUrl: `/sugram/thread/${postRef.id}#comment-${commentId}`,
+    }));
+  }
+  return { bestAnswerId: commentId };
 }));
 
 // ---- Collab Applicants - Review & Expiry: closing ----

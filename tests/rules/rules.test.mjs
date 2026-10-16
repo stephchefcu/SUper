@@ -539,3 +539,17 @@ describe("unapproved projects and events stay with their team", () => {
     await assertFails(getDocs(collection(as(BOB), "events")));
   });
 });
+
+describe("topic followers", () => {
+  test("each student reads only their own follow entry; nobody writes them directly", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "topics", "chess"), { name: "Chess", approvalStatus: "Approved", archived: false });
+      await setDoc(doc(ctx.firestore(), "topics/chess/followers", ALICE), { followerId: ALICE });
+    });
+    await assertSucceeds(getDoc(doc(as(ALICE), "topics/chess/followers", ALICE)));
+    await assertFails(getDoc(doc(as(BOB), "topics/chess/followers", ALICE)));
+    await assertFails(getDocs(collection(as(BOB), "topics/chess/followers")));
+    await assertFails(setDoc(doc(as(BOB), "topics/chess/followers", BOB), { followerId: BOB }));
+    await assertSucceeds(getDoc(doc(admin(), "topics/chess/followers", ALICE)));
+  });
+});

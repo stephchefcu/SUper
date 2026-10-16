@@ -263,6 +263,12 @@ service cloud.firestore {
         && (resource.data.approvalStatus == 'Approved' || resource.data.createdBy == request.auth.uid || isSuperAdmin());
       allow create, update, delete: if false;
 
+      // Who follows the topic (toggleFollow): each student sees only their own entry.
+      match /followers/{followerId} {
+        allow read: if isSelf(followerId) || isSuperAdmin();
+        allow write: if false;
+      }
+
       // Topic chat: sent only through sendTopicMessage (screened, rate limited); removed lines are
       // soft-deleted by adminModerateContent.
       match /chat/{messageId} {
