@@ -1,10 +1,11 @@
 # Firebase App Hosting (test environment on super-satashkent). See README: Hosting.
 # Values below are the public web config (Firebase config and the reCAPTCHA site key are public by design).
 runConfig:
-  # One server always running, so the first visit after a quiet period doesn't wait for a cold start
-  # (~28 s measured with 0). Roughly $8-10 a month.
-  minInstances: 1
-  maxInstances: 2
+  # No server kept running (that was $8-10 a month on its own). The uptime check calls /api/health
+  # every 5 minutes, which keeps a server warm between visits, so cold starts (~28 s measured) are
+  # mostly limited to right after a deploy. One server is plenty for the test site.
+  minInstances: 0
+  maxInstances: 1
 
 env:
   - variable: NEXT_PUBLIC_FIREBASE_API_KEY
