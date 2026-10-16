@@ -33,6 +33,7 @@ import { SearchSelect, SearchMultiSelect } from "@/components/search-select";
 import { PlaceFields } from "@/components/place-fields";
 import { intlLocale, t, tRich } from "@/i18n/translate";
 import { postTypeName } from "@/lib/post-types";
+import { TelegramConnect } from "@/components/telegram-connect";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -474,6 +475,7 @@ export default function ProfilePage() {
 
           <section className="space-y-4">
             <SectionTitle title={t("profile.notifications")} className="mb-0" />
+            <TelegramConnect />
             <div className="divide-y divide-border">
               {([
                 "eventReminders", "applicationUpdates", "collabRequests", "mentions", "comments",

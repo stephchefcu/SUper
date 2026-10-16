@@ -81,3 +81,11 @@ export async function eventually(check, { timeoutMs = 10000, intervalMs = 250 } 
   }
   throw new Error("condition not met in time");
 }
+
+// Posts a Telegram update to the bot's webhook, as Telegram would (secret header included unless null).
+export async function postTelegramUpdate(update, secret) {
+  const headers = { "Content-Type": "application/json" };
+  if (secret) headers["X-Telegram-Bot-Api-Secret-Token"] = secret;
+  const res = await fetch(`${FUNCTIONS_ORIGIN}/${PROJECT_ID}/us-central1/telegramWebhook`, { method: "POST", headers, body: JSON.stringify(update) });
+  return res.status;
+}

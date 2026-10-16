@@ -1452,5 +1452,20 @@
       "changesRequested": "Changes requested for \"{name}\": {note}",
       "feedbackReply": "The SUper team replied to your feedback: {reply}"
     }
+  },
+  "telegram": {
+    "title": "Get notifications in Telegram",
+    "hint": "Your SUper notifications also come from @super_satashkent_bot.",
+    "connect": "Connect Telegram",
+    "pressStart": "Open Telegram and press Start. The link works for 15 minutes.",
+    "open": "Open Telegram",
+    "connectedTitle": "Telegram connected",
+    "connectedAs": "Notifications also go to {who} in Telegram.",
+    "connectedHint": "Your notifications also go to Telegram.",
+    "disconnect": "Disconnect",
+    "disconnectTitle": "Disconnect Telegram?",
+    "disconnectBody": "Notifications stop coming to Telegram. You still see them in SUper.",
+    "disconnected": "Telegram disconnected.",
+    "linkFailed": "Couldn't make a Telegram link. Try again."
   }
 }

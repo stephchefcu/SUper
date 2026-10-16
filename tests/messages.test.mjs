@@ -35,3 +35,16 @@ test("server texts: the app's English matches the server's", () => {
   const server = JSON.parse(readFileSync(new URL("../functions/src/server-text.json", import.meta.url), "utf8"));
   assert.deepEqual(load("en").server, server);
 });
+
+// The bot sends notifications itself, in Uzbek and Russian too (functions/src/telegram-text.json):
+// the same sentences as the app's, filled in with plain {name} values (no plural or select forms).
+test("Telegram texts: the bot's notifications match the app's", () => {
+  const bot = JSON.parse(readFileSync(new URL("../functions/src/telegram-text.json", import.meta.url), "utf8"));
+  for (const locale of ["uz", "ru"]) {
+    assert.deepEqual(bot[locale].notifications, load(locale).server.notifications, `${locale} notifications`);
+    for (const [key, text] of Object.entries(bot[locale].notifications)) {
+      assert.doesNotMatch(text, /,\s*(plural|select)/, `${locale} ${key} must be a plain sentence`);
+    }
+    assert.deepEqual(Object.keys(bot[locale].bot).sort(), Object.keys(bot.en.bot).sort(), `${locale} bot replies`);
+  }
+});
