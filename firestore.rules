@@ -188,6 +188,12 @@ service cloud.firestore {
       let post = get(/databases/$(database)/documents/posts/$(postId)).data;
       return post.postType == 'SUgram' && post.isDeleted == false && post.isQuarantined == false;
     }
+    // A vote on a post: up or down on a SUgram thread; on a Community post only a like (+1).
+    function votablePost(postId, value) {
+      let post = get(/databases/$(database)/documents/posts/$(postId)).data;
+      return post.isDeleted == false && post.isQuarantined == false
+        && (post.postType == 'SUgram' || (post.postType == 'Moment' && value == 1));
+    }
     function votableReply(postId, commentId) {
       let reply = get(/databases/$(database)/documents/posts/$(postId)/comments/$(commentId)).data;
       return reply.isDeleted == false && reply.isQuarantined == false;
@@ -200,14 +206,15 @@ service cloud.firestore {
       allow create, update, delete: if false;
 
       // Votes (+1 / -1): the client writes only its own vote doc; onPostVote applies the delta.
-      // Only SUgram threads have votes (Community posts don't), and only while they're visible.
+      // SUgram threads take up and down votes, Community posts only likes (+1); Looking for posts
+      // take none. Only while the post is visible.
       match /votes/{userId} {
         allow read: if isSelf(userId);
         allow create, update: if isSelf(userId) && isActive()
           && request.resource.data.keys().hasOnly(['userId', 'value', 'createdAt'])
           && request.resource.data.userId == request.auth.uid
           && request.resource.data.value in [1, -1]
-          && votableThread(postId);
+          && votablePost(postId, request.resource.data.value);
         allow delete: if isSelf(userId);
       }
 

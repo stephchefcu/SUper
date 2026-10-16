@@ -292,10 +292,21 @@ describe("community", () => {
       await assertFails(setDoc(doc(as(BOB), "posts/thread1/votes", BOB), { userId: BOB, value: 50 }));
       await assertFails(setDoc(doc(as(BOB), "posts/thread1/votes", ALICE), { userId: ALICE, value: 1 }));
     });
-    test("only live SUgram threads take votes: not Community posts, removed or held threads, or missing ones", async () => {
+    test("only live SUgram threads take votes: not Looking for posts, removed or held threads, or missing ones", async () => {
       for (const id of ["post1", "talk", "gone", "held", "nope"]) {
         await assertFails(setDoc(doc(as(BOB), `posts/${id}/votes`, BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
       }
+    });
+    test("Community posts take likes (+1) only, while visible", async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        const post = { authorId: ALICE, authorType: "User", postType: "Moment", content: "hi", isDeleted: false, isQuarantined: false, upvotes: 0 };
+        await setDoc(doc(ctx.firestore(), "posts", "moment1"), post);
+        await setDoc(doc(ctx.firestore(), "posts", "moment-held"), { ...post, isQuarantined: true });
+      });
+      await assertSucceeds(setDoc(doc(as(BOB), "posts/moment1/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
+      await assertFails(setDoc(doc(as(BOB), "posts/moment1/votes", BOB), { userId: BOB, value: -1, createdAt: serverTimestamp() }));
+      await assertSucceeds(deleteDoc(doc(as(BOB), "posts/moment1/votes", BOB)));
+      await assertFails(setDoc(doc(as(BOB), "posts/moment-held/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
     });
     test("replies on a live thread take votes; removed replies don't", async () => {
       await assertSucceeds(setDoc(doc(as(BOB), "posts/thread1/comments/r1/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
