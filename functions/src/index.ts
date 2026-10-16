@@ -7,6 +7,7 @@ import { getStorage } from 'firebase-admin/storage';
 import * as crypto from 'crypto';
 import { WORDSPRINT_ANSWERS, WORDSPRINT_GUESSES } from './wordsprint-words';
 import SERVER_TEXT from './server-text.json';
+import TELEGRAM_TEXT from './telegram-text.json';
 import type * as SentryNode from '@sentry/node';
 
 initializeApp();
@@ -119,6 +120,7 @@ const RATE_LIMITS = {
   mindsparkMessage: { max: 10, windowMs: MINUTE }, // burst guard; the daily budget is the Spark count
   mindsparkReport: { max: 5, windowMs: HOUR },
   mindsparkSessions: { max: 30, windowMs: HOUR },
+  telegramLink: { max: 10, windowMs: HOUR },
   initAccount: { max: 10, windowMs: MINUTE },
   accountDeletion: { max: 5, windowMs: DAY }, // request + restore
   acceptTerms: { max: 10, windowMs: HOUR },
@@ -1360,6 +1362,192 @@ export const onNotificationRead = functions.firestore
     return null;
   }));
 
+// ---- Telegram: notifications through the SUper bot ----
+// A student links their Telegram from Profile > Settings: createTelegramLink gives a one-time code in
+// a t.me link, they press Start, and the bot's webhook ties that chat to their account
+// (users/{uid}/private/account.telegram, plus telegramChats/{chatId} for the way back). From then on
+// every notification is also sent to that chat, in the student's language, with a button to open it.
+// /stop in the chat, or Disconnect in SUper, unlinks. Nothing is sent while running in the emulator.
+const SITE_URL = (process.env.SITE_URL || 'https://super-test--super-satashkent.us-central1.hosted.app').replace(/\/+$/, '');
+const TELEGRAM_BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME || 'super_satashkent_bot';
+const TELEGRAM_BOT_SECRET = ['TELEGRAM_BOT_TOKEN'];
+const LINK_CODE_TTL_MS = 15 * MINUTE;
+type BotLanguage = keyof typeof TELEGRAM_TEXT;
+type BotTextKey = keyof typeof TELEGRAM_TEXT.en.bot;
+
+async function telegramApi(method: string, body: Record<string, unknown>): Promise<{ ok: boolean; error_code?: number; description?: string }> {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return { ok: false, description: 'TELEGRAM_BOT_TOKEN is not configured' };
+  if (process.env.FUNCTIONS_EMULATOR === 'true') return { ok: true };
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    return (await res.json()) as { ok: boolean; error_code?: number; description?: string };
+  } catch (e) {
+    return { ok: false, description: String(e) };
+  }
+}
+
+// Telegram sends this with every update (secret_token in setWebhook); derived from the bot token, so
+// a new token also means a new secret, with nothing more to store.
+const telegramWebhookSecret = () =>
+  crypto.createHmac('sha256', process.env.TELEGRAM_BOT_TOKEN || '').update('super-telegram-webhook').digest('hex');
+const telegramWebhookUrl = () => `https://us-central1-${process.env.GCLOUD_PROJECT}.cloudfunctions.net/telegramWebhook`;
+
+// The webhook is registered the first time someone connects, and again whenever its URL or the bot
+// token changes: no setup step. serverState/* is not readable by clients.
+async function ensureTelegramWebhook() {
+  if (process.env.FUNCTIONS_EMULATOR === 'true' || !process.env.TELEGRAM_BOT_TOKEN) return;
+  const ref = db.doc('serverState/telegramWebhook');
+  const want = { url: telegramWebhookUrl(), secretId: crypto.createHash('sha256').update(telegramWebhookSecret()).digest('hex').slice(0, 16) };
+  const have = (await ref.get()).data();
+  if (have?.url === want.url && have?.secretId === want.secretId) return;
+  const res = await telegramApi('setWebhook', { url: want.url, secret_token: telegramWebhookSecret(), allowed_updates: ['message'] });
+  if (!res.ok) throw new Error(`Telegram setWebhook failed: ${res.description}`);
+  await ref.set({ ...want, setAt: FieldValue.serverTimestamp() });
+}
+
+const botLanguage = (language: unknown): BotLanguage =>
+  language === 'uz' || language === 'ru' ? language : 'en';
+const botText = (language: BotLanguage, key: BotTextKey, values: TextValues = {}) =>
+  fillText(TELEGRAM_TEXT[language].bot[key] || TELEGRAM_TEXT.en.bot[key], values);
+
+// A notification's sentence in the receiver's language (the stored English one when it has no key).
+function notificationTextIn(language: BotLanguage, n: FirebaseFirestore.DocumentData): string {
+  const key = n.messageKey as string | undefined;
+  const template = key && (language === 'en'
+    ? (SERVER_TEXT.notifications as Record<string, string>)[key]
+    : (TELEGRAM_TEXT[language] as { notifications?: Record<string, string> }).notifications?.[key]);
+  return template ? fillText(template, n.messageParams || {}) : String(n.message || '');
+}
+
+async function sendBotMessage(chatId: number, text: string, button?: { text: string; url: string }) {
+  return telegramApi('sendMessage', {
+    chat_id: chatId,
+    text,
+    link_preview_options: { is_disabled: true },
+    ...(button ? { reply_markup: { inline_keyboard: [[button]] } } : {}),
+  });
+}
+
+// Removes a chat's link from both sides (only if they still point at each other).
+async function unlinkTelegramChat(uid: string, chatId: number) {
+  await db.runTransaction(async (t) => {
+    const chatRef = db.collection('telegramChats').doc(String(chatId));
+    const [chat, account] = await Promise.all([t.get(chatRef), t.get(accountRef(uid))]);
+    if (chat.data()?.uid === uid) t.delete(chatRef);
+    if (account.data()?.telegram?.chatId === chatId) t.update(accountRef(uid), { telegram: FieldValue.delete() });
+  });
+}
+
+export const createTelegramLink = functions.runWith({ secrets: TELEGRAM_BOT_SECRET }).https.onCall(reported('createTelegramLink', async (_data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'telegramLink');
+  await ensureTelegramWebhook();
+  const code = crypto.randomBytes(18).toString('base64url'); // 24 characters, allowed in a start link
+  const expiresAt = Timestamp.fromMillis(Date.now() + LINK_CODE_TTL_MS);
+  await db.collection('telegramLinkCodes').doc(code).set({ uid, expiresAt, expireAt: expiresAt, createdAt: FieldValue.serverTimestamp() });
+  return { url: `https://t.me/${TELEGRAM_BOT_USERNAME}?start=${code}`, expiresAt: expiresAt.toMillis() };
+}));
+
+export const unlinkTelegram = functions.runWith({ secrets: TELEGRAM_BOT_SECRET }).https.onCall(reported('unlinkTelegram', async (_data, context) => {
+  const uid = await requireActiveCaller(context);
+  const account = (await accountRef(uid).get()).data();
+  const chatId = account?.telegram?.chatId as number | undefined;
+  if (!chatId) return { success: true };
+  await unlinkTelegramChat(uid, chatId);
+  await sendBotMessage(chatId, botText(botLanguage(account?.language), 'disconnected'));
+  return { success: true };
+}));
+
+// Links the chat to the code's account: one chat per account and one account per chat.
+async function linkTelegramChat(code: string, chatId: number, from: { username?: string; first_name?: string } = {}) {
+  return db.runTransaction(async (t) => {
+    const codeRef = db.collection('telegramLinkCodes').doc(code);
+    const codeDoc = await t.get(codeRef);
+    const link = codeDoc.data();
+    if (!link || (link.expiresAt?.toMillis?.() ?? 0) < Date.now()) return null;
+    const uid = link.uid as string;
+    const chatRef = db.collection('telegramChats').doc(String(chatId));
+    const [account, chat, profile] = await Promise.all([t.get(accountRef(uid)), t.get(chatRef), t.get(db.collection('users').doc(uid))]);
+    const p = profile.data();
+    if (!p || p.isSuspended || p.isDeleted || account.data()?.deletionScheduledFor) return null;
+    const previousChat = account.data()?.telegram?.chatId;
+    const previousUid = chat.data()?.uid;
+    if (previousChat && previousChat !== chatId) t.delete(db.collection('telegramChats').doc(String(previousChat)));
+    if (previousUid && previousUid !== uid) t.update(accountRef(previousUid), { telegram: FieldValue.delete() });
+    t.set(chatRef, { uid, linkedAt: FieldValue.serverTimestamp() });
+    t.update(accountRef(uid), {
+      telegram: { chatId, username: from.username || null, firstName: from.first_name || null, linkedAt: FieldValue.serverTimestamp() },
+    });
+    t.delete(codeRef);
+    return { uid, language: botLanguage(account.data()?.language), name: p.fullName || p.username || from.first_name || '' };
+  });
+}
+
+async function handleTelegramUpdate(update: { message?: { chat?: { id: number; type: string }; from?: { username?: string; first_name?: string; language_code?: string }; text?: string } }) {
+  const message = update.message;
+  if (!message?.chat || message.chat.type !== 'private') return; // the admin group and channels are ignored
+  const chatId = message.chat.id;
+  const text = (message.text || '').trim();
+  const linkedUid = (await db.collection('telegramChats').doc(String(chatId)).get()).data()?.uid as string | undefined;
+  const linkedLanguage = linkedUid ? botLanguage((await accountRef(linkedUid).get()).data()?.language) : null;
+  const language = linkedLanguage || botLanguage((message.from?.language_code || '').slice(0, 2));
+
+  const [command, argument] = text.split(/\s+/, 2);
+  if (command === '/start' && argument) {
+    const linked = await linkTelegramChat(argument.slice(0, 64), chatId, message.from);
+    if (!linked) {
+      await sendBotMessage(chatId, botText(language, 'codeInvalid'), { text: botText(language, 'openSettings'), url: `${SITE_URL}/profile` });
+      return;
+    }
+    await sendBotMessage(chatId, botText(linked.language, 'connected', { name: linked.name }), { text: botText(linked.language, 'open'), url: SITE_URL });
+    return;
+  }
+  if (command === '/stop' && linkedUid) {
+    await unlinkTelegramChat(linkedUid, chatId);
+    await sendBotMessage(chatId, botText(language, 'disconnected'));
+    return;
+  }
+  await sendBotMessage(chatId, botText(language, linkedUid ? 'linkedHelp' : 'welcome'), linkedUid ? undefined : { text: botText(language, 'openSettings'), url: `${SITE_URL}/profile` });
+}
+
+// Telegram calls this for every message to the bot. Anything without the secret is refused; a
+// handled update always answers 200, so Telegram doesn't send it again.
+export const telegramWebhook = functions.runWith({ secrets: TELEGRAM_BOT_SECRET }).https.onRequest(async (req, res) => {
+  if (req.method !== 'POST' || !process.env.TELEGRAM_BOT_TOKEN
+    || req.get('X-Telegram-Bot-Api-Secret-Token') !== telegramWebhookSecret()) {
+    res.status(403).send('Forbidden');
+    return;
+  }
+  try {
+    await handleTelegramUpdate(req.body || {});
+  } catch (e) {
+    console.error('Telegram update failed', e);
+    Sentry?.captureException(e, { tags: { function: 'telegramWebhook' } });
+  }
+  res.status(200).send('ok');
+});
+
+// Every new notification also goes to the receiver's linked Telegram chat. A chat that blocked the
+// bot (403) is unlinked, so it isn't tried again.
+export const onNotificationCreated = functions.runWith({ secrets: TELEGRAM_BOT_SECRET }).firestore
+  .document('notifications/{notifId}')
+  .onCreate(reported('onNotificationCreated', async (snap) => {
+    const n = snap.data();
+    if (!n?.receiverId) return null;
+    const account = (await accountRef(n.receiverId).get()).data();
+    const chatId = account?.telegram?.chatId as number | undefined;
+    if (!chatId || account?.deletionScheduledFor) return null;
+    const language = botLanguage(account?.language);
+    const res = await sendBotMessage(chatId, notificationTextIn(language, n),
+      { text: botText(language, 'open'), url: `${SITE_URL}${typeof n.linkUrl === 'string' && n.linkUrl.startsWith('/') ? n.linkUrl : ''}` });
+    if (!res.ok && res.error_code === 403) await unlinkTelegramChat(n.receiverId, chatId);
+    else if (!res.ok) console.warn('Telegram notification not sent', res.description);
+    return null;
+  }));
+
 // --- Phase 1.2 & 1.3: Counter Triggers ---
 
 export const onPostVote = functions.firestore
@@ -1983,6 +2171,7 @@ async function purgeAccount(uid: string, deletePosts: boolean) {
 
   // Notifications, MindSpark sessions (with messages), reports and safety alerts.
   await deleteAll((await db.collection('notifications').where('receiverId', '==', uid).get()).docs);
+  await deleteAll((await db.collection('telegramChats').where('uid', '==', uid).get()).docs);
   for (const session of (await db.collection('mindspark_sessions').where('userId', '==', uid).get()).docs) {
     await db.recursiveDelete(session.ref);
   }
@@ -2253,7 +2442,7 @@ async function sendAdminTelegramAlert(alertId: string) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: chatId,
-        text: `MindSpark safety alert needs review: https://super.satashkent.uz/admin?tab=safety&alert=${alertId}`,
+        text: `MindSpark safety alert needs review: ${SITE_URL}/admin?tab=safety&alert=${alertId}`,
       }),
     });
   } catch (e) {

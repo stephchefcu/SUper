@@ -1452,5 +1452,20 @@
       "changesRequested": "“{name}” uchun o‘zgartirish so‘raldi: {note}",
       "feedbackReply": "SUper jamoasi fikringizga javob berdi: {reply}"
     }
+  },
+  "telegram": {
+    "title": "Bildirishnomalarni Telegram’da olish",
+    "hint": "SUper bildirishnomalari @super_satashkent_bot orqali ham keladi.",
+    "connect": "Telegram’ni ulash",
+    "pressStart": "Telegram’ni oching va “Start”ni bosing. Havola 15 daqiqa amal qiladi.",
+    "open": "Telegram’ni ochish",
+    "connectedTitle": "Telegram ulangan",
+    "connectedAs": "Bildirishnomalar Telegram’ga ham keladi: {who}.",
+    "connectedHint": "Bildirishnomalar Telegram’ga ham keladi.",
+    "disconnect": "Uzish",
+    "disconnectTitle": "Telegram uzilsinmi?",
+    "disconnectBody": "Bildirishnomalar Telegram’ga kelmaydi. SUper’da ularni avvalgidek ko‘rasiz.",
+    "disconnected": "Telegram uzildi.",
+    "linkFailed": "Telegram havolasini yaratib bo‘lmadi. Qaytadan urinib ko‘ring."
   }
 }

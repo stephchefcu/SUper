@@ -5,7 +5,8 @@
 import { test, describe, before } from "node:test";
 import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
-import { db, auth, createTestUser, call, clearAll, eventually } from "./helpers.mjs";
+import { createHmac } from "node:crypto";
+import { db, auth, createTestUser, call, clearAll, eventually, postTelegramUpdate } from "./helpers.mjs";
 
 let seq = 0;
 const id = (prefix) => `${prefix}${++seq}`;
@@ -2086,5 +2087,69 @@ describe("where a student lives (updateProfile: country and city)", () => {
     assert.equal(account.city, "Almaty");
     assert.equal((await call("updateProfile", { ...profile, country: "Uzbekistan" }, { token })).error?.status, "INVALID_ARGUMENT");
     assert.equal((await call("updateProfile", { ...profile, country: "", city: "Tashkent" }, { token })).error?.status, "INVALID_ARGUMENT");
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("Telegram notifications (link, /start, /stop, unlink)", () => {
+  // The emulator's placeholder bot token (tests/integration/prepare.mjs); the webhook secret is derived from it.
+  const secret = createHmac("sha256", "emulator-placeholder").update("super-telegram-webhook").digest("hex");
+  const start = (chatId, text, from = { username: "tg_user", first_name: "Tg", language_code: "ru" }) =>
+    postTelegramUpdate({ update_id: chatId, message: { message_id: 1, chat: { id: chatId, type: "private" }, from, text } }, secret);
+  const codeOf = (url) => new URL(url).searchParams.get("start");
+
+  test("a one-time link ties the chat to the account; /stop unties it", async () => {
+    const u = id("tg");
+    const token = await createTestUser(u, { account: { language: "ru" } });
+    const link = await call("createTelegramLink", {}, { token });
+    assert.ok(link.data, JSON.stringify(link.error));
+    assert.match(link.data.url, /^https:\/\/t\.me\/super_satashkent_bot\?start=[A-Za-z0-9_-]{24}$/);
+    const code = codeOf(link.data.url);
+    assert.equal((await db.doc(`telegramLinkCodes/${code}`).get()).data().uid, u);
+
+    assert.equal(await postTelegramUpdate({ message: { chat: { id: 1, type: "private" }, text: `/start ${code}` } }, null), 403, "no secret, no entry");
+    assert.equal(await postTelegramUpdate({ message: { chat: { id: 1, type: "private" }, text: `/start ${code}` } }, "wrong"), 403);
+
+    const chatId = 7000 + seq;
+    assert.equal(await start(chatId, `/start ${code}`), 200);
+    const account = (await db.doc(`users/${u}/private/account`).get()).data();
+    assert.equal(account.telegram.chatId, chatId);
+    assert.equal(account.telegram.username, "tg_user");
+    assert.equal((await db.doc(`telegramChats/${chatId}`).get()).data().uid, u);
+    assert.equal((await db.doc(`telegramLinkCodes/${code}`).get()).exists, false, "the code is used up");
+
+    // The same code again (or a made-up one) links nothing.
+    const other = 7100 + seq;
+    assert.equal(await start(other, `/start ${code}`), 200);
+    assert.equal((await db.doc(`telegramChats/${other}`).get()).exists, false);
+
+    assert.equal(await start(chatId, "/stop"), 200);
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegram, undefined);
+    assert.equal((await db.doc(`telegramChats/${chatId}`).get()).exists, false);
+  });
+
+  test("an expired code links nothing, and Disconnect in SUper unlinks", async () => {
+    const u = id("tg");
+    const token = await createTestUser(u);
+    await db.doc("telegramLinkCodes/expiredcodeexpiredcode00").set({ uid: u, expiresAt: Timestamp.fromMillis(Date.now() - 1000) });
+    const chatId = 7200 + seq;
+    assert.equal(await start(chatId, "/start expiredcodeexpiredcode00"), 200);
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegram, undefined);
+
+    const link = await call("createTelegramLink", {}, { token });
+    assert.equal(await start(chatId, `/start ${codeOf(link.data.url)}`), 200);
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegram.chatId, chatId);
+
+    const unlinked = await call("unlinkTelegram", {}, { token });
+    assert.ok(unlinked.data, JSON.stringify(unlinked.error));
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegram, undefined);
+    assert.equal((await db.doc(`telegramChats/${chatId}`).get()).exists, false);
+  });
+
+  test("students can't read link codes or chat links, or set their own telegram field", async () => {
+    // Server-only collections; the account's telegram field isn't on the owner's writable list.
+    const rules = (await import("node:fs")).readFileSync(new URL("../../firestore.rules", import.meta.url), "utf8");
+    assert.doesNotMatch(rules, /match \/(telegramLinkCodes|telegramChats|serverState)/, "no rule opens them (denied by default)");
+    assert.doesNotMatch(rules.match(/changedOnly\(\[[^\]]*'language'\]\)/)[0], /telegram/);
   });
 });

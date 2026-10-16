@@ -1,0 +1,103 @@
+{
+  "en": {
+    "bot": {
+      "welcome": "Hi! This is the SUper bot. To get your SUper notifications here, open SUper and go to Profile → Settings → Notifications → Connect Telegram.",
+      "connected": "Connected, {name}! Your SUper notifications will come here. Send /stop to turn them off.",
+      "codeInvalid": "This link has expired or was already used. Open SUper and tap Connect Telegram again.",
+      "linkedHelp": "Your SUper notifications come to this chat. Send /stop to turn them off.",
+      "disconnected": "Telegram is disconnected. You won't get SUper notifications here anymore. You can connect again from SUper any time.",
+      "open": "Open in SUper",
+      "openSettings": "Open SUper"
+    }
+  },
+  "uz": {
+    "bot": {
+      "welcome": "Salom! Bu SUper boti. SUper bildirishnomalarini shu yerda olish uchun SUper’ni oching: Profil → Sozlamalar → Bildirishnomalar → Telegram’ni ulash.",
+      "connected": "Tayyor, {name}! SUper bildirishnomalari endi shu yerga keladi. O‘chirish uchun /stop yuboring.",
+      "codeInvalid": "Bu havolaning muddati o‘tgan yoki u allaqachon ishlatilgan. SUper’ni oching va “Telegram’ni ulash”ni yana bosing.",
+      "linkedHelp": "SUper bildirishnomalari shu chatga keladi. O‘chirish uchun /stop yuboring.",
+      "disconnected": "Telegram uzildi. SUper bildirishnomalari endi bu yerga kelmaydi. Istalgan vaqtda SUper’dan qayta ulashingiz mumkin.",
+      "open": "SUper’da ochish",
+      "openSettings": "SUper’ni ochish"
+    },
+    "notifications": {
+      "waitlistPromoted": "Joy bo‘shadi: siz “{title}” tadbiriga ro‘yxatdan o‘tdingiz!",
+      "reportDue": "“{title}” tugadi. Hisobot ulashing: rasmlar, yorqin lahzalar va qanday o‘tgani.",
+      "rateEvent": "“{title}” qanday o‘tdi? Bir necha soniyada baholang.",
+      "collabAccepted": "{name} “Jamoadosh izlanmoqda” postiga bergan arizangizni qabul qildi! Profilidagi havolalar orqali bog‘laning.",
+      "collabDeclined": "Muallif boshqa nomzodlarni tanladi.",
+      "eventTimeChanged": "“{title}” tadbirining vaqti o‘zgardi. Tafsilotlarni tekshiring.",
+      "eventPlaceChanged": "“{title}” tadbirining joyi o‘zgardi. Tafsilotlarni tekshiring.",
+      "eventTimePlaceChanged": "“{title}” tadbirining vaqti va joyi o‘zgardi. Tafsilotlarni tekshiring.",
+      "collabRequest": "Kimdir “Jamoadosh izlanmoqda” postingizga ariza berdi: “{title}”",
+      "reminderHour": "Eslatma: “{title}” bir soat ichida boshlanadi.",
+      "reminderTomorrow": "Eslatma: “{title}” ertaga boshlanadi.",
+      "reminderHours": "Eslatma: “{title}” taxminan {hours} soatdan keyin boshlanadi.",
+      "mentionPost": "@{username} sizni postda eslatdi",
+      "mentionComment": "@{username} sizni izohda eslatdi",
+      "commentReply": "@{username} izohingizga javob berdi",
+      "commentOnPost": "@{username} postingizga izoh yozdi",
+      "eventWithdrawnArchived": "Loyiha arxivlangani uchun “{title}” olib tashlandi.",
+      "eventCancelledArchived": "Tashkilotchi loyiha arxivlangani uchun “{title}” bekor qilindi.",
+      "applicationClosedArchived": "Loyiha arxivlandi, shuning uchun arizangiz yopildi.",
+      "joinRequest": "{who} {project} loyihasiga qo‘shilishni so‘radi.",
+      "roleApplication": "{who} {project} loyihasiga “{role}” roli uchun ariza berdi.",
+      "roleAccepted": "{project} “{role}” roli uchun arizangizni qabul qildi!",
+      "roleDeclined": "{project} boshqa nomzodlarni tanladi.",
+      "joinAccepted": "Siz jamoadasiz! {project} qo‘shilish so‘rovingizni qabul qildi.",
+      "joinDeclined": "{project} bu safar qo‘shilish so‘rovingizni qabul qilmadi.",
+      "eventCancelled": "Tashkilotchi “{title}” tadbirini bekor qildi.",
+      "editApproved": "“{name}” dagi o‘zgarishlaringiz e’lon qilindi.",
+      "editRejected": "“{name}” dagi o‘zgarishlaringiz tasdiqlanmadi. Sabab: {note}",
+      "submissionApproved": "“{name}” tasdiqlandi va e’lon qilindi!",
+      "submissionRejected": "“{name}” tasdiqlanmadi. Sabab: {note}",
+      "changesRequested": "“{name}” uchun o‘zgartirish so‘raldi: {note}",
+      "feedbackReply": "SUper jamoasi fikringizga javob berdi: {reply}"
+    }
+  },
+  "ru": {
+    "bot": {
+      "welcome": "Привет! Это бот SUper. Чтобы получать уведомления SUper здесь, откройте SUper: Профиль → Настройки → Уведомления → Подключить Telegram.",
+      "connected": "Готово, {name}! Уведомления SUper будут приходить сюда. Чтобы отключить, отправьте /stop.",
+      "codeInvalid": "Ссылка устарела или уже использована. Откройте SUper и снова нажмите «Подключить Telegram».",
+      "linkedHelp": "Уведомления SUper приходят в этот чат. Чтобы отключить, отправьте /stop.",
+      "disconnected": "Telegram отключён. Уведомления SUper сюда больше не придут. Подключиться снова можно в SUper в любое время.",
+      "open": "Открыть в SUper",
+      "openSettings": "Открыть SUper"
+    },
+    "notifications": {
+      "waitlistPromoted": "Освободилось место: вы зарегистрированы на «{title}»!",
+      "reportDue": "«{title}» завершилось. Поделитесь отчётом: фото, яркие моменты и как всё прошло.",
+      "rateEvent": "Как прошло «{title}»? Оцените за пару секунд.",
+      "collabAccepted": "{name} принял(а) ваш отклик на пост «Ищу команду»! Свяжитесь через ссылки в профиле.",
+      "collabDeclined": "Автор выбрал других кандидатов.",
+      "eventTimeChanged": "Время события «{title}» изменилось. Проверьте подробности.",
+      "eventPlaceChanged": "Место события «{title}» изменилось. Проверьте подробности.",
+      "eventTimePlaceChanged": "Время и место события «{title}» изменились. Проверьте подробности.",
+      "collabRequest": "Кто-то откликнулся на ваш пост «Ищу команду»: «{title}»",
+      "reminderHour": "Напоминание: «{title}» начнётся в течение часа.",
+      "reminderTomorrow": "Напоминание: «{title}» начнётся завтра.",
+      "reminderHours": "Напоминание: «{title}» начнётся примерно через {hours} ч.",
+      "mentionPost": "@{username} упомянул(а) вас в посте",
+      "mentionComment": "@{username} упомянул(а) вас в комментарии",
+      "commentReply": "@{username} ответил(а) на ваш комментарий",
+      "commentOnPost": "@{username} прокомментировал(а) ваш пост",
+      "eventWithdrawnArchived": "«{title}» снято, потому что проект архивирован.",
+      "eventCancelledArchived": "«{title}» отменено, потому что проект-организатор архивирован.",
+      "applicationClosedArchived": "Проект архивирован, поэтому ваша заявка закрыта.",
+      "joinRequest": "{who} хочет вступить в {project}.",
+      "roleApplication": "{who} подаёт заявку в {project} на роль «{role}».",
+      "roleAccepted": "{project} принял вашу заявку на роль «{role}»!",
+      "roleDeclined": "{project} выбрал других кандидатов.",
+      "joinAccepted": "Вы в команде! {project} принял вашу заявку.",
+      "joinDeclined": "{project} в этот раз не принял вашу заявку.",
+      "eventCancelled": "Организатор отменил «{title}».",
+      "editApproved": "Ваши изменения в «{name}» опубликованы.",
+      "editRejected": "Ваши изменения в «{name}» не одобрены. Причина: {note}",
+      "submissionApproved": "«{name}» одобрено и опубликовано!",
+      "submissionRejected": "«{name}» не одобрено. Причина: {note}",
+      "changesRequested": "Нужны изменения в «{name}»: {note}",
+      "feedbackReply": "Команда SUper ответила на ваш отзыв: {reply}"
+    }
+  }
+}
