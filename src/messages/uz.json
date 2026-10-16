@@ -893,7 +893,11 @@
     "openFor": "Ochiq muddat",
     "hours": "{count} soat",
     "oneWeek": "1 hafta",
-    "post": "Joylash"
+    "post": "Joylash",
+    "deletePost": "Postni o‘chirish",
+    "deletePostTitle": "Bu post o‘chirilsinmi?",
+    "deletePostBody": "U hamma uchun yo‘qoladi. Buni ortga qaytarib bo‘lmaydi.",
+    "postDeleted": "Post o‘chirildi."
   },
   "sugram": {
     "description": "Mavzular bo‘yicha muhokamalar va jonli chatlar. So‘rang, javob bering, muhokama qiling.",
@@ -927,7 +931,9 @@
     "sort": {
       "hot": "Qizg‘in",
       "new": "Yangi",
-      "top": "Eng yaxshi"
+      "top": "Eng yaxshi",
+      "unanswered": "Javobsiz",
+      "following": "Kuzatilayotganlar"
     },
     "noThreadsHint": "Birinchisini boshlang: savol bering yoki fikringizni ulashing.",
     "startThread": "Muhokama boshlash",
@@ -943,7 +949,24 @@
     "messagePlaceholder": "Xabar: {topic}",
     "message": "Xabar",
     "send": "Yuborish",
-    "chatRules": "Odobli bo‘ling. Xabarlarni SUper’ning barcha talabalari ko‘radi, ular 90 kundan keyin o‘chadi."
+    "chatRules": "Odobli bo‘ling. Xabarlarni SUper’ning barcha talabalari ko‘radi, ular 90 kundan keyin o‘chadi.",
+    "answered": "Javob berilgan",
+    "lastReply": "oxirgi javob {time}",
+    "newReplies": "Oxirgi kirishingizdan beri yangi javoblar",
+    "searchPlaceholder": "SUgram bo‘yicha qidirish",
+    "searchLabel": "Mavzularni qidirish",
+    "searchEmpty": "“{query}” bo‘yicha mavzu topilmadi",
+    "searchHint": "Boshqa so‘z bilan urinib ko‘ring yoki shu haqda mavzu oching.",
+    "follow": "Kuzatish",
+    "following": "Kuzatilmoqda",
+    "followed": "{name} bo‘limidagi yangi mavzular haqida xabar olasiz.",
+    "unfollowed": "{name} haqida endi xabar olmaysiz.",
+    "followFailed": "Yangilab bo‘lmadi. Qaytadan urinib ko‘ring.",
+    "followers": "{count, plural, other {# kuzatuvchi}}",
+    "followingEmpty": "Mavzularini shu yerda ko‘rish uchun bo‘limni kuzating.",
+    "unansweredEmpty": "Bu yerdagi har bir savolga javob bor.",
+    "followedTopic": "Siz bu bo‘limni kuzatyapsiz",
+    "clearSearch": "Qidiruvni tozalash"
   },
   "thread": {
     "missing": "Bu muhokama mavjud emas. Ehtimol, u o‘chirilgan.",
@@ -965,7 +988,25 @@
     "replyHeld": "Javobingiz qisqa xavfsizlik tekshiruvini kutmoqda. Hozircha uni faqat siz ko‘rasiz.",
     "replyFailed": "Javobni joylab bo‘lmadi. Qaytadan urinib ko‘ring.",
     "replyTo": "Javob: {name}…",
-    "writeReply": "Javob yozing"
+    "writeReply": "Javob yozing",
+    "bestAnswer": "Eng yaxshi javob",
+    "markBest": "Eng yaxshi javob",
+    "markBestLabel": "Eng yaxshi javob deb belgilash",
+    "unmarkBest": "Eng yaxshi javobni olib tashlash",
+    "bestMarked": "Eng yaxshi javob deb belgilandi.",
+    "bestFailed": "Eng yaxshi javobni yangilab bo‘lmadi. Qaytadan urinib ko‘ring.",
+    "bestHint": "Javob oldingizmi? Yordam bergan javobni eng yaxshi javob deb belgilang.",
+    "jumpToReply": "Javobga o‘tish",
+    "edit": "Tahrirlash",
+    "delete": "O‘chirish",
+    "save": "Saqlash",
+    "deleteReplyTitle": "Bu javob o‘chirilsinmi?",
+    "deleteReplyBody": "U hamma uchun yo‘qoladi. Unga yozilgan javoblar qoladi.",
+    "replyDeleted": "Javob o‘chirildi.",
+    "editFailed": "O‘zgarishlarni saqlab bo‘lmadi. Qaytadan urinib ko‘ring.",
+    "deleteFailed": "O‘chirib bo‘lmadi. Qaytadan urinib ko‘ring.",
+    "replyingTo": "{name}ga javob",
+    "editReply": "Javobingizni tahrirlang"
   },
   "vote": {
     "up": "Yoqdi",
@@ -1416,7 +1457,13 @@
       "archivedReadOnly": "Arxivlangan loyihalarni faqat ko‘rish mumkin.",
       "checkInNotOpen": "Bu tadbirda belgilash yopiq.",
       "checkInWindow": "Belgilash tadbir boshlanishidan 2 soat oldin ochiladi va tadbir tugaganda yopiladi.",
-      "ticketNotFound": "Bu tadbir uchun chipta topilmadi."
+      "ticketNotFound": "Bu tadbir uchun chipta topilmadi.",
+      "ownRepliesOnly": "Faqat o‘zingizning javoblaringizni o‘zgartira olasiz.",
+      "ownPostsDeleteOnly": "Faqat o‘zingizning postlaringizni o‘chira olasiz.",
+      "bestAnswerAuthorOnly": "Eng yaxshi javobni faqat mavzuni boshlagan kishi tanlay oladi.",
+      "bestAnswerOwnReply": "Boshqa kishining javobini tanlang.",
+      "bestAnswerThreadsOnly": "Eng yaxshi javob faqat SUgram mavzularida bo‘ladi.",
+      "followTopicClosed": "Hozir bu mavzuni kuzatib bo‘lmaydi."
     },
     "notifications": {
       "waitlistPromoted": "Joy bo‘shadi: siz “{title}” tadbiriga ro‘yxatdan o‘tdingiz!",
@@ -1450,7 +1497,9 @@
       "submissionApproved": "“{name}” tasdiqlandi va e’lon qilindi!",
       "submissionRejected": "“{name}” tasdiqlanmadi. Sabab: {note}",
       "changesRequested": "“{name}” uchun o‘zgartirish so‘raldi: {note}",
-      "feedbackReply": "SUper jamoasi fikringizga javob berdi: {reply}"
+      "feedbackReply": "SUper jamoasi fikringizga javob berdi: {reply}",
+      "bestAnswer": "@{username} javobingizni eng yaxshi javob deb belgiladi",
+      "topicThread": "{topic} bo‘limida yangi mavzu: \"{title}\""
     }
   }
 }

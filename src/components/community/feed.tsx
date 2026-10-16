@@ -7,7 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { MessageSquare, Clock, MoreHorizontal, PenSquare, Share2, Send, Users, Flag, UserPlus, ImageIcon, Plus } from "lucide-react";
+import { MessageSquare, Clock, MoreHorizontal, PenSquare, Share2, Send, Users, Flag, UserPlus, ImageIcon, Plus, Trash2 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PersonAvatar } from "@/components/person-avatar";
 import { ProjectLogo } from "@/components/project-tile";
@@ -222,6 +222,7 @@ export function CommunityFeed() {
 // Subcomponents
 // Community posts get likes (no dislikes) and comments; "Looking for" gets applications.
 function FeedPost({ post, onFlag }: { post: PostData, onFlag: () => void }) {
+  if (post.isDeleted) return null; // deleted by its author from this page
   if (post.postType === "Moment") return <MomentCard post={post} onFlag={onFlag} />;
   if (post.postType === "Collab") return <CollabCard post={post} onFlag={onFlag} />;
   return null;
@@ -411,11 +412,25 @@ function CollabCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   );
 }
 
-export function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => void }) {
+export function PostHeader({ post, onFlag, onDeleted }: { post: PostData, onFlag: () => void, onDeleted?: () => void }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const { user } = useAuth();
   const isAuthor = user?.uid === post.authorId;
+  const updatePost = useContext(PostUpdateContext);
+
+  // The author takes their own post or thread down (deletePost); it leaves the list at once.
+  const handleDelete = async () => {
+    setMenuOpen(false);
+    if (!await confirmAction({ title: t("community.deletePostTitle"), description: t("community.deletePostBody"), confirmLabel: t("thread.delete"), destructive: true })) return;
+    try {
+      await httpsCallable(functions, "deletePost")({ postId: post.id });
+      toast.success(t("community.postDeleted"));
+      if (onDeleted) onDeleted(); else updatePost(post.id, { isDeleted: true });
+    } catch (e) {
+      toast.error(errorText(e, t("thread.deleteFailed")));
+    }
+  };
 
   const handleFollow = async () => {
     if (!user) return toast.error(t("eventForm.signIn"));
@@ -468,9 +483,14 @@ export function PostHeader({ post, onFlag }: { post: PostData, onFlag: () => voi
         <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label={t("eventPage.moreActions")} className="ml-auto text-muted-foreground"><MoreHorizontal className="size-5" /></Button>} />
         <PopoverContent align="end" className="w-60 p-1">
           {isAuthor ? (
-            <button type="button" onClick={() => { setEditOpen(true); setMenuOpen(false); }} className={`${menuItem} hover:bg-muted`}>
-              <PenSquare /> {t("community.editPost")}
-            </button>
+            <>
+              <button type="button" onClick={() => { setEditOpen(true); setMenuOpen(false); }} className={`${menuItem} hover:bg-muted`}>
+                <PenSquare /> {t("community.editPost")}
+              </button>
+              <button type="button" onClick={handleDelete} className={`${menuItem} text-destructive hover:bg-destructive/10`}>
+                <Trash2 /> {t("community.deletePost")}
+              </button>
+            </>
           ) : (
             <>
               <button type="button" onClick={() => { handleFollow(); setMenuOpen(false); }} className={`${menuItem} hover:bg-muted`}>

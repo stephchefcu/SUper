@@ -893,7 +893,11 @@
     "openFor": "Open for",
     "hours": "{count} hours",
     "oneWeek": "1 week",
-    "post": "Post"
+    "post": "Post",
+    "deletePost": "Delete post",
+    "deletePostTitle": "Delete this post?",
+    "deletePostBody": "It disappears for everyone. This can’t be undone.",
+    "postDeleted": "Post deleted."
   },
   "sugram": {
     "description": "Threads and live chats by topic. Ask, answer, discuss.",
@@ -927,7 +931,9 @@
     "sort": {
       "hot": "Hot",
       "new": "New",
-      "top": "Top"
+      "top": "Top",
+      "unanswered": "Unanswered",
+      "following": "Following"
     },
     "noThreadsHint": "Start the first one: ask a question or share what you think.",
     "startThread": "Start a thread",
@@ -943,7 +949,24 @@
     "messagePlaceholder": "Message {topic}",
     "message": "Message",
     "send": "Send",
-    "chatRules": "Be kind. Messages are public to SUper students and disappear after 90 days."
+    "chatRules": "Be kind. Messages are public to SUper students and disappear after 90 days.",
+    "answered": "Answered",
+    "lastReply": "last reply {time}",
+    "newReplies": "New replies since your last visit",
+    "searchPlaceholder": "Search SUgram",
+    "searchLabel": "Search threads",
+    "searchEmpty": "No threads match “{query}”",
+    "searchHint": "Try another word, or start a thread about it.",
+    "follow": "Follow",
+    "following": "Following",
+    "followed": "You’ll get a notification for new threads in {name}.",
+    "unfollowed": "You won’t be notified about {name} anymore.",
+    "followFailed": "Couldn’t update. Try again.",
+    "followers": "{count, plural, one {# follower} other {# followers}}",
+    "followingEmpty": "Follow a topic to see its threads here.",
+    "unansweredEmpty": "Every question here has an answer.",
+    "followedTopic": "You follow this topic",
+    "clearSearch": "Clear search"
   },
   "thread": {
     "missing": "This thread isn't available. It may have been removed.",
@@ -965,7 +988,25 @@
     "replyHeld": "Your reply is waiting for a quick safety review. Only you can see it for now.",
     "replyFailed": "Couldn't post your reply. Try again.",
     "replyTo": "Reply to {name}…",
-    "writeReply": "Write a reply"
+    "writeReply": "Write a reply",
+    "bestAnswer": "Best answer",
+    "markBest": "Best answer",
+    "markBestLabel": "Mark as the best answer",
+    "unmarkBest": "Remove best answer",
+    "bestMarked": "Marked as the best answer.",
+    "bestFailed": "Couldn’t update the best answer. Try again.",
+    "bestHint": "Got your answer? Mark the reply that helped as the best answer.",
+    "jumpToReply": "Go to reply",
+    "edit": "Edit",
+    "delete": "Delete",
+    "save": "Save",
+    "deleteReplyTitle": "Delete this reply?",
+    "deleteReplyBody": "It disappears for everyone. Replies to it stay.",
+    "replyDeleted": "Reply deleted.",
+    "editFailed": "Couldn’t save your changes. Try again.",
+    "deleteFailed": "Couldn’t delete. Try again.",
+    "replyingTo": "replying to {name}",
+    "editReply": "Edit your reply"
   },
   "vote": {
     "up": "Upvote",
@@ -1416,7 +1457,13 @@
       "archivedReadOnly": "Archived projects are read-only.",
       "checkInNotOpen": "This event is not open for check-in.",
       "checkInWindow": "Check-in opens 2 hours before the event starts and closes when it ends.",
-      "ticketNotFound": "Ticket not found for this event."
+      "ticketNotFound": "Ticket not found for this event.",
+      "ownRepliesOnly": "You can only change your own replies.",
+      "ownPostsDeleteOnly": "You can only delete your own posts.",
+      "bestAnswerAuthorOnly": "Only the person who started the thread can pick the best answer.",
+      "bestAnswerOwnReply": "Pick a reply from someone else.",
+      "bestAnswerThreadsOnly": "Only SUgram threads have a best answer.",
+      "followTopicClosed": "This topic can’t be followed right now."
     },
     "notifications": {
       "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
@@ -1450,7 +1497,9 @@
       "submissionApproved": "\"{name}\" has been approved and is now live!",
       "submissionRejected": "\"{name}\" was not approved. Reason: {note}",
       "changesRequested": "Changes requested for \"{name}\": {note}",
-      "feedbackReply": "The SUper team replied to your feedback: {reply}"
+      "feedbackReply": "The SUper team replied to your feedback: {reply}",
+      "bestAnswer": "@{username} marked your reply as the best answer",
+      "topicThread": "New thread in {topic}: \"{title}\""
     }
   }
 }

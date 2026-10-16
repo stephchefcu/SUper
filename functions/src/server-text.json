@@ -109,7 +109,13 @@
     "archivedReadOnly": "Archived projects are read-only.",
     "checkInNotOpen": "This event is not open for check-in.",
     "checkInWindow": "Check-in opens 2 hours before the event starts and closes when it ends.",
-    "ticketNotFound": "Ticket not found for this event."
+    "ticketNotFound": "Ticket not found for this event.",
+    "ownRepliesOnly": "You can only change your own replies.",
+    "ownPostsDeleteOnly": "You can only delete your own posts.",
+    "bestAnswerAuthorOnly": "Only the person who started the thread can pick the best answer.",
+    "bestAnswerOwnReply": "Pick a reply from someone else.",
+    "bestAnswerThreadsOnly": "Only SUgram threads have a best answer.",
+    "followTopicClosed": "This topic can’t be followed right now."
   },
   "notifications": {
     "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
@@ -143,6 +149,8 @@
     "submissionApproved": "\"{name}\" has been approved and is now live!",
     "submissionRejected": "\"{name}\" was not approved. Reason: {note}",
     "changesRequested": "Changes requested for \"{name}\": {note}",
-    "feedbackReply": "The SUper team replied to your feedback: {reply}"
+    "feedbackReply": "The SUper team replied to your feedback: {reply}",
+    "bestAnswer": "@{username} marked your reply as the best answer",
+    "topicThread": "New thread in {topic}: \"{title}\""
   }
 }

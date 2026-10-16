@@ -2088,3 +2088,98 @@ describe("where a student lives (updateProfile: country and city)", () => {
     assert.equal((await call("updateProfile", { ...profile, country: "", city: "Tashkent" }, { token })).error?.status, "INVALID_ARGUMENT");
   });
 });
+
+describe("SUgram: best answers, own replies and posts, following topics", () => {
+  const thread = async (token, extra = {}) => {
+    const res = await call("createPost", { postType: "SUgram", title: "Which IELTS book?", ...extra }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    return res.data.postId;
+  };
+  const reply = async (token, postId, content = "Cambridge 18") => {
+    const res = await call("createComment", { postId, content }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    return res.data.commentId;
+  };
+
+  test("new threads start unanswered and searchable by the start of any title word", async () => {
+    const postId = await thread(await createTestUser(id("s")), { title: "Best SAT prep books" });
+    const post = (await db.doc(`posts/${postId}`).get()).data();
+    assert.equal(post.bestAnswerId, null);
+    for (const w of ["best", "sat", "prep", "books", "pr", "boo"]) assert.ok(post.searchTerms.includes(w), w);
+  });
+
+  test("the asker marks someone else's reply as the best answer; its author is told once", () => withCleanClassifier(async () => {
+    const [asker, helper, other] = [id("s"), id("s"), id("s")];
+    const [ta, th, to] = await Promise.all([createTestUser(asker, { profile: { username: `${asker}_u` } }), createTestUser(helper), createTestUser(other)]);
+    const postId = await thread(ta);
+    const good = await reply(th, postId);
+    const mine = await reply(ta, postId, "Thanks!");
+
+    assert.equal((await call("setBestAnswer", { postId, commentId: good }, { token: to })).error?.status, "PERMISSION_DENIED", "only the asker");
+    assert.equal((await call("setBestAnswer", { postId, commentId: mine }, { token: ta })).error?.status, "FAILED_PRECONDITION", "not your own reply");
+    assert.ok((await call("setBestAnswer", { postId, commentId: good }, { token: ta })).data);
+    assert.equal((await db.doc(`posts/${postId}`).get()).data().bestAnswerId, good);
+    assert.ok((await call("setBestAnswer", { postId, commentId: good }, { token: ta })).data, "picking it again is fine");
+    const notes = await db.collection("notifications").where("receiverId", "==", helper).where("type", "==", "BestAnswer").get();
+    assert.equal(notes.size, 1);
+    assert.equal(notes.docs[0].data().messageKey, "bestAnswer");
+
+    assert.ok((await call("setBestAnswer", { postId, commentId: null }, { token: ta })).data);
+    assert.equal((await db.doc(`posts/${postId}`).get()).data().bestAnswerId, null);
+  }));
+
+  test("replies: only their author edits or deletes them; deleting the best answer unanswers the thread", () => withCleanClassifier(async () => {
+    const [ta, th] = await Promise.all([createTestUser(id("s")), createTestUser(id("s"))]);
+    const postId = await thread(ta);
+    const commentId = await reply(th, postId);
+    assert.ok((await call("setBestAnswer", { postId, commentId }, { token: ta })).data);
+
+    assert.equal((await call("editComment", { postId, commentId, content: "hijacked" }, { token: ta })).error?.status, "PERMISSION_DENIED");
+    assert.ok((await call("editComment", { postId, commentId, content: "Cambridge 18 and 19" }, { token: th })).data);
+    const edited = (await db.doc(`posts/${postId}/comments/${commentId}`).get()).data();
+    assert.equal(edited.content, "Cambridge 18 and 19");
+    assert.ok(edited.editedAt);
+
+    assert.equal((await call("deleteComment", { postId, commentId }, { token: ta })).error?.status, "PERMISSION_DENIED");
+    assert.ok((await call("deleteComment", { postId, commentId }, { token: th })).data);
+    assert.equal((await db.doc(`posts/${postId}/comments/${commentId}`).get()).data().isDeleted, true);
+    assert.equal((await db.doc(`posts/${postId}`).get()).data().bestAnswerId, null);
+    assert.equal((await call("editComment", { postId, commentId, content: "back" }, { token: th })).error?.status, "NOT_FOUND");
+  }));
+
+  test("authors delete their own posts and threads, nobody else's", async () => {
+    const [ta, tb] = await Promise.all([createTestUser(id("s")), createTestUser(id("s"))]);
+    const postId = await thread(ta);
+    assert.equal((await call("deletePost", { postId }, { token: tb })).error?.status, "PERMISSION_DENIED");
+    assert.ok((await call("deletePost", { postId }, { token: ta })).data);
+    assert.equal((await db.doc(`posts/${postId}`).get()).data().isDeleted, true);
+    assert.equal((await call("deletePost", { postId }, { token: ta })).error?.status, "NOT_FOUND");
+  });
+
+  test("following a topic: new threads there are notified to followers, not to their author", () => withCleanClassifier(async () => {
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    const topic = await call("adminCreateTopic", { name: `Olympiads ${id("t")}` }, { token: adminToken });
+    assert.ok(topic.data, JSON.stringify(topic.error));
+    const topicId = topic.data.topicId;
+    const [fan, author] = [id("s"), id("s")];
+    const [tf, tw] = await Promise.all([createTestUser(fan), createTestUser(author, { profile: { username: `${author}_u` } })]);
+
+    assert.equal((await call("toggleFollow", { targetId: topicId, targetType: "topic" }, { token: tf })).data?.following, true);
+    assert.ok((await db.doc(`topics/${topicId}/followers/${fan}`).get()).exists);
+    assert.equal((await db.doc(`topics/${topicId}`).get()).data().followerCount, 1);
+    assert.equal((await db.doc(`users/${fan}`).get()).data().followingCount || 0, 0, "topics don't count as people or projects followed");
+    assert.equal((await call("toggleFollow", { targetId: topicId, targetType: "topic" }, { token: tw })).data?.following, true);
+
+    const postId = await thread(tw, { topicId, title: "IMO training camp?" });
+    const notes = async (uid) => (await db.collection("notifications").where("receiverId", "==", uid).where("type", "==", "TopicThread").get()).docs.map((d) => d.data());
+    const fanNotes = await notes(fan);
+    assert.equal(fanNotes.length, 1);
+    assert.equal(fanNotes[0].linkUrl, `/sugram/thread/${postId}`);
+    assert.equal((await notes(author)).length, 0);
+
+    assert.equal((await call("toggleFollow", { targetId: topicId, targetType: "topic" }, { token: tf })).data?.following, false);
+    assert.equal((await db.doc(`topics/${topicId}`).get()).data().followerCount, 1);
+    assert.ok((await call("adminUpdateTopic", { topicId, archived: true }, { token: adminToken })).data);
+    assert.equal((await call("toggleFollow", { targetId: topicId, targetType: "topic" }, { token: tf })).error?.status, "FAILED_PRECONDITION", "archived topics can't be followed");
+  }));
+});
