@@ -52,7 +52,9 @@
       "submissionApproved": "“{name}” tasdiqlandi va e’lon qilindi!",
       "submissionRejected": "“{name}” tasdiqlanmadi. Sabab: {note}",
       "changesRequested": "“{name}” uchun o‘zgartirish so‘raldi: {note}",
-      "feedbackReply": "SUper jamoasi fikringizga javob berdi: {reply}"
+      "feedbackReply": "SUper jamoasi fikringizga javob berdi: {reply}",
+      "bestAnswer": "@{username} javobingizni eng yaxshi javob deb belgiladi",
+      "topicThread": "{topic} bo‘limida yangi mavzu: \"{title}\""
     }
   },
   "ru": {
@@ -97,7 +99,9 @@
       "submissionApproved": "«{name}» одобрено и опубликовано!",
       "submissionRejected": "«{name}» не одобрено. Причина: {note}",
       "changesRequested": "Нужны изменения в «{name}»: {note}",
-      "feedbackReply": "Команда SUper ответила на ваш отзыв: {reply}"
+      "feedbackReply": "Команда SUper ответила на ваш отзыв: {reply}",
+      "bestAnswer": "@{username} отметил(а) ваш ответ как лучший",
+      "topicThread": "Новая тема в разделе {topic}: «{title}»"
     }
   }
 }
