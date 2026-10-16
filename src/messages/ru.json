@@ -1501,5 +1501,20 @@
       "bestAnswer": "@{username} отметил(а) ваш ответ как лучший",
       "topicThread": "Новая тема в разделе {topic}: «{title}»"
     }
+  },
+  "telegram": {
+    "title": "Уведомления в Telegram",
+    "hint": "Уведомления SUper будут приходить и от @super_satashkent_bot.",
+    "connect": "Подключить Telegram",
+    "pressStart": "Откройте Telegram и нажмите «Старт». Ссылка действует 15 минут.",
+    "open": "Открыть Telegram",
+    "connectedTitle": "Telegram подключён",
+    "connectedAs": "Уведомления приходят и в Telegram: {who}.",
+    "connectedHint": "Уведомления приходят и в Telegram.",
+    "disconnect": "Отключить",
+    "disconnectTitle": "Отключить Telegram?",
+    "disconnectBody": "Уведомления перестанут приходить в Telegram. В SUper вы их по-прежнему увидите.",
+    "disconnected": "Telegram отключён.",
+    "linkFailed": "Не удалось создать ссылку для Telegram. Попробуйте ещё раз."
   }
 }
