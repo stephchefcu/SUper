@@ -278,9 +278,8 @@ async function requireInsightsAccess(projectId: string, uid: string, context: fu
   ]);
 }
 
-// Insights are opened now and then, so a cold start (several seconds) was most of their load time.
-// One warm instance each keeps them quick for Leaders; the reads below run in parallel.
-const INSIGHTS_RUNTIME = { minInstances: 1 } as const;
+// Insights are opened now and then, so a cold start (several seconds) can be most of their load
+// time; the reads below run in parallel to keep the rest short.
 
 function topCounts(values: string[], limit: number) {
   const counts = new Map<string, number>();
@@ -305,7 +304,7 @@ async function checkedInSets(eventIds: string[]): Promise<Map<string, Set<string
   return sets;
 }
 
-export const getEventInsights = functions.runWith(INSIGHTS_RUNTIME).https.onCall(reported('getEventInsights', async (data, context) => {
+export const getEventInsights = functions.https.onCall(reported('getEventInsights', async (data, context) => {
   const eventId = requireString(data?.eventId, 'eventId', 128);
   const eventRef = db.collection('events').doc(eventId);
   const [eventSnap, uid] = await Promise.all([eventRef.get(), requireActiveCaller(context)]);
@@ -404,7 +403,7 @@ export const getEventInsights = functions.runWith(INSIGHTS_RUNTIME).https.onCall
   };
 }));
 
-export const getProjectInsights = functions.runWith(INSIGHTS_RUNTIME).https.onCall(reported('getProjectInsights', async (data, context) => {
+export const getProjectInsights = functions.https.onCall(reported('getProjectInsights', async (data, context) => {
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const [projectSnap, uid] = await Promise.all([db.collection('projects').doc(projectId).get(), requireActiveCaller(context)]);
   if (!projectSnap.exists) throw userError('not-found', 'projectNotFound');
@@ -1807,9 +1806,9 @@ const SAFETY_CATEGORIES = [
 // several seconds the student waits for, with no visible gain for mentoring-style answers.
 const CHAT_THINKING = { thinkingLevel: ThinkingLevel.LOW };
 
-// Speed for the functions students wait on: more memory also means a faster CPU (gen1), and one
-// instance kept warm skips the cold start (a few dollars a month each).
-const INTERACTIVE_AI = { memory: '512MB', minInstances: 1 } as const;
+// Speed for the functions students wait on: more memory also means a faster CPU (gen1). No instance
+// is kept warm (minInstances) on the test site: an idle warm instance is billed all month.
+const INTERACTIVE_AI = { memory: '512MB' } as const;
 
 // Chat replies to minors: strictest blocking on every category.
 const STRICT_SAFETY = SAFETY_CATEGORIES.map((category) => ({ category, threshold: HarmBlockThreshold.BLOCK_LOW_AND_ABOVE }));
