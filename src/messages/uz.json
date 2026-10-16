@@ -119,7 +119,8 @@
   "notifications": {
     "title": "Bildirishnomalar",
     "empty": "Yangi bildirishnoma yo‘q",
-    "emptyHint": "Postlaringiz, tadbirlaringiz va loyihalaringizdagi yangiliklar shu yerda chiqadi."
+    "emptyHint": "Postlaringiz, tadbirlaringiz va loyihalaringizdagi yangiliklar shu yerda chiqadi.",
+    "markAllRead": "Hammasini o‘qilgan deb belgilash"
   },
   "search": {
     "title": "Qidiruv",
@@ -1515,6 +1516,13 @@
     "disconnectTitle": "Telegram uzilsinmi?",
     "disconnectBody": "Bildirishnomalar Telegram’ga kelmaydi. SUper’da ularni avvalgidek ko‘rasiz.",
     "disconnected": "Telegram uzildi.",
-    "linkFailed": "Telegram havolasini yaratib bo‘lmadi. Qaytadan urinib ko‘ring."
+    "linkFailed": "Telegram havolasini yaratib bo‘lmadi. Qaytadan urinib ko‘ring.",
+    "nowConnected": "Telegram ulandi. Bildirishnomalar u yerga ham keladi.",
+    "promptTitle": "Bildirishnomalarni Telegram’da oling",
+    "promptBody": "Eslatmalar, javoblar va qarorlar Telegram’ga darhol, o‘z tilingizda keladi.",
+    "notNow": "Hozir emas",
+    "bellPrompt": "Ularni Telegram’da olish",
+    "connectShort": "Ulash",
+    "pressStartShort": "Telegram’da “Start”ni bosing"
   }
 }

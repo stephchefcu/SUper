@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { timeAgo } from "@/lib/time";
 import { t } from "@/i18n/translate";
 import { notificationText } from "@/lib/server-text";
+import { TelegramBellLink } from "@/components/telegram-connect";
 
 // How long ago, in the app's language ("3h", "Hozir", "2 д").
 function formatTimeAgo(date: { toDate(): Date } | Date | string | number | null | undefined) {
@@ -81,7 +82,7 @@ export function NotificationsDropdown() {
           <h4 className="font-bold tracking-tight">{t("notifications.title")}</h4>
           {unreadCount > 0 && (
              <Button variant="ghost" size="sm" onClick={markAllAsRead} className="h-8 text-xs text-muted-foreground hover:text-foreground">
-               <Check className="w-3 h-3 mr-1" /> Mark all read
+               <Check className="w-3 h-3 mr-1" /> {t("notifications.markAllRead")}
              </Button>
           )}
         </div>
@@ -109,6 +110,7 @@ export function NotificationsDropdown() {
             ))
           )}
         </div>
+        <TelegramBellLink />
       </PopoverContent>
     </Popover>
   );
