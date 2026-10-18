@@ -119,7 +119,8 @@
   "notifications": {
     "title": "Уведомления",
     "empty": "Новых уведомлений нет",
-    "emptyHint": "Здесь появится новое о ваших постах, событиях и проектах."
+    "emptyHint": "Здесь появится новое о ваших постах, событиях и проектах.",
+    "markAllRead": "Прочитать все"
   },
   "search": {
     "title": "Поиск",
@@ -1515,6 +1516,13 @@
     "disconnectTitle": "Отключить Telegram?",
     "disconnectBody": "Уведомления перестанут приходить в Telegram. В SUper вы их по-прежнему увидите.",
     "disconnected": "Telegram отключён.",
-    "linkFailed": "Не удалось создать ссылку для Telegram. Попробуйте ещё раз."
+    "linkFailed": "Не удалось создать ссылку для Telegram. Попробуйте ещё раз.",
+    "nowConnected": "Telegram подключён. Уведомления будут приходить и туда.",
+    "promptTitle": "Получайте уведомления в Telegram",
+    "promptBody": "Напоминания, ответы и решения приходят в Telegram сразу, на вашем языке.",
+    "notNow": "Не сейчас",
+    "bellPrompt": "Получать их в Telegram",
+    "connectShort": "Подключить",
+    "pressStartShort": "Нажмите «Старт» в Telegram"
   }
 }

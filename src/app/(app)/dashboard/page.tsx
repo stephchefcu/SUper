@@ -19,6 +19,7 @@ import { formatGameScore } from "@/lib/game-text";
 import { useTranslations } from "next-intl";
 import { intlLocale } from "@/i18n/translate";
 import { notificationText } from "@/lib/server-text";
+import { TelegramPrompt } from "@/components/telegram-connect";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
@@ -136,6 +137,8 @@ export default function DashboardPage() {
           {reportsDue.map((e) => <ReportDueBanner key={e.id} event={e} />)}
         </div>
       )}
+
+      <TelegramPrompt />
 
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-12">
         <div className="min-w-0 space-y-10">
