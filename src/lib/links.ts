@@ -42,3 +42,6 @@ export function profileLinkHref(kind: string, value: string): string | null {
   if (!base) return null;
   return httpOnly(base + encodeURIComponent(v.replace(/^@/, "")));
 }
+
+// How each profile link is named on a profile.
+export const LINK_LABELS: Record<string, string> = { linkedin: "LinkedIn", github: "GitHub", instagram: "Instagram", telegram: "Telegram" };

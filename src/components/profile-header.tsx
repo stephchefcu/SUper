@@ -1,9 +1,11 @@
+import { ExternalLink } from "lucide-react";
 import { TITLE_CLASS } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
 import { t, tRich } from "@/i18n/translate";
 
-// The top of a profile (yours or someone else's): ruby, with the handle set huge behind it.
-export function ProfileHeader({ name, username, avatarUrl, bio, available, badges, stats, actions, emptyBio }: {
+// The top of a profile (yours or someone else's), on ruby. The main actions (Edit and Share, or
+// Follow) sit on the right; profile links are a row of small pills under the bio.
+export function ProfileHeader({ name, username, avatarUrl, bio, available, badges, stats, actions, links = [], emptyBio }: {
   name: string;
   username?: string;
   avatarUrl?: string | null;
@@ -12,17 +14,13 @@ export function ProfileHeader({ name, username, avatarUrl, bio, available, badge
   badges?: React.ReactNode;
   stats: { key: "projects" | "followers"; value: number }[];
   actions: React.ReactNode;
+  links?: { label: string; href: string }[];
   /** Shown in place of the bio when there is none (your own profile). */
   emptyBio?: React.ReactNode;
 }) {
   const shown = stats.filter((s) => s.value > 0);
   return (
-    <section className="relative isolate overflow-hidden rounded-3xl bg-primary p-6 text-primary-foreground md:p-8">
-      {username && (
-        <span aria-hidden className="absolute -right-[0.04em] -bottom-[0.3em] -z-10 font-brand text-[clamp(96px,22vw,210px)] leading-none font-bold tracking-[-0.06em] whitespace-nowrap text-white/[0.08] select-none">
-          {username}
-        </span>
-      )}
+    <section className="rounded-3xl bg-primary p-6 text-primary-foreground md:p-8">
       <div className="flex flex-col gap-6 md:flex-row md:items-center">
         <PersonAvatar name={name} src={avatarUrl} size={112} className="border-4 border-white" />
         <div className="min-w-0 flex-1 space-y-2">
@@ -44,8 +42,18 @@ export function ProfileHeader({ name, username, avatarUrl, bio, available, badge
               ))}
             </p>
           )}
+          {links.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-2">
+              {links.map((l) => (
+                <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white/15 px-3 text-sm font-medium transition-colors hover:bg-white/25">
+                  {l.label} <ExternalLink className="size-3.5 opacity-75" />
+                </a>
+              ))}
+            </div>
+          )}
         </div>
-        <div className="flex flex-wrap gap-2 md:flex-col md:items-stretch">{actions}</div>
+        <div className="flex flex-wrap gap-2 md:flex-col md:items-stretch md:self-start">{actions}</div>
       </div>
     </section>
   );

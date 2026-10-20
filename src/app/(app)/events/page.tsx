@@ -2,7 +2,7 @@
 
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Clock, MapPin, Plus, Video } from "lucide-react";
+import { ChevronDown, Clock, MapPin, Plus, Video } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
@@ -19,6 +19,7 @@ import { StorageImage } from "@/components/storage-image";
 import { CategoryFilter } from "@/components/category-filter";
 import { toPlainText } from "@/components/rich-text";
 import { FilterSelect } from "@/components/filter-select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { countryName, countryOptions } from "@/lib/countries";
 import { useTranslations } from "next-intl";
 import { intlLocale } from "@/i18n/translate";
@@ -183,15 +184,28 @@ export default function EventsPage() {
               <TabsTrigger value="tickets">{t("ticketsTab")}{myEventIds.size > 0 ? ` (${myEventIds.size})` : ""}</TabsTrigger>
             </TabsList>
           </Tabs>
+          {/* Where: one chip ("Uzbekistan · All cities") that opens the country and city pickers */}
           {tab === "all" && (
-            <div className="flex gap-2">
-              <FilterSelect label={t("location")} value={place} onChange={(v) => choosePlace(v)}
-                options={[{ value: "", label: t("everywhere") }, { value: ONLINE, label: t("onlineOnly") }, ...countries.map(c => ({ value: c.code, label: c.name }))]} />
-              {place && place !== ONLINE && (
-                <FilterSelect label={t("city")} value={city} onChange={(v) => choosePlace(place, v)}
-                  options={[{ value: "", label: t("allCities") }, ...cities.map(c => ({ value: c, label: c }))]} />
-              )}
-            </div>
+            <Popover>
+              <PopoverTrigger render={
+                <button type="button" aria-label={t("location")}
+                  className="inline-flex h-9 max-w-full items-center gap-1.5 self-start rounded-full border border-border px-3.5 text-sm font-medium transition-colors hover:border-foreground/30 sm:self-auto">
+                  <MapPin className="size-4 shrink-0 text-primary" />
+                  <span className="truncate">
+                    {place === "" ? t("everywhere") : place === ONLINE ? t("onlineOnly") : `${countryName(place)} · ${city || t("allCities")}`}
+                  </span>
+                  <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                </button>
+              } />
+              <PopoverContent align="end" className="w-72 space-y-3 p-3">
+                <FilterSelect label={t("location")} value={place} onChange={(v) => choosePlace(v)} className="sm:w-full"
+                  options={[{ value: "", label: t("everywhere") }, { value: ONLINE, label: t("onlineOnly") }, ...countries.map(c => ({ value: c.code, label: c.name }))]} />
+                {place && place !== ONLINE && (
+                  <FilterSelect label={t("city")} value={city} onChange={(v) => choosePlace(place, v)} className="sm:w-full"
+                    options={[{ value: "", label: t("allCities") }, ...cities.map(c => ({ value: c, label: c }))]} />
+                )}
+              </PopoverContent>
+            </Popover>
           )}
         </div>
         <CategoryFilter categories={settings.projectCategories} value={category} onChange={setCategory} />
@@ -211,6 +225,7 @@ export default function EventsPage() {
         <EmptyState
           title={place === ONLINE ? t("noneOnline", { category: category || "none" }) : placeName ? t("noneIn", { category: category || "none", place: placeName }) : t("none", { category: category || "none" })}
           description={category ? t("tryCategory") : place ? t("tryPlace") : t("checkBack")}
+          action={place ? { label: t("showEverywhere"), onClick: () => choosePlace("") } : undefined}
         />
       ) : (
         <div className="space-y-12">
