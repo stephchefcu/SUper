@@ -301,7 +301,6 @@
     "comingUp": "Coming up for you",
     "allEvents": "All events",
     "noUpcoming": "No other events coming up right now. New ones from projects show up here.",
-    "activity": "Recent activity",
     "yourProjects": "Your projects",
     "noProjects": "You haven't joined a project yet. Their news and events show up here once you do.",
     "leader": "Leader",
@@ -318,7 +317,10 @@
     "going": "{count} going",
     "reportDueTitle": "“{title}” has ended. Share how it went.",
     "reportDueBody": "Add photos and a few lines. The report shows on the event page and the photos are posted to Community.",
-    "writeReport": "Write the report"
+    "writeReport": "Write the report",
+    "sugramNow": "On SUgram now",
+    "openSugram": "Open SUgram",
+    "sugramEmpty": "No threads yet. Ask the first question."
   },
   "eventsPage": {
     "title": "Events",
@@ -348,7 +350,8 @@
     "spotsLeft": "{count, plural, one {# spot} other {# spots}} left",
     "view": "View event",
     "going": "{count} going",
-    "by": "by {name}"
+    "by": "by {name}",
+    "showEverywhere": "Show events everywhere"
   },
   "eventPage": {
     "missing": "This event doesn't exist or was removed.",

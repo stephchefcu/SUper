@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query, where } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
-import { ExternalLink, UserPlus, UserCheck } from "lucide-react";
+import { UserPlus, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
@@ -20,7 +20,7 @@ import { ProfileHeader, ProfileDetails, HEADER_BUTTON, HEADER_BUTTON_MAIN } from
 import { SectionTitle } from "@/components/section-title";
 import { MediaCarousel } from "@/components/media-carousel";
 import { errorText } from "@/lib/errors";
-import { profileLinkHref } from "@/lib/links";
+import { LINK_LABELS, profileLinkHref } from "@/lib/links";
 import { intlLocale, t } from "@/i18n/translate";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -127,12 +127,8 @@ export function PublicProfile({ uid }: { uid: string }) {
           <Button onClick={toggleFollow} disabled={followBusy} className={following ? HEADER_BUTTON : HEADER_BUTTON_MAIN}>
             {following ? <><UserCheck data-icon="inline-start" /> {t("project.following")}</> : <><UserPlus data-icon="inline-start" /> {t("project.follow")}</>}
           </Button>
-          {links.map(([kind, href]) => (
-            <a key={kind} href={href} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "ghost", className: `capitalize ${HEADER_BUTTON}` })}>
-              <ExternalLink data-icon="inline-start" /> {kind}
-            </a>
-          ))}
         </>}
+        links={links.map(([kind, href]) => ({ label: LINK_LABELS[kind] || kind, href }))}
       />
 
       <ProfileDetails profile={profile} />

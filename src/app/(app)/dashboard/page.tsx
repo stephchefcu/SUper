@@ -1,13 +1,11 @@
 "use client";
 
-import { buttonVariants } from "@/components/ui/button";
 import { TITLE_CLASS } from "@/components/page-header";
 import { DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
 import { ProjectLogo } from "@/components/project-tile";
-import { ChevronRight, Clock, MapPin, NotebookPen, Video } from "lucide-react";
+import { ChevronRight, Clock, MapPin, MessageSquare, Video } from "lucide-react";
 import { SectionTitle } from "@/components/section-title";
 import { ProfileCompletionCard } from "@/components/profile-completion";
-import { timeAgo } from "@/lib/time";
 import Link from "next/link";
 import { useAuth } from "@/components/auth-provider";
 import { useState, useEffect } from "react";
@@ -18,7 +16,7 @@ import { GAMES, type LeaderboardEntry } from "@/lib/games";
 import { formatGameScore } from "@/lib/game-text";
 import { useTranslations } from "next-intl";
 import { intlLocale } from "@/i18n/translate";
-import { notificationText } from "@/lib/server-text";
+import { topicColor, useTopics, type Topic } from "@/lib/topics";
 import { TelegramPrompt } from "@/components/telegram-connect";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,14 +25,16 @@ type Ticket = { event: Doc; status: string; ticketId?: string };
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
-// What's yours first: your next ticket, events for you, your projects, what happened.
+// What's yours first: your next ticket, events for you, what's being discussed, your projects.
 export default function DashboardPage() {
   const { user } = useAuth();
   const t = useTranslations("dashboard");
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [upcoming, setUpcoming] = useState<Doc[] | null>(null);
   const [projects, setProjects] = useState<Doc[] | null>(null);
-  const [activity, setActivity] = useState<Doc[] | null>(null);
+  // The hottest SUgram threads, so the page has something to read even with no tickets or projects.
+  const [threads, setThreads] = useState<Doc[] | null>(null);
+  const topics = useTopics();
   const [gameRank, setGameRank] = useState<number | null>(null);
   // Ended events you host whose report isn't written yet (reportStatus "Due"): a reminder that stays.
   const [reportsDue, setReportsDue] = useState<Doc[]>([]);
@@ -47,12 +47,15 @@ export default function DashboardPage() {
     const live = (e: Doc) => e.status !== "Cancelled" && (e.endDateTime?.toMillis?.() ?? 0) >= now;
 
     (async () => {
-      const [attendees, events, memberships, notes] = await Promise.all([
+      const visibleThreads = [where("isDeleted", "==", false), where("isQuarantined", "==", false), where("postType", "==", "SUgram")];
+      const [attendees, events, memberships, hot, recent] = await Promise.all([
         getDocs(query(collectionGroup(db, "attendees"), where("userId", "==", uid))).catch(() => null),
         getDocs(query(collection(db, "events"), where("approvalStatus", "==", "Approved"),
           where("startDateTime", ">=", Timestamp.now()), orderBy("startDateTime", "asc"), limit(12))).catch(() => null),
         getDocs(query(collectionGroup(db, "members"), where("userId", "==", uid))).catch(() => null),
-        getDocs(query(collection(db, "notifications"), where("receiverId", "==", uid), orderBy("createdAt", "desc"), limit(5))).catch(() => null),
+        // Hot ranks only the last week's threads (trendingScore); newest ones fill in when there are few.
+        getDocs(query(collection(db, "posts"), ...visibleThreads, orderBy("trendingScore", "desc"), orderBy("createdAt", "desc"), limit(3))).catch(() => null),
+        getDocs(query(collection(db, "posts"), ...visibleThreads, orderBy("createdAt", "desc"), limit(3))).catch(() => null),
       ]);
 
       // Your tickets: the events behind them, upcoming only, soonest first.
@@ -76,7 +79,9 @@ export default function DashboardPage() {
       setTickets(myTickets);
       setUpcoming((events?.docs || []).map((d) => ({ id: d.id, ...d.data() })).filter((e) => live(e) && !ticketIds.has(e.id)).slice(0, 4));
       setProjects(projectDocs.filter(Boolean) as Doc[]);
-      setActivity((notes?.docs || []).map((d) => ({ id: d.id, ...d.data() })));
+      const seen = new Set<string>();
+      setThreads([...(hot?.docs || []), ...(recent?.docs || [])]
+        .filter((d) => !seen.has(d.id) && seen.add(d.id)).slice(0, 3).map((d) => ({ id: d.id, ...d.data() })));
     })();
     return () => { cancelled = true; };
   }, [uid]);
@@ -149,13 +154,10 @@ export default function DashboardPage() {
             ) : next ? (
               <NextTicket ticket={next} />
             ) : (
-              <div className="flex flex-col items-start gap-3 rounded-3xl bg-secondary p-6 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-semibold">{t("noTickets")}</p>
-                  <p className="text-sm text-muted-foreground">{t("noTicketsHint")}</p>
-                </div>
-                <Link href="/events" className={buttonVariants()}>{t("browseEvents")}</Link>
-              </div>
+              <p className="text-sm text-muted-foreground">
+                {t("noTicketsHint")}{" "}
+                <Link href="/events" className="font-semibold text-primary hover:underline">{t("browseEvents")}</Link>
+              </p>
             )}
           </section>
 
@@ -172,22 +174,21 @@ export default function DashboardPage() {
             )}
           </section>
 
-          {activity && activity.length > 0 && (
-            <section>
-              <SectionTitle title={t("activity")} />
-              <ul className="divide-y divide-border">
-                {activity.map((n) => (
-                  <li key={n.id}>
-                    <Link href={n.linkUrl || "#"} className="group flex items-start gap-3 py-3 first:pt-0">
-                      <span className={`mt-2 size-2 shrink-0 rounded-full ${n.isRead ? "bg-border" : "bg-primary"}`} />
-                      <span className="min-w-0 flex-1 text-sm text-foreground/85 group-hover:text-foreground">{notificationText(n)}</span>
-                      <time className="shrink-0 text-xs text-muted-foreground">{timeAgo(n.createdAt?.toDate?.())}</time>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          <section>
+            <SectionTitle title={t("sugramNow")} href="/sugram" link={t("openSugram")} />
+            {threads === null ? (
+              <RowsSkeleton />
+            ) : threads.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {t("sugramEmpty")}{" "}
+                <Link href="/sugram" className="font-semibold text-primary hover:underline">{t("openSugram")}</Link>
+              </p>
+            ) : (
+              <div className="divide-y divide-border">
+                {threads.map((th) => <ThreadRow key={th.id} thread={th} topic={topics?.find((tp) => tp.id === th.topicId)} />)}
+              </div>
+            )}
+          </section>
         </div>
 
         <aside className="min-w-0 space-y-10">
@@ -308,20 +309,35 @@ function RowsSkeleton({ count = 3 }: { count?: number }) {
   );
 }
 
+// A SUgram thread: its topic, title (or the start of its text) and replies.
+function ThreadRow({ thread, topic }: { thread: Doc; topic?: Topic }) {
+  const ts = useTranslations("sugram");
+  const replies = thread.commentCount || 0;
+  return (
+    <Link href={`/sugram/thread/${thread.id}`} className="group block py-3.5 first:pt-0">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+        <span className="size-2 rounded-full" style={{ background: topicColor(topic) }} />
+        {topic?.name || thread.topicName || "General"}
+      </p>
+      <h3 className="mt-1 line-clamp-2 font-semibold leading-snug transition-colors group-hover:text-primary">{thread.title || thread.content}</h3>
+      <p className="mt-1 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+        <MessageSquare className="size-3.5" /> {replies ? ts("replies", { count: replies }) : ts("noReplies")}
+      </p>
+    </Link>
+  );
+}
+
 // No close button on purpose: it stays until the organizers share their report (it's optional, but
-// the reminder is how reports actually get written).
+// the reminder is how reports actually get written). Ruby, like the "New here" band.
 function ReportDueBanner({ event }: { event: Doc }) {
   const t = useTranslations("dashboard");
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:flex-row sm:items-center">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-        <NotebookPen className="size-5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold">{t("reportDueTitle", { title: event.title })}</p>
-        <p className="text-sm text-muted-foreground">{t("reportDueBody")}</p>
+    <Link href={`/events/${event.id}/report`} className="group flex flex-col gap-3 rounded-3xl bg-primary p-5 text-primary-foreground shadow-lg shadow-primary/20 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <div className="min-w-0">
+        <p className="font-brand text-lg font-bold tracking-tight">{t("reportDueTitle", { title: event.title })}</p>
+        <p className="mt-1 text-sm text-white/85">{t("reportDueBody")}</p>
       </div>
-      <Link href={`/events/${event.id}/report`} className={buttonVariants({ className: "shrink-0" })}>{t("writeReport")}</Link>
-    </div>
+      <span className="inline-flex h-10 shrink-0 items-center self-start rounded-xl bg-white px-4 text-sm font-semibold text-primary transition-transform group-hover:translate-x-0.5 sm:self-auto">{t("writeReport")}</span>
+    </Link>
   );
 }

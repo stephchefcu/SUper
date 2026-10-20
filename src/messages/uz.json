@@ -301,7 +301,6 @@
     "comingUp": "Siz uchun yaqinda",
     "allEvents": "Barcha tadbirlar",
     "noUpcoming": "Hozircha boshqa yaqin tadbirlar yo‘q. Loyihalarning yangilari shu yerda chiqadi.",
-    "activity": "So‘nggi yangiliklar",
     "yourProjects": "Loyihalaringiz",
     "noProjects": "Hali hech qaysi loyihaga qo‘shilmagansiz. Qo‘shilganingizda yangiliklari va tadbirlari shu yerda chiqadi.",
     "leader": "Lider",
@@ -318,7 +317,10 @@
     "going": "{count} kishi boradi",
     "reportDueTitle": "“{title}” tugadi. Qanday o‘tganini ulashing.",
     "reportDueBody": "Rasmlar va bir necha qator qo‘shing. Hisobot tadbir sahifasida chiqadi, rasmlar esa Hamjamiyatda joylanadi.",
-    "writeReport": "Hisobot yozish"
+    "writeReport": "Hisobot yozish",
+    "sugramNow": "Hozir SUgramda",
+    "openSugram": "SUgramni ochish",
+    "sugramEmpty": "Hali muhokamalar yo‘q. Birinchi savolni bering."
   },
   "eventsPage": {
     "title": "Tadbirlar",
@@ -348,7 +350,8 @@
     "spotsLeft": "{count} ta joy qoldi",
     "view": "Tadbirni ochish",
     "going": "{count} kishi boradi",
-    "by": "{name} tomonidan"
+    "by": "{name} tomonidan",
+    "showEverywhere": "Hamma joydagi tadbirlarni ko‘rsatish"
   },
   "eventPage": {
     "missing": "Bu tadbir mavjud emas yoki o‘chirilgan.",

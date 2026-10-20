@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSettings } from "@/lib/useSettings";
-import { Shield, Share2, Settings, Bookmark, QrCode, ExternalLink, Pencil } from "lucide-react";
+import { Shield, Share2, Settings, Bookmark, QrCode, Pencil } from "lucide-react";
 import Link from "next/link";
 import { db, auth } from "@/lib/firebase";
 import { updatePassword, updateProfile, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider, GoogleAuthProvider } from "firebase/auth";
@@ -28,7 +28,7 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { stripMarkdown } from "@/lib/text";
 import { errorText } from "@/lib/errors";
-import { profileLinkHref } from "@/lib/links";
+import { LINK_LABELS, profileLinkHref } from "@/lib/links";
 import { SearchSelect, SearchMultiSelect } from "@/components/search-select";
 import { PlaceFields } from "@/components/place-fields";
 import { intlLocale, t, tRich } from "@/i18n/translate";
@@ -278,12 +278,8 @@ export default function ProfilePage() {
           <Button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/@${user.username}`); toast.success(t("profile.linkCopied")); }} className={HEADER_BUTTON}>
             <Share2 data-icon="inline-start" /> {t("profile.share")}
           </Button>
-          {externalLinks.map(([key, url]) => (
-            <a key={key} href={url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "ghost", className: HEADER_BUTTON })}>
-              <ExternalLink data-icon="inline-start" /> {LINK_LABELS[key] || key}
-            </a>
-          ))}
         </>}
+        links={externalLinks.map(([key, url]) => ({ label: LINK_LABELS[key] || key, href: url }))}
       />
 
       <ProfileCompletionCard score={completionScore} onAction={() => setTab("settings")} />
@@ -588,4 +584,3 @@ function ListSkeleton() {
   );
 }
 
-const LINK_LABELS: Record<string, string> = { linkedin: "LinkedIn", github: "GitHub", instagram: "Instagram", telegram: "Telegram" };
