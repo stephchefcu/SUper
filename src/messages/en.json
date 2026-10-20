@@ -204,7 +204,9 @@
     "signingIn": "Signing in…",
     "invalid": "Wrong email or password.",
     "tooMany": "Too many attempts. Try again later.",
-    "failed": "Sign-in didn't work. Try again."
+    "failed": "Sign-in didn't work. Try again.",
+    "telegram": "Continue with Telegram",
+    "telegramHint": "For accounts that connected Telegram in Settings."
   },
   "register": {
     "title": "Create your account",
@@ -1464,7 +1466,11 @@
       "bestAnswerAuthorOnly": "Only the person who started the thread can pick the best answer.",
       "bestAnswerOwnReply": "Pick a reply from someone else.",
       "bestAnswerThreadsOnly": "Only SUgram threads have a best answer.",
-      "followTopicClosed": "This topic can’t be followed right now."
+      "followTopicClosed": "This topic can’t be followed right now.",
+      "telegramNotLinked": "This Telegram isn't connected to a SUper account. Sign in with email or Google, then connect Telegram in Settings.",
+      "telegramLoginExpired": "That Telegram sign-in took too long. Try again.",
+      "telegramLoginInvalid": "Telegram couldn't confirm this sign-in. Try again.",
+      "telegramLoginUnavailable": "Sign in with Telegram isn't available right now."
     },
     "notifications": {
       "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
@@ -1524,5 +1530,11 @@
     "bellPrompt": "Get these in Telegram",
     "connectShort": "Connect",
     "pressStartShort": "Press Start in Telegram"
+  },
+  "telegramLogin": {
+    "signingIn": "Signing you in with Telegram…",
+    "cancelled": "Telegram sign-in was cancelled.",
+    "failed": "Signing in with Telegram didn't work. Try again.",
+    "back": "Back to sign in"
   }
 }

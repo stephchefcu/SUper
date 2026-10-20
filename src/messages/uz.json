@@ -204,7 +204,9 @@
     "signingIn": "Kirilmoqda…",
     "invalid": "Email yoki parol noto‘g‘ri.",
     "tooMany": "Urinishlar juda ko‘p. Keyinroq urinib ko‘ring.",
-    "failed": "Kirib bo‘lmadi. Qaytadan urinib ko‘ring."
+    "failed": "Kirib bo‘lmadi. Qaytadan urinib ko‘ring.",
+    "telegram": "Telegram orqali kirish",
+    "telegramHint": "Sozlamalarda Telegram’ni ulagan hisoblar uchun."
   },
   "register": {
     "title": "Hisob yarating",
@@ -1464,7 +1466,11 @@
       "bestAnswerAuthorOnly": "Eng yaxshi javobni faqat mavzuni boshlagan kishi tanlay oladi.",
       "bestAnswerOwnReply": "Boshqa kishining javobini tanlang.",
       "bestAnswerThreadsOnly": "Eng yaxshi javob faqat SUgram mavzularida bo‘ladi.",
-      "followTopicClosed": "Hozir bu mavzuni kuzatib bo‘lmaydi."
+      "followTopicClosed": "Hozir bu mavzuni kuzatib bo‘lmaydi.",
+      "telegramNotLinked": "Bu Telegram SUper hisobiga ulanmagan. Email yoki Google orqali kiring, so‘ng Sozlamalarda Telegram’ni ulang.",
+      "telegramLoginExpired": "Telegram orqali kirish juda uzoq davom etdi. Qaytadan urinib ko‘ring.",
+      "telegramLoginInvalid": "Telegram bu kirishni tasdiqlay olmadi. Qaytadan urinib ko‘ring.",
+      "telegramLoginUnavailable": "Telegram orqali kirish hozir mavjud emas."
     },
     "notifications": {
       "waitlistPromoted": "Joy bo‘shadi: siz “{title}” tadbiriga ro‘yxatdan o‘tdingiz!",
@@ -1524,5 +1530,11 @@
     "bellPrompt": "Ularni Telegram’da olish",
     "connectShort": "Ulash",
     "pressStartShort": "Telegram’da “Start”ni bosing"
+  },
+  "telegramLogin": {
+    "signingIn": "Telegram orqali kirilmoqda…",
+    "cancelled": "Telegram orqali kirish bekor qilindi.",
+    "failed": "Telegram orqali kirib bo‘lmadi. Qaytadan urinib ko‘ring.",
+    "back": "Kirish sahifasiga qaytish"
   }
 }
