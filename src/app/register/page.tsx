@@ -98,10 +98,7 @@ export default function RegisterPage() {
   const passwordsMatch = password === confirmPassword && confirmPassword.length > 0;
 
   return (
-    <AuthShell
-      title={t("title")}
-      subtitle={t.rich("haveAccount", { link: (chunks) => <Link href="/" className="font-semibold text-primary hover:underline">{chunks}</Link> })}
-    >
+    <AuthShell title={t("title")} switcher="signUp">
       <GoogleButton onClick={handleGoogleLogin} disabled={loading || submitting} label={t("google")} />
       <OrDivider />
 
