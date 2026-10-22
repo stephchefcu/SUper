@@ -2248,3 +2248,45 @@ describe("Telegram notifications (link, /start, /stop, unlink)", () => {
     assert.doesNotMatch(rules.match(/changedOnly\(\[[^\]]*'language'\]\)/)[0], /telegram/);
   });
 });
+
+// ---------------------------------------------------------------------------------------
+describe("Usage analytics (Admin > Usage)", () => {
+  const today = () => new Date(Date.now() + 5 * HOUR).toISOString().slice(0, 10); // Tashkent day
+
+  test("a student's day, page types and actions are counted; admins and odd paths aren't", async () => {
+    const before = (await db.doc(`usageDaily/${today()}`).get()).data() || {};
+    const s = id("usage");
+    const token = await createTestUser(s, { account: { language: "ru" } });
+    const res = await call("logUsage", { pages: ["/dashboard", "/events/[id]", "/events/[id]", "https://evil.example", "/Events/ABC", 42] }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    await call("logUsage", { pages: ["/community"] }, { token }); // same day: active only once
+
+    const after = (await db.doc(`usageDaily/${today()}`).get()).data();
+    assert.equal((after.active || 0) - (before.active || 0), 1);
+    assert.equal((after.languages?.ru || 0) - (before.languages?.ru || 0), 1);
+    assert.equal((after.views["/events/[id]"] || 0) - (before.views?.["/events/[id]"] || 0), 2);
+    assert.equal(Object.keys(after.views).some((k) => k.includes("evil") || k.includes("ABC")), false, "only page types are kept");
+    assert.equal((await db.doc(`usageUsers/${s}`).get()).data().lastActive, today());
+
+    // A completed action counts as a use of that feature, and marks the first-event milestone.
+    const projectId = await makeProject(id("lead"));
+    const eventId = await makeEvent(projectId, { capacity: 5 });
+    assert.ok((await call("joinEvent", { eventId }, { token })).data);
+    await eventually(async () => (await db.doc(`usageUsers/${s}`).get()).data()?.milestones?.firstEvent === today());
+    const counted = (await db.doc(`usageDaily/${today()}`).get()).data();
+    assert.ok((counted.actions?.joinEvent || 0) >= 1);
+
+    // Admins aren't counted, and only they can read the numbers.
+    const admin = id("admin");
+    const adminToken = await createTestUser(admin, { claims: { role: "SuperAdmin" } });
+    await call("logUsage", { pages: ["/admin"] }, { token: adminToken });
+    assert.equal((await db.doc(`usageUsers/${admin}`).get()).exists, false);
+    assert.equal((await call("adminUsageStats", { days: 30 }, { token })).error?.status, "PERMISSION_DENIED");
+    const stats = await call("adminUsageStats", { days: 30 }, { token: adminToken });
+    assert.ok(stats.data, JSON.stringify(stats.error));
+    assert.equal(stats.data.series.length, 30);
+    assert.ok(stats.data.dau >= 1 && stats.data.wau >= 1 && stats.data.mau >= 1);
+    assert.ok(stats.data.pages.some((p) => p.label === "/events/[id]"));
+    assert.ok(stats.data.funnel.firstEvent >= 1);
+  });
+});

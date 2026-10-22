@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { BarChart3, ShieldCheck, Users, MessageSquare, Settings as SettingsIcon, Megaphone, Check, Ban, Search, MessageCircle, AlertCircle, X, Plus, RotateCcw, Archive } from "lucide-react";
+import { Activity, BarChart3, ShieldCheck, Users, MessageSquare, Settings as SettingsIcon, Megaphone, Check, Ban, Search, MessageCircle, AlertCircle, X, Plus, RotateCcw, Archive } from "lucide-react";
 import { db, functions } from "@/lib/firebase";
 import {
   collection, collectionGroup, query, where, getDocs, doc, orderBy, getDoc, startAfter, limit as dbLimit,
@@ -25,6 +25,7 @@ import { PersonAvatar } from "@/components/person-avatar";
 import { RowsSkeleton } from "@/components/skeletons";
 import { errorText } from "@/lib/errors";
 import { AdminInsightsView } from "@/components/admin-insights";
+import { AdminUsageView } from "@/components/admin-usage";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDoc = { id: string; [key: string]: any };
@@ -126,6 +127,7 @@ export default function AdminDashboardPage() {
   const tabs = [
     { id: "approvals", label: "Approvals", icon: ShieldCheck, badge: counts.projects + counts.events + counts.topics },
     { id: "insights", label: "Insights", icon: BarChart3, badge: 0 },
+    { id: "usage", label: "Usage", icon: Activity, badge: 0 },
     { id: "users", label: "Users & safety", icon: Users, badge: counts.reported + counts.quarantine + counts.safety },
     { id: "feedback", label: "Feedback", icon: MessageSquare, badge: counts.feedback },
     { id: "settings", label: "Settings", icon: SettingsIcon, badge: 0 },
@@ -152,6 +154,7 @@ export default function AdminDashboardPage() {
         <div className="min-h-[70vh] min-w-0 overflow-clip rounded-2xl border border-border bg-card">
           {activeTab === "approvals" && <ApprovalsView counts={counts} onChange={refreshBadges} />}
           {activeTab === "insights" && <AdminInsightsView />}
+          {activeTab === "usage" && <AdminUsageView />}
           {activeTab === "users" && <UsersAndModerationView counts={counts} onChange={refreshBadges} />}
           {activeTab === "feedback" && <FeedbackInboxView onChange={refreshBadges} />}
           {activeTab === "settings" && <SystemSettingsView />}
