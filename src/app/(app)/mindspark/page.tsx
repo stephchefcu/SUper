@@ -34,7 +34,7 @@ export default function MindSparkHubPage() {
       <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-3">
         {Object.entries(COUNSELORS).map(([id, c]) => (
           <Link key={id} href={`/mindspark/chat?agent=${id}`} className="group flex min-w-0 flex-col gap-3">
-            <div className="relative aspect-[16/10] overflow-hidden rounded-2xl">
+            <div className="relative aspect-[16/9] overflow-hidden rounded-2xl md:aspect-[2/1]">
               <CoverArt color={c.color} word={c.word} />
             </div>
             <div className="px-0.5">

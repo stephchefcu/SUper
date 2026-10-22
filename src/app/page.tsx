@@ -85,10 +85,7 @@ export default function LoginPage() {
   };
 
   return (
-    <AuthShell
-      title={t("title")}
-      subtitle={t.rich("newHere", { link: (chunks) => <Link href="/register" className="font-semibold text-primary hover:underline">{chunks}</Link> })}
-    >
+    <AuthShell title={t("title")} switcher="signIn">
       <div className="space-y-2.5">
         <GoogleButton onClick={handleGoogleLogin} disabled={loading || submitting || telegramBusy} />
         <TelegramButton onClick={handleTelegramLogin} disabled={loading || submitting || telegramBusy} label={t("telegram")} />

@@ -25,18 +25,20 @@ const PREVIEW = [
 ] as const;
 
 // The frame for sign-in, sign-up, password reset and username pages: a ruby brand panel on wide
-// screens with the form on the right; on phones a short ruby header sits above the form.
-export function AuthShell({ title, subtitle, children, footer = true }: {
+// screens with the form on the right; on phones a short ruby header sits above the form. Sign-in and
+// sign-up show a two-way switch at the top, so a newcomer sees "Create account" as plainly as
+// "Sign in".
+export function AuthShell({ title, subtitle, children, footer = true, switcher }: {
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   children: React.ReactNode;
   footer?: boolean;
+  switcher?: "signIn" | "signUp";
 }) {
   const t = useTranslations("authShell");
   return (
     <div className="flex min-h-screen bg-background">
       <aside className="relative isolate hidden w-1/2 flex-col justify-between overflow-hidden bg-primary p-12 text-primary-foreground lg:flex">
-        <span aria-hidden className={`absolute -right-[0.1em] -bottom-[0.24em] -z-10 text-[26rem] leading-none text-white/[0.07] select-none ${WORDMARK_CLASS}`}>SU</span>
         <Link href="/" aria-label={t("homeAria")} className={`text-[clamp(5rem,9vw,9rem)] leading-[0.9] ${WORDMARK_CLASS}`}>SUper</Link>
         <div className="max-w-md space-y-4">
           <p className={`text-3xl leading-tight xl:text-4xl ${WORDMARK_CLASS} tracking-[-0.035em]`}>{t("tagline")}</p>
@@ -45,10 +47,10 @@ export function AuthShell({ title, subtitle, children, footer = true }: {
             {PREVIEW.map((p) => (
               <div key={p.key} className={`w-36 rounded-2xl bg-white p-2 text-foreground shadow-xl shadow-black/20 ${p.tilt}`}>
                 <div className="@container relative aspect-[16/10] overflow-hidden rounded-xl" style={{ background: p.color }}>
-                  <span className={`absolute -bottom-[0.22em] -left-[0.04em] text-[26cqw] leading-none text-white/20 ${WORDMARK_CLASS}`}>{p.word}</span>
+                  <span className={`absolute -bottom-[0.22em] -left-[0.04em] text-[26cqw] leading-none text-white/40 ${WORDMARK_CLASS}`}>{p.word}</span>
                 </div>
                 <p className="mt-2 px-1 text-sm leading-tight font-bold">{t(`preview.${p.key}.label`)}</p>
-                <p className="mb-1 px-1 text-xs text-muted-foreground">{t(`preview.${p.key}.note`)}</p>
+                <p className="mb-1 px-1 text-xs text-foreground/70">{t(`preview.${p.key}.note`)}</p>
               </div>
             ))}
           </div>
@@ -63,12 +65,21 @@ export function AuthShell({ title, subtitle, children, footer = true }: {
       <main className="flex w-full flex-col lg:w-1/2 lg:justify-center">
         {/* Phones: the brand in a short ruby header */}
         <div className="relative isolate overflow-hidden bg-primary px-6 pt-8 pb-7 text-primary-foreground sm:px-12 lg:hidden">
-          <span aria-hidden className={`absolute -right-[0.08em] -bottom-[0.3em] -z-10 text-[13rem] leading-none text-white/[0.07] select-none ${WORDMARK_CLASS}`}>SU</span>
           <Link href="/" aria-label={t("homeAria")} className={`text-5xl leading-none ${WORDMARK_CLASS}`}>SUper</Link>
           <p className={`mt-3 text-xl leading-tight ${WORDMARK_CLASS} tracking-[-0.03em]`}>{t("tagline")}</p>
         </div>
         <div className="mx-auto w-full max-w-sm space-y-7 px-6 py-10 sm:px-0">
           <LanguageSwitcher variant="inline" />
+          {switcher && (
+            <nav aria-label={t("switchAria")} className="grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1 text-sm font-semibold">
+              {([["signIn", "/"], ["signUp", "/register"]] as const).map(([key, href]) => (
+                <Link key={key} href={href} aria-current={switcher === key ? "page" : undefined}
+                  className={`rounded-lg py-2 text-center transition-colors ${switcher === key ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                  {t(`switch.${key}`)}
+                </Link>
+              ))}
+            </nav>
+          )}
           <div className="space-y-1.5">
             <h1 className={`text-3xl ${WORDMARK_CLASS} tracking-[-0.035em]`}>{title}</h1>
             {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}

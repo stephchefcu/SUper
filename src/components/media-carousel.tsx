@@ -9,7 +9,8 @@ type Media = { url: string; altText?: string };
 
 // Swipeable photo row for Moments: native scroll-snap (touch and trackpad), arrow buttons on
 // larger screens, and dots showing the position. A single photo renders without any controls.
-export function MediaCarousel({ media, sizes = "(max-width: 768px) 100vw, 768px" }: { media: Media[]; sizes?: string }) {
+// Portrait (4:5) where the photo is the point; square in feeds, so one tall photo doesn't fill the screen.
+export function MediaCarousel({ media, sizes = "(max-width: 768px) 100vw, 768px", shape = "portrait" }: { media: Media[]; sizes?: string; shape?: "portrait" | "square" }) {
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   if (!media.length) return null;
@@ -25,7 +26,7 @@ export function MediaCarousel({ media, sizes = "(max-width: 768px) 100vw, 768px"
   };
 
   return (
-    <div className="group relative aspect-4/5 max-h-[75vh] w-full bg-secondary" role="region" aria-roledescription="carousel" aria-label={t("upload.photos")}>
+    <div className={`group relative max-h-[75vh] w-full bg-secondary ${shape === "square" ? "aspect-square" : "aspect-4/5"}`} role="region" aria-roledescription="carousel" aria-label={t("upload.photos")}>
       <div ref={track} onScroll={onScroll} className="flex size-full snap-x snap-mandatory overflow-x-auto no-scrollbar">
         {media.map((m, i) => (
           <div key={m.url} className="relative size-full shrink-0 snap-center" aria-roledescription="slide" aria-label={t("upload.slide", { n: i + 1, total: media.length })}>
