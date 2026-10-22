@@ -209,7 +209,9 @@
     "signingIn": "Входим…",
     "invalid": "Неверная почта или пароль.",
     "tooMany": "Слишком много попыток. Попробуйте позже.",
-    "failed": "Не удалось войти. Попробуйте ещё раз."
+    "failed": "Не удалось войти. Попробуйте ещё раз.",
+    "telegram": "Войти через Telegram",
+    "telegramHint": "Для аккаунтов, которые подключили Telegram в настройках."
   },
   "register": {
     "title": "Создайте аккаунт",
@@ -1473,7 +1475,11 @@
       "bestAnswerAuthorOnly": "Лучший ответ выбирает только автор темы.",
       "bestAnswerOwnReply": "Выберите ответ другого участника.",
       "bestAnswerThreadsOnly": "Лучший ответ есть только у тем SUgram.",
-      "followTopicClosed": "Сейчас на эту тему нельзя подписаться."
+      "followTopicClosed": "Сейчас на эту тему нельзя подписаться.",
+      "telegramNotLinked": "Этот Telegram не подключён к аккаунту SUper. Войдите по почте или через Google, затем подключите Telegram в настройках.",
+      "telegramLoginExpired": "Вход через Telegram занял слишком много времени. Попробуйте ещё раз.",
+      "telegramLoginInvalid": "Telegram не подтвердил этот вход. Попробуйте ещё раз.",
+      "telegramLoginUnavailable": "Вход через Telegram сейчас недоступен."
     },
     "notifications": {
       "waitlistPromoted": "Освободилось место: вы зарегистрированы на «{title}»!",
@@ -1533,5 +1539,11 @@
     "bellPrompt": "Получать их в Telegram",
     "connectShort": "Подключить",
     "pressStartShort": "Нажмите «Старт» в Telegram"
+  },
+  "telegramLogin": {
+    "signingIn": "Входим через Telegram…",
+    "cancelled": "Вход через Telegram отменён.",
+    "failed": "Не удалось войти через Telegram. Попробуйте ещё раз.",
+    "back": "Вернуться ко входу"
   }
 }

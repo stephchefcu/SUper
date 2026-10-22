@@ -1547,6 +1547,65 @@ export const onNotificationCreated = functions.runWith({ secrets: TELEGRAM_BOT_S
     return null;
   }));
 
+// ---- Sign in with Telegram (accounts that already connected Telegram) ----
+// The sign-in page sends the student to Telegram's own login page (oauth.telegram.org, for the bot's
+// domain), which sends them back to /telegram-login with their Telegram id, signed with the bot
+// token. signInWithTelegram checks that signature and how fresh it is, finds the account linked to
+// that Telegram (telegramChats/{id}: a private chat's id is the user's id) and returns a custom token.
+// Telegram alone never creates an account: new students register with email.
+const TELEGRAM_LOGIN_MAX_AGE_S = 10 * 60;
+
+function requireAppCheck(context: functions.https.CallableContext) {
+  if (!context.app && !emulatorSkipsAppCheck) {
+    throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
+  }
+}
+
+export const getTelegramLoginUrl = functions.runWith({ secrets: TELEGRAM_BOT_SECRET }).https.onCall(reported('getTelegramLoginUrl', async (_data, context) => {
+  requireAppCheck(context);
+  const botId = (process.env.TELEGRAM_BOT_TOKEN || '').split(':')[0];
+  if (!/^\d+$/.test(botId)) throw userError('unavailable', 'telegramLoginUnavailable');
+  const params = new URLSearchParams({ bot_id: botId, origin: SITE_URL, return_to: `${SITE_URL}/telegram-login`, request_access: 'write' });
+  return { url: `https://oauth.telegram.org/auth?${params}` };
+}));
+
+// Telegram's check: HMAC-SHA256 of the sorted "key=value" lines, keyed with SHA256(bot token).
+function telegramLoginHashOk(fields: Record<string, string>, hash: string): boolean {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token || !/^[0-9a-f]{64}$/.test(hash)) return false;
+  const checkString = Object.keys(fields).sort().map((k) => `${k}=${fields[k]}`).join('\n');
+  const secret = crypto.createHash('sha256').update(token).digest();
+  const expected = crypto.createHmac('sha256', secret).update(checkString).digest('hex');
+  return crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(hash, 'hex'));
+}
+
+export const signInWithTelegram = functions.runWith({ secrets: TELEGRAM_BOT_SECRET }).https.onCall(reported('signInWithTelegram', async (data, context) => {
+  requireAppCheck(context);
+  const raw = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+  const hash = typeof raw.hash === 'string' ? raw.hash : '';
+  // Exactly the fields Telegram signed (it leaves out the empty ones).
+  const fields: Record<string, string> = {};
+  for (const key of ['id', 'first_name', 'last_name', 'username', 'photo_url', 'auth_date']) {
+    const v = raw[key];
+    if (v === undefined || v === null || v === '') continue;
+    if (typeof v !== 'string' && typeof v !== 'number') throw userError('invalid-argument', 'telegramLoginInvalid');
+    fields[key] = String(v).slice(0, 512);
+  }
+  if (!/^\d{1,20}$/.test(fields.id || '') || !/^\d{1,12}$/.test(fields.auth_date || '') || !telegramLoginHashOk(fields, hash)) {
+    throw userError('permission-denied', 'telegramLoginInvalid');
+  }
+  const age = Date.now() / 1000 - Number(fields.auth_date);
+  if (age > TELEGRAM_LOGIN_MAX_AGE_S || age < -300) throw userError('deadline-exceeded', 'telegramLoginExpired');
+
+  const uid = (await db.collection('telegramChats').doc(fields.id).get()).data()?.uid as string | undefined;
+  if (!uid) throw userError('not-found', 'telegramNotLinked');
+  const p = (await db.collection('users').doc(uid).get()).data();
+  if (!p || p.isDeleted) throw userError('not-found', 'telegramNotLinked');
+  if (p.isSuspended) throw userError('permission-denied', 'suspended');
+  // An account waiting for deletion can still sign in: signing in is how it's restored.
+  return { token: await getAuth().createCustomToken(uid) };
+}));
+
 // --- Phase 1.2 & 1.3: Counter Triggers ---
 
 export const onPostVote = functions.firestore
