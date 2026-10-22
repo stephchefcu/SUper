@@ -30,6 +30,8 @@ import { errorText } from "@/lib/errors";
 import { postTypeName, postHref, COMMUNITY_SECTIONS, COMMUNITY_TYPES } from "@/lib/post-types";
 import { useRouter, useSearchParams } from "next/navigation";
 import { t } from "@/i18n/translate";
+import { SectionTitle } from "@/components/section-title";
+import { HotThreads } from "@/components/sugram/hot-threads";
 import { LikeButton } from "@/components/vote-control";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -152,7 +154,9 @@ export function CommunityFeed() {
   const updatePost = (id: string, changes: Partial<PostData>) => setPosts(prev => prev.map(p => p.id === id ? { ...p, ...changes } : p));
 
   return (
-    <div className="relative mx-auto max-w-2xl space-y-6">
+    // Wide screens: the feed, and beside it what's being discussed and who's looking for teammates.
+    <div className="mx-auto max-w-2xl lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,42rem)_17rem] lg:justify-center lg:gap-12">
+    <div className="relative min-w-0 space-y-6">
       <PageHeader title={t("nav.community")} description={t("community.description")} />
 
       {/* Share something: opens the composer, already on the type you picked */}
@@ -216,6 +220,44 @@ export function CommunityFeed() {
       <CreatePostModal open={composer.open} initialType={composer.type} onOpenChange={(open) => setComposer(c => ({ ...c, open }))} />
       <DeepLinkedPost />
     </div>
+    <aside className="hidden lg:block">
+      <div className="sticky top-6 space-y-10">
+        <section>
+          <SectionTitle title={t("dashboard.sugramNow")} href="/sugram" link={t("dashboard.openSugram")} />
+          <HotThreads compact />
+        </section>
+        <OpenLookingFor />
+      </div>
+    </aside>
+    </div>
+  );
+}
+
+// The newest "Looking for" posts that are still open, each opening like it does in the feed.
+function OpenLookingFor() {
+  const [posts, setPosts] = useState<PostData[] | null>(null);
+  useEffect(() => {
+    getDocs(query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", false),
+      where("postType", "==", "Collab"), orderBy("createdAt", "desc"), limit(10)))
+      .then((snap) => setPosts(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as PostData)
+        .filter((p) => p.collabStatus === "Open" && !(p.expiresAt && p.expiresAt.toMillis() < Date.now())).slice(0, 3)))
+      .catch(() => setPosts([]));
+  }, []);
+  if (!posts || posts.length === 0) return null;
+  return (
+    <section>
+      <SectionTitle title={t("community.section.Collab")} href="/community?section=looking-for" link={t("dashboard.seeAll")} />
+      <div className="divide-y divide-border">
+        {posts.map((p) => (
+          <SinglePostModal key={p.id} post={p}>
+            <button type="button" className="group block w-full py-3 text-left first:pt-0">
+              <span className="line-clamp-2 text-sm font-semibold leading-snug transition-colors group-hover:text-primary">{p.title}</span>
+              <span className="mt-1 block truncate text-sm text-muted-foreground">{p.authorName}</span>
+            </button>
+          </SinglePostModal>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -235,7 +277,7 @@ function MomentCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
       {post.content && <ClampedText text={post.content} lines={3} />}
       {post.media && post.media.length > 0 && (
         <div className="max-w-sm overflow-hidden rounded-2xl">
-          <MediaCarousel media={post.media} sizes="384px" />
+          <MediaCarousel media={post.media} sizes="384px" shape="square" />
         </div>
       )}
       <PostActions post={post} />

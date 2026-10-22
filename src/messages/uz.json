@@ -191,7 +191,12 @@
     "terms": "Foydalanish shartlari",
     "privacy": "Maxfiylik siyosati",
     "google": "Google bilan davom etish",
-    "or": "yoki"
+    "or": "yoki",
+    "switchAria": "Kirish yoki hisob yaratish",
+    "switch": {
+      "signIn": "Kirish",
+      "signUp": "Hisob yaratish"
+    }
   },
   "login": {
     "title": "Xush kelibsiz",
@@ -320,7 +325,8 @@
     "writeReport": "Hisobot yozish",
     "sugramNow": "Hozir SUgramda",
     "openSugram": "SUgramni ochish",
-    "sugramEmpty": "Hali muhokamalar yo‘q. Birinchi savolni bering."
+    "sugramEmpty": "Hali muhokamalar yo‘q. Birinchi savolni bering.",
+    "seeAll": "Hammasi"
   },
   "eventsPage": {
     "title": "Tadbirlar",

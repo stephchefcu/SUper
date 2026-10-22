@@ -191,7 +191,12 @@
     "terms": "Terms of Service",
     "privacy": "Privacy Policy",
     "google": "Continue with Google",
-    "or": "or"
+    "or": "or",
+    "switchAria": "Sign in or create an account",
+    "switch": {
+      "signIn": "Sign in",
+      "signUp": "Create account"
+    }
   },
   "login": {
     "title": "Welcome back",
@@ -320,7 +325,8 @@
     "writeReport": "Write the report",
     "sugramNow": "On SUgram now",
     "openSugram": "Open SUgram",
-    "sugramEmpty": "No threads yet. Ask the first question."
+    "sugramEmpty": "No threads yet. Ask the first question.",
+    "seeAll": "See all"
   },
   "eventsPage": {
     "title": "Events",

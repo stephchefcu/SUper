@@ -3,7 +3,7 @@
 import { TITLE_CLASS } from "@/components/page-header";
 import { DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
 import { ProjectLogo } from "@/components/project-tile";
-import { ChevronRight, Clock, MapPin, MessageSquare, Video } from "lucide-react";
+import { ChevronRight, Clock, MapPin, Video } from "lucide-react";
 import { SectionTitle } from "@/components/section-title";
 import { ProfileCompletionCard } from "@/components/profile-completion";
 import Link from "next/link";
@@ -16,7 +16,7 @@ import { GAMES, type LeaderboardEntry } from "@/lib/games";
 import { formatGameScore } from "@/lib/game-text";
 import { useTranslations } from "next-intl";
 import { intlLocale } from "@/i18n/translate";
-import { topicColor, useTopics, type Topic } from "@/lib/topics";
+import { HotThreads } from "@/components/sugram/hot-threads";
 import { TelegramPrompt } from "@/components/telegram-connect";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -32,9 +32,6 @@ export default function DashboardPage() {
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [upcoming, setUpcoming] = useState<Doc[] | null>(null);
   const [projects, setProjects] = useState<Doc[] | null>(null);
-  // The hottest SUgram threads, so the page has something to read even with no tickets or projects.
-  const [threads, setThreads] = useState<Doc[] | null>(null);
-  const topics = useTopics();
   const [gameRank, setGameRank] = useState<number | null>(null);
   // Ended events you host whose report isn't written yet (reportStatus "Due"): a reminder that stays.
   const [reportsDue, setReportsDue] = useState<Doc[]>([]);
@@ -47,15 +44,11 @@ export default function DashboardPage() {
     const live = (e: Doc) => e.status !== "Cancelled" && (e.endDateTime?.toMillis?.() ?? 0) >= now;
 
     (async () => {
-      const visibleThreads = [where("isDeleted", "==", false), where("isQuarantined", "==", false), where("postType", "==", "SUgram")];
-      const [attendees, events, memberships, hot, recent] = await Promise.all([
+      const [attendees, events, memberships] = await Promise.all([
         getDocs(query(collectionGroup(db, "attendees"), where("userId", "==", uid))).catch(() => null),
         getDocs(query(collection(db, "events"), where("approvalStatus", "==", "Approved"),
           where("startDateTime", ">=", Timestamp.now()), orderBy("startDateTime", "asc"), limit(12))).catch(() => null),
         getDocs(query(collectionGroup(db, "members"), where("userId", "==", uid))).catch(() => null),
-        // Hot ranks only the last week's threads (trendingScore); newest ones fill in when there are few.
-        getDocs(query(collection(db, "posts"), ...visibleThreads, orderBy("trendingScore", "desc"), orderBy("createdAt", "desc"), limit(3))).catch(() => null),
-        getDocs(query(collection(db, "posts"), ...visibleThreads, orderBy("createdAt", "desc"), limit(3))).catch(() => null),
       ]);
 
       // Your tickets: the events behind them, upcoming only, soonest first.
@@ -79,9 +72,6 @@ export default function DashboardPage() {
       setTickets(myTickets);
       setUpcoming((events?.docs || []).map((d) => ({ id: d.id, ...d.data() })).filter((e) => live(e) && !ticketIds.has(e.id)).slice(0, 4));
       setProjects(projectDocs.filter(Boolean) as Doc[]);
-      const seen = new Set<string>();
-      setThreads([...(hot?.docs || []), ...(recent?.docs || [])]
-        .filter((d) => !seen.has(d.id) && seen.add(d.id)).slice(0, 3).map((d) => ({ id: d.id, ...d.data() })));
     })();
     return () => { cancelled = true; };
   }, [uid]);
@@ -176,18 +166,8 @@ export default function DashboardPage() {
 
           <section>
             <SectionTitle title={t("sugramNow")} href="/sugram" link={t("openSugram")} />
-            {threads === null ? (
-              <RowsSkeleton />
-            ) : threads.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {t("sugramEmpty")}{" "}
-                <Link href="/sugram" className="font-semibold text-primary hover:underline">{t("openSugram")}</Link>
-              </p>
-            ) : (
-              <div className="divide-y divide-border">
-                {threads.map((th) => <ThreadRow key={th.id} thread={th} topic={topics?.find((tp) => tp.id === th.topicId)} />)}
-              </div>
-            )}
+            {/* The hottest threads, so the page has something to read even with no tickets or projects */}
+            <HotThreads />
           </section>
         </div>
 
@@ -306,24 +286,6 @@ function RowsSkeleton({ count = 3 }: { count?: number }) {
     <div className="space-y-3">
       {Array.from({ length: count }, (_, i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-secondary" />)}
     </div>
-  );
-}
-
-// A SUgram thread: its topic, title (or the start of its text) and replies.
-function ThreadRow({ thread, topic }: { thread: Doc; topic?: Topic }) {
-  const ts = useTranslations("sugram");
-  const replies = thread.commentCount || 0;
-  return (
-    <Link href={`/sugram/thread/${thread.id}`} className="group block py-3.5 first:pt-0">
-      <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-        <span className="size-2 rounded-full" style={{ background: topicColor(topic) }} />
-        {topic?.name || thread.topicName || "General"}
-      </p>
-      <h3 className="mt-1 line-clamp-2 font-semibold leading-snug transition-colors group-hover:text-primary">{thread.title || thread.content}</h3>
-      <p className="mt-1 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-        <MessageSquare className="size-3.5" /> {replies ? ts("replies", { count: replies }) : ts("noReplies")}
-      </p>
-    </Link>
   );
 }
 
