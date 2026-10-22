@@ -5,7 +5,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
-import { AuthShell, Field, GoogleButton, OrDivider } from "@/components/auth-shell";
+import { AuthShell, Field, GoogleButton, OrDivider, TelegramButton } from "@/components/auth-shell";
+import { httpsCallable } from "firebase/functions";
+import { functions } from "@/lib/firebase";
 import { useAuth, googleSignInError } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -42,6 +44,20 @@ export default function LoginPage() {
     }
   };
 
+  // Telegram's own login page, for the bot's domain; it comes back to /telegram-login.
+  const [telegramBusy, setTelegramBusy] = useState(false);
+  const handleTelegramLogin = async () => {
+    setError("");
+    setTelegramBusy(true);
+    try {
+      const res = await httpsCallable<object, { url: string }>(functions, "getTelegramLoginUrl")({});
+      window.location.href = res.data.url;
+    } catch (err) {
+      setError(errorText(err, t("failed")));
+      setTelegramBusy(false);
+    }
+  };
+
   useEffect(() => {
     if (googleError) setError(googleError);
   }, [googleError]);
@@ -70,7 +86,11 @@ export default function LoginPage() {
 
   return (
     <AuthShell title={t("title")} switcher="signIn">
-      <GoogleButton onClick={handleGoogleLogin} disabled={loading || submitting} />
+      <div className="space-y-2.5">
+        <GoogleButton onClick={handleGoogleLogin} disabled={loading || submitting || telegramBusy} />
+        <TelegramButton onClick={handleTelegramLogin} disabled={loading || submitting || telegramBusy} label={t("telegram")} />
+        <p className="text-center text-xs text-muted-foreground">{t("telegramHint")}</p>
+      </div>
       <OrDivider />
 
       <form onSubmit={handleEmailLogin} className="space-y-4">

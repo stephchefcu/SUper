@@ -113,6 +113,19 @@ export function GoogleButton({ onClick, disabled, label }: { onClick: () => void
   );
 }
 
+// Sign in with Telegram (accounts that connected Telegram): Telegram's paper plane on its blue.
+export function TelegramButton({ onClick, disabled, label }: { onClick: () => void; disabled?: boolean; label: string }) {
+  return (
+    <Button type="button" variant="outline" size="lg" onClick={onClick} disabled={disabled} className="w-full">
+      <svg aria-hidden viewBox="0 0 24 24" className="size-5" data-icon="inline-start">
+        <circle cx="12" cy="12" r="12" fill="#2AABEE" />
+        <path fill="#fff" d="M5.4 11.8 16.9 7.4c.5-.2 1 .1.8 1l-1.9 9.2c-.1.6-.5.8-1.1.5l-2.9-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3 5.4-4.9c.2-.2 0-.3-.3-.1l-6.7 4.2-2.9-.9c-.6-.2-.6-.6.1-.9z" />
+      </svg>
+      {label}
+    </Button>
+  );
+}
+
 export function OrDivider() {
   const t = useTranslations("authShell");
   return (

@@ -5,7 +5,7 @@
 import { test, describe, before } from "node:test";
 import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { db, auth, createTestUser, call, clearAll, eventually, postTelegramUpdate } from "./helpers.mjs";
 
 let seq = 0;
@@ -2288,5 +2288,45 @@ describe("Usage analytics (Admin > Usage)", () => {
     assert.ok(stats.data.dau >= 1 && stats.data.wau >= 1 && stats.data.mau >= 1);
     assert.ok(stats.data.pages.some((p) => p.label === "/events/[id]"));
     assert.ok(stats.data.funnel.firstEvent >= 1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("Sign in with Telegram (accounts that connected Telegram)", () => {
+  const BOT_TOKEN = "emulator-placeholder"; // tests/integration/prepare.mjs
+  const webhookSecret = createHmac("sha256", BOT_TOKEN).update("super-telegram-webhook").digest("hex");
+  // What Telegram's login page returns: the fields plus their signature.
+  const signed = (fields) => {
+    const check = Object.keys(fields).sort().map((k) => `${k}=${fields[k]}`).join("\n");
+    const key = createHash("sha256").update(BOT_TOKEN).digest();
+    return { ...fields, hash: createHmac("sha256", key).update(check).digest("hex") };
+  };
+  const now = () => Math.floor(Date.now() / 1000);
+
+  test("a linked Telegram signs in to its account; anything else is refused", async () => {
+    const u = id("tgsign");
+    const token = await createTestUser(u);
+    const tgId = 8800000 + seq;
+    const link = await call("createTelegramLink", {}, { token });
+    const code = new URL(link.data.url).searchParams.get("start");
+    await postTelegramUpdate({ message: { chat: { id: tgId, type: "private" }, from: { username: "tg" }, text: `/start ${code}` } }, webhookSecret);
+    assert.equal((await db.doc(`telegramChats/${tgId}`).get()).data()?.uid, u);
+
+    const ok = await call("signInWithTelegram", signed({ id: tgId, first_name: "Tg", username: "tg", auth_date: now() }));
+    assert.ok(ok.data?.token, JSON.stringify(ok.error));
+    // The token signs in as that account (Auth emulator).
+    const res = await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=emulator`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: ok.data.token, returnSecureToken: true }),
+    }).then((r) => r.json());
+    const claims = JSON.parse(Buffer.from(String(res.idToken).split(".")[1], "base64url").toString());
+    assert.equal(claims.user_id, u, JSON.stringify(res));
+
+    const tampered = { ...signed({ id: tgId, first_name: "Tg", auth_date: now() }), first_name: "Someone else" };
+    assert.equal((await call("signInWithTelegram", tampered)).error?.status, "PERMISSION_DENIED");
+    const old = await call("signInWithTelegram", signed({ id: tgId, auth_date: now() - 3600 }));
+    assert.equal(old.error?.status, "DEADLINE_EXCEEDED");
+    const stranger = await call("signInWithTelegram", signed({ id: tgId + 1, auth_date: now() }));
+    assert.equal(stranger.error?.status, "NOT_FOUND");
+    assert.equal(stranger.error?.details?.messageKey, "telegramNotLinked");
   });
 });
