@@ -19,7 +19,8 @@ const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
 const storage = getStorage(app);
-const functions = getFunctions(app);
+// The region the functions are deployed to (FUNCTIONS_REGION on the server); us-central1 when unset.
+const functions = getFunctions(app, process.env.NEXT_PUBLIC_FUNCTIONS_REGION || 'us-central1');
 
 // Local full-stack runs (npm run dev:emulators): everything talks to the Firebase Emulator Suite and
 // App Check is skipped (the functions emulator allows that only via functions/.env.local).
