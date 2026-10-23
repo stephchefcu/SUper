@@ -3,7 +3,7 @@ import { getAuth, connectAuthEmulator } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider, type AppCheck } from 'firebase/app-check';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -37,7 +37,7 @@ if (useEmulators && typeof window !== 'undefined' && !(globalThis as { __superEm
 // Every callable rejects requests without a valid App Check token.
 // Local dev: set NEXT_PUBLIC_APPCHECK_DEBUG_TOKEN (registered under App Check > Manage debug tokens),
 // because reCAPTCHA cannot attest localhost. The debug token is never used in production builds.
-let appCheck;
+let appCheck: AppCheck | undefined;
 if (typeof window !== 'undefined' && !useEmulators && process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY) {
   if (process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_APPCHECK_DEBUG_TOKEN) {
     (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string }).FIREBASE_APPCHECK_DEBUG_TOKEN =

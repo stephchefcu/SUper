@@ -1052,7 +1052,7 @@ describe("event lifecycle (Technical Note: Event Lifecycle)", () => {
 
 describe("event reports (after the event, by the host's Leaders)", () => {
   const at = (h) => Timestamp.fromMillis(Date.now() + h * HOUR);
-  const photo = (n) => ({ url: `https://firebasestorage.googleapis.com/v0/b/demo/o/uploads%2Fx%2F${n}.jpg?alt=media`, aspectRatio: "4:5" });
+  const photo = (n) => ({ url: `https://firebasestorage.googleapis.com/v0/b/demo-super.appspot.com/o/uploads%2Fx%2F${n}.jpg?alt=media`, aspectRatio: "4:5" });
 
   test("an ended event's report becomes due and its Leaders are reminded", async () => {
     const fns = await scheduled();
@@ -2328,5 +2328,16 @@ describe("Sign in with Telegram (accounts that connected Telegram)", () => {
     const stranger = await call("signInWithTelegram", signed({ id: tgId + 1, auth_date: now() }));
     assert.equal(stranger.error?.status, "NOT_FOUND");
     assert.equal(stranger.error?.details?.messageKey, "telegramNotLinked");
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("Images come from SUper's own storage", () => {
+  test("a post photo linking to another site is refused", async () => {
+    const u = id("img");
+    const token = await createTestUser(u);
+    const res = await call("createPost", { postType: "Moment", content: "Look", media: [{ url: "https://example.com/tracker.png", aspectRatio: "4:5" }] }, { token });
+    assert.equal(res.error?.status, "INVALID_ARGUMENT");
+    assert.equal(res.error?.details?.messageKey, "imageNotUploaded");
   });
 });

@@ -1479,7 +1479,8 @@
       "telegramNotLinked": "This Telegram isn't connected to a SUper account. Sign in with email or Google, then connect Telegram in Settings.",
       "telegramLoginExpired": "That Telegram sign-in took too long. Try again.",
       "telegramLoginInvalid": "Telegram couldn't confirm this sign-in. Try again.",
-      "telegramLoginUnavailable": "Sign in with Telegram isn't available right now."
+      "telegramLoginUnavailable": "Sign in with Telegram isn't available right now.",
+      "imageNotUploaded": "Images have to be uploaded to SUper; links to pictures on other sites aren't allowed."
     },
     "notifications": {
       "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
@@ -1545,5 +1546,20 @@
     "cancelled": "Telegram sign-in was cancelled.",
     "failed": "Signing in with Telegram didn't work. Try again.",
     "back": "Back to sign in"
+  },
+  "appCheck": {
+    "title": "SUper couldn't check this browser",
+    "body": "Google's bot protection didn't accept it, so SUper can't load or save anything. This can happen with a VPN, an ad blocker or a browser inside another app. Try again, or open SUper in Chrome or Safari.",
+    "retry": "Try again"
+  },
+  "legal": {
+    "loadFailed": "This page couldn't be loaded. Try again later.",
+    "version": "Version {version}",
+    "updated": "Last updated {date}"
+  },
+  "crash": {
+    "title": "Something went wrong",
+    "body": "The error has been reported. Try again.",
+    "retry": "Try again"
   }
 }

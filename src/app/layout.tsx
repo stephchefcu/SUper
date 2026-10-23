@@ -22,6 +22,7 @@ import { AuthProvider } from "@/components/auth-provider";
 import { LanguageProvider } from "@/i18n/provider";
 import { Toaster } from "@/components/ui/sonner";
 import { AppDialogs } from "@/components/app-dialogs";
+import { AppCheckNotice } from "@/components/app-check-notice";
 
 export default function RootLayout({
   children,
@@ -35,6 +36,7 @@ export default function RootLayout({
           <LanguageProvider>
             {children}
             <Toaster />
+            <AppCheckNotice />
             <AppDialogs />
           </LanguageProvider>
         </AuthProvider>
