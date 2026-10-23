@@ -20,6 +20,7 @@ import { errorText } from "@/lib/errors";
 import { Wordmark, WORDMARK_CLASS } from "@/components/auth-shell";
 import { useTranslations } from "next-intl";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { useUsageTracking } from "@/lib/usage";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, gateState, logOut, reloadUser } = useAuth();
@@ -53,6 +54,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   };
   const router = useRouter();
   const pathname = usePathname();
+  // Admin > Usage: page types this student opens (admins aren't counted).
+  useUsageTracking(!!user?.username && !user.isSuspended && user.role !== "SuperAdmin");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   // Phones: tapping Community opens its sections to pick from
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);

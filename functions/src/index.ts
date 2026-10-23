@@ -78,11 +78,14 @@ const emulatorSkipsAppCheck = process.env.FUNCTIONS_EMULATOR === 'true'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function reported<T extends (...args: any[]) => any>(name: string, handler: T): T {
-  if (!Sentry) return handler;
   return (async (...args: Parameters<T>) => {
     try {
-      return await handler(...args);
+      const result = await handler(...args);
+      // Awaited (a function's work after it answers may never run); counting never fails the call.
+      await countCallable(name, args[1]).catch((e) => console.warn('Usage count failed', e));
+      return result;
     } catch (e) {
+      if (!Sentry) throw e;
       if (!(e instanceof functions.https.HttpsError)) {
         Sentry.captureException(e, { tags: { function: name } });
         await Sentry.flush(2000);
@@ -127,6 +130,7 @@ const RATE_LIMITS = {
   mindsparkReport: { max: 5, windowMs: HOUR },
   mindsparkSessions: { max: 30, windowMs: HOUR },
   telegramLink: { max: 10, windowMs: HOUR },
+  usage: { max: 240, windowMs: HOUR }, // the app sends about two batches a minute while open
   initAccount: { max: 10, windowMs: MINUTE },
   accountDeletion: { max: 5, windowMs: DAY }, // request + restore
   acceptTerms: { max: 10, windowMs: HOUR },
@@ -1612,6 +1616,118 @@ export const signInWithTelegram = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }).h
   return { token: await getAuth().createCustomToken(uid) };
 }));
 
+// ---- Usage analytics (first-party, admins only) ----
+// What admins see in Admin > Usage, without tracking anyone across the web: per Tashkent day,
+// usageDaily/{day} counts active students, page views by page type (never ids or content), feature
+// use (successful callables) and the language students use. usageUsers/{uid} keeps only the last
+// active day and the day of a few sign-up milestones. Admins (SuperAdmin) aren't counted. Neither
+// collection is readable by clients; both go when an account is purged.
+const usageDayKey = (ms = Date.now()) => new Date(ms + 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+const USAGE_MILESTONES: Record<string, string> = {
+  initAccount: 'accountCreated', claimUsername: 'usernameClaimed', joinEvent: 'firstEvent',
+  createPost: 'firstPost', joinProject: 'firstProjectRequest', applyForRole: 'firstProjectRequest',
+  createTelegramLink: 'telegramStarted',
+};
+// Calls that are only reads or bookkeeping, not something a student chose to do.
+const USAGE_SKIP = new Set(['logUsage', 'getWaitlistPositions', 'getTelegramLoginUrl']);
+
+async function countCallable(name: string, context: unknown) {
+  const ctx = context as functions.https.CallableContext | undefined;
+  if (!ctx || typeof ctx !== 'object' || !('rawRequest' in ctx)) return; // triggers and schedules
+  if (!ctx.auth || ctx.auth.token.role === 'SuperAdmin' || name.startsWith('admin') || USAGE_SKIP.has(name)) return;
+  const day = usageDayKey();
+  const writes: Promise<unknown>[] = [
+    db.doc(`usageDaily/${day}`).set({ day, actions: { [name]: FieldValue.increment(1) } }, { merge: true }),
+  ];
+  const milestone = USAGE_MILESTONES[name];
+  if (milestone) {
+    const ref = db.doc(`usageUsers/${ctx.auth.uid}`);
+    writes.push(db.runTransaction(async (t) => {
+      const doc = await t.get(ref);
+      if (!doc.data()?.milestones?.[milestone]) t.set(ref, { milestones: { [milestone]: day } }, { merge: true });
+    }));
+  }
+  await Promise.all(writes);
+}
+
+// Page types, as the app sends them ("/events/[id]"): letters, digits and / [ ] - _ @ only.
+const USAGE_PAGE = /^\/[a-z0-9/[\]_@-]{0,60}$/;
+
+// Called by the app every half minute with the pages opened since: marks the student active today
+// (once per day) and counts the page views.
+export const logUsage = functions.https.onCall(reported('logUsage', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'usage');
+  if (context.auth?.token.role === 'SuperAdmin') return { ok: true };
+  const pages = (Array.isArray(data?.pages) ? data.pages : []).slice(0, 40)
+    .filter((p: unknown): p is string => typeof p === 'string' && USAGE_PAGE.test(p));
+  const day = usageDayKey();
+  const dailyRef = db.doc(`usageDaily/${day}`);
+  const userRef = db.doc(`usageUsers/${uid}`);
+  const counts: Record<string, number> = {};
+  for (const p of pages) counts[p] = (counts[p] || 0) + 1;
+  const views = Object.fromEntries(Object.entries(counts).map(([p, n]) => [p, FieldValue.increment(n)]));
+  const language = botLanguage((await accountRef(uid).get()).data()?.language);
+  await db.runTransaction(async (t) => {
+    const user = (await t.get(userRef)).data();
+    const firstToday = user?.lastActive !== day;
+    t.set(dailyRef, {
+      day,
+      ...(pages.length ? { views, pageViews: FieldValue.increment(pages.length) } : {}),
+      ...(firstToday ? { active: FieldValue.increment(1), languages: { [language]: FieldValue.increment(1) } } : {}),
+    }, { merge: true });
+    if (firstToday) t.set(userRef, { lastActive: day, ...(user?.firstSeen ? {} : { firstSeen: day }) }, { merge: true });
+  });
+  return { ok: true };
+}));
+
+export const adminUsageStats = functions.https.onCall(reported('adminUsageStats', async (data, context) => {
+  requireSuperAdmin(context);
+  const days = [14, 30, 90].includes(data?.days) ? data.days : 30;
+  const today = usageDayKey();
+  const dayKeys = Array.from({ length: days }, (_, i) => usageDayKey(Date.now() - (days - 1 - i) * DAY));
+  const [dailySnaps, wau, mau, accounts, named, profile60, ...milestoneCounts] = await Promise.all([
+    db.getAll(...dayKeys.map((d) => db.doc(`usageDaily/${d}`))),
+    db.collection('usageUsers').where('lastActive', '>=', dayKeys[Math.max(0, days - 7)]).count().get(),
+    db.collection('usageUsers').where('lastActive', '>=', usageDayKey(Date.now() - 29 * DAY)).count().get(),
+    db.collection('users').where('isDeleted', '==', false).count().get(),
+    db.collection('users').where('username', '>', '').count().get(),
+    db.collection('users').where('profileCompletion', '>=', 60).count().get(),
+    ...['firstEvent', 'firstPost', 'firstProjectRequest', 'telegramStarted'].map((m) =>
+      db.collection('usageUsers').where(`milestones.${m}`, '>', '').count().get()),
+  ]);
+  const series = dailySnaps.map((d, i) => {
+    const v = d.data() || {};
+    return { day: dayKeys[i], active: v.active || 0, pageViews: v.pageViews || 0, signUps: v.actions?.initAccount || 0 };
+  });
+  const sum = (field: 'views' | 'actions' | 'languages') => {
+    const totals: Record<string, number> = {};
+    for (const d of dailySnaps) for (const [k, n] of Object.entries((d.data()?.[field] || {}) as Record<string, number>)) totals[k] = (totals[k] || 0) + n;
+    return Object.entries(totals).sort((a, b) => b[1] - a[1]).map(([label, count]) => ({ label, count }));
+  };
+  const todayDoc = dailySnaps[dailySnaps.length - 1]?.data() || {};
+  return {
+    days,
+    today,
+    dau: todayDoc.active || 0,
+    wau: wau.data().count,
+    mau: mau.data().count,
+    series,
+    pages: sum('views').slice(0, 15),
+    features: sum('actions').filter((a) => a.label !== 'initAccount').slice(0, 20),
+    languages: sum('languages'),
+    funnel: {
+      accounts: accounts.data().count,
+      withUsername: named.data().count,
+      profile60: profile60.data().count,
+      firstEvent: milestoneCounts[0].data().count,
+      firstPost: milestoneCounts[1].data().count,
+      firstProjectRequest: milestoneCounts[2].data().count,
+      telegramStarted: milestoneCounts[3].data().count,
+    },
+  };
+}));
+
 // --- Phase 1.2 & 1.3: Counter Triggers ---
 
 export const onPostVote = fn.firestore
@@ -2261,6 +2377,7 @@ async function purgeAccount(uid: string, deletePosts: boolean) {
   // Notifications, MindSpark sessions (with messages), reports and safety alerts.
   await deleteAll((await db.collection('notifications').where('receiverId', '==', uid).get()).docs);
   await deleteAll((await db.collection('telegramChats').where('uid', '==', uid).get()).docs);
+  await db.doc(`usageUsers/${uid}`).delete();
   for (const session of (await db.collection('mindspark_sessions').where('userId', '==', uid).get()).docs) {
     await db.recursiveDelete(session.ref);
   }
