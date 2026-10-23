@@ -61,3 +61,13 @@ describe("Tashkent days and weeks (daily word, weekly boards)", () => {
     assert.equal(msUntilTashkentMidnight(utc("2026-10-13T19:00:00Z")), 24 * 60 * 60 * 1000);
   });
 });
+
+describe("functions are declared in the configured region", () => {
+  test("every trigger and callable goes through fn (functions.region(FUNCTIONS_REGION))", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../functions/src/index.ts", import.meta.url), "utf8");
+    const direct = source.match(/\bfunctions\s*\.\s*(runWith|https\.onCall|https\.onRequest|firestore|pubsub|storage|auth\.user)\b/g) || [];
+    assert.deepEqual(direct, [], "use fn.… instead of functions.… so production runs next to its database");
+    assert.doesNotMatch(source, /export const \w+ = functions\s*\n/, "multi-line declarations too");
+  });
+});

@@ -1655,7 +1655,7 @@ const USAGE_PAGE = /^\/[a-z0-9/[\]_@-]{0,60}$/;
 
 // Called by the app every half minute with the pages opened since: marks the student active today
 // (once per day) and counts the page views.
-export const logUsage = functions.https.onCall(reported('logUsage', async (data, context) => {
+export const logUsage = fn.https.onCall(reported('logUsage', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'usage');
   if (context.auth?.token.role === 'SuperAdmin') return { ok: true };
@@ -1681,7 +1681,7 @@ export const logUsage = functions.https.onCall(reported('logUsage', async (data,
   return { ok: true };
 }));
 
-export const adminUsageStats = functions.https.onCall(reported('adminUsageStats', async (data, context) => {
+export const adminUsageStats = fn.https.onCall(reported('adminUsageStats', async (data, context) => {
   requireSuperAdmin(context);
   const days = [14, 30, 90].includes(data?.days) ? data.days : 30;
   const today = usageDayKey();
