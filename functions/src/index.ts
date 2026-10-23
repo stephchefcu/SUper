@@ -3455,7 +3455,7 @@ export const submitProject = fn.https.onCall(reported('submitProject', async (da
   const category = requireString(data?.category, 'category', 100);
   const description = requireString(data?.description, 'description', 20000);
   const adminPitch = requireString(data?.adminPitch, 'adminPitch', 5000);
-  const logoUrl = requireString(data?.logoUrl, 'logoUrl', 2000, false);
+  const logoUrl = requireUploadUrl(data?.logoUrl, 'logoUrl');
   const socialLinks: string[] = Array.isArray(data?.socialLinks) ? data.socialLinks : [];
   if (socialLinks.length > 10 || socialLinks.some((l) => typeof l !== 'string' || l.length > 500)) {
     throw new functions.https.HttpsError('invalid-argument', 'Invalid socialLinks.');
@@ -3770,13 +3770,37 @@ export const indexUserSearch = indexSearchTerms('indexUserSearch', 'users/{userI
 const POST_TYPES = ['Moment', 'Collab', 'SUgram'];
 const COLLAB_EXPIRY_MS: Record<string, number> = { '24h': 24 * 3600e3, '48h': 48 * 3600e3, '1w': 7 * 24 * 3600e3 };
 
+// Images students attach (post photos, covers, logos) must be files uploaded to this project's
+// Storage under uploads/ (any student's: a teammate may keep a logo another Leader uploaded). A link
+// to another site would skip the media scan and make every viewer's browser fetch an outside address.
+function requireUploadUrl(value: unknown, field: string): string {
+  const url = requireString(value, field, 2000, false);
+  if (!url) return '';
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw userError('invalid-argument', 'imageNotUploaded');
+  }
+  const storageHost = parsed.protocol === 'https:' && parsed.hostname === 'firebasestorage.googleapis.com';
+  const emulatorHost = process.env.FUNCTIONS_EMULATOR === 'true' && ['127.0.0.1', 'localhost'].includes(parsed.hostname);
+  const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || '';
+  const buckets = new Set([getStorage().bucket().name, `${project}.firebasestorage.app`, `${project}.appspot.com`]);
+  const bucket = decodeURIComponent(parsed.pathname.split('/')[3] || '');
+  if (!(storageHost || emulatorHost) || !buckets.has(bucket) || !parsed.pathname.startsWith(`/v0/b/${parsed.pathname.split('/')[3]}/o/uploads%2F`)) {
+    throw userError('invalid-argument', 'imageNotUploaded');
+  }
+  return url;
+}
+
 function requireMedia(value: unknown, maxItems: number) {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value) || value.length > maxItems) {
     throw new functions.https.HttpsError('invalid-argument', 'Invalid media.');
   }
   return value.map((m) => {
-    const url = requireString(m?.url, 'media url', 2000);
+    const url = requireUploadUrl(m?.url, 'media url');
+    if (!url) throw new functions.https.HttpsError('invalid-argument', 'Invalid media.');
     const aspectRatio = requireString(m?.aspectRatio, 'media aspectRatio', 10, false) || '1:1';
     if (!['1:1', '4:5', '16:9'].includes(aspectRatio)) {
       throw new functions.https.HttpsError('invalid-argument', 'Invalid media aspectRatio.');
@@ -3787,7 +3811,8 @@ function requireMedia(value: unknown, maxItems: number) {
       width: typeof m?.width === 'number' ? m.width : null,
       height: typeof m?.height === 'number' ? m.height : null,
       altText: requireString(m?.altText, 'media altText', 300, false),
-      blurDataUrl: requireString(m?.blurDataUrl, 'media blurDataUrl', 4000, false),
+      // A tiny inline preview only (data:image/…;base64), never a link.
+      blurDataUrl: /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(String(m?.blurDataUrl || '')) ? String(m.blurDataUrl).slice(0, 4000) : '',
     };
   });
 }
@@ -4515,7 +4540,7 @@ export const editProject = fn.https.onCall(reported('editProject', async (data, 
     name: requireString(data?.name, 'name', 100),
     category: requireString(data?.category, 'category', 100),
     description: requireString(data?.description, 'description', 20000),
-    logoUrl: requireString(data?.logoUrl, 'logoUrl', 2000, false) || null,
+    logoUrl: requireUploadUrl(data?.logoUrl, 'logoUrl') || null,
     socialLinks: requireStringArray(data?.socialLinks, 'socialLinks', 10, 500),
   };
   await requireLeader(projectId, uid);
@@ -4599,7 +4624,7 @@ function parseEventInput(data: Record<string, unknown>): EventInput {
     title: requireString(data?.title, 'title', 150),
     category: requireString(data?.category, 'category', 100, false),
     description: requireString(data?.description, 'description', 20000),
-    coverImageUrl: requireString(data?.coverImageUrl, 'coverImageUrl', 2000, false) || null,
+    coverImageUrl: requireUploadUrl(data?.coverImageUrl, 'coverImageUrl') || null,
     locationType,
     location: requireString(data?.location, 'location', 500),
     ...parseEventPlace(data, locationType),

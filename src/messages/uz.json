@@ -1479,7 +1479,8 @@
       "telegramNotLinked": "Bu Telegram SUper hisobiga ulanmagan. Email yoki Google orqali kiring, so‘ng Sozlamalarda Telegram’ni ulang.",
       "telegramLoginExpired": "Telegram orqali kirish juda uzoq davom etdi. Qaytadan urinib ko‘ring.",
       "telegramLoginInvalid": "Telegram bu kirishni tasdiqlay olmadi. Qaytadan urinib ko‘ring.",
-      "telegramLoginUnavailable": "Telegram orqali kirish hozir mavjud emas."
+      "telegramLoginUnavailable": "Telegram orqali kirish hozir mavjud emas.",
+      "imageNotUploaded": "Rasmlarni SUper’ga yuklash kerak; boshqa saytlardagi rasmlarga havolalar qabul qilinmaydi."
     },
     "notifications": {
       "waitlistPromoted": "Joy bo‘shadi: siz “{title}” tadbiriga ro‘yxatdan o‘tdingiz!",
@@ -1545,5 +1546,20 @@
     "cancelled": "Telegram orqali kirish bekor qilindi.",
     "failed": "Telegram orqali kirib bo‘lmadi. Qaytadan urinib ko‘ring.",
     "back": "Kirish sahifasiga qaytish"
+  },
+  "appCheck": {
+    "title": "SUper bu brauzerni tekshira olmadi",
+    "body": "Google’ning botlardan himoyasi uni o‘tkazmadi, shuning uchun SUper hech narsani yuklay yoki saqlay olmaydi. Bu VPN, reklama blokerlari yoki boshqa ilova ichidagi brauzerda bo‘lishi mumkin. Qayta urinib ko‘ring yoki SUper’ni Chrome yoki Safari’da oching.",
+    "retry": "Qayta urinish"
+  },
+  "legal": {
+    "loadFailed": "Sahifani yuklab bo‘lmadi. Keyinroq urinib ko‘ring.",
+    "version": "{version}-versiya",
+    "updated": "Yangilangan: {date}"
+  },
+  "crash": {
+    "title": "Nimadir xato ketdi",
+    "body": "Xatolik haqida xabar yuborildi. Qaytadan urinib ko‘ring.",
+    "retry": "Qayta urinish"
   }
 }

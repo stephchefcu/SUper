@@ -119,7 +119,8 @@
     "telegramNotLinked": "This Telegram isn't connected to a SUper account. Sign in with email or Google, then connect Telegram in Settings.",
     "telegramLoginExpired": "That Telegram sign-in took too long. Try again.",
     "telegramLoginInvalid": "Telegram couldn't confirm this sign-in. Try again.",
-    "telegramLoginUnavailable": "Sign in with Telegram isn't available right now."
+    "telegramLoginUnavailable": "Sign in with Telegram isn't available right now.",
+    "imageNotUploaded": "Images have to be uploaded to SUper; links to pictures on other sites aren't allowed."
   },
   "notifications": {
     "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",

@@ -1,9 +1,11 @@
+import { t } from "@/i18n/translate";
+
 // Shown the moment a link inside the app is clicked, while the next page loads: the sidebar and
 // header stay put and the content area shows the page's shape instead of freezing on the old page.
 // Next.js also prefetches up to this boundary, so the switch itself is instant.
 export default function Loading() {
   return (
-    <div className="mx-auto max-w-6xl animate-pulse space-y-8" aria-busy="true" aria-label="Loading">
+    <div className="mx-auto max-w-6xl animate-pulse space-y-8" aria-busy="true" aria-label={t("common.loading")}>
       <div className="space-y-3">
         <div className="h-9 w-56 rounded-xl bg-muted" />
         <div className="h-4 w-80 max-w-full rounded-lg bg-muted" />

@@ -1,3 +1,5 @@
+import { t } from "@/i18n/translate";
+
 // Grey placeholders in the shape of the page that's loading, so the layout doesn't jump and
 // the page feels faster than a "Loading…" line.
 
@@ -6,7 +8,7 @@ export function Bone({ className = "" }: { className?: string }) {
 }
 
 function Loading({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <div role="status" aria-label="Loading" className={className}>{children}</div>;
+  return <div role="status" aria-label={t("common.loading")} className={className}>{children}</div>;
 }
 
 // List rows: a square, then two lines.
