@@ -26,6 +26,9 @@ Two separate Firebase projects, per the canvas:
 | Development, tests | `super-dev` (today: `super-satashkent`, alias `dev`) | Test deployment: App Hosting backend `super-test`, https://super-test--super-satashkent.us-central1.hosted.app |
 | Production | `super-prod` (to be created) | Main host, chosen at handover |
 
+Setting up production, step by step: [docs/PRODUCTION.md](docs/PRODUCTION.md). Production deploys only from the
+`production` branch (CI job `deploy-production`); `main` keeps deploying to the test site.
+
 ### Test deployment (Firebase App Hosting)
 
 ```bash

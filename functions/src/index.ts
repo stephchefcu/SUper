@@ -13,6 +13,12 @@ import type * as SentryNode from '@sentry/node';
 initializeApp();
 const db = getFirestore();
 
+// Where the functions run: us-central1 on the test project. Production sets FUNCTIONS_REGION in
+// functions/.env.<project> (next to its database, e.g. europe-west3) and the web app the same value
+// in NEXT_PUBLIC_FUNCTIONS_REGION. Every function is declared through fn.
+const FUNCTIONS_REGION = process.env.FUNCTIONS_REGION || 'us-central1';
+const fn = functions.region(FUNCTIONS_REGION);
+
 // ---- Server texts in the student's language ----
 // What students read from the server (refusals, check-in answers, notifications) is written in
 // English from server-text.json and also carries its key and values, so the app shows it in the
@@ -159,7 +165,7 @@ async function enforceRateLimit(uid: string, action: RateLimitAction) {
   });
 }
 
-export const joinEvent = functions.https.onCall(reported('joinEvent', async (data, context) => {
+export const joinEvent = fn.https.onCall(reported('joinEvent', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'eventRegistration');
   const eventId = requireDocId(data?.eventId, 'eventId');
@@ -220,7 +226,7 @@ export const joinEvent = functions.https.onCall(reported('joinEvent', async (dat
   });
 }));
 
-export const leaveEvent = functions.https.onCall(reported('leaveEvent', async (data, context) => {
+export const leaveEvent = fn.https.onCall(reported('leaveEvent', async (data, context) => {
   // App Check + auth + suspension (claim AND public doc), like every write callable
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'eventCancellation');
@@ -239,7 +245,7 @@ export const leaveEvent = functions.https.onCall(reported('leaveEvent', async (d
 }));
 
 // "You're #N on the waitlist": students can't read other attendee docs, so the server counts.
-export const getWaitlistPositions = functions.https.onCall(reported('getWaitlistPositions', async (data, context) => {
+export const getWaitlistPositions = fn.https.onCall(reported('getWaitlistPositions', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'waitlistLookup');
   const eventIds = requireStringArray(data?.eventIds, 'eventIds', 20, 128);
@@ -304,7 +310,7 @@ async function checkedInSets(eventIds: string[]): Promise<Map<string, Set<string
   return sets;
 }
 
-export const getEventInsights = functions.https.onCall(reported('getEventInsights', async (data, context) => {
+export const getEventInsights = fn.https.onCall(reported('getEventInsights', async (data, context) => {
   const eventId = requireString(data?.eventId, 'eventId', 128);
   const eventRef = db.collection('events').doc(eventId);
   const [eventSnap, uid] = await Promise.all([eventRef.get(), requireActiveCaller(context)]);
@@ -403,7 +409,7 @@ export const getEventInsights = functions.https.onCall(reported('getEventInsight
   };
 }));
 
-export const getProjectInsights = functions.https.onCall(reported('getProjectInsights', async (data, context) => {
+export const getProjectInsights = fn.https.onCall(reported('getProjectInsights', async (data, context) => {
   const projectId = requireString(data?.projectId, 'projectId', 128);
   const [projectSnap, uid] = await Promise.all([db.collection('projects').doc(projectId).get(), requireActiveCaller(context)]);
   if (!projectSnap.exists) throw userError('not-found', 'projectNotFound');
@@ -446,7 +452,7 @@ export const getProjectInsights = functions.https.onCall(reported('getProjectIns
 
 // Platform overview for SuperAdmins: every approved event that started in the window, from the
 // counters on each event doc (no attendee reads).
-export const adminInsightsOverview = functions.https.onCall(reported('adminInsightsOverview', async (data, context) => {
+export const adminInsightsOverview = fn.https.onCall(reported('adminInsightsOverview', async (data, context) => {
   requireSuperAdmin(context);
   const days = [30, 90, 365].includes(data?.days) ? data.days : 30;
   const now = Date.now();
@@ -496,7 +502,7 @@ export const adminInsightsOverview = functions.https.onCall(reported('adminInsig
 // identified and one person can't sink an event. Comments are screened and held for admin review like
 // posts; organizers can report one. The rating doc id is the rater's uid (one per person); organizers
 // only ever see its random publicId. Admins see who wrote it (Admin > Users & safety queues).
-export const rateEvent = functions.https.onCall(reported('rateEvent', async (data, context) => {
+export const rateEvent = fn.https.onCall(reported('rateEvent', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'rateEvent');
   const eventId = requireString(data?.eventId, 'eventId', 128);
@@ -547,7 +553,7 @@ export const rateEvent = functions.https.onCall(reported('rateEvent', async (dat
 }));
 
 // An organizer reports a rating comment (by its publicId): it leaves their view and goes to the admins.
-export const reportEventRating = functions.https.onCall(reported('reportEventRating', async (data, context) => {
+export const reportEventRating = fn.https.onCall(reported('reportEventRating', async (data, context) => {
   const eventId = requireString(data?.eventId, 'eventId', 128);
   const publicId = requireString(data?.ratingId, 'ratingId', 64);
   const event = (await db.collection('events').doc(eventId).get()).data();
@@ -562,7 +568,7 @@ export const reportEventRating = functions.https.onCall(reported('reportEventRat
 
 // Admin decision on a held or reported rating: approve (held comment shown), dismiss (report closed),
 // or delete (the whole rating, score included: an abusive comment marks a bad-faith rating).
-export const adminModerateRating = functions.https.onCall(reported('adminModerateRating', async (data, context) => {
+export const adminModerateRating = fn.https.onCall(reported('adminModerateRating', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const eventId = requireString(data?.eventId, 'eventId', 128);
   const ratingId = requireString(data?.ratingId, 'ratingId', 128);
@@ -656,7 +662,7 @@ async function removeAttendee(eventId: string, uid: string) {
   });
 }
 
-export const cleanupZombieProjects = functions.firestore
+export const cleanupZombieProjects = fn.firestore
   .document('projects/{projectId}/members/{memberId}')
   .onDelete(reported('cleanupZombieProjects', async (snap, context) => {
     const projectId = context.params.projectId;
@@ -752,7 +758,7 @@ function implausibleScore(score: number, elapsedSec: number, limits: GameLimits)
   return null;
 }
 
-export const startGame = functions.https.onCall(reported('startGame', async (data, context) => {
+export const startGame = fn.https.onCall(reported('startGame', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'startGame');
   const gameId = requireGameId(data?.gameId);
@@ -770,7 +776,7 @@ export const startGame = functions.https.onCall(reported('startGame', async (dat
   return { sessionToken: jti };
 }));
 
-export const submitGameScore = functions.https.onCall(reported('submitGameScore', async (data, context) => {
+export const submitGameScore = fn.https.onCall(reported('submitGameScore', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'gameSubmission');
 
@@ -974,7 +980,7 @@ async function startWordSprint(uid: string, mode: 'daily' | 'practice') {
   return wordSprintView(session, mode);
 }
 
-export const submitGuess = functions.https.onCall(reported('submitGuess', async (data, context) => {
+export const submitGuess = fn.https.onCall(reported('submitGuess', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'wordGuess');
   const mode = data?.mode === 'practice' ? 'practice' : 'daily';
@@ -1033,7 +1039,7 @@ export const submitGuess = functions.https.onCall(reported('submitGuess', async 
 
 // Event Lifecycle: status is stored for queries, but callables and the UI always derive the phase
 // from the timestamps, because this job can lag. Cancelled is permanent and never touched here.
-export const updateEventStatuses = functions.pubsub.schedule('every 15 minutes').onRun(reported('updateEventStatuses', async () => {
+export const updateEventStatuses = fn.pubsub.schedule('every 15 minutes').onRun(reported('updateEventStatuses', async () => {
   const now = Timestamp.now();
   const [started, ended] = await Promise.all([
     db.collection('events').where('status', '==', 'Upcoming').where('startDateTime', '<=', now).get(),
@@ -1085,7 +1091,7 @@ export const updateEventStatuses = functions.pubsub.schedule('every 15 minutes')
 // event ends. It shows on the event page, and its photos go to Community as one post from the project
 // (kept in step on every save; removed if all photos are removed). reportStatus 'Due' (set when the
 // event completes) drives the reminder that stays until a report exists.
-export const saveEventReport = functions.runWith({ memory: '512MB' }).https.onCall(reported('saveEventReport', async (data, context) => {
+export const saveEventReport = fn.runWith({ memory: '512MB' }).https.onCall(reported('saveEventReport', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'projectEdits');
   const eventId = requireString(data?.eventId, 'eventId', 128);
@@ -1176,7 +1182,7 @@ function searchText(html: unknown, max: number) {
 const LEGAL_TERMS_REF = () => db.doc('legal/terms');
 const termsVersionOf = (snap: FirebaseFirestore.DocumentSnapshot) => String(snap.data()?.version ?? '0');
 
-export const acceptTerms = functions.https.onCall(reported('acceptTerms', async (data, context) => {
+export const acceptTerms = fn.https.onCall(reported('acceptTerms', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'acceptTerms');
   const termsVersion = termsVersionOf(await LEGAL_TERMS_REF().get());
@@ -1193,7 +1199,7 @@ const RESERVED_USERNAMES = new Set([
   'api', 'www', 'me', 'null', 'undefined', 'settings', 'login', 'register', 'terms', 'privacy',
 ]);
 
-export const claimUsername = functions.https.onCall(reported('claimUsername', async (data, context) => {
+export const claimUsername = fn.https.onCall(reported('claimUsername', async (data, context) => {
   // App Check + auth + suspension (claim AND public doc), like every write callable
   await requireActiveCaller(context);
   await enforceRateLimit(context.auth.uid, 'claimUsername');
@@ -1233,7 +1239,7 @@ export const claimUsername = functions.https.onCall(reported('claimUsername', as
 
     t.update(userRef, {
       username: cleanUsername,
-      profileUrl: `super.satashkent.uz/@${cleanUsername}`
+      profileUrl: `${SITE_URL.replace(/^https?:\/\//, '')}/@${cleanUsername}`
     });
     t.set(db.doc(`users/${uid}/private/account`), {
       termsVersion: termsVersionOf(termsDoc),
@@ -1244,7 +1250,7 @@ export const claimUsername = functions.https.onCall(reported('claimUsername', as
   });
 }));
 
-export const decideCollabApplicant = functions.https.onCall(reported('decideCollabApplicant', async (data, context) => {
+export const decideCollabApplicant = fn.https.onCall(reported('decideCollabApplicant', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'collabDecision');
 
@@ -1295,7 +1301,7 @@ export const decideCollabApplicant = functions.https.onCall(reported('decideColl
 // Edit Event & Re-approval: start/end time and the physical address are instant edits, and every
 // Registered or Waitlisted attendee gets an EventUpdate. (Reviewed fields go through pendingEdit, so
 // they only reach the live doc once approved; the event never drops back to Pending.)
-export const onEventUpdate = functions.firestore
+export const onEventUpdate = fn.firestore
   .document('events/{eventId}')
   .onUpdate(reported('onEventUpdate', async (change, context) => {
     const before = change.before.data();
@@ -1320,7 +1326,7 @@ export const onEventUpdate = functions.firestore
     return null;
   }));
 
-export const onApplicantCreate = functions.firestore
+export const onApplicantCreate = fn.firestore
   .document('posts/{postId}/applicants/{userId}')
   .onCreate(reported('onApplicantCreate', async (snap, context) => {
     const post = (await db.collection('posts').doc(context.params.postId).get()).data();
@@ -1339,7 +1345,7 @@ export const onApplicantCreate = functions.firestore
 
 // Comment Data Schema, Cascade Rule: posts are never hard-deleted, so the cascade runs when a post's
 // isDeleted turns true and soft-deletes its comments in batches of 400.
-export const cascadeDeleteComments = functions.firestore
+export const cascadeDeleteComments = fn.firestore
   .document('posts/{postId}')
   .onUpdate(reported('cascadeDeleteComments', async (change) => {
     if (change.before.data().isDeleted === true || change.after.data().isDeleted !== true) return null;
@@ -1350,7 +1356,7 @@ export const cascadeDeleteComments = functions.firestore
 
 // Notification TTL: Firestore's TTL policy deletes on expireAt (set to createdAt + 90 days on create).
 // Once read, a notification lives at most 30 more days. TTL deletion can lag; the UI never relies on it.
-export const onNotificationRead = functions.firestore
+export const onNotificationRead = fn.firestore
   .document('notifications/{notifId}')
   .onUpdate(reported('onNotificationRead', async (change) => {
     if (change.before.data().isRead === true || change.after.data().isRead !== true) return null;
@@ -1392,7 +1398,7 @@ async function telegramApi(method: string, body: Record<string, unknown>): Promi
 // a new token also means a new secret, with nothing more to store.
 const telegramWebhookSecret = () =>
   crypto.createHmac('sha256', process.env.TELEGRAM_BOT_TOKEN || '').update('super-telegram-webhook').digest('hex');
-const telegramWebhookUrl = () => `https://us-central1-${process.env.GCLOUD_PROJECT}.cloudfunctions.net/telegramWebhook`;
+const telegramWebhookUrl = () => `https://${FUNCTIONS_REGION}-${process.env.GCLOUD_PROJECT}.cloudfunctions.net/telegramWebhook`;
 
 // The webhook is registered the first time someone connects, and again whenever its URL or the bot
 // token changes: no setup step. serverState/* is not readable by clients.
@@ -1440,7 +1446,7 @@ async function unlinkTelegramChat(uid: string, chatId: number) {
   });
 }
 
-export const createTelegramLink = functions.runWith({ secrets: TELEGRAM_BOT_SECRET }).https.onCall(reported('createTelegramLink', async (_data, context) => {
+export const createTelegramLink = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }).https.onCall(reported('createTelegramLink', async (_data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'telegramLink');
   await ensureTelegramWebhook();
@@ -1450,7 +1456,7 @@ export const createTelegramLink = functions.runWith({ secrets: TELEGRAM_BOT_SECR
   return { url: `https://t.me/${TELEGRAM_BOT_USERNAME}?start=${code}`, expiresAt: expiresAt.toMillis() };
 }));
 
-export const unlinkTelegram = functions.runWith({ secrets: TELEGRAM_BOT_SECRET }).https.onCall(reported('unlinkTelegram', async (_data, context) => {
+export const unlinkTelegram = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }).https.onCall(reported('unlinkTelegram', async (_data, context) => {
   const uid = await requireActiveCaller(context);
   const account = (await accountRef(uid).get()).data();
   const chatId = account?.telegram?.chatId as number | undefined;
@@ -1514,7 +1520,7 @@ async function handleTelegramUpdate(update: { message?: { chat?: { id: number; t
 
 // Telegram calls this for every message to the bot. Anything without the secret is refused; a
 // handled update always answers 200, so Telegram doesn't send it again.
-export const telegramWebhook = functions.runWith({ secrets: TELEGRAM_BOT_SECRET }).https.onRequest(async (req, res) => {
+export const telegramWebhook = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }).https.onRequest(async (req, res) => {
   if (req.method !== 'POST' || !process.env.TELEGRAM_BOT_TOKEN
     || req.get('X-Telegram-Bot-Api-Secret-Token') !== telegramWebhookSecret()) {
     res.status(403).send('Forbidden');
@@ -1531,7 +1537,7 @@ export const telegramWebhook = functions.runWith({ secrets: TELEGRAM_BOT_SECRET 
 
 // Every new notification also goes to the receiver's linked Telegram chat. A chat that blocked the
 // bot (403) is unlinked, so it isn't tried again.
-export const onNotificationCreated = functions.runWith({ secrets: TELEGRAM_BOT_SECRET }).firestore
+export const onNotificationCreated = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }).firestore
   .document('notifications/{notifId}')
   .onCreate(reported('onNotificationCreated', async (snap) => {
     const n = snap.data();
@@ -1561,7 +1567,7 @@ function requireAppCheck(context: functions.https.CallableContext) {
   }
 }
 
-export const getTelegramLoginUrl = functions.runWith({ secrets: TELEGRAM_BOT_SECRET }).https.onCall(reported('getTelegramLoginUrl', async (_data, context) => {
+export const getTelegramLoginUrl = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }).https.onCall(reported('getTelegramLoginUrl', async (_data, context) => {
   requireAppCheck(context);
   const botId = (process.env.TELEGRAM_BOT_TOKEN || '').split(':')[0];
   if (!/^\d+$/.test(botId)) throw userError('unavailable', 'telegramLoginUnavailable');
@@ -1579,7 +1585,7 @@ function telegramLoginHashOk(fields: Record<string, string>, hash: string): bool
   return crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(hash, 'hex'));
 }
 
-export const signInWithTelegram = functions.runWith({ secrets: TELEGRAM_BOT_SECRET }).https.onCall(reported('signInWithTelegram', async (data, context) => {
+export const signInWithTelegram = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }).https.onCall(reported('signInWithTelegram', async (data, context) => {
   requireAppCheck(context);
   const raw = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
   const hash = typeof raw.hash === 'string' ? raw.hash : '';
@@ -1608,7 +1614,7 @@ export const signInWithTelegram = functions.runWith({ secrets: TELEGRAM_BOT_SECR
 
 // --- Phase 1.2 & 1.3: Counter Triggers ---
 
-export const onPostVote = functions.firestore
+export const onPostVote = fn.firestore
   .document('posts/{postId}/votes/{userId}')
   .onWrite(reported('onPostVote', async (change, context) => {
     const postId = context.params.postId;
@@ -1639,7 +1645,7 @@ export const onPostVote = functions.firestore
     });
   }));
 
-export const onCommentVote = functions.firestore
+export const onCommentVote = fn.firestore
   .document('posts/{postId}/comments/{commentId}/votes/{userId}')
   .onWrite(reported('onCommentVote', async (change, context) => {
     const { postId, commentId } = context.params;
@@ -1668,7 +1674,7 @@ export const onCommentVote = functions.firestore
     });
   }));
 
-export const onCommentCount = functions.firestore
+export const onCommentCount = fn.firestore
   .document('posts/{postId}/comments/{commentId}')
   .onWrite(reported('onCommentCount', async (change, context) => {
     // Only care about creation or deletion
@@ -1687,7 +1693,7 @@ export const onCommentCount = functions.firestore
     });
   }));
 
-export const onApplicantCount = functions.firestore
+export const onApplicantCount = fn.firestore
   .document('posts/{postId}/applicants/{userId}')
   .onWrite(reported('onApplicantCount', async (change, context) => {
     const postId = context.params.postId;
@@ -1716,7 +1722,7 @@ async function countWhere(ref: FirebaseFirestore.CollectionReference, value?: nu
   return (await q.count().get()).data().count;
 }
 
-export const recountPostCounters = functions
+export const recountPostCounters = fn
   .runWith({ timeoutSeconds: 540 })
   .pubsub.schedule('every day 04:00').timeZone('Asia/Tashkent')
   .onRun(reported('recountPostCounters', async () => {
@@ -1806,7 +1812,7 @@ async function sendReminder(eventRef: FirebaseFirestore.DocumentReference, event
   }
 }
 
-export const sendEventReminders = functions
+export const sendEventReminders = fn
   .runWith({ timeoutSeconds: 300 })
   .pubsub.schedule('every 15 minutes').onRun(reported('sendEventReminders', async () => {
     const now = Date.now();
@@ -1947,7 +1953,7 @@ function topScore(scores: ModerationScores, keys: readonly ModerationKey[] = MOD
 
 
 // --- CDN & MEDIA PIPELINE ---
-export const generateThumbnails = functions.storage.object().onFinalize(reported('generateThumbnails', async (object) => {
+export const generateThumbnails = fn.storage.object().onFinalize(reported('generateThumbnails', async (object) => {
   const filePath = object.name;
   const contentType = object.contentType;
 
@@ -1973,7 +1979,7 @@ export const generateThumbnails = functions.storage.object().onFinalize(reported
 // and a project ID never collide), mirrored by /users/{id}/followers/{uid} or
 // /projects/{id}/followers/{uid}. Docs hold IDs only. Counters change in the same transaction.
 // Follows written before the prefix (following/{userId}) are still recognised.
-export const toggleFollow = functions.https.onCall(reported('toggleFollow', async (data, context) => {
+export const toggleFollow = fn.https.onCall(reported('toggleFollow', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'follow');
 
@@ -2121,7 +2127,7 @@ async function notifyComment(postId: string, commentId: string, comment: { autho
 const DELETION_GRACE_MS = 14 * DAY;
 const RECENT_LOGIN_MS = 5 * MINUTE;
 
-export const requestDeletion = functions.https.onCall(reported('requestDeletion', async (data, context) => {
+export const requestDeletion = fn.https.onCall(reported('requestDeletion', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'accountDeletion');
 
@@ -2166,7 +2172,7 @@ export const requestDeletion = functions.https.onCall(reported('requestDeletion'
   return { deletionScheduledFor: deletionScheduledFor.toMillis() };
 }));
 
-export const restoreAccount = functions.https.onCall(reported('restoreAccount', async (data, context) => {
+export const restoreAccount = fn.https.onCall(reported('restoreAccount', async (data, context) => {
   const uid = await requireActiveCaller(context, { allowPendingDeletion: true });
   await enforceRateLimit(uid, 'accountDeletion');
   const accountRef = db.doc(`users/${uid}/private/account`);
@@ -2306,7 +2312,7 @@ async function purgeAccount(uid: string, deletePosts: boolean) {
   await userRef.collection('private').doc('account').delete();
 }
 
-export const purgeDeletedAccounts = functions
+export const purgeDeletedAccounts = fn
   .runWith({ timeoutSeconds: 540 })
   .pubsub.schedule('every 24 hours').onRun(reported('purgeDeletedAccounts', async () => {
     // The account doc lives in the `private` collection (users/{uid}/private/account).
@@ -2328,7 +2334,7 @@ export const purgeDeletedAccounts = functions
 
 
 // --- PROJECT ARCHIVAL ---
-export const archiveProject = functions.https.onCall(reported('archiveProject', async (data, context) => {
+export const archiveProject = fn.https.onCall(reported('archiveProject', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'projectEdits');
 
@@ -2408,7 +2414,7 @@ async function runArchiveCascade(projectId: string) {
 }
 
 // Restore (Leadership & Archive Cascade, 4.): only Leader-archived projects; cancelled events stay cancelled.
-export const restoreProject = functions.https.onCall(reported('restoreProject', async (data, context) => {
+export const restoreProject = fn.https.onCall(reported('restoreProject', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'projectEdits');
   const projectId = requireString(data?.projectId, 'projectId', 128);
@@ -2579,7 +2585,7 @@ async function resolveProjectCards(text: string) {
   return { text: cleaned, projectCards };
 }
 
-export const sendMindsparkMessage = functions
+export const sendMindsparkMessage = fn
   .runWith({ timeoutSeconds: 120, maxInstances: 20, secrets: TELEGRAM_SECRETS, ...INTERACTIVE_AI })
   .https.onCall(reported('sendMindsparkMessage', async (data, context) => {
     const uid = await requireActiveCaller(context);
@@ -2774,7 +2780,7 @@ async function refreshContextSummary(sessionRef: FirebaseFirestore.DocumentRefer
 }
 
 // [ Report ] on an AI message: a safety alert with that reply only.
-export const reportMindsparkReply = functions.runWith({ secrets: TELEGRAM_SECRETS }).https.onCall(reported('reportMindsparkReply', async (data, context) => {
+export const reportMindsparkReply = fn.runWith({ secrets: TELEGRAM_SECRETS }).https.onCall(reported('reportMindsparkReply', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'report');
   const sessionId = requireString(data?.sessionId, 'sessionId', 128);
@@ -2793,7 +2799,7 @@ export const reportMindsparkReply = functions.runWith({ secrets: TELEGRAM_SECRET
 }));
 
 // Deleting a session removes its messages too (a client delete would orphan the subcollection).
-export const deleteMindsparkSession = functions.https.onCall(reported('deleteMindsparkSession', async (data, context) => {
+export const deleteMindsparkSession = fn.https.onCall(reported('deleteMindsparkSession', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'mindsparkSessions');
   const sessionId = requireString(data?.sessionId, 'sessionId', 128);
@@ -2803,7 +2809,7 @@ export const deleteMindsparkSession = functions.https.onCall(reported('deleteMin
 }));
 
 // [ Generate Report ]: structured JSON report (MindSpark Report Schema), 2 Sparks.
-export const generateMindsparkReport = functions
+export const generateMindsparkReport = fn
   .runWith({ timeoutSeconds: 120, maxInstances: 20, memory: '512MB' })
   .https.onCall(reported('generateMindsparkReport', async (data, context) => {
     const uid = await requireActiveCaller(context);
@@ -2895,7 +2901,7 @@ function isoWeek(date: Date) {
   return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
 
-export const onMindsparkReportCreate = functions.firestore
+export const onMindsparkReportCreate = fn.firestore
   .document('mindspark_reports/{reportId}')
   .onCreate(reported('onMindsparkReportCreate', async (snap) => {
     const tags: string[] = snap.data().topicTags || [];
@@ -2910,7 +2916,7 @@ export const onMindsparkReportCreate = functions.firestore
 
 
 // --- PROFILE COMPLETION TRIGGER ---
-export const onUserUpdate = functions.firestore
+export const onUserUpdate = fn.firestore
   .document('users/{uid}')
   .onUpdate(reported('onUserUpdate', async (change, context) => {
     const data = change.after.data();
@@ -2959,7 +2965,7 @@ function trendingScoreOf(post: FirebaseFirestore.DocumentData, now: number): num
   return post.authorType === 'Project' ? score * OFFICIAL_POST_BOOST : score;
 }
 
-export const recalculateTrendingScores = functions
+export const recalculateTrendingScores = fn
   .runWith({ timeoutSeconds: 540 })
   .pubsub.schedule('every 10 minutes').onRun(reported('recalculateTrendingScores', async () => {
     const started = Date.now();
@@ -3229,7 +3235,7 @@ async function screenText(
 }
 
 // ---- Ticket Security & Check-in Function ----
-export const checkInTicket = functions.https.onCall(reported('checkInTicket', async (data, context) => {
+export const checkInTicket = fn.https.onCall(reported('checkInTicket', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'checkIn');
 
@@ -3301,7 +3307,7 @@ export const checkInTicket = functions.https.onCall(reported('checkInTicket', as
 // ---- Feedback ----
 const FEEDBACK_CATEGORIES = ['Bug Report', 'Feature Request', 'General Feedback'];
 
-export const submitFeedback = functions.https.onCall(reported('submitFeedback', async (data, context) => {
+export const submitFeedback = fn.https.onCall(reported('submitFeedback', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'feedback');
 
@@ -3324,7 +3330,7 @@ export const submitFeedback = functions.https.onCall(reported('submitFeedback', 
 }));
 
 // ---- Projects: submission, join, leave ----
-export const submitProject = functions.https.onCall(reported('submitProject', async (data, context) => {
+export const submitProject = fn.https.onCall(reported('submitProject', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'submitProject');
 
@@ -3374,7 +3380,7 @@ export const submitProject = functions.https.onCall(reported('submitProject', as
 // Joining is a request the project's Leaders approve: an application (type 'Join', no role) decided
 // with decideRoleApplication, like a role application. One open request per student per project
 // (doc ID = UID); after a decline they can ask again in 7 days.
-export const joinProject = functions.https.onCall(reported('joinProject', async (data, context) => {
+export const joinProject = fn.https.onCall(reported('joinProject', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'projectMembership');
 
@@ -3430,7 +3436,7 @@ async function notifyLeadersOfRequest(projectId: string, projectName: string, ui
   });
 }
 
-export const leaveProject = functions.https.onCall(reported('leaveProject', async (data, context) => {
+export const leaveProject = fn.https.onCall(reported('leaveProject', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'projectMembership');
 
@@ -3456,7 +3462,7 @@ export const leaveProject = functions.https.onCall(reported('leaveProject', asyn
 }));
 
 // ---- Account bootstrap: public + private user docs are created server-side only ----
-export const initAccount = functions.https.onCall(reported('initAccount', async (data, context) => {
+export const initAccount = fn.https.onCall(reported('initAccount', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'initAccount');
 
@@ -3513,7 +3519,7 @@ export const initAccount = functions.https.onCall(reported('initAccount', async 
 
 // ---- Report & Flag Schema: /reports/{targetType}_{targetId}_{reporterId}, created only by reportContent ----
 // The deterministic ID means each student can report a target once, so flagCount counts distinct reporters.
-export const reportContent = functions.https.onCall(reported('reportContent', async (data, context) => {
+export const reportContent = fn.https.onCall(reported('reportContent', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'report');
 
@@ -3552,7 +3558,7 @@ export const reportContent = functions.https.onCall(reported('reportContent', as
   return { success: true };
 }));
 
-export const onReportCreate = functions.firestore
+export const onReportCreate = fn.firestore
   .document('reports/{reportId}')
   .onCreate(reported('onReportCreate', async (snap) => {
     const report = snap.data();
@@ -3564,7 +3570,7 @@ export const onReportCreate = functions.firestore
   }));
 
 // ---- attendeePreview: public "Who's Coming" stack, so the private attendee list is never read by others ----
-export const onAttendeeWrite = functions.firestore
+export const onAttendeeWrite = fn.firestore
   .document('events/{eventId}/attendees/{userId}')
   .onWrite(reported('onAttendeeWrite', async (change, context) => {
     const eventRef = db.collection('events').doc(context.params.eventId);
@@ -3586,7 +3592,7 @@ export const onAttendeeWrite = functions.firestore
   }));
 
 // ---- Display counters: memberCount / leaderCount, maintained from /members ----
-export const onMemberWrite = functions.firestore
+export const onMemberWrite = fn.firestore
   .document('projects/{projectId}/members/{memberId}')
   .onWrite(reported('onMemberWrite', async (change, context) => {
     const before = change.before.exists ? change.before.data() : null;
@@ -3622,7 +3628,7 @@ function searchTermsFor(...texts: unknown[]): string[] {
 }
 
 function indexSearchTerms(name: string, path: string, fields: string[]) {
-  return functions.firestore.document(path).onWrite(reported(name, async (change) => {
+  return fn.firestore.document(path).onWrite(reported(name, async (change) => {
     if (!change.after.exists) return null;
     const data = change.after.data()!;
     const terms = searchTermsFor(...fields.map((f) => data[f]));
@@ -3680,7 +3686,7 @@ async function ledProjectName(uid: string): Promise<string | null> {
   return null;
 }
 
-export const createPost = functions.runWith(INTERACTIVE_AI).https.onCall(reported('createPost', async (data, context) => {
+export const createPost = fn.runWith(INTERACTIVE_AI).https.onCall(reported('createPost', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'createPost');
 
@@ -3794,7 +3800,7 @@ export const createPost = functions.runWith(INTERACTIVE_AI).https.onCall(reporte
 
 // Posts are edited only through editPost (screening, rate limit, mentions). Media and type stay as
 // published. Content already held for review stays held until an admin approves it.
-export const editPost = functions.https.onCall(reported('editPost', async (data, context) => {
+export const editPost = fn.https.onCall(reported('editPost', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'postEdits');
 
@@ -3850,7 +3856,7 @@ async function notifyTopicFollowers(topicId: string, topicName: string, threadId
 }
 
 // The author takes down their own post or thread (soft delete, like moderation: replies stay stored).
-export const deletePost = functions.https.onCall(reported('deletePost', async (data, context) => {
+export const deletePost = fn.https.onCall(reported('deletePost', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'postEdits');
   const postRef = db.collection('posts').doc(requireDocId(data?.postId, 'postId'));
@@ -3871,7 +3877,7 @@ async function ownComment(uid: string, data: Record<string, unknown>) {
 }
 
 // The author rewrites their reply: screened again; one already held for review stays held.
-export const editComment = functions.https.onCall(reported('editComment', async (data, context) => {
+export const editComment = fn.https.onCall(reported('editComment', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'postEdits');
   const content = requireString(data?.content, 'content', 2000);
@@ -3891,7 +3897,7 @@ export const editComment = functions.https.onCall(reported('editComment', async 
 
 // The author takes down their reply. Replies to it stay, shown as replying to its author. If it
 // was the thread's best answer, the thread is unanswered again.
-export const deleteComment = functions.https.onCall(reported('deleteComment', async (data, context) => {
+export const deleteComment = fn.https.onCall(reported('deleteComment', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'postEdits');
   const { postId, ref } = await ownComment(uid, data);
@@ -3906,7 +3912,7 @@ export const deleteComment = functions.https.onCall(reported('deleteComment', as
 
 // SUgram questions: the thread's author marks one reply (someone else's, visible) as the best
 // answer, or clears it (commentId null). Its author is told the first time their reply is picked.
-export const setBestAnswer = functions.https.onCall(reported('setBestAnswer', async (data, context) => {
+export const setBestAnswer = fn.https.onCall(reported('setBestAnswer', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'postEdits');
   const postRef = db.collection('posts').doc(requireDocId(data?.postId, 'postId'));
@@ -3939,7 +3945,7 @@ export const setBestAnswer = functions.https.onCall(reported('setBestAnswer', as
 }));
 
 // ---- Collab Applicants - Review & Expiry: closing ----
-export const closeCollab = functions.https.onCall(reported('closeCollab', async (data, context) => {
+export const closeCollab = fn.https.onCall(reported('closeCollab', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'postEdits');
   const postRef = db.collection('posts').doc(requireString(data?.postId, 'postId', 128));
@@ -3955,7 +3961,7 @@ export const closeCollab = functions.https.onCall(reported('closeCollab', async 
 }));
 
 // Every 15 minutes: Open Collabs past expiresAt become Expired (no new applications, out of Trending).
-export const expireCollabs = functions.pubsub.schedule('every 15 minutes').onRun(reported('expireCollabs', async () => {
+export const expireCollabs = fn.pubsub.schedule('every 15 minutes').onRun(reported('expireCollabs', async () => {
   const due = await db.collection('posts')
     .where('postType', '==', 'Collab')
     .where('collabStatus', '==', 'Open')
@@ -3967,7 +3973,7 @@ export const expireCollabs = functions.pubsub.schedule('every 15 minutes').onRun
 }));
 
 // ---- Community: comments ----
-export const createComment = functions.runWith({ memory: '512MB' }).https.onCall(reported('createComment', async (data, context) => {
+export const createComment = fn.runWith({ memory: '512MB' }).https.onCall(reported('createComment', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'createComment');
 
@@ -4064,7 +4070,7 @@ function newTopicDoc(fields: Record<string, unknown>, createdBy: string, approva
   };
 }
 
-export const requestTopic = functions.https.onCall(reported('requestTopic', async (data, context) => {
+export const requestTopic = fn.https.onCall(reported('requestTopic', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'requestTopic');
   const { ref, fields } = await topicInput(data);
@@ -4072,7 +4078,7 @@ export const requestTopic = functions.https.onCall(reported('requestTopic', asyn
   return { topicId: ref.id };
 }));
 
-export const adminCreateTopic = functions.https.onCall(reported('adminCreateTopic', async (data, context) => {
+export const adminCreateTopic = fn.https.onCall(reported('adminCreateTopic', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const { ref, fields } = await topicInput(data);
   await ref.set(newTopicDoc(fields, adminId, 'Approved'));
@@ -4081,7 +4087,7 @@ export const adminCreateTopic = functions.https.onCall(reported('adminCreateTopi
 }));
 
 // Rename, describe, or archive (hidden from SUgram, no new threads or chat; threads stay readable).
-export const adminUpdateTopic = functions.https.onCall(reported('adminUpdateTopic', async (data, context) => {
+export const adminUpdateTopic = fn.https.onCall(reported('adminUpdateTopic', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const topicId = requireString(data?.topicId, 'topicId', 60);
   if (topicId === GENERAL_TOPIC && data?.archived !== undefined) {
@@ -4110,7 +4116,7 @@ export const adminUpdateTopic = functions.https.onCall(reported('adminUpdateTopi
 }));
 
 // threadCount / lastThreadAt on the topic: counts threads anyone can see (not deleted, not held).
-export const onThreadWrite = functions.firestore
+export const onThreadWrite = fn.firestore
   .document('posts/{postId}')
   .onWrite(reported('onThreadWrite', async (change) => {
     const live = (d: FirebaseFirestore.DocumentData | undefined) =>
@@ -4129,7 +4135,7 @@ export const onThreadWrite = functions.firestore
 
 // Topic chat: public to signed-in students and moderated like comments, except that borderline
 // messages are refused instead of held (a chat line waiting for review makes no sense).
-export const sendTopicMessage = functions.https.onCall(reported('sendTopicMessage', async (data, context) => {
+export const sendTopicMessage = fn.https.onCall(reported('sendTopicMessage', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'topicMessage');
   const topicId = requireString(data?.topicId, 'topicId', 60);
@@ -4157,7 +4163,7 @@ export const sendTopicMessage = functions.https.onCall(reported('sendTopicMessag
 }));
 
 // ---- Community: Collab applications ----
-export const applyToCollab = functions.https.onCall(reported('applyToCollab', async (data, context) => {
+export const applyToCollab = fn.https.onCall(reported('applyToCollab', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'applyToCollab');
 
@@ -4199,7 +4205,7 @@ export const applyToCollab = functions.https.onCall(reported('applyToCollab', as
 }));
 
 // ---- Projects: role applications ----
-export const applyForRole = functions.https.onCall(reported('applyForRole', async (data, context) => {
+export const applyForRole = fn.https.onCall(reported('applyForRole', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'applyForRole');
 
@@ -4245,7 +4251,7 @@ export const applyForRole = functions.https.onCall(reported('applyForRole', asyn
   return { success: true };
 }));
 
-export const decideRoleApplication = functions.https.onCall(reported('decideRoleApplication', async (data, context) => {
+export const decideRoleApplication = fn.https.onCall(reported('decideRoleApplication', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'projectEdits');
 
@@ -4305,7 +4311,7 @@ export const decideRoleApplication = functions.https.onCall(reported('decideRole
 // ---- Projects: roster (Leadership & Archive Cascade, 1. Last Leader protection) ----
 const MEMBER_ACTIONS = ['promote', 'remove', 'stepDown', 'transferLeadership', 'setRoleTitle'];
 
-export const updateMember = functions.https.onCall(reported('updateMember', async (data, context) => {
+export const updateMember = fn.https.onCall(reported('updateMember', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'projectEdits');
 
@@ -4365,7 +4371,7 @@ export const updateMember = functions.https.onCall(reported('updateMember', asyn
 }));
 
 // ---- Projects: settings (instant) and edits (reviewed) ----
-export const updateProjectSettings = functions.https.onCall(reported('updateProjectSettings', async (data, context) => {
+export const updateProjectSettings = fn.https.onCall(reported('updateProjectSettings', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'projectEdits');
 
@@ -4383,7 +4389,7 @@ export const updateProjectSettings = functions.https.onCall(reported('updateProj
   return { success: true };
 }));
 
-export const editProject = functions.https.onCall(reported('editProject', async (data, context) => {
+export const editProject = fn.https.onCall(reported('editProject', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'projectEdits');
 
@@ -4510,7 +4516,7 @@ function eventFields(f: EventInput) {
   };
 }
 
-export const submitEvent = functions.https.onCall(reported('submitEvent', async (data, context) => {
+export const submitEvent = fn.https.onCall(reported('submitEvent', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'submitEvent');
 
@@ -4550,7 +4556,7 @@ export const submitEvent = functions.https.onCall(reported('submitEvent', async 
 //   through /events/{id}/private/pendingEdit while the live version stays public.
 const EVENT_REVIEWED_FIELDS = ['title', 'category', 'description', 'coverImageUrl'];
 
-export const editEvent = functions.https.onCall(reported('editEvent', async (data, context) => {
+export const editEvent = fn.https.onCall(reported('editEvent', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'projectEdits');
 
@@ -4643,7 +4649,7 @@ async function applyInstantEventEdit(eventRef: FirebaseFirestore.DocumentReferen
   });
 }
 
-export const cancelEvent = functions.https.onCall(reported('cancelEvent', async (data, context) => {
+export const cancelEvent = fn.https.onCall(reported('cancelEvent', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'projectEdits');
 
@@ -4677,7 +4683,7 @@ export const cancelEvent = functions.https.onCall(reported('cancelEvent', async 
 // ---- Profile ----
 const EXTERNAL_LINK_KEYS = ['linkedin', 'github', 'instagram', 'telegram'];
 
-export const updateProfile = functions.https.onCall(reported('updateProfile', async (data, context) => {
+export const updateProfile = fn.https.onCall(reported('updateProfile', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'updateProfile');
 
@@ -4771,7 +4777,7 @@ const SUBMISSION_NOTIFICATIONS: Record<string, Record<string, string>> = {
 };
 const SUBMISSION_COLLECTIONS: Record<string, string> = { project: 'projects', event: 'events', topic: 'topics' };
 
-export const adminDecideSubmission = functions.https.onCall(reported('adminDecideSubmission', async (data, context) => {
+export const adminDecideSubmission = fn.https.onCall(reported('adminDecideSubmission', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const kind = requireString(data?.kind, 'kind', 20);
   const id = requireString(data?.id, 'id', 128);
@@ -4914,7 +4920,7 @@ async function removeFromLeaderboards(uid: string) {
 // Follows, memberships, posts and scores stay; unsuspendUser puts them back on the leaderboards.
 // Only upcoming registrations are cancelled, so their seats go to the waitlist. Projects they lead
 // alone keep running (archiving would cancel events for everyone else); the admin sees which.
-export const suspendUser = functions.runWith({ timeoutSeconds: 300 }).https.onCall(reported('suspendUser', async (data, context) => {
+export const suspendUser = fn.runWith({ timeoutSeconds: 300 }).https.onCall(reported('suspendUser', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const uid = requireString(data?.uid, 'uid', 128);
   const reason = requireString(data?.reason, 'reason', 500);
@@ -4976,7 +4982,7 @@ export const suspendUser = functions.runWith({ timeoutSeconds: 300 }).https.onCa
 
 // Lifts the suspension and puts their best scores back on the leaderboards. Registrations cancelled
 // by the suspension are not restored (those seats went to the waitlist).
-export const unsuspendUser = functions.https.onCall(reported('unsuspendUser', async (data, context) => {
+export const unsuspendUser = fn.https.onCall(reported('unsuspendUser', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const uid = requireString(data?.uid, 'uid', 128);
   const authUser = await getAuth().getUser(uid);
@@ -4995,7 +5001,7 @@ export const unsuspendUser = functions.https.onCall(reported('unsuspendUser', as
   return { success: true };
 }));
 
-export const setUserRole = functions.https.onCall(reported('setUserRole', async (data, context) => {
+export const setUserRole = fn.https.onCall(reported('setUserRole', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const uid = requireString(data?.uid, 'uid', 128);
   const role = requireString(data?.role, 'role', 20);
@@ -5014,7 +5020,7 @@ export const setUserRole = functions.https.onCall(reported('setUserRole', async 
 }));
 
 // ---- Content moderation: reported posts/comments and the quarantine queue ----
-export const adminModerateContent = functions.https.onCall(reported('adminModerateContent', async (data, context) => {
+export const adminModerateContent = fn.https.onCall(reported('adminModerateContent', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   // Topic chat messages come as { topicId, messageId }; posts and comments as { postId, commentId? }.
   const messageId = requireString(data?.messageId, 'messageId', 128, false);
@@ -5059,7 +5065,7 @@ export const adminModerateContent = functions.https.onCall(reported('adminModera
 }));
 
 // ---- Safety Alerts (MindSpark): the queue never includes message text; opening one is audit-logged ----
-export const adminListSafetyAlerts = functions.https.onCall(reported('adminListSafetyAlerts', async (data, context) => {
+export const adminListSafetyAlerts = fn.https.onCall(reported('adminListSafetyAlerts', async (data, context) => {
   requireSuperAdmin(context);
   const status = requireString(data?.status, 'status', 20, false) || 'Open';
   if (!['Open', 'Reviewed'].includes(status)) throw new functions.https.HttpsError('invalid-argument', 'Invalid status.');
@@ -5083,7 +5089,7 @@ export const adminListSafetyAlerts = functions.https.onCall(reported('adminListS
   };
 }));
 
-export const adminOpenSafetyAlert = functions.https.onCall(reported('adminOpenSafetyAlert', async (data, context) => {
+export const adminOpenSafetyAlert = fn.https.onCall(reported('adminOpenSafetyAlert', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const alertId = requireString(data?.alertId, 'alertId', 200);
   const alert = (await db.collection('safetyAlerts').doc(alertId).get()).data();
@@ -5103,7 +5109,7 @@ export const adminOpenSafetyAlert = functions.https.onCall(reported('adminOpenSa
   };
 }));
 
-export const adminReviewSafetyAlert = functions.https.onCall(reported('adminReviewSafetyAlert', async (data, context) => {
+export const adminReviewSafetyAlert = fn.https.onCall(reported('adminReviewSafetyAlert', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const alertId = requireString(data?.alertId, 'alertId', 200);
   const note = requireString(data?.note, 'note', 2000, false);
@@ -5115,7 +5121,7 @@ export const adminReviewSafetyAlert = functions.https.onCall(reported('adminRevi
 }));
 
 // ---- Feedback Inbox ----
-export const adminHandleFeedback = functions.https.onCall(reported('adminHandleFeedback', async (data, context) => {
+export const adminHandleFeedback = fn.https.onCall(reported('adminHandleFeedback', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const feedbackId = requireString(data?.feedbackId, 'feedbackId', 128);
   const action = requireString(data?.action, 'action', 20);
@@ -5146,7 +5152,7 @@ export const adminHandleFeedback = functions.https.onCall(reported('adminHandleF
 // Items are never hard-deleted, so old data never points at a missing value.
 const TAXONOMY_LISTS = ['projectCategories', 'eventTags', 'majors', 'skills', 'universities'];
 
-export const adminUpdateTaxonomy = functions.https.onCall(reported('adminUpdateTaxonomy', async (data, context) => {
+export const adminUpdateTaxonomy = fn.https.onCall(reported('adminUpdateTaxonomy', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const list = requireString(data?.list, 'list', 40);
   const action = requireString(data?.action, 'action', 20);
@@ -5178,7 +5184,7 @@ export const adminUpdateTaxonomy = functions.https.onCall(reported('adminUpdateT
   return { success: true };
 }));
 
-export const adminSetConfig = functions.https.onCall(reported('adminSetConfig', async (data, context) => {
+export const adminSetConfig = fn.https.onCall(reported('adminSetConfig', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const key = requireString(data?.key, 'key', 20);
   const value = data?.value || {};
@@ -5214,7 +5220,7 @@ export const adminSetConfig = functions.https.onCall(reported('adminSetConfig', 
 }));
 
 // ---- System Settings > Legal: drafts stay private; publishing bumps the version for everyone ----
-export const adminLegal = functions.https.onCall(reported('adminLegal', async (data, context) => {
+export const adminLegal = fn.https.onCall(reported('adminLegal', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const action = requireString(data?.action, 'action', 20);
   if (!['saveDraft', 'publish'].includes(action)) throw new functions.https.HttpsError('invalid-argument', 'Invalid action.');
@@ -5244,7 +5250,7 @@ export const adminLegal = functions.https.onCall(reported('adminLegal', async (d
 }));
 
 // ---- Broadcast Center: one announcement doc, read by every client on startup (O(1)) ----
-export const adminCreateAnnouncement = functions.https.onCall(reported('adminCreateAnnouncement', async (data, context) => {
+export const adminCreateAnnouncement = fn.https.onCall(reported('adminCreateAnnouncement', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const title = requireString(data?.title, 'title', 120);
   const message = requireString(data?.message, 'message', 2000);
@@ -5267,7 +5273,7 @@ export const adminCreateAnnouncement = functions.https.onCall(reported('adminCre
   return { id: ref.id };
 }));
 
-export const adminEndAnnouncement = functions.https.onCall(reported('adminEndAnnouncement', async (data, context) => {
+export const adminEndAnnouncement = fn.https.onCall(reported('adminEndAnnouncement', async (data, context) => {
   const adminId = requireSuperAdmin(context);
   const id = requireString(data?.id, 'id', 128);
   await db.collection('system_announcements').doc(id).update({ activeUntil: Timestamp.now() });
