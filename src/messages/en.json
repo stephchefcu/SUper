@@ -145,7 +145,7 @@
     "sending": "Sending…"
   },
   "verifyEmail": {
-    "prompt": "Please confirm your email so you can always recover your account.",
+    "prompt": "Confirm your email to post, reply, chat and apply: open the link we sent you.",
     "resend": "Resend email",
     "sending": "Sending…",
     "sent": "Email sent to {email}. Check your inbox (and spam folder).",
@@ -1480,7 +1480,14 @@
       "telegramLoginExpired": "That Telegram sign-in took too long. Try again.",
       "telegramLoginInvalid": "Telegram couldn't confirm this sign-in. Try again.",
       "telegramLoginUnavailable": "Sign in with Telegram isn't available right now.",
-      "imageNotUploaded": "Images have to be uploaded to SUper; links to pictures on other sites aren't allowed."
+      "imageNotUploaded": "Images have to be uploaded to SUper; links to pictures on other sites aren't allowed.",
+      "imageFlagged": "This picture can't be used on SUper: it goes against the safety guidelines.",
+      "imageCheckUnavailable": "We couldn't check this picture just now. Please try again in a moment.",
+      "telegramNothingToConfirm": "There's no Telegram connection waiting. Tap Connect Telegram to start again.",
+      "telegramCodeWrong": "That code isn't right. Check the message from the SUper bot. Tries left: {n}.",
+      "telegramCodeTooMany": "Too many wrong codes. Tap Connect Telegram to start again.",
+      "textCheckUnavailable": "We couldn't check this text just now. Please try again in a moment.",
+      "verifyEmailFirst": "Please confirm your email address first: open the link we sent you (check spam too). You can resend it from the banner at the top."
     },
     "notifications": {
       "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
@@ -1523,7 +1530,7 @@
     "title": "Get notifications in Telegram",
     "hint": "Your SUper notifications also come from @super_satashkent_bot.",
     "connect": "Connect Telegram",
-    "pressStart": "Open Telegram and press Start. The link works for 15 minutes.",
+    "pressStart": "Open Telegram and press Start. The bot sends you a code to enter here. The link works for 15 minutes.",
     "open": "Open Telegram",
     "connectedTitle": "Telegram connected",
     "connectedAs": "Notifications also go to {who} in Telegram.",
@@ -1539,7 +1546,14 @@
     "notNow": "Not now",
     "bellPrompt": "Get these in Telegram",
     "connectShort": "Connect",
-    "pressStartShort": "Press Start in Telegram"
+    "pressStartShort": "Press Start in Telegram",
+    "enterCode": "Enter the 6-digit code the SUper bot sent to {who}.",
+    "enterCodePlain": "Enter the 6-digit code the SUper bot sent you in Telegram.",
+    "codeLabel": "Code from Telegram",
+    "confirm": "Confirm",
+    "cancelLink": "Not me, cancel",
+    "cancelled": "Telegram connection cancelled.",
+    "confirmFailed": "Couldn't confirm. Try again."
   },
   "telegramLogin": {
     "signingIn": "Signing you in with Telegram…",

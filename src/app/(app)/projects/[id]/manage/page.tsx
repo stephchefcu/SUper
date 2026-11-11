@@ -229,9 +229,11 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
   };
 
   const restoreProject = async () => {
-    if (await callFn("restoreProject", { projectId: params.id })) {
+    const res = await callFn("restoreProject", { projectId: params.id }) as false | { approvalStatus?: string };
+    if (res) {
       toast.success(t("manage.restored"));
-      setProject(prev => prev ? { ...prev, approvalStatus: "Approved", archivedBy: null } : prev);
+      // Back to the status it had before archiving (only an approved project comes back live).
+      setProject(prev => prev ? { ...prev, approvalStatus: res.approvalStatus || "Approved", archivedBy: null } : prev);
     }
   };
 

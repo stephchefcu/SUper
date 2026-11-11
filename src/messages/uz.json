@@ -145,7 +145,7 @@
     "sending": "Yuborilmoqda…"
   },
   "verifyEmail": {
-    "prompt": "Hisobingizni har doim tiklay olishingiz uchun emailingizni tasdiqlang.",
+    "prompt": "Post joylash, javob yozish, chatda yozish va ariza berish uchun emailingizni tasdiqlang: biz yuborgan havolani oching.",
     "resend": "Xatni qayta yuborish",
     "sending": "Yuborilmoqda…",
     "sent": "Xat {email} manziliga yuborildi. Kiruvchi xatlarni (va spamni) tekshiring.",
@@ -1480,7 +1480,14 @@
       "telegramLoginExpired": "Telegram orqali kirish juda uzoq davom etdi. Qaytadan urinib ko‘ring.",
       "telegramLoginInvalid": "Telegram bu kirishni tasdiqlay olmadi. Qaytadan urinib ko‘ring.",
       "telegramLoginUnavailable": "Telegram orqali kirish hozir mavjud emas.",
-      "imageNotUploaded": "Rasmlarni SUper’ga yuklash kerak; boshqa saytlardagi rasmlarga havolalar qabul qilinmaydi."
+      "imageNotUploaded": "Rasmlarni SUper’ga yuklash kerak; boshqa saytlardagi rasmlarga havolalar qabul qilinmaydi.",
+      "imageFlagged": "Bu rasmdan SUper’da foydalanib bo‘lmaydi: u xavfsizlik qoidalariga zid.",
+      "imageCheckUnavailable": "Hozir bu rasmni tekshira olmadik. Birozdan keyin qaytadan urinib ko‘ring.",
+      "telegramNothingToConfirm": "Kutilayotgan Telegram ulanishi yo‘q. Qaytadan boshlash uchun “Telegram’ni ulash”ni bosing.",
+      "telegramCodeWrong": "Kod noto‘g‘ri. SUper botidan kelgan xabarni tekshiring. Qolgan urinishlar: {n}.",
+      "telegramCodeTooMany": "Noto‘g‘ri kod juda ko‘p kiritildi. Qaytadan boshlash uchun “Telegram’ni ulash”ni bosing.",
+      "textCheckUnavailable": "Hozir bu matnni tekshira olmadik. Birozdan keyin qaytadan urinib ko‘ring.",
+      "verifyEmailFirst": "Avval email manzilingizni tasdiqlang: biz yuborgan havolani oching (spamni ham tekshiring). Xatni yuqoridagi bannerdan qayta yuborishingiz mumkin."
     },
     "notifications": {
       "waitlistPromoted": "Joy bo‘shadi: siz “{title}” tadbiriga ro‘yxatdan o‘tdingiz!",
@@ -1523,7 +1530,7 @@
     "title": "Bildirishnomalarni Telegram’da olish",
     "hint": "SUper bildirishnomalari @super_satashkent_bot orqali ham keladi.",
     "connect": "Telegram’ni ulash",
-    "pressStart": "Telegram’ni oching va “Start”ni bosing. Havola 15 daqiqa amal qiladi.",
+    "pressStart": "Telegram’ni oching va “Start”ni bosing. Bot sizga shu yerga kiritiladigan kod yuboradi. Havola 15 daqiqa amal qiladi.",
     "open": "Telegram’ni ochish",
     "connectedTitle": "Telegram ulangan",
     "connectedAs": "Bildirishnomalar Telegram’ga ham keladi: {who}.",
@@ -1539,7 +1546,14 @@
     "notNow": "Hozir emas",
     "bellPrompt": "Ularni Telegram’da olish",
     "connectShort": "Ulash",
-    "pressStartShort": "Telegram’da “Start”ni bosing"
+    "pressStartShort": "Telegram’da “Start”ni bosing",
+    "enterCode": "SUper boti {who} ga yuborgan 6 xonali kodni kiriting.",
+    "enterCodePlain": "SUper boti Telegram’da yuborgan 6 xonali kodni kiriting.",
+    "codeLabel": "Telegram’dan kelgan kod",
+    "confirm": "Tasdiqlash",
+    "cancelLink": "Bu men emas, bekor qilish",
+    "cancelled": "Telegram ulanishi bekor qilindi.",
+    "confirmFailed": "Tasdiqlab bo‘lmadi. Qaytadan urinib ko‘ring."
   },
   "telegramLogin": {
     "signingIn": "Telegram orqali kirilmoqda…",

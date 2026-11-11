@@ -49,7 +49,7 @@ const nextConfig = {
     formats: ['image/webp'],
     minimumCacheTTL: 60 * 60 * 24 * 30,
     // Only this project's Storage bucket and Google profile photos, so the optimizer can't be used
-    // to fetch and resize other sites' files (keep in sync with components/storage-image.tsx).
+    // to fetch and resize other sites' files (keep in sync with src/lib/images.ts).
     remotePatterns: [
       {
         protocol: 'https',

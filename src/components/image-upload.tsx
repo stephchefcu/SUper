@@ -19,12 +19,13 @@ async function uploadImage(file: File, { maxSizeMB, maxDimension }: { maxSizeMB:
   if (!uid) throw new Error(t("eventForm.signIn"));
   // Loaded on first upload, so pages with an upload button don't download the compressor up front.
   const { default: imageCompression } = await import("browser-image-compression");
-  // Only JPEG, PNG, WebP and GIF are stored (the Storage rules enforce it): anything else, such as an
-  // iPhone HEIC or an AVIF, is converted to JPEG here.
-  const keep = ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type);
+  // Only JPEG, PNG and WebP are stored (the Storage rules enforce it; they're what the image safety
+  // check reads): a GIF becomes a PNG (its first frame), anything else, such as an iPhone HEIC or an
+  // AVIF, a JPEG.
+  const keep = ["image/jpeg", "image/png", "image/webp"].includes(file.type);
   const compressed = await imageCompression(file, {
     maxSizeMB: Math.min(maxSizeMB, 5), maxWidthOrHeight: maxDimension, useWebWorker: true,
-    ...(keep ? {} : { fileType: "image/jpeg" }),
+    ...(keep ? {} : { fileType: file.type === "image/gif" ? "image/png" : "image/jpeg" }),
   });
   const fileName = `${Date.now()}_${compressed.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
   const task = uploadBytesResumable(ref(storage, `uploads/${uid}/${fileName}`), compressed);

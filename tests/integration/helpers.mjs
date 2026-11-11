@@ -18,8 +18,9 @@ export const db = getFirestore();
 const TEST_PASSWORD = "emulator-only-pass";
 
 // Creates an emulator Auth user (plus public/private profile docs) and returns a real emulator ID token.
-export async function createTestUser(uid, { claims, profile = {}, account = {} } = {}) {
-  await auth.createUser({ uid, email: `${uid}@test.super.dev`, password: TEST_PASSWORD });
+// Verified email by default (posting needs one); pass emailVerified: false for a fresh sign-up.
+export async function createTestUser(uid, { claims, profile = {}, account = {}, emailVerified = true } = {}) {
+  await auth.createUser({ uid, email: `${uid}@test.super.dev`, password: TEST_PASSWORD, emailVerified });
   if (claims) await auth.setCustomUserClaims(uid, claims);
   await db.doc(`users/${uid}`).set({
     uid, fullName: uid, username: uid, avatarUrl: "", isSuspended: false, isDeleted: false,

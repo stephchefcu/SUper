@@ -2193,7 +2193,13 @@ describe("Telegram notifications (link, /start, /stop, unlink)", () => {
     postTelegramUpdate({ update_id: chatId, message: { message_id: 1, chat: { id: chatId, type: "private" }, from, text } }, secret);
   const codeOf = (url) => new URL(url).searchParams.get("start");
 
-  test("a one-time link ties the chat to the account; /stop unties it", async () => {
+  // The bot's 6-digit code isn't readable (only its hash is stored), so tests set a known one.
+  const knownDigits = async (code, digits = "123456") => {
+    await db.doc(`telegramLinkCodes/${code}`).update({ "pending.codeHash": createHash("sha256").update(`${code}:${digits}`).digest("hex") });
+    return digits;
+  };
+
+  test("Start sends a code; the chat is linked only once the student types it in SUper; /stop unties it", async () => {
     const u = id("tg");
     const token = await createTestUser(u, { account: { language: "ru" } });
     const link = await call("createTelegramLink", {}, { token });
@@ -2207,20 +2213,56 @@ describe("Telegram notifications (link, /start, /stop, unlink)", () => {
 
     const chatId = 7000 + seq;
     assert.equal(await start(chatId, `/start ${code}`), 200);
-    const account = (await db.doc(`users/${u}/private/account`).get()).data();
+    let account = (await db.doc(`users/${u}/private/account`).get()).data();
+    assert.equal(account.telegram, undefined, "pressing Start alone links nothing");
+    assert.equal(account.telegramPending.username, "tg_user");
+    assert.equal(account.telegramPending.codeHash, undefined, "the student's doc never holds the code");
+    assert.equal((await db.doc(`telegramChats/${chatId}`).get()).exists, false);
+    assert.equal((await db.doc(`telegramLinkCodes/${code}`).get()).data().pending.chatId, chatId);
+
+    const digits = await knownDigits(code);
+    const wrong = await call("confirmTelegramLink", { code: "000000" }, { token });
+    assert.equal(wrong.error?.details?.messageKey, "telegramCodeWrong");
+    const ok = await call("confirmTelegramLink", { code: digits }, { token });
+    assert.equal(ok.data?.linked, true, JSON.stringify(ok));
+    account = (await db.doc(`users/${u}/private/account`).get()).data();
     assert.equal(account.telegram.chatId, chatId);
     assert.equal(account.telegram.username, "tg_user");
+    assert.equal(account.telegramPending, undefined);
     assert.equal((await db.doc(`telegramChats/${chatId}`).get()).data().uid, u);
-    assert.equal((await db.doc(`telegramLinkCodes/${code}`).get()).exists, false, "the code is used up");
+    assert.equal((await db.doc(`telegramLinkCodes/${code}`).get()).exists, false, "the link is used up");
 
-    // The same code again (or a made-up one) links nothing.
+    // The same link again links nothing.
     const other = 7100 + seq;
     assert.equal(await start(other, `/start ${code}`), 200);
-    assert.equal((await db.doc(`telegramChats/${other}`).get()).exists, false);
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegramPending, undefined);
 
     assert.equal(await start(chatId, "/stop"), 200);
     assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegram, undefined);
     assert.equal((await db.doc(`telegramChats/${chatId}`).get()).exists, false);
+  });
+
+  test("someone else who opens the link can't finish it: wrong codes run out, and the student can cancel", async () => {
+    const u = id("tg");
+    const token = await createTestUser(u);
+    const code = codeOf((await call("createTelegramLink", {}, { token })).data.url);
+    const stranger = 7300 + seq;
+    assert.equal(await start(stranger, `/start ${code}`), 200);
+    await knownDigits(code);
+    for (let i = 0; i < 4; i++) {
+      assert.equal((await call("confirmTelegramLink", { code: "999999" }, { token })).error?.details?.messageKey, "telegramCodeWrong");
+    }
+    assert.equal((await call("confirmTelegramLink", { code: "999999" }, { token })).error?.details?.messageKey, "telegramCodeTooMany");
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegram, undefined);
+    assert.equal((await db.doc(`telegramChats/${stranger}`).get()).exists, false);
+    assert.equal((await call("confirmTelegramLink", { code: "123456" }, { token })).error?.details?.messageKey, "telegramNothingToConfirm");
+
+    const code2 = codeOf((await call("createTelegramLink", {}, { token })).data.url);
+    assert.equal(await start(stranger, `/start ${code2}`), 200);
+    const cancelled = await call("confirmTelegramLink", { cancel: true }, { token });
+    assert.equal(cancelled.data?.linked, false, JSON.stringify(cancelled));
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegramPending, undefined);
+    assert.equal((await db.doc(`telegramLinkCodes/${code2}`).get()).exists, false);
   });
 
   test("an expired code links nothing, and Disconnect in SUper unlinks", async () => {
@@ -2229,10 +2271,11 @@ describe("Telegram notifications (link, /start, /stop, unlink)", () => {
     await db.doc("telegramLinkCodes/expiredcodeexpiredcode00").set({ uid: u, expiresAt: Timestamp.fromMillis(Date.now() - 1000) });
     const chatId = 7200 + seq;
     assert.equal(await start(chatId, "/start expiredcodeexpiredcode00"), 200);
-    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegram, undefined);
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegramPending, undefined);
 
-    const link = await call("createTelegramLink", {}, { token });
-    assert.equal(await start(chatId, `/start ${codeOf(link.data.url)}`), 200);
+    const code = codeOf((await call("createTelegramLink", {}, { token })).data.url);
+    assert.equal(await start(chatId, `/start ${code}`), 200);
+    assert.ok((await call("confirmTelegramLink", { code: await knownDigits(code) }, { token })).data?.linked);
     assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegram.chatId, chatId);
 
     const unlinked = await call("unlinkTelegram", {}, { token });
@@ -2310,6 +2353,11 @@ describe("Sign in with Telegram (accounts that connected Telegram)", () => {
     const link = await call("createTelegramLink", {}, { token });
     const code = new URL(link.data.url).searchParams.get("start");
     await postTelegramUpdate({ message: { chat: { id: tgId, type: "private" }, from: { username: "tg" }, text: `/start ${code}` } }, webhookSecret);
+    // Pressing Start alone doesn't link (or allow sign-in) until the code is confirmed in SUper.
+    assert.equal((await db.doc(`telegramChats/${tgId}`).get()).exists, false);
+    assert.equal((await call("signInWithTelegram", signed({ id: tgId, first_name: "Tg", username: "tg", auth_date: now() }))).error?.status, "NOT_FOUND");
+    await db.doc(`telegramLinkCodes/${code}`).update({ "pending.codeHash": createHash("sha256").update(`${code}:123456`).digest("hex") });
+    assert.ok((await call("confirmTelegramLink", { code: "123456" }, { token })).data?.linked);
     assert.equal((await db.doc(`telegramChats/${tgId}`).get()).data()?.uid, u);
 
     const ok = await call("signInWithTelegram", signed({ id: tgId, first_name: "Tg", username: "tg", auth_date: now() }));
@@ -2339,5 +2387,165 @@ describe("Images come from SUper's own storage", () => {
     const res = await call("createPost", { postType: "Moment", content: "Look", media: [{ url: "https://example.com/tracker.png", aspectRatio: "4:5" }] }, { token });
     assert.equal(res.error?.status, "INVALID_ARGUMENT");
     assert.equal(res.error?.details?.messageKey, "imageNotUploaded");
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("archiving never approves a project", () => {
+  const archiveAndRestore = async (token, projectId) => {
+    assert.ok((await call("archiveProject", { projectId }, { token })).data);
+    return call("restoreProject", { projectId }, { token });
+  };
+
+  test("a project in review or rejected comes back the way it was; an approved one comes back live", async () => {
+    const leader = id("leader");
+    const token = await createTestUser(leader);
+    for (const status of ["Pending", "Rejected", "Approved"]) {
+      const projectId = await makeProject(leader, { approvalStatus: status });
+      const res = await archiveAndRestore(token, projectId);
+      assert.ok(res.data, JSON.stringify(res.error));
+      assert.equal(res.data.approvalStatus, status);
+      assert.equal((await db.doc(`projects/${projectId}`).get()).data().approvalStatus, status);
+    }
+  });
+
+  test("an older archive (no saved status) comes back live only if an admin approved it", async () => {
+    const leader = id("leader");
+    const token = await createTestUser(leader);
+    const never = await makeProject(leader, { approvalStatus: "Archived", archivedBy: "Leader" });
+    assert.equal((await call("restoreProject", { projectId: never }, { token })).data?.approvalStatus, "Pending");
+    const approved = await makeProject(leader, { approvalStatus: "Archived", archivedBy: "Leader", approvedAt: Timestamp.now() });
+    assert.equal((await call("restoreProject", { projectId: approved }, { token })).data?.approvalStatus, "Approved");
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("avatars and image screening", () => {
+  const BUCKET = "demo-super.appspot.com";
+  const uploadUrl = (owner, name) => `https://firebasestorage.googleapis.com/v0/b/${BUCKET}/o/uploads%2F${owner}%2F${name}?alt=media`;
+  const scanRef = (owner, name) => db.doc(`mediaScans/${createHash("sha256").update(`${BUCKET}/uploads/${owner}/${name}`).digest("hex")}`);
+  const profile = { fullName: "Img Test", bio: "", intendedMajor: "", dreamUniversity: "", skills: [], languages: [], externalLinks: {} };
+
+  test("an avatar is checked as a URL: a link dressed up as an upload is refused", async () => {
+    const u = id("av");
+    const token = await createTestUser(u);
+    const res = await call("updateProfile", { ...profile, avatarUrl: `https://evil.example/x.png?/o/uploads%2F${u}%2Fa.jpg` }, { token });
+    assert.equal(res.error?.status, "INVALID_ARGUMENT");
+    assert.equal(res.error?.details?.messageKey, "imageNotUploaded");
+    const other = await call("updateProfile", { ...profile, avatarUrl: uploadUrl("someoneelse", "a.jpg") }, { token });
+    assert.equal(other.error?.details?.messageKey, "imageNotUploaded");
+    const google = await call("updateProfile", { ...profile, avatarUrl: "https://lh3.googleusercontent.com/a/abc=s96-c" }, { token });
+    assert.ok(google.data, JSON.stringify(google.error));
+  });
+
+  test("an outside avatar already stored is dropped on the next save instead of blocking it", async () => {
+    const u = id("av");
+    const token = await createTestUser(u, { profile: { avatarUrl: "https://evil.example/old.png" } });
+    const res = await call("updateProfile", { ...profile, avatarUrl: "https://evil.example/old.png" }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    assert.equal((await db.doc(`users/${u}`).get()).data().avatarUrl, "");
+  });
+
+  test("a new profile takes the Auth photo only when it is a Google photo", async () => {
+    const u = id("av");
+    const token = await createTestUser(u);
+    await db.doc(`users/${u}`).delete();
+    await auth.updateUser(u, { photoURL: "https://evil.example/pixel.png", displayName: "New Student" });
+    assert.ok((await call("initAccount", {}, { token })).data);
+    const created = (await db.doc(`users/${u}`).get()).data();
+    assert.equal(created.avatarUrl, "");
+    assert.equal(created.fullName, "New Student");
+  });
+
+  test("a new avatar upload is checked before it's saved; no check, no save", async () => {
+    const u = id("av");
+    const token = await createTestUser(u);
+    // The emulator has no classifier (an outage): an avatar is shown everywhere at once, so it waits.
+    const outage = await call("updateProfile", { ...profile, avatarUrl: uploadUrl(u, "me.jpg") }, { token });
+    assert.equal(outage.error?.status, "UNAVAILABLE", JSON.stringify(outage));
+    assert.equal(outage.error?.details?.messageKey, "imageCheckUnavailable");
+    const ok = await withCleanClassifier(() => call("updateProfile", { ...profile, avatarUrl: uploadUrl(u, "me2.jpg") }, { token }));
+    assert.ok(ok.data, JSON.stringify(ok.error));
+    assert.equal((await scanRef(u, "me2.jpg").get()).data()?.status, "clean");
+    await scanRef(u, "bad.jpg").set({ status: "held", scores: {} });
+    const held = await call("updateProfile", { ...profile, avatarUrl: uploadUrl(u, "bad.jpg") }, { token });
+    assert.equal(held.error?.details?.messageKey, "imageFlagged");
+  });
+
+  test("post photos: refused when flagged, held for review when unchecked or borderline", async () => {
+    const u = id("img");
+    const token = await createTestUser(u);
+    const post = (name) => call("createPost", { postType: "Moment", content: "Look", media: [{ url: uploadUrl(u, name), aspectRatio: "4:5" }] }, { token });
+
+    await scanRef(u, "blocked.jpg").set({ status: "blocked", scores: {} });
+    const blocked = await post("blocked.jpg");
+    assert.equal(blocked.error?.details?.messageKey, "imageFlagged");
+
+    const unchecked = await post("unchecked.jpg");
+    assert.equal(unchecked.data?.quarantined, true, JSON.stringify(unchecked));
+
+    await scanRef(u, "borderline.jpg").set({ status: "held", scores: {} });
+    await scanRef(u, "clean.jpg").set({ status: "clean", scores: {} });
+    const borderline = await withCleanClassifier(() => post("borderline.jpg"));
+    assert.equal(borderline.data?.quarantined, true);
+    const clean = await withCleanClassifier(() => post("clean.jpg"));
+    assert.equal(clean.data?.quarantined, false, JSON.stringify(clean));
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("IDs from the app never point into another path", () => {
+  test("following an ID with a slash in it is refused and writes nothing", async () => {
+    const victim = id("v");
+    await createTestUser(victim);
+    const u = id("f");
+    const token = await createTestUser(u);
+    const res = await call("toggleFollow", { targetType: "user", targetId: `${victim}/private/account` }, { token });
+    assert.equal(res.error?.status, "INVALID_ARGUMENT");
+    assert.equal((await db.doc(`users/${victim}/private/account`).get()).data().followersCount, undefined);
+    assert.equal((await call("getWaitlistPositions", { eventIds: ["a/attendees/b"] }, { token })).error?.status, "INVALID_ARGUMENT");
+  });
+});
+
+describe("event recaps wait for the safety check", () => {
+  test("with the classifier unavailable, a recap isn't published; the Leader is asked to try again", async () => {
+    const leader = id("leader");
+    const token = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const eventId = await makeEvent(projectId, {
+      status: "Completed", startDateTime: Timestamp.fromMillis(Date.now() - 3 * HOUR), endDateTime: Timestamp.fromMillis(Date.now() - HOUR),
+    });
+    const res = await call("saveEventReport", { eventId, text: "It went well." }, { token });
+    assert.equal(res.error?.status, "UNAVAILABLE", JSON.stringify(res));
+    assert.equal(res.error?.details?.messageKey, "textCheckUnavailable");
+    assert.equal((await eventDoc(eventId)).report, undefined);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("a confirmed email is needed to write what others see", () => {
+  test("an unconfirmed account can't post, reply, chat or apply; it can still set up its profile", async () => {
+    const u = id("unv");
+    const token = await createTestUser(u, { emailVerified: false });
+    for (const [name, data] of [
+      ["createPost", { postType: "SUgram", title: "Hello" }],
+      ["createComment", { postId: "anything", content: "Hi" }],
+      ["sendTopicMessage", { topicId: "general", text: "Hi" }],
+      ["joinProject", { projectId: "anything" }],
+    ]) {
+      const res = await call(name, data, { token });
+      assert.equal(res.error?.status, "PERMISSION_DENIED", `${name}: ${JSON.stringify(res)}`);
+      assert.equal(res.error?.details?.messageKey, "verifyEmailFirst", name);
+    }
+    const profile = await call("updateProfile", { fullName: "New Student", bio: "", skills: [], languages: [] }, { token });
+    assert.ok(profile.data, JSON.stringify(profile.error));
+  });
+
+  test("right after confirming, the old sign-in token works too (the Auth record is checked)", async () => {
+    const u = id("unv");
+    const token = await createTestUser(u, { emailVerified: false });
+    await auth.updateUser(u, { emailVerified: true });
+    const res = await withCleanClassifier(() => call("createPost", { postType: "SUgram", title: "Now I can post" }, { token }));
+    assert.ok(res.data, JSON.stringify(res.error));
   });
 });

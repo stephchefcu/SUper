@@ -491,6 +491,8 @@ describe("storage", () => {
   test("rejects files of 5MB or more and non-images", async () => {
     await assertFails(uploadBytes(ref(st(BOB), `uploads/${BOB}/big.webp`), img(5 * 1024 * 1024), { contentType: "image/webp" }));
     await assertFails(uploadBytes(ref(st(BOB), `uploads/${BOB}/x.html`), img(10), { contentType: "text/html" }));
+    // The image safety check can't read GIFs (the app converts them to PNG).
+    await assertFails(uploadBytes(ref(st(BOB), `uploads/${BOB}/a.gif`), img(10), { contentType: "image/gif" }));
   });
   test("suspended users cannot upload", async () => {
     await assertFails(uploadBytes(ref(st(BOB, { suspended: true }), `uploads/${BOB}/a.webp`), img(10), { contentType: "image/webp" }));
