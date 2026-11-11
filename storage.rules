@@ -6,10 +6,11 @@ service firebase.storage {
     function signedIn() { return request.auth != null; }
     function isActive() { return signedIn() && request.auth.token.get('suspended', false) != true; }
     // Server-side limit: raster images only (SVG can carry script), strictly under 5MB
-    // (client compression is not trusted).
+    // (client compression is not trusted). No GIF: the image safety check can't read it (the app
+    // converts GIFs to PNG before uploading).
     function isValidImage() {
       return request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/(jpeg|png|webp|gif)');
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
     }
 
     // User uploads live under the uploader's uid, so ownership can be checked before any

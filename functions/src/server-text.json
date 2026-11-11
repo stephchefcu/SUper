@@ -120,7 +120,14 @@
     "telegramLoginExpired": "That Telegram sign-in took too long. Try again.",
     "telegramLoginInvalid": "Telegram couldn't confirm this sign-in. Try again.",
     "telegramLoginUnavailable": "Sign in with Telegram isn't available right now.",
-    "imageNotUploaded": "Images have to be uploaded to SUper; links to pictures on other sites aren't allowed."
+    "imageNotUploaded": "Images have to be uploaded to SUper; links to pictures on other sites aren't allowed.",
+    "imageFlagged": "This picture can't be used on SUper: it goes against the safety guidelines.",
+    "imageCheckUnavailable": "We couldn't check this picture just now. Please try again in a moment.",
+    "telegramNothingToConfirm": "There's no Telegram connection waiting. Tap Connect Telegram to start again.",
+    "telegramCodeWrong": "That code isn't right. Check the message from the SUper bot. Tries left: {n}.",
+    "telegramCodeTooMany": "Too many wrong codes. Tap Connect Telegram to start again.",
+    "textCheckUnavailable": "We couldn't check this text just now. Please try again in a moment.",
+    "verifyEmailFirst": "Please confirm your email address first: open the link we sent you (check spam too). You can resend it from the banner at the top."
   },
   "notifications": {
     "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",

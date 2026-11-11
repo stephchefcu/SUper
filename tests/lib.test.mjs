@@ -3,6 +3,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { externalHref, profileLinkHref } from "../src/lib/links.ts";
+import { isShownImage } from "../src/lib/images.ts";
 import { isBetterScore, lowerIsBetter, msUntilTashkentMidnight, tashkentDayKey, tashkentWeekKey } from "../src/lib/games.ts";
 
 describe("links", () => {
@@ -69,5 +70,33 @@ describe("functions are declared in the configured region", () => {
     const direct = source.match(/\bfunctions\s*\.\s*(runWith|https\.onCall|https\.onRequest|firestore|pubsub|storage|auth\.user)\b/g) || [];
     assert.deepEqual(direct, [], "use fn.… instead of functions.… so production runs next to its database");
     assert.doesNotMatch(source, /export const \w+ = functions\s*\n/, "multi-line declarations too");
+  });
+});
+
+describe("images", () => {
+  process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET = "super-test.firebasestorage.app";
+  const upload = "https://firebasestorage.googleapis.com/v0/b/super-test.firebasestorage.app/o/uploads%2Fu1%2Fa.jpg?alt=media";
+  test("SUper's own uploads and Google profile photos are shown", () => {
+    assert.ok(isShownImage(upload));
+    assert.ok(isShownImage("https://lh3.googleusercontent.com/a/ACg8ocK=s96-c"));
+  });
+  test("anything else is never loaded, including a link dressed up as an upload", () => {
+    for (const bad of [
+      "https://evil.example/x.png?/o/uploads%2Fu1%2F",
+      "https://evil.example/v0/b/super-test.firebasestorage.app/o/uploads%2Fu1%2Fa.jpg",
+      "https://firebasestorage.googleapis.com/v0/b/other-bucket/o/uploads%2Fu1%2Fa.jpg",
+      "http://firebasestorage.googleapis.com/v0/b/super-test.firebasestorage.app/o/uploads%2Fu1%2Fa.jpg",
+      "https://lh3.googleusercontent.com/proxy/abc",
+      "http://127.0.0.1:9199/v0/b/super-test.firebasestorage.app/o/uploads%2Fu1%2Fa.jpg",
+      "javascript:alert(1)", "", null, undefined,
+    ]) assert.equal(isShownImage(bad), false, String(bad));
+  });
+  test("the local Storage emulator is shown only in emulator runs", () => {
+    process.env.NEXT_PUBLIC_USE_EMULATORS = "true";
+    try {
+      assert.ok(isShownImage("http://127.0.0.1:9199/v0/b/demo/o/uploads%2Fu1%2Fa.jpg"));
+    } finally {
+      delete process.env.NEXT_PUBLIC_USE_EMULATORS;
+    }
   });
 });

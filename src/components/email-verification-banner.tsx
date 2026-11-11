@@ -1,17 +1,17 @@
 "use client";
 
-// Application Shell: Email Confirmation Banner. Soft verification that never blocks anything: shown
-// only to email/password accounts whose address is not verified yet. Dismissing hides it for 7 days;
-// it disappears for good once the email is verified (the user is reloaded when the tab regains focus).
+// Application Shell: Email Confirmation Banner, shown to email/password accounts whose address isn't
+// confirmed yet. Posting, replying, chat, applications and submissions need a confirmed email (the
+// server checks: requireVerifiedEmail), so it can't be dismissed. It goes once the email is verified:
+// the user is reloaded when the tab regains focus, and the ID token is refreshed so the new state
+// reaches the server and the rules at once.
 import { useCallback, useEffect, useState } from "react";
 import { sendEmailVerification } from "firebase/auth";
-import { X } from "lucide-react";
 import { toast } from "sonner";
 import { auth } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n/translate";
 
-const DISMISSED_KEY = "emailBannerDismissedUntil";
 const SENDS_KEY = "emailVerificationSends";
 const HOUR = 3600e3;
 const MAX_SENDS_PER_HOUR = 3;
@@ -34,9 +34,11 @@ export function EmailVerificationBanner() {
       setVisible(false);
       return;
     }
+    const wasVerified = current.emailVerified;
     await current.reload().catch(() => {});
-    const dismissedUntil = Number(readStorage(DISMISSED_KEY) || 0);
-    setVisible(!auth.currentUser?.emailVerified && Date.now() > dismissedUntil);
+    const verified = !!auth.currentUser?.emailVerified;
+    if (verified && !wasVerified) await auth.currentUser?.getIdToken(true).catch(() => {});
+    setVisible(!verified);
   }, []);
 
   useEffect(() => {
@@ -67,20 +69,12 @@ export function EmailVerificationBanner() {
     }
   };
 
-  const dismiss = () => {
-    writeStorage(DISMISSED_KEY, String(Date.now() + 7 * 24 * HOUR));
-    setVisible(false);
-  };
-
   if (!visible) return null;
   return (
     <div className="flex flex-wrap items-center gap-3 border-b border-border bg-secondary px-4 py-2.5 text-sm md:px-8">
       <p className="flex-1 min-w-[200px] font-medium">{t("verifyEmail.prompt")}</p>
       <Button onClick={resend} disabled={sending} size="sm" variant="outline">
         {sending ? t("verifyEmail.sending") : t("verifyEmail.resend")}
-      </Button>
-      <Button onClick={dismiss} size="icon-sm" variant="ghost" aria-label={t("common.dismiss")}>
-        <X />
       </Button>
     </div>
   );
