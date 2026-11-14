@@ -143,7 +143,7 @@ export default function EventsPage() {
       router.push("/events/create");
     } else {
       toast.info(t("mustLead"));
-      router.push("/projects");
+      router.push("/clubs");
     }
   };
 

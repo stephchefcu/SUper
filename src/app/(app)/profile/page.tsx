@@ -326,7 +326,7 @@ export default function ProfilePage() {
           <section>
             <SectionTitle title={t("nav.projects")} />
             {loading ? <ListSkeleton /> : projects.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("profile.noProjects")} <Link href="/projects" className="font-semibold text-primary hover:underline">{t("profile.findOne")}</Link></p>
+              <p className="text-sm text-muted-foreground">{t("profile.noProjects")} <Link href="/clubs" className="font-semibold text-primary hover:underline">{t("profile.findOne")}</Link></p>
             ) : (
               <div className="divide-y divide-border">
                 {projects.map(p => <ProjectRow key={p.id} project={p} role={p.role} />)}
@@ -642,7 +642,7 @@ export default function ProfilePage() {
                   <div className="space-y-2 rounded-2xl bg-destructive/10 p-4 text-sm">
                     <p className="font-semibold">{t("profile.onlyLeader")}</p>
                     {blockingProjects.map(p => (
-                      <Link key={p.id} href={`/projects/${p.id}/manage`} className="block font-semibold text-primary hover:underline">{p.name}</Link>
+                      <Link key={p.id} href={`/clubs/${p.id}/manage`} className="block font-semibold text-primary hover:underline">{p.name}</Link>
                     ))}
                   </div>
                 )}

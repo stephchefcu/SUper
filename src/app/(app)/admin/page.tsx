@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { PageHeader, PageMessage } from "@/components/page-header";
@@ -148,7 +149,7 @@ export default function AdminDashboardPage() {
         {/* Content. overflow-clip (not hidden) keeps the rounded corners without becoming a scroll
             container, so the Approvals action bar can stick to the bottom of the window. */}
         <div className="min-h-[70vh] min-w-0 overflow-clip rounded-2xl border border-border bg-card">
-          {activeTab === "approvals" && <ApprovalsView counts={counts} onChange={refreshBadges} />}
+          {activeTab === "approvals" && <ApprovalsPanel counts={counts} onChange={refreshBadges} />}
           {activeTab === "insights" && <AdminInsightsView />}
           {activeTab === "usage" && <AdminUsageView />}
           {activeTab === "users" && <UsersAndModerationView counts={counts} onChange={refreshBadges} />}
@@ -166,6 +167,63 @@ export default function AdminDashboardPage() {
 // ---------------------------------------------------------
 type QueueItem = AnyDoc & { kind: "project" | "event" | "projectEdit" | "eventEdit" };
 const isEdit = (i: { kind: string }) => i.kind === "projectEdit" || i.kind === "eventEdit";
+
+// Approvals: new submissions and edits, and student groups asking to become official clubs.
+function ApprovalsPanel({ counts, onChange }: { counts: AttentionCounts; onChange: () => void }) {
+  const [view, setView] = useState<"submissions" | "official">("submissions");
+  return (
+    <div className="flex h-full flex-col">
+      <div className="border-b border-border p-3">
+        <Segmented value={view} onChange={setView} className="max-w-sm" options={[
+          { value: "submissions", label: "Submissions" },
+          { value: "official", label: "Official club requests" },
+        ]} />
+      </div>
+      {view === "submissions" ? <ApprovalsView counts={counts} onChange={onChange} /> : <OfficialRequests />}
+    </div>
+  );
+}
+
+function OfficialRequests() {
+  const [items, setItems] = useState<AnyDoc[] | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const load = useCallback(async () => {
+    const snap = await getDocs(query(collection(db, "projects"), where("officialRequest.status", "==", "Pending"), dbLimit(50)));
+    const rows = await Promise.all(snap.docs.map(async (d) => {
+      const pitch = await getDoc(doc(db, "projects", d.id, "private", "pitch")).catch(() => null);
+      return { id: d.id, ...d.data(), pitch: pitch?.data()?.pitch || "" } as AnyDoc;
+    }));
+    setItems(rows);
+  }, []);
+  useEffect(() => { load().catch((e) => { console.error(e); setItems([]); }); }, [load]);
+  const decide = async (id: string, approve: boolean) => {
+    if (!approve && !notes[id]?.trim()) return toast.error("Please write a reason.");
+    if (await callAdmin("adminDecideOfficialClub", { projectId: id, approve, note: notes[id]?.trim() || "" })) {
+      toast.success(approve ? "Now an official club." : "Request declined.");
+      setItems((list) => (list || []).filter((x) => x.id !== id));
+    }
+  };
+  if (items === null) return <RowsSkeleton count={3} className="p-6" />;
+  if (items.length === 0) return <p className="p-8 text-center text-sm text-muted-foreground">No student groups are asking to become official.</p>;
+  return (
+    <div className="space-y-4 p-6">
+      {items.map((c) => (
+        <div key={c.id} className="space-y-3 rounded-2xl border border-border p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <Link href={`/clubs/${c.id}`} className="font-bold hover:underline">{c.name}</Link>
+            <span className="text-xs text-muted-foreground">{c.memberCount || 0} members · {c.category}{c.branch ? ` · ${c.branch}` : ""}</span>
+          </div>
+          <p className="whitespace-pre-wrap text-sm">{c.pitch || "No pitch."}</p>
+          <Input value={notes[c.id] || ""} onChange={(e) => setNotes((n) => ({ ...n, [c.id]: e.target.value }))} placeholder="Note to the club (needed to decline)" aria-label="Note" />
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => decide(c.id, true)}>Make official</Button>
+            <Button size="sm" variant="ghost" onClick={() => decide(c.id, false)}>Decline</Button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange: () => void }) {
   const [tab, setTab] = useState<"projects" | "events">("projects");

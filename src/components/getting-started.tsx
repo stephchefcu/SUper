@@ -23,7 +23,7 @@ export function GettingStarted({ userData, hasTickets }: { userData: Record<stri
     { key: "about", href: "/welcome", done: !!userData.branch && !!userData.grade },
     { key: "photo", href: "/profile", done: !!(userData.avatarUrl || userData.photoURL) },
     { key: "telegram", href: "/profile", done: !!userData.telegram?.chatId },
-    { key: "follow", href: "/projects", done: (userData.followingCount || 0) > 0 },
+    { key: "follow", href: "/clubs", done: (userData.followingCount || 0) > 0 },
     { key: "event", href: "/events", done: hasTickets === true },
     { key: "people", href: "/people", done: Array.isArray(userData.goals) && userData.goals.length > 0 },
   ];

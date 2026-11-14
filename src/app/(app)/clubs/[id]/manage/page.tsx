@@ -23,6 +23,8 @@ import { ReviewStatus } from "@/components/review-status";
 import { errorText } from "@/lib/errors";
 import { SearchSelect } from "@/components/search-select";
 import { t, tRich } from "@/i18n/translate";
+import { JoinSettings, type JoinPolicy } from "@/components/club-settings";
+import { OFFICER_TITLES, officerTitleKey, officerTitleOf, presidentIdOf } from "@/lib/projects";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -52,6 +54,9 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
   // Recruitment Engine State
   const [isRecruiting, setIsRecruiting] = useState(false);
   const [openRoles, setOpenRoles] = useState<string[]>([]);
+  const [joinPolicy, setJoinPolicy] = useState<JoinPolicy>("approve");
+  const [joinQuestions, setJoinQuestions] = useState<string[]>([]);
+  const [branch, setBranch] = useState("");
 
   // Inbox & Roster State
   const [applications, setApplications] = useState<GenericDoc[]>([]);
@@ -68,7 +73,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
         const uMemSnap = await getDoc(uMemRef);
         if (!uMemSnap.exists() || uMemSnap.data().role !== "Leader") {
           toast.error(t("manage.leadersOnly"));
-          router.push(`/projects/${params.id}`);
+          router.push(`/clubs/${params.id}`);
           return;
         }
 
@@ -76,7 +81,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
         const pRef = doc(db, "projects", params.id);
         const pSnap = await getDoc(pRef);
         if (!pSnap.exists()) {
-          router.push("/projects");
+          router.push("/clubs");
           return;
         }
         const pData = pSnap.data();
@@ -87,6 +92,9 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
         setLogoUrl(pData.logoUrl || "");
         setSocialLinks(pData.socialLinks || []);
         setIsRecruiting(pData.isRecruiting || false);
+        setJoinPolicy(pData.joinPolicy || "approve");
+        setJoinQuestions(pData.joinQuestions || []);
+        setBranch(pData.branch || "");
         setOpenRoles(pData.openRoles || []);
 
         // A reviewed edit waiting for admin approval (readable by Leaders only)
@@ -168,11 +176,15 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
     setSocialLinks(newLinks);
   };
 
+  const amPresident = !!user && presidentIdOf(members) === user.uid;
+
   const saveRecruitment = async () => {
     const ok = await callFn("updateProjectSettings", {
       projectId: params.id,
       isRecruiting,
       openRoles: openRoles.filter(r => r.trim() !== ""),
+      joinPolicy, branch,
+      joinQuestions: joinQuestions.map((q) => q.trim()).filter(Boolean),
     });
     if (ok) toast.success(t("manage.recruitingSaved"));
   };
@@ -205,7 +217,20 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
 
   const promoteLeader = async (memberId: string) => {
     if (await callFn("updateMember", { projectId: params.id, memberId, action: "promote" })) {
-      setMembers(prev => prev.map(m => m.id === memberId ? { ...m, role: "Leader" } : m));
+      setMembers(prev => prev.map(m => m.id === memberId ? { ...m, role: "Leader", officerTitle: "Officer" } : m));
+    }
+  };
+
+  // The President retitles officers (Vice president, Treasurer, Officer) or makes one a member again.
+  const setOfficerTitle = async (memberId: string, title: string) => {
+    if (await callFn("updateMember", { projectId: params.id, memberId, action: "setOfficerTitle", roleTitle: title })) {
+      setMembers(prev => prev.map(m => m.id === memberId ? { ...m, officerTitle: title } : m));
+      toast.success(t("clubs.titleSaved"));
+    }
+  };
+  const demoteOfficer = async (memberId: string) => {
+    if (await callFn("updateMember", { projectId: params.id, memberId, action: "demote" })) {
+      setMembers(prev => prev.map(m => m.id === memberId ? { ...m, role: "Member", officerTitle: undefined } : m));
     }
   };
 
@@ -216,7 +241,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
     if (!await confirmAction({ title: t("manage.transferTitle", { name }), description: t("manage.staysMember"), confirmLabel: t("manage.makeLeader") })) return;
     if (await callFn("updateMember", { projectId: params.id, memberId, action: "transferLeadership" })) {
       toast.success(t("manage.transferred", { name }));
-      router.push(`/projects/${params.id}`);
+      router.push(`/clubs/${params.id}`);
     }
   };
 
@@ -224,7 +249,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
     if (!user || !await confirmAction({ title: t("manage.stepDownTitle"), description: t("manage.staysMember"), confirmLabel: t("manage.stepDown") })) return;
     if (await callFn("updateMember", { projectId: params.id, action: "stepDown" })) {
       toast.success(t("manage.nowMember"));
-      router.push(`/projects/${params.id}`);
+      router.push(`/clubs/${params.id}`);
     }
   };
 
@@ -243,7 +268,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
       try {
         await archiveProjectFn({ projectId: params.id });
         toast.success(t("manage.archived"));
-        router.push("/projects");
+        router.push("/clubs");
       } catch (e) {
         toast.error(errorText(e, t("manage.archiveFailed")));
       }
@@ -254,7 +279,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <BackLink href={`/projects/${params.id}`} label={project.name} />
+      <BackLink href={`/clubs/${params.id}`} label={project.name} />
       <PageHeader title={t("manage.title")} description={t("manage.intro")} />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-8 md:data-[orientation=horizontal]:flex-row">
@@ -334,6 +359,11 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
           </TabsContent>
 
           <TabsContent value="recruitment" className="mt-0 outline-hidden space-y-6">
+            <div className="max-w-2xl space-y-3">
+              <h2 className="text-lg font-bold tracking-tight">{t("clubs.joining")}</h2>
+              <JoinSettings policy={joinPolicy} questions={joinQuestions} branch={branch}
+                onPolicy={setJoinPolicy} onQuestions={setJoinQuestions} onBranch={setBranch} />
+            </div>
             <div className="flex max-w-2xl items-center justify-between gap-4">
               <div>
                 <h2 className="text-lg font-bold tracking-tight">{t("manage.recruiting")}</h2>
@@ -425,21 +455,37 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
                         <PersonAvatar name={usersCache[m.id]?.fullName || usersCache[m.id]?.username} src={usersCache[m.id]?.avatarUrl} size={32} />
                         {(usersCache[m.id]?.fullName || usersCache[m.id]?.username) || m.id}
                       </td>
-                      <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${m.role === "Leader" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>{m.role === "Leader" ? t("projects.leader") : t("projects.member")}</span></td>
+                      <td className="px-4 py-3">
+                        {m.role === "Leader" && amPresident && m.id !== user?.uid ? (
+                          <select aria-label={t("clubs.officerTitle")} value={officerTitleOf(m, members)} onChange={(e) => setOfficerTitle(m.id, e.target.value)}
+                            className="h-8 rounded-lg border border-input bg-card px-2 text-xs font-semibold">
+                            {OFFICER_TITLES.filter((x) => x !== "President").map((x) => <option key={x} value={x}>{t(`clubs.titles.${officerTitleKey(x)}`)}</option>)}
+                          </select>
+                        ) : (
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${m.role === "Leader" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>{m.role === "Leader" ? t(`clubs.titles.${officerTitleKey(officerTitleOf(m, members))}`) : t("projects.member")}</span>
+                        )}
+                      </td>
                       <td className="px-4 py-3 text-muted-foreground">{m.roleTitle || "–"}</td>
                       <td className="px-4 py-3 text-right">
                         {m.id === user?.uid ? (
-                          members.filter(x => x.role === "Leader").length > 1 ? (
+                          amPresident ? (
+                            <span className="text-xs text-muted-foreground">{t("clubs.presidentHint")}</span>
+                          ) : members.filter(x => x.role === "Leader").length > 1 ? (
                             <Button onClick={stepDown} variant="outline" size="sm">{t("manage.stepDown")}</Button>
                           ) : (
                             <Button variant="ghost" size="sm" disabled>{t("manage.onlyLeader")}</Button>
                           )
                         ) : m.role === "Leader" ? (
-                          <span className="text-xs text-muted-foreground">{t("manage.coLeader")}</span>
+                          amPresident ? (
+                            <div className="flex justify-end gap-2">
+                              <Button onClick={() => transferLeadership(m.id)} variant="outline" size="sm">{t("clubs.makePresident")}</Button>
+                              <Button onClick={() => demoteOfficer(m.id)} variant="ghost" size="sm">{t("clubs.makeMember")}</Button>
+                            </div>
+                          ) : <span className="text-xs text-muted-foreground">{t("manage.coLeader")}</span>
                         ) : (
                           <div className="flex justify-end gap-2">
-                            <Button onClick={() => promoteLeader(m.id)} variant="outline" size="sm">{t("manage.promote")}</Button>
-                            <Button onClick={() => transferLeadership(m.id)} variant="outline" size="sm">{t("project.transfer")}</Button>
+                            {amPresident && <Button onClick={() => promoteLeader(m.id)} variant="outline" size="sm">{t("clubs.makeOfficer")}</Button>}
+                            {amPresident && <Button onClick={() => transferLeadership(m.id)} variant="outline" size="sm">{t("clubs.makePresident")}</Button>}
                             <Button onClick={() => removeMember(m.id)} variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive">{t("manage.remove")}</Button>
                           </div>
                         )}

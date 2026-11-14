@@ -398,7 +398,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             {event.category && <CategoryTag category={event.category} />}
             <h1 className={`text-3xl leading-tight md:text-4xl ${TITLE_CLASS}`}>{event.title}</h1>
             <p className="text-muted-foreground">
-              {t("eventPage.hostedBy")} <Link href={`/projects/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>
+              {t("eventPage.hostedBy")} <Link href={`/clubs/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>
             </p>
             {/* Phones: Save sits under the title (the side panel has it on wide screens) */}
             {showActions && (

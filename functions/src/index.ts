@@ -3217,6 +3217,68 @@ export const submitFeedback = fn.https.onCall(reported('submitFeedback', async (
 }));
 
 // ---- Projects: submission, join, leave ----
+// ---- Clubs: join settings, officers, becoming official ----
+const JOIN_POLICIES = ['open', 'approve', 'invite'];
+const JOIN_QUESTIONS_MAX = 2;
+const OFFICER_TITLES = ['Vice president', 'Treasurer', 'Officer'];
+
+function parseJoinSettings(data: Record<string, unknown>) {
+  const joinPolicy = requireString(data?.joinPolicy ?? 'approve', 'joinPolicy', 10);
+  if (!JOIN_POLICIES.includes(joinPolicy)) throw new functions.https.HttpsError('invalid-argument', 'Invalid joinPolicy.');
+  const joinQuestions = requireStringArray(data?.joinQuestions ?? [], 'joinQuestions', JOIN_QUESTIONS_MAX, 150)
+    .map((q) => q.trim()).filter(Boolean);
+  return { joinPolicy, joinQuestions: joinPolicy === 'approve' ? joinQuestions : [] };
+}
+
+// The President: the officer titled President, or (clubs from before titles) the officer who joined
+// first, which is the one who created it.
+function presidentOf(leaders: FirebaseFirestore.QueryDocumentSnapshot[]): string | null {
+  const titled = leaders.find((l) => l.data().officerTitle === 'President');
+  if (titled) return titled.id;
+  const byJoin = [...leaders].sort((a, b) => (millis(a.data().joinedAt) ?? 0) - (millis(b.data().joinedAt) ?? 0));
+  return byJoin[0]?.id ?? null;
+}
+
+// A student group asks to become an official club; SU admins decide in Approvals.
+export const requestOfficialClub = fn.https.onCall(reported('requestOfficialClub', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await requireVerifiedEmail(context);
+  await enforceRateLimit(uid, 'submitProject');
+  const projectId = requireDocId(data?.projectId, 'projectId', 128);
+  const pitch = requireString(data?.pitch, 'pitch', 5000);
+  const projectRef = db.collection('projects').doc(projectId);
+  const [project, leaders] = await Promise.all([projectRef.get(), projectRef.collection('members').where('role', '==', 'Leader').get()]);
+  const p = project.data();
+  if (!p || p.approvalStatus !== 'Approved') throw userError('not-found', 'notFound');
+  if (p.clubType !== 'group') throw userError('failed-precondition', 'alreadyOfficial');
+  if (presidentOf(leaders.docs) !== uid) throw userError('permission-denied', 'presidentOnly');
+  if (p.officialRequest?.status === 'Pending') throw userError('already-exists', 'officialRequestPending');
+  await screenText([pitch]);
+  await projectRef.update({ officialRequest: { status: 'Pending', by: uid, at: FieldValue.serverTimestamp() } });
+  await projectRef.collection('private').doc('pitch').set({ pitch, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  return { status: 'Pending' };
+}));
+
+export const adminDecideOfficialClub = fn.https.onCall(reported('adminDecideOfficialClub', async (data, context) => {
+  const adminId = requireSuperAdmin(context);
+  const projectId = requireDocId(data?.projectId, 'projectId', 128);
+  const approve = requireBoolean(data?.approve, 'approve');
+  const note = requireString(data?.note, 'note', 2000, !approve);
+  const projectRef = db.collection('projects').doc(projectId);
+  const p = (await projectRef.get()).data();
+  if (!p || p.officialRequest?.status !== 'Pending') throw new functions.https.HttpsError('failed-precondition', 'No open request.');
+  await projectRef.update(approve
+    ? { clubType: 'official', officialRequest: { ...p.officialRequest, status: 'Approved', decidedAt: FieldValue.serverTimestamp() } }
+    : { officialRequest: { ...p.officialRequest, status: 'Declined', note, decidedAt: FieldValue.serverTimestamp() } });
+  await notifyMany(await projectLeaderIds(projectId), {
+    senderId: 'system', type: approve ? 'ProjectApproved' : 'ProjectRejected',
+    ...(approve ? noteText('officialApproved', { name: p.name }) : noteText('officialDeclined', { name: p.name, note })),
+    linkUrl: `/clubs/${projectId}`,
+  });
+  await writeAudit(adminId, approve ? 'approveOfficialClub' : 'declineOfficialClub', 'project', projectId, note ? { note } : {});
+  return { approved: approve };
+}));
+
 export const submitProject = fn.https.onCall(reported('submitProject', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await requireVerifiedEmail(context);
@@ -3225,7 +3287,13 @@ export const submitProject = fn.https.onCall(reported('submitProject', async (da
   const name = requireString(data?.name, 'name', 100);
   const category = requireString(data?.category, 'category', 100);
   const description = requireString(data?.description, 'description', 20000);
-  const adminPitch = requireString(data?.adminPitch, 'adminPitch', 5000);
+  // Clubs (stored as projects): a student group goes live right away (screened, no badge); an
+  // official club waits for SU approval. Older app versions send neither, so they ask for official.
+  const clubType = data?.clubType === 'group' ? 'group' : 'official';
+  const adminPitch = requireString(data?.adminPitch, 'adminPitch', 5000, clubType === 'official');
+  const branch = await parseBranch(data?.branch);
+  const { joinPolicy, joinQuestions } = parseJoinSettings(data);
+  if (clubType === 'group') await screenText([name, description, ...joinQuestions]);
   const logoUrl = requireUploadUrl(data?.logoUrl, 'logoUrl');
   const socialLinks: string[] = Array.isArray(data?.socialLinks) ? data.socialLinks : [];
   if (socialLinks.length > 10 || socialLinks.some((l) => typeof l !== 'string' || l.length > 500)) {
@@ -3249,7 +3317,13 @@ export const submitProject = fn.https.onCall(reported('submitProject', async (da
     followerCount: 0,
     archivedAt: null,
     archivedBy: null,
-    approvalStatus: 'Pending',
+    clubType,
+    branch,
+    joinPolicy,
+    joinQuestions,
+    approvalStatus: clubType === 'group' ? 'Approved' : 'Pending',
+    ...(clubType === 'group' ? { approvedAt: FieldValue.serverTimestamp() } : {}),
+    createdBy: uid,
     createdAt: FieldValue.serverTimestamp(),
   });
   batch.set(projectRef.collection('private').doc('pitch'), {
@@ -3260,10 +3334,11 @@ export const submitProject = fn.https.onCall(reported('submitProject', async (da
     userId: uid,
     projectId: projectRef.id,
     role: 'Leader',
+    officerTitle: 'President',
     joinedAt: FieldValue.serverTimestamp(),
   });
   await batch.commit();
-  return { projectId: projectRef.id };
+  return { projectId: projectRef.id, clubType, live: clubType === 'group' };
 }));
 
 // Joining is a request the project's Leaders approve: an application (type 'Join', no role) decided
@@ -3276,11 +3351,13 @@ export const joinProject = fn.https.onCall(reported('joinProject', async (data, 
 
   const projectId = requireDocId(data?.projectId, 'projectId', 128);
   const message = requireString(data?.message, 'message', 300, false) || '';
-  if (message) await screenText([message]);
+  const answers = requireStringArray(data?.answers ?? [], 'answers', JOIN_QUESTIONS_MAX, 300);
+  if (message || answers.length) await screenText([message, ...answers]);
   const projectRef = db.collection('projects').doc(projectId);
   const memberRef = projectRef.collection('members').doc(uid);
   const requestRef = projectRef.collection('applicants').doc(uid);
 
+  let joinedNow = false;
   const projectName = await db.runTransaction(async (t) => {
     const [projectSnap, memberSnap, requestSnap] = await Promise.all([t.get(projectRef), t.get(memberRef), t.get(requestRef)]);
     if (!projectSnap.exists || projectSnap.data()?.approvalStatus !== 'Approved') {
@@ -3288,6 +3365,15 @@ export const joinProject = fn.https.onCall(reported('joinProject', async (data, 
     }
     if (memberSnap.exists) {
       throw userError('already-exists', 'alreadyMember');
+    }
+    // Join settings: open clubs take members at once, invite-only clubs take no requests.
+    const policy = projectSnap.data()?.joinPolicy || 'approve';
+    if (policy === 'invite') throw userError('failed-precondition', 'clubInviteOnly');
+    if (policy === 'open') {
+      t.set(memberRef, { userId: uid, projectId, role: 'Member', joinedAt: FieldValue.serverTimestamp() });
+      if (requestSnap.exists) t.delete(requestRef);
+      joinedNow = true;
+      return String(projectSnap.data()?.name || '');
     }
     const existing = requestSnap.data();
     if (existing?.status === 'Pending') {
@@ -3303,6 +3389,7 @@ export const joinProject = fn.https.onCall(reported('joinProject', async (data, 
       type: 'Join',
       targetRole: null,
       pitch: message,
+      answers,
       status: 'Pending',
       createdAt: FieldValue.serverTimestamp(),
       decidedAt: null,
@@ -3310,6 +3397,7 @@ export const joinProject = fn.https.onCall(reported('joinProject', async (data, 
     return String(projectSnap.data()?.name || 'your project');
   });
 
+  if (joinedNow) return { success: true, status: 'Joined' };
   await notifyLeadersOfRequest(projectId, projectName, uid, null);
   return { success: true, status: 'Pending' };
 }));
@@ -3322,7 +3410,7 @@ async function notifyLeadersOfRequest(projectId: string, projectName: string, ui
     senderId: uid,
     type: targetRole ? 'RoleApplication' : 'JoinRequest',
     ...(targetRole ? noteText('roleApplication', { who, project: projectName, role: targetRole }) : noteText('joinRequest', { who, project: projectName })),
-    linkUrl: `/projects/${projectId}/manage#applications`,
+    linkUrl: `/clubs/${projectId}/manage#applications`,
   });
 }
 
@@ -4163,14 +4251,14 @@ export const decideRoleApplication = fn.https.onCall(reported('decideRoleApplica
       ...(role
         ? noteText(accepted ? 'roleAccepted' : 'roleDeclined', { project: projectName, role })
         : noteText(accepted ? 'joinAccepted' : 'joinDeclined', { project: projectName })),
-      linkUrl: `/projects/${projectId}`,
+      linkUrl: `/clubs/${projectId}`,
     }));
   });
   return { success: true };
 }));
 
 // ---- Projects: roster (Leadership & Archive Cascade, 1. Last Leader protection) ----
-const MEMBER_ACTIONS = ['promote', 'remove', 'stepDown', 'transferLeadership', 'setRoleTitle'];
+const MEMBER_ACTIONS = ['setOfficerTitle', 'demote', 'promote', 'remove', 'stepDown', 'transferLeadership', 'setRoleTitle'];
 
 export const updateMember = fn.https.onCall(reported('updateMember', async (data, context) => {
   const uid = await requireActiveCaller(context);
@@ -4198,11 +4286,28 @@ export const updateMember = fn.https.onCall(reported('updateMember', async (data
     }
     if (!targetSnap.exists) throw userError('not-found', 'memberNotFound');
     const targetIsLeader = targetSnap.data()?.role === 'Leader';
+    // Officers (role Leader) carry a title; the President alone adds, retitles or removes officers
+    // and hands the presidency on.
+    const president = presidentOf(leadersSnap.docs);
+    const callerIsPresident = president === uid;
+    const presidentOnly = () => { if (!callerIsPresident) throw userError('permission-denied', 'presidentOnly'); };
 
     switch (action) {
       case 'promote':
+        presidentOnly();
         if (targetIsLeader) throw userError('failed-precondition', 'alreadyLeader');
-        t.update(targetRef, { role: 'Leader' });
+        t.update(targetRef, { role: 'Leader', officerTitle: OFFICER_TITLES.includes(roleTitle) ? roleTitle : 'Officer', roleTitle: FieldValue.delete() });
+        break;
+      case 'setOfficerTitle':
+        presidentOnly();
+        if (!targetIsLeader || memberId === uid) throw userError('failed-precondition', 'officerTitleOfficersOnly');
+        if (!OFFICER_TITLES.includes(roleTitle)) throw new functions.https.HttpsError('invalid-argument', 'Invalid title.');
+        t.update(targetRef, { officerTitle: roleTitle });
+        break;
+      case 'demote':
+        presidentOnly();
+        if (!targetIsLeader || memberId === uid) throw userError('failed-precondition', 'officerTitleOfficersOnly');
+        t.update(targetRef, { role: 'Member', officerTitle: FieldValue.delete() });
         break;
       case 'remove':
         if (memberId === uid) throw userError('failed-precondition', 'useLeave');
@@ -4213,14 +4318,15 @@ export const updateMember = fn.https.onCall(reported('updateMember', async (data
         if (leadersSnap.size <= 1) {
           throw userError('failed-precondition', 'onlyLeaderTransfer');
         }
-        t.update(callerRef, { role: 'Member' });
+        if (callerIsPresident) throw userError('failed-precondition', 'presidentTransferFirst');
+        t.update(callerRef, { role: 'Member', officerTitle: FieldValue.delete() });
         break;
       case 'transferLeadership':
-        if (memberId === uid || targetIsLeader) {
-          throw userError('failed-precondition', 'pickNonLeader');
-        }
-        t.update(targetRef, { role: 'Leader' });
-        t.update(callerRef, { role: 'Member' });
+        // Hands the presidency to another member; the old President stays on as an officer.
+        presidentOnly();
+        if (memberId === uid) throw userError('failed-precondition', 'pickNonLeader');
+        t.update(targetRef, { role: 'Leader', officerTitle: 'President', roleTitle: FieldValue.delete() });
+        t.update(callerRef, { officerTitle: 'Officer' });
         break;
       case 'setRoleTitle':
         if (targetIsLeader) throw userError('failed-precondition', 'leadersNoTitle');
@@ -4246,7 +4352,15 @@ export const updateProjectSettings = fn.https.onCall(reported('updateProjectSett
   if ((await projectRef.get()).data()?.approvalStatus === 'Archived') {
     throw userError('failed-precondition', 'archivedReadOnly');
   }
-  await projectRef.update({ isRecruiting, openRoles });
+  // Join settings and branch: only when sent (older app versions don't).
+  const extra: Record<string, unknown> = {};
+  if (data?.joinPolicy !== undefined) {
+    const { joinPolicy, joinQuestions } = parseJoinSettings(data);
+    await screenText(joinQuestions);
+    Object.assign(extra, { joinPolicy, joinQuestions });
+  }
+  if (data?.branch !== undefined) extra.branch = await parseBranch(data.branch);
+  await projectRef.update({ isRecruiting, openRoles, ...extra });
   return { success: true };
 }));
 
@@ -4429,11 +4543,13 @@ export const submitEvent = fn.https.onCall(reported('submitEvent', async (data, 
     reminder24hSentAt: null,
     reminder1hSentAt: null,
     status: 'Upcoming',
-    approvalStatus: 'Pending',
+    // Official clubs' events go live right away (still screened); student groups' events wait for SU.
+    approvalStatus: project.clubType === 'group' ? 'Pending' : 'Approved',
+    ...(project.clubType === 'group' ? {} : { approvedAt: FieldValue.serverTimestamp(), approvedBy: 'official-club' }),
     createdBy: uid,
     createdAt: FieldValue.serverTimestamp(),
   });
-  return { eventId: eventRef.id };
+  return { eventId: eventRef.id, live: project.clubType !== 'group' };
 }));
 
 // Flow: Edit Event & Re-approval.
@@ -5180,6 +5296,7 @@ const SUBMISSION_NOTIFICATIONS: Record<string, Record<string, string>> = {
   event: { approve: 'EventApproved', reject: 'EventRejected', requestChanges: 'EventChangesRequested' },
 };
 const SUBMISSION_COLLECTIONS: Record<string, string> = { project: 'projects', event: 'events' };
+const SUBMISSION_PATHS: Record<string, string> = { project: 'clubs', event: 'events' };
 
 export const adminDecideSubmission = fn.https.onCall(reported('adminDecideSubmission', async (data, context) => {
   const adminId = requireSuperAdmin(context);
@@ -5274,7 +5391,7 @@ export const adminDecideSubmission = fn.https.onCall(reported('adminDecideSubmis
     senderId: 'system',
     type: SUBMISSION_NOTIFICATIONS[kind][decision],
     ...messages[decision],
-    linkUrl: `/${SUBMISSION_COLLECTIONS[kind]}/${id}`,
+    linkUrl: `/${SUBMISSION_PATHS[kind]}/${id}`,
   });
   await writeAudit(adminId, `${decision}${kind.charAt(0).toUpperCase()}${kind.slice(1)}`, kind, id, note ? { note } : {});
   return { success: true };

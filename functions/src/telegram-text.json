@@ -45,11 +45,11 @@
       "mentionComment": "@{username} sizni izohda eslatdi",
       "commentReply": "@{username} izohingizga javob berdi",
       "commentOnPost": "@{username} postingizga izoh yozdi",
-      "eventWithdrawnArchived": "Loyiha arxivlangani uchun “{title}” olib tashlandi.",
-      "eventCancelledArchived": "Tashkilotchi loyiha arxivlangani uchun “{title}” bekor qilindi.",
-      "applicationClosedArchived": "Loyiha arxivlandi, shuning uchun arizangiz yopildi.",
-      "joinRequest": "{who} {project} loyihasiga qo‘shilishni so‘radi.",
-      "roleApplication": "{who} {project} loyihasiga “{role}” roli uchun ariza berdi.",
+      "eventWithdrawnArchived": "Klub arxivlangani uchun “{title}” olib tashlandi.",
+      "eventCancelledArchived": "Tashkilotchi klub arxivlangani uchun “{title}” bekor qilindi.",
+      "applicationClosedArchived": "Klub arxivlandi, shuning uchun arizangiz yopildi.",
+      "joinRequest": "{who} {project} klubiga qo‘shilishni so‘radi.",
+      "roleApplication": "{who} {project} klubiga “{role}” roli uchun ariza berdi.",
       "roleAccepted": "{project} “{role}” roli uchun arizangizni qabul qildi!",
       "roleDeclined": "{project} boshqa nomzodlarni tanladi.",
       "joinAccepted": "Siz jamoadasiz! {project} qo‘shilish so‘rovingizni qabul qildi.",
@@ -66,7 +66,9 @@
       "teamInvite": "Sizni \"{title}\" uchun \"{team}\" jamoasiga taklif qilishdi.",
       "teamJoined": "{name} \"{team}\" jamoangizga qo‘shildi.",
       "teamRegistered": "\"{team}\" jamoangiz \"{title}\" uchun ro‘yxatdan o‘tdi. Chiptangiz tayyor.",
-      "teamDisbanded": "\"{title}\" uchun \"{team}\" jamoasi tarqatildi."
+      "teamDisbanded": "\"{title}\" uchun \"{team}\" jamoasi tarqatildi.",
+      "officialApproved": "\"{name}\" endi rasmiy SU klubi!",
+      "officialDeclined": "\"{name}\" hozircha talabalar guruhi bo‘lib qoladi. SU javobi: {note}"
     }
   },
   "ru": {
@@ -100,9 +102,9 @@
       "mentionComment": "@{username} упомянул(а) вас в комментарии",
       "commentReply": "@{username} ответил(а) на ваш комментарий",
       "commentOnPost": "@{username} прокомментировал(а) ваш пост",
-      "eventWithdrawnArchived": "«{title}» снято, потому что проект архивирован.",
-      "eventCancelledArchived": "«{title}» отменено, потому что проект-организатор архивирован.",
-      "applicationClosedArchived": "Проект архивирован, поэтому ваша заявка закрыта.",
+      "eventWithdrawnArchived": "«{title}» снято, потому что клуб архивирован.",
+      "eventCancelledArchived": "«{title}» отменено, потому что клуб-организатор архивирован.",
+      "applicationClosedArchived": "Клуб архивирован, поэтому ваша заявка закрыта.",
       "joinRequest": "{who} хочет вступить в {project}.",
       "roleApplication": "{who} подаёт заявку в {project} на роль «{role}».",
       "roleAccepted": "{project} принял вашу заявку на роль «{role}»!",
@@ -121,7 +123,9 @@
       "teamInvite": "Вас пригласили в команду «{team}» на «{title}».",
       "teamJoined": "{name} вступил(а) в вашу команду «{team}».",
       "teamRegistered": "Ваша команда «{team}» зарегистрирована на «{title}». Билет готов.",
-      "teamDisbanded": "Команда «{team}» на «{title}» распущена."
+      "teamDisbanded": "Команда «{team}» на «{title}» распущена.",
+      "officialApproved": "«{name}» теперь официальный клуб SU!",
+      "officialDeclined": "«{name}» пока остаётся студенческой группой. Ответ SU: {note}"
     }
   }
 }

@@ -37,7 +37,7 @@ const FEATURES: Record<string, string> = {
 };
 const PAGES: Record<string, string> = {
   "/dashboard": "Home", "/welcome": "Welcome", "/events": "Events", "/events/[id]": "An event",
-  "/events/create": "Create event", "/projects": "Projects", "/projects/[id]": "A project", "/projects/create": "Start a project",
+  "/events/create": "Create event", "/projects": "Projects", "/projects/[id]": "A project", "/projects/create": "Start a project", "/clubs": "Clubs", "/clubs/[id]": "A club", "/clubs/create": "Start a club",
   "/community": "Community", "/sugram": "SUgram", "/sugram/thread/[id]": "A SUgram thread", "/minigames": "Games",
   "/mindspark": "MindSpark", "/mindspark/chat": "MindSpark chat", "/profile": "Own profile", "/profile/[id]": "Someone's profile",
   "/@[user]": "Someone's profile (@link)",

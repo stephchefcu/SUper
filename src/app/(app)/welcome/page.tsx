@@ -186,7 +186,7 @@ export default function WelcomePage() {
           {suggested === null ? (
             <div className="space-y-3">{[1, 2, 3].map((i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-secondary" />)}</div>
           ) : suggested.length === 0 ? (
-            <p className="rounded-2xl bg-secondary p-5 text-sm text-muted-foreground">{t.rich("noProjects", { link: (chunks) => <Link href="/projects/create" className="font-semibold text-primary hover:underline">{chunks}</Link> })}</p>
+            <p className="rounded-2xl bg-secondary p-5 text-sm text-muted-foreground">{t.rich("noProjects", { link: (chunks) => <Link href="/clubs/create" className="font-semibold text-primary hover:underline">{chunks}</Link> })}</p>
           ) : (
             <ul className="divide-y divide-border">
               {suggested.map((p) => {

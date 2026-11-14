@@ -178,7 +178,7 @@ export default function DashboardPage() {
             ) : (
               <div className="space-y-1">
                 {projects.map((p) => (
-                  <Link key={p.id} href={`/projects/${p.id}`} className="group -mx-2 flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-muted">
+                  <Link key={p.id} href={`/clubs/${p.id}`} className="group -mx-2 flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-muted">
                     <ProjectLogo project={p} size={40} />
                     <span className="min-w-0 flex-1 leading-tight">
                       <span className="block truncate font-semibold">{p.name}</span>
@@ -190,7 +190,7 @@ export default function DashboardPage() {
                 ))}
               </div>
             )}
-            <Link href="/projects" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">{t("findProjects")}</Link>
+            <Link href="/clubs" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">{t("findProjects")}</Link>
           </section>
 
           <ProfileCompletionCard score={completion} href="/profile" />

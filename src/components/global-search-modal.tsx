@@ -18,7 +18,7 @@ const GROUPS: { type: SearchResult["type"]; label: string }[] = [
   { type: "event", label: "search.events" },
 ];
 
-const hrefFor = (r: SearchResult) => r.type === "project" ? `/projects/${r.id}` : r.type === "event" ? `/events/${r.id}` : `/profile/${r.id}`;
+const hrefFor = (r: SearchResult) => r.type === "project" ? `/clubs/${r.id}` : r.type === "event" ? `/events/${r.id}` : `/profile/${r.id}`;
 
 // Search everything (Ctrl/Cmd+K or the top bar): results grouped into People, Projects and Events,
 // each with its picture; arrow keys move, Enter opens.

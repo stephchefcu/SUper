@@ -2489,3 +2489,83 @@ describe("branches and grade", () => {
     assert.equal((await db.doc(`events/${res.data.eventId}`).get()).data().branch, "Drujba");
   });
 });
+
+// ---------------------------------------------------------------------------------------
+describe("clubs: groups and official clubs, joining, officers", () => {
+  const club = (over = {}) => ({ name: `Club ${id("c")}`, category: "Tech", description: "We build things.", logoUrl: "", socialLinks: [], ...over });
+  const eventForm = (projectId) => ({
+    projectId, title: "Club night", category: "Tech", description: "Come along.", coverImageUrl: "",
+    locationType: "Physical", location: "Room 3", country: "UZ", city: "Tashkent", tags: [], capacity: 20,
+    startDateTime: Date.now() + 48 * HOUR, endDateTime: Date.now() + 50 * HOUR,
+  });
+
+  test("a student group is live at once and its events wait for SU; an official club's events go live", async () => {
+    const u = id("pres");
+    const token = await createTestUser(u);
+    const group = await withCleanClassifier(() => call("submitProject", club({ clubType: "group", adminPitch: "" }), { token }));
+    assert.ok(group.data?.live, JSON.stringify(group.error));
+    const g = (await db.doc(`projects/${group.data.projectId}`).get()).data();
+    assert.equal(g.approvalStatus, "Approved");
+    assert.equal(g.clubType, "group");
+    assert.equal((await db.doc(`projects/${group.data.projectId}/members/${u}`).get()).data().officerTitle, "President");
+    const groupEvent = await withCleanClassifier(() => call("submitEvent", eventForm(group.data.projectId), { token }));
+    assert.equal((await db.doc(`events/${groupEvent.data.eventId}`).get()).data().approvalStatus, "Pending");
+
+    const official = await withCleanClassifier(() => call("submitProject", club({ clubType: "official", adminPitch: "We meet weekly." }), { token }));
+    assert.equal((await db.doc(`projects/${official.data.projectId}`).get()).data().approvalStatus, "Pending");
+    const live = await makeProject(u, { clubType: "official" });
+    const officialEvent = await withCleanClassifier(() => call("submitEvent", eventForm(live), { token }));
+    assert.equal((await db.doc(`events/${officialEvent.data.eventId}`).get()).data().approvalStatus, "Approved");
+  });
+
+  test("join settings: open joins at once, invite only refuses, approve asks the club's questions", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const open = await makeProject(leader, { joinPolicy: "open" });
+    const invite = await makeProject(leader, { joinPolicy: "invite" });
+    const approve = await makeProject(leader, { joinPolicy: "approve", joinQuestions: ["Why join?"] });
+    const s = id("st");
+    const token = await createTestUser(s);
+    assert.equal((await call("joinProject", { projectId: open }, { token })).data?.status, "Joined");
+    assert.equal((await db.doc(`projects/${open}/members/${s}`).get()).data().role, "Member");
+    assert.equal((await call("joinProject", { projectId: invite }, { token })).error?.details?.messageKey, "clubInviteOnly");
+    const asked = await withCleanClassifier(() => call("joinProject", { projectId: approve, answers: ["I love robots"] }, { token }));
+    assert.equal(asked.data?.status, "Pending");
+    assert.deepEqual((await db.doc(`projects/${approve}/applicants/${s}`).get()).data().answers, ["I love robots"]);
+  });
+
+  test("only the President adds, retitles and removes officers, and hands the presidency on", async () => {
+    const [p, o, m] = [id("p"), id("o"), id("m")];
+    const [tp, to] = await Promise.all([createTestUser(p), createTestUser(o), createTestUser(m)]);
+    const projectId = await makeProject(p);
+    await db.doc(`projects/${projectId}/members/${p}`).update({ officerTitle: "President" });
+    await db.doc(`projects/${projectId}/members/${o}`).set({ userId: o, projectId, role: "Leader", officerTitle: "Officer" });
+    await db.doc(`projects/${projectId}/members/${m}`).set({ userId: m, projectId, role: "Member" });
+
+    assert.equal((await call("updateMember", { projectId, memberId: m, action: "promote" }, { token: to })).error?.details?.messageKey, "presidentOnly");
+    assert.ok((await call("updateMember", { projectId, memberId: o, action: "setOfficerTitle", roleTitle: "Treasurer" }, { token: tp })).data);
+    assert.equal((await db.doc(`projects/${projectId}/members/${o}`).get()).data().officerTitle, "Treasurer");
+    assert.ok((await call("updateMember", { projectId, memberId: m, action: "promote" }, { token: tp })).data);
+    assert.equal((await db.doc(`projects/${projectId}/members/${m}`).get()).data().role, "Leader");
+    assert.ok((await call("updateMember", { projectId, memberId: m, action: "demote" }, { token: tp })).data);
+    assert.equal((await db.doc(`projects/${projectId}/members/${m}`).get()).data().role, "Member");
+    assert.equal((await call("updateMember", { projectId, action: "stepDown" }, { token: tp })).error?.details?.messageKey, "presidentTransferFirst");
+    assert.ok((await call("updateMember", { projectId, memberId: o, action: "transferLeadership" }, { token: tp })).data);
+    assert.equal((await db.doc(`projects/${projectId}/members/${o}`).get()).data().officerTitle, "President");
+    assert.equal((await db.doc(`projects/${projectId}/members/${p}`).get()).data().officerTitle, "Officer");
+  });
+
+  test("a student group asks to become official; an admin decides", async () => {
+    const p = id("p");
+    const tp = await createTestUser(p);
+    const projectId = await makeProject(p, { clubType: "group" });
+    const sent = await withCleanClassifier(() => call("requestOfficialClub", { projectId, pitch: "40 members, weekly meetings." }, { token: tp }));
+    assert.equal(sent.data?.status, "Pending", JSON.stringify(sent.error));
+    assert.equal((await call("requestOfficialClub", { projectId, pitch: "again" }, { token: tp })).error?.details?.messageKey, "officialRequestPending");
+    const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    assert.ok((await call("adminDecideOfficialClub", { projectId, approve: true }, { token: admin })).data);
+    const c = (await db.doc(`projects/${projectId}`).get()).data();
+    assert.equal(c.clubType, "official");
+    assert.equal(c.officialRequest.status, "Approved");
+  });
+});

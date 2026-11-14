@@ -496,7 +496,7 @@ export function PostHeader({ post, onFlag, onDeleted }: { post: PostData, onFlag
           {post.authorType === "User" && post.authorName !== "Deleted user" ? (
             <Link href={`/profile/${post.authorId}`} className="text-sm leading-tight font-semibold hover:underline">{post.authorName}</Link>
           ) : isProject && post.linkedProjectId ? (
-            <Link href={`/projects/${post.linkedProjectId}`} className="text-sm leading-tight font-semibold hover:underline">{post.authorName}</Link>
+            <Link href={`/clubs/${post.linkedProjectId}`} className="text-sm leading-tight font-semibold hover:underline">{post.authorName}</Link>
           ) : (
             <p className="text-sm leading-tight font-semibold">{post.authorName}</p>
           )}

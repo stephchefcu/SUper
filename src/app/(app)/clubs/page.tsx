@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/empty-state";
 import { useAuth } from "@/components/auth-provider";
 import { useSettings } from "@/lib/useSettings";
 import { t } from "@/i18n/translate";
+import { ClubBadge } from "@/components/club-settings";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface ProjectDoc { id: string; [key: string]: any }
@@ -74,10 +75,15 @@ export default function ProjectsPage() {
     fetchMyProjects();
   }, [user]);
 
+  // Kind of club and branch: Official clubs, Student groups, or the student's own branch.
+  const [kind, setKind] = useState<"all" | "official" | "group" | "branch">("all");
+  const myBranch: string = typeof user?.userData?.branch === "string" ? user.userData.branch : "";
   const filteredProjects = projects.filter(p => {
     const needle = search.trim().toLowerCase();
-    return !needle
-      || [p.name, p.category, toPlainText(p.description)].some(v => String(v || "").toLowerCase().includes(needle));
+    const kindOk = kind === "all" || (kind === "official" && p.clubType !== "group") || (kind === "group" && p.clubType === "group")
+      || (kind === "branch" && !!myBranch && p.branch === myBranch);
+    return kindOk && (!needle
+      || [p.name, p.category, toPlainText(p.description)].some(v => String(v || "").toLowerCase().includes(needle)));
   });
 
   return (
@@ -85,7 +91,7 @@ export default function ProjectsPage() {
       <PageHeader
         title={t("nav.projects")}
         description={t("projects.intro")}
-        actions={<Link href="/projects/create" className={buttonVariants()}><Plus data-icon="inline-start" />{t("projects.start")}</Link>}
+        actions={<Link href="/clubs/create" className={buttonVariants()}><Plus data-icon="inline-start" />{t("projects.start")}</Link>}
       />
 
       <Tabs defaultValue="discover" className="w-full gap-6">
@@ -100,6 +106,14 @@ export default function ProjectsPage() {
               <Input placeholder={t("projects.search")} aria-label={t("projects.search")} value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />
             </div>
           </div>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("clubs.kind")}>
+            {(["all", "official", "group", ...(myBranch ? ["branch"] as const : [])] as const).map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
+                className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors ${kind === k ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+                {k === "branch" ? t("branch.myBranch", { branch: myBranch }) : t(`clubs.kinds.${k}`)}
+              </button>
+            ))}
+          </div>
           <CategoryFilter categories={settings.projectCategories} value={category} onChange={setCategory} />
         </div>
 
@@ -108,7 +122,7 @@ export default function ProjectsPage() {
             <EmptyState
               title={search || category ? t("projects.noMatch") : t("projects.none")}
               description={search || category ? t("projects.noMatchHint") : t("projects.noneHint")}
-              action={search || category ? undefined : { href: "/projects/create", label: t("projects.start") }}
+              action={search || category ? undefined : { href: "/clubs/create", label: t("projects.start") }}
             />
           ) : (
             <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">
@@ -129,7 +143,7 @@ export default function ProjectsPage() {
             <EmptyState
               title={t("projects.notInOne")}
               description={t("projects.notInOneHint")}
-              action={{ href: "/projects/create", label: t("projects.start") }}
+              action={{ href: "/clubs/create", label: t("projects.start") }}
             />
           ) : (
             <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">
@@ -152,7 +166,7 @@ interface ProjectData { id: string; [key: string]: any }
 function ProjectCard({ project }: { project: ProjectData }) {
   const members = project.memberCount || 1;
   return (
-    <Link href={`/projects/${project.id}`} className="group flex min-w-0 flex-col">
+    <Link href={`/clubs/${project.id}`} className="group flex min-w-0 flex-col">
       <div className="relative aspect-[16/7] overflow-hidden rounded-2xl bg-secondary">
         <CoverArt category={project.category} word={String(project.name || "").split(/\s+/)[0]} />
         {project.isRecruiting && (project.openRoles || []).length > 0 && (
@@ -161,8 +175,11 @@ function ProjectCard({ project }: { project: ProjectData }) {
       </div>
       <ProjectLogo project={project} size={56} className="relative -mt-7 ml-3 border-[3px] border-background" />
       <div className="mt-2 space-y-1 px-0.5">
-        <h3 className="truncate text-base font-bold transition-colors group-hover:text-primary">{project.name}</h3>
-        <p className="truncate text-sm text-muted-foreground">{[project.category, t("projects.members", { count: members })].filter(Boolean).join(" · ")}</p>
+        <div className="flex min-w-0 items-center gap-2">
+          <h3 className="truncate text-base font-bold transition-colors group-hover:text-primary">{project.name}</h3>
+          <ClubBadge clubType={project.clubType} className="shrink-0" />
+        </div>
+        <p className="truncate text-sm text-muted-foreground">{[project.category, project.branch, t("projects.members", { count: members })].filter(Boolean).join(" · ")}</p>
         <p className="line-clamp-2 text-sm text-foreground/75">{toPlainText(project.description)}</p>
       </div>
     </Link>
