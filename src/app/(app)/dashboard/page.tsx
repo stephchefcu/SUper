@@ -13,6 +13,7 @@ import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, quer
 import { db } from "@/lib/firebase";
 import { QRCodeSVG } from "qrcode.react";
 import { useTranslations } from "next-intl";
+import { GettingStarted } from "@/components/getting-started";
 import { intlLocale } from "@/i18n/translate";
 import { TelegramPrompt } from "@/components/telegram-connect";
 
@@ -31,6 +32,8 @@ export default function DashboardPage() {
   const [projects, setProjects] = useState<Doc[] | null>(null);
   // Ended events you host whose report isn't written yet (reportStatus "Due"): a reminder that stays.
   const [reportsDue, setReportsDue] = useState<Doc[]>([]);
+  // Ever registered for an event (any ticket, past too): the "Register for an event" step.
+  const [everRegistered, setEverRegistered] = useState<boolean | null>(null);
 
   const uid = user?.uid;
   useEffect(() => {
@@ -66,6 +69,7 @@ export default function DashboardPage() {
       if (cancelled) return;
       const ticketIds = new Set(myTickets.map((t) => t.event.id));
       setTickets(myTickets);
+      setEverRegistered((attendees?.docs.length || 0) > 0);
       setUpcoming((events?.docs || []).map((d) => ({ id: d.id, ...d.data() })).filter((e) => live(e) && !ticketIds.has(e.id)).slice(0, 4));
       setProjects(projectDocs.filter(Boolean) as Doc[]);
     })();
@@ -101,16 +105,8 @@ export default function DashboardPage() {
         </p>
       </div>
 
-      {/* New here (no projects, profile mostly empty): the first-day setup, one tap away */}
-      {projects !== null && projects.length === 0 && completion < 60 && (
-        <Link href="/welcome" className="group flex flex-col gap-3 rounded-3xl bg-navy p-5 text-navy-foreground shadow-lg shadow-navy/20 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-          <div>
-            <p className="font-brand text-lg font-bold tracking-tight">{t("newHereTitle")}</p>
-            <p className="mt-1 text-sm text-white/85">{t("newHereBody")}</p>
-          </div>
-          <span className="inline-flex h-10 shrink-0 items-center self-start rounded-xl bg-gold px-4 text-sm font-bold text-gold-foreground transition-transform group-hover:translate-x-0.5 sm:self-auto">{t("start")}</span>
-        </Link>
-      )}
+      {/* New here: six first steps that tick themselves off, and the guide */}
+      <GettingStarted userData={user?.userData || {}} hasTickets={everRegistered} />
 
       {reportsDue.length > 0 && (
         <div className="space-y-2">

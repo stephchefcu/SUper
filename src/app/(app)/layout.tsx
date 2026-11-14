@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Home, CalendarDays, Folder, Users, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronDown, FileText, UserSearch, Sun, Moon, Monitor } from "lucide-react";
+import { Home, CalendarDays, Folder, Users, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronDown, FileText, UserSearch, BookOpen, Sun, Moon, Monitor } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { FeedbackModal } from "@/components/feedback-modal";
@@ -196,6 +196,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="my-1 h-px bg-border" />
       <LanguageSwitcher onPicked={close} />
       <div className="my-1 h-px bg-border" />
+      <AccountMenuItem href="/guide" icon={<BookOpen />} onClick={close}>{t("nav.guide")}</AccountMenuItem>
       <AccountMenuItem icon={<MessageSquare />} onClick={() => { close(); setFeedbackOpen(true); }}>{t("nav.sendFeedback")}</AccountMenuItem>
       <AccountMenuItem href="/terms" icon={<FileText />} onClick={close}>{t("nav.termsAndPrivacy")}</AccountMenuItem>
       <div className="my-1 h-px bg-border" />

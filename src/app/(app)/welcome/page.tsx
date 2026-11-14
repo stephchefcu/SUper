@@ -224,7 +224,8 @@ export default function WelcomePage() {
           )}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <button type="button" onClick={() => setStep(1)} className="text-sm font-semibold text-muted-foreground hover:text-foreground">{t("back")}</button>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Link href="/guide" className={buttonVariants({ variant: "ghost", size: "lg" })}>{t("guide")}</Link>
               <Link href="/events" className={buttonVariants({ variant: "outline", size: "lg" })}>{t("allEvents")}</Link>
               <Button size="lg" onClick={finish}>{t("toDashboard")}</Button>
             </div>

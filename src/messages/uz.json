@@ -39,7 +39,8 @@
     "appearance": "Ko‘rinish",
     "themeLight": "Yorug‘",
     "themeDark": "Qorong‘i",
-    "themeAuto": "Avto"
+    "themeAuto": "Avto",
+    "guide": "SUper qanday ishlaydi"
   },
   "gate": {
     "suspendedTitle": "Hisobingiz to‘xtatildi",
@@ -287,7 +288,8 @@
     "comingIntro": "Tadbirga yoziling va kirishda belgilanish uchun QR chipta oling.",
     "noEvents": "Hozircha yaqin tadbirlar yo‘q. Loyihalarning yangilari bosh sahifangizda chiqadi.",
     "allEvents": "Barcha tadbirlar",
-    "toDashboard": "Bosh sahifaga o‘tish"
+    "toDashboard": "Bosh sahifaga o‘tish",
+    "guide": "SUper qanday ishlaydi"
   },
   "dashboard": {
     "greeting": {
@@ -1538,5 +1540,120 @@
     "empty": "Hozircha hech narsa yo‘q. SU tadbirida belgilaning va u shu yerda paydo bo‘ladi.",
     "findEvents": "Tadbirlarni topish",
     "verifiedNote": "Faqat tasdiqlangan faollik ko‘rsatiladi: kirishda belgilangan tadbirlar, siz rahbarlik qiladigan loyihalarning o‘tkazilgan tadbirlari va a’zo bo‘lgan loyihalaringiz."
+  },
+  "gettingStarted": {
+    "title": "Boshlash",
+    "intro": "SUperdan to‘liq foydalanish uchun oltita qisqa qadam. Bajarganingiz sari o‘zi belgilanadi.",
+    "progress": "{total} tadan {done} tasi bajarildi",
+    "hide": "Boshlash ro‘yxatini yashirish",
+    "readGuide": "SUper qanday ishlashini o‘qing",
+    "steps": {
+      "about": {
+        "title": "O‘zingiz haqingizda yozing",
+        "hint": "Nima o‘qiysiz va nimani yaxshi bilasiz"
+      },
+      "photo": {
+        "title": "Rasm qo‘shing",
+        "hint": "Tadbirlarda sizni tanishlari uchun"
+      },
+      "telegram": {
+        "title": "Telegramni ulang",
+        "hint": "Eslatmalar va javoblar odatiy joyingizda"
+      },
+      "follow": {
+        "title": "Loyiha yoki klubni kuzating",
+        "hint": "Ularning tadbirlari haqida birinchi bo‘lib biling"
+      },
+      "event": {
+        "title": "Tadbirga ro‘yxatdan o‘ting",
+        "hint": "Bir bosishda QR chipta oling"
+      },
+      "people": {
+        "title": "Nima izlayotganingizni yozing",
+        "hint": "Jamoadosh, o‘quv sherigi yoki murabbiy"
+      }
+    }
+  },
+  "guide": {
+    "title": "SUper qanday ishlaydi",
+    "intro": "SATashkent Talabalar ittifoqining barcha faoliyati bir joyda. Mana nimalar qila olasiz, qadamma-qadam.",
+    "step": "{n}-qadam",
+    "sections": {
+      "events": {
+        "title": "Tadbirlarni toping va ro‘yxatdan o‘ting",
+        "p1": "Tadbirlar bo‘limida barcha kelgusi tadbirlar bor. Mavzu yoki joy bo‘yicha saralang, keyinroq ko‘rish uchun ♡ Saqlashni bosing.",
+        "p2": "QR chipta olish uchun Ro‘yxatdan o‘tishni bosing. Joy qolmasa, navbatga qo‘shilasiz va kimdir bekor qilsa, avtomatik joy olasiz.",
+        "p3": "Ba’zi tadbirlarga +1 mehmon olib kelish mumkin, turnirlarda esa sardor butun jamoani yozadi.",
+        "p4": "Bora olmaysizmi? Boshqa birov bora olishi uchun tadbir boshlanishidan oldin bekor qiling.",
+        "cta": "Tadbirlarni ko‘rish"
+      },
+      "checkin": {
+        "title": "Belgilaning va yozuvga ega bo‘ling",
+        "p1": "Kirishda QR chiptangizni ko‘rsating. Tashkilotchi uni skanerlaydi va siz belgilanasiz.",
+        "p2": "Tadbirdan keyin sertifikat oling va baho bering. Tadbir albomiga rasmlaringizni ham qo‘shishingiz mumkin.",
+        "p3": "Faoliyat yozuvingiz har bir tasdiqlangan tadbir va rolni to‘playdi, universitetga hujjatlar uchun tayyor.",
+        "cta": "Faoliyat yozuvimni ochish"
+      },
+      "people": {
+        "title": "Odamlar bilan tanishing",
+        "p1": "Odamlar bo‘limi ko‘nikma, til va maqsadlar bo‘yicha jamoadosh, o‘quv sherigi va murabbiy topishga yordam beradi.",
+        "p2": "Xuddi shu oyda topshiradiganlarni topish uchun keyingi SAT oyingizni qo‘shing.",
+        "p3": "Havolalar bilan almashish uchun kontakt so‘rovi yuboring. Tadbir sahifalarida qaysi kontaktlaringiz borishi ko‘rinadi.",
+        "cta": "Odamlarni topish"
+      },
+      "projects": {
+        "title": "Loyiha va klublarga qo‘shiling",
+        "p1": "Loyihalar SU tadbirlarini o‘tkazadigan klub va jamoalardir. Tadbirlari haqida birinchi bo‘lib bilish uchun kuzating.",
+        "p2": "Qo‘shilishni so‘rang yoki ochiq rolga ariza bering. Yangi a’zolarni rahbar tasdiqlaydi.",
+        "p3": "Rahbarlar o‘z loyihasini boshlashi va tasdiqlangach tadbir o‘tkazishi mumkin.",
+        "cta": "Loyihalarni ko‘rish"
+      },
+      "community": {
+        "title": "Hamjamiyatda yozing",
+        "p1": "Post va rasmlar ulashing, boshqalarnikiga like bosing yoki javob yozing.",
+        "p2": "Loyiha yoki musobaqa uchun jamoadosh topish uchun “Izlayapman” postidan foydalaning.",
+        "p3": "Hammasi boshqalar ko‘rishidan oldin xavfsizlik uchun tekshiriladi.",
+        "cta": "Hamjamiyatni ochish"
+      },
+      "telegram": {
+        "title": "Xabardor bo‘ling",
+        "p1": "Eslatmalar, javoblar va qarorlarni o‘z tilingizda olish uchun Profil → Sozlamalarda Telegramni ulang.",
+        "p2": "Shu haftadagi tadbirlarni ko‘rish uchun SUper botiga /events yuboring.",
+        "p3": "Istalgan tadbirni sahifasidan taqvimingizga qo‘shing.",
+        "cta": "Telegramni ulash"
+      },
+      "safety": {
+        "title": "Xavfsizligingiz va maxfiyligingiz",
+        "p1": "Profillar faqat SU a’zolari uchun. Havolalaringiz, shahringiz va boradigan tadbirlaringizni kim ko‘rishini o‘zingiz tanlaysiz.",
+        "p2": "Istalgan kishini profilidan bloklang va qoidalarni buzgan post yoki izohlar haqida xabar bering.",
+        "p3": "Maxfiylik sozlamalarini istalgan vaqt Profil → Sozlamalarda o‘zgartiring.",
+        "cta": "Maxfiylik sozlamalari"
+      }
+    },
+    "faqTitle": "Ko‘p beriladigan savollar",
+    "faq": {
+      "free": {
+        "q": "SUper pullikmi?",
+        "a": "Yo‘q. SUper va undagi tadbirlar SATashkent talabalari uchun bepul."
+      },
+      "cancel": {
+        "q": "Ro‘yxatdan o‘tib, bora olmasam-chi?",
+        "a": "Tadbirni oching va boshlanishidan oldin Ro‘yxatni bekor qilishni bosing. Joyingiz navbatdagi kishiga o‘tadi."
+      },
+      "who": {
+        "q": "Profilimni kim ko‘ra oladi?",
+        "a": "Faqat tizimga kirgan SU a’zolari. Email va telefoningiz hech qachon ko‘rsatilmaydi, havolalar, shahar va boradigan tadbirlaringizni kim ko‘rishini o‘zingiz tanlaysiz."
+      },
+      "minor": {
+        "q": "Men 18 yoshga to‘lmaganman. Xavfsizmi?",
+        "a": "Post, izoh va rasmlar boshqalar ko‘rishidan oldin tekshiriladi, begonalar bilan shaxsiy chat yo‘q, istalgan kishini bloklash yoki xabar berish mumkin. Xabarlarni administratorlar ko‘rib chiqadi."
+      },
+      "lost": {
+        "q": "Chiptamni yo‘qotdim. Endi nima qilay?",
+        "a": "Chiptangiz har doim SUperda: tadbirni oching yoki Tadbirlar → Chiptalarim. Tashkilotchi QR ostidagi kodni ham kiritishi mumkin."
+      }
+    },
+    "more": "Profilingizni qaytadan sozlamoqchimisiz?",
+    "setup": "Tezkor sozlashni boshlash"
   }
 }
