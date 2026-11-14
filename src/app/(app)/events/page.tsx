@@ -93,10 +93,21 @@ export default function EventsPage() {
     return () => unsubs.forEach(u => u());
   }, [place]);
 
-  // "My tickets" from the dashboard opens that tab (/events?tab=tickets).
+  // "My tickets" from the dashboard opens that tab (/events?tab=tickets); ?tab=saved opens Saved.
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("tab") === "tickets") setTab("tickets");
+    const asked = new URLSearchParams(window.location.search).get("tab");
+    if (asked === "tickets" || asked === "saved") setTab(asked);
   }, []);
+
+  // Saved events (♡ on an event page): newest first, read one by one (they may be past or far off).
+  const [saved, setSaved] = useState<EventDoc[] | null>(null);
+  useEffect(() => {
+    if (!user?.uid) return;
+    return onSnapshot(query(collection(db, "users", user.uid, "savedEvents"), orderBy("savedAt", "desc"), limit(50)), async (snap) => {
+      const docs = await Promise.all(snap.docs.map((d) => getDoc(doc(db, "events", d.id)).catch(() => null)));
+      setSaved(docs.filter((d) => d?.exists()).map((d) => ({ id: d!.id, ...d!.data() })));
+    }, () => setSaved([]));
+  }, [user?.uid]);
 
   // Every location: the "All events" list when no place is picked, and always the tickets tab.
   useEffect(() => upcomingEvents((data) => setEvents(data.sort(byStart)), [], 50), []);
@@ -182,6 +193,7 @@ export default function EventsPage() {
             <TabsList className="w-full sm:w-auto">
               <TabsTrigger value="all">{t("allTab")}</TabsTrigger>
               <TabsTrigger value="tickets">{t("ticketsTab")}{myEventIds.size > 0 ? ` (${myEventIds.size})` : ""}</TabsTrigger>
+              <TabsTrigger value="saved">{t("savedTab")}{saved?.length ? ` (${saved.length})` : ""}</TabsTrigger>
             </TabsList>
           </Tabs>
           {/* Where: one chip ("Uzbekistan · All cities") that opens the country and city pickers */}
@@ -215,6 +227,12 @@ export default function EventsPage() {
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map(i => <div key={i} className="aspect-[16/10] animate-pulse rounded-2xl bg-secondary" />)}
         </div>
+      ) : tab === "saved" ? (
+        !saved ? null : saved.length === 0 ? (
+          <EmptyState title={t("noSaved")} description={t("noSavedHint")} />
+        ) : (
+          <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">{ofCategory(saved).map(card)}</div>
+        )
       ) : tab === "tickets" ? (
         tickets.length === 0 ? (
           <EmptyState title={t("noTickets")} description={t("noTicketsHint")} />
@@ -256,7 +274,7 @@ function FeaturedEvent({ event }: { event: EventDoc }) {
   const virtual = event.locationType === "Virtual";
   const summary = toPlainText(event.description || "");
   return (
-    <Link href={`/events/${event.id}`} className="group grid items-center gap-5 rounded-[28px] bg-primary p-3 text-primary-foreground shadow-lg shadow-primary/20 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-8 md:p-4 md:pr-8">
+    <Link href={`/events/${event.id}`} className="group grid items-center gap-5 rounded-[28px] bg-navy p-3 text-navy-foreground shadow-lg shadow-navy/20 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-8 md:p-4 md:pr-8">
       <div className="relative aspect-[16/10] overflow-hidden rounded-[20px]">
         {event.coverImageUrl ? (
           <StorageImage src={event.coverImageUrl} alt="" sizes="(max-width: 768px) 100vw, 640px" className="transition-transform duration-500 group-hover:scale-[1.03]" />
@@ -275,7 +293,7 @@ function FeaturedEvent({ event }: { event: EventDoc }) {
         </p>
         {summary && <p className="mt-3 line-clamp-3 text-sm text-white/85">{summary}</p>}
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          <span className="inline-flex h-10 items-center rounded-xl bg-white px-4 text-sm font-semibold text-primary transition-transform group-hover:translate-x-0.5">{t("view")}</span>
+          <span className="inline-flex h-10 items-center rounded-xl bg-gold px-4 text-sm font-bold text-gold-foreground transition-transform group-hover:translate-x-0.5">{t("view")}</span>
           {(event.registeredCount || 0) > 0 && <span className="text-sm text-white/85">{t("going", { count: event.registeredCount })}</span>}
           {event.organizerName && <span className="text-sm text-white/85">{t("by", { name: event.organizerName })}</span>}
         </div>

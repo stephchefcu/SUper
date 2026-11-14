@@ -12,11 +12,8 @@ import { useState, useEffect } from "react";
 import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query, Timestamp, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { QRCodeSVG } from "qrcode.react";
-import { GAMES, type LeaderboardEntry } from "@/lib/games";
-import { formatGameScore } from "@/lib/game-text";
 import { useTranslations } from "next-intl";
 import { intlLocale } from "@/i18n/translate";
-import { HotThreads } from "@/components/sugram/hot-threads";
 import { TelegramPrompt } from "@/components/telegram-connect";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -32,7 +29,6 @@ export default function DashboardPage() {
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [upcoming, setUpcoming] = useState<Doc[] | null>(null);
   const [projects, setProjects] = useState<Doc[] | null>(null);
-  const [gameRank, setGameRank] = useState<number | null>(null);
   // Ended events you host whose report isn't written yet (reportStatus "Due"): a reminder that stays.
   const [reportsDue, setReportsDue] = useState<Doc[]>([]);
 
@@ -76,17 +72,6 @@ export default function DashboardPage() {
     return () => { cancelled = true; };
   }, [uid]);
 
-  // Your best game: the first one you have a score in, and your place on its leaderboard.
-  const scores: Record<string, number> = user?.userData?.gameScores || {};
-  const bestGame = GAMES.find((g) => scores[g.id]);
-  useEffect(() => {
-    if (!bestGame || !uid) return;
-    getDoc(doc(db, "leaderboardCache", bestGame.id)).then((snap) => {
-      const rows: LeaderboardEntry[] = snap.data()?.topPlayers || [];
-      const i = rows.findIndex((r) => r.userId === uid);
-      setGameRank(i >= 0 ? i + 1 : null);
-    }).catch(() => setGameRank(null));
-  }, [bestGame, uid]);
 
   const firstName = user?.displayName?.split(" ")[0] || user?.username || "";
   const hour = new Date().getHours();
@@ -118,12 +103,12 @@ export default function DashboardPage() {
 
       {/* New here (no projects, profile mostly empty): the first-day setup, one tap away */}
       {projects !== null && projects.length === 0 && completion < 60 && (
-        <Link href="/welcome" className="group flex flex-col gap-3 rounded-3xl bg-primary p-5 text-primary-foreground shadow-lg shadow-primary/20 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <Link href="/welcome" className="group flex flex-col gap-3 rounded-3xl bg-navy p-5 text-navy-foreground shadow-lg shadow-navy/20 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div>
             <p className="font-brand text-lg font-bold tracking-tight">{t("newHereTitle")}</p>
             <p className="mt-1 text-sm text-white/85">{t("newHereBody")}</p>
           </div>
-          <span className="inline-flex h-10 shrink-0 items-center self-start rounded-xl bg-white px-4 text-sm font-semibold text-primary transition-transform group-hover:translate-x-0.5 sm:self-auto">{t("start")}</span>
+          <span className="inline-flex h-10 shrink-0 items-center self-start rounded-xl bg-gold px-4 text-sm font-bold text-gold-foreground transition-transform group-hover:translate-x-0.5 sm:self-auto">{t("start")}</span>
         </Link>
       )}
 
@@ -163,12 +148,6 @@ export default function DashboardPage() {
               </div>
             )}
           </section>
-
-          <section>
-            <SectionTitle title={t("sugramNow")} href="/sugram" link={t("openSugram")} />
-            {/* The hottest threads, so the page has something to read even with no tickets or projects */}
-            <HotThreads />
-          </section>
         </div>
 
         <aside className="min-w-0 space-y-10">
@@ -198,23 +177,6 @@ export default function DashboardPage() {
 
           <ProfileCompletionCard score={completion} href="/profile" />
 
-          <section>
-            <SectionTitle title={t("games")} href="/minigames" link={t("play")} />
-            {bestGame ? (
-              <Link href={`/minigames/${bestGame.id}`} className="group flex items-center gap-3.5">
-                <span className="flex size-12 shrink-0 items-center justify-center rounded-xl font-brand text-[11px] font-bold tracking-tight text-white" style={{ background: bestGame.color }}>
-                  {bestGame.word}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm text-muted-foreground">{t("yourBest", { game: bestGame.name })}</span>
-                  <span className="block font-brand text-2xl leading-tight font-bold tracking-tight">{formatGameScore(bestGame.id, scores[bestGame.id])}</span>
-                </span>
-                {gameRank && <span className="rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">#{gameRank}</span>}
-              </Link>
-            ) : (
-              <p className="text-sm text-muted-foreground">{t("gamesHint")}</p>
-            )}
-          </section>
         </aside>
       </div>
     </div>
@@ -229,7 +191,7 @@ function NextTicket({ ticket }: { ticket: Ticket }) {
   const end = e.endDateTime?.toDate?.() as Date | undefined;
   const virtual = e.locationType === "Virtual";
   return (
-    <Link href={`/events/${e.id}`} className="group flex flex-col overflow-hidden rounded-3xl bg-primary text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:-translate-y-0.5 sm:flex-row">
+    <Link href={`/events/${e.id}`} className="group flex flex-col overflow-hidden rounded-3xl bg-navy text-navy-foreground shadow-lg shadow-navy/25 transition-transform hover:-translate-y-0.5 sm:flex-row">
       <div className="flex min-w-0 flex-1 items-start gap-4 p-5 sm:items-center sm:p-6">
         <div className="w-16 shrink-0 rounded-xl bg-white/12 py-2.5 text-center leading-none">
           <span className="block text-[10px] font-bold tracking-wider text-white/75 uppercase">{start?.toLocaleDateString(intlLocale(), { month: "short" })}</span>
@@ -294,12 +256,12 @@ function RowsSkeleton({ count = 3 }: { count?: number }) {
 function ReportDueBanner({ event }: { event: Doc }) {
   const t = useTranslations("dashboard");
   return (
-    <Link href={`/events/${event.id}/report`} className="group flex flex-col gap-3 rounded-3xl bg-primary p-5 text-primary-foreground shadow-lg shadow-primary/20 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+    <Link href={`/events/${event.id}/report`} className="group flex flex-col gap-3 rounded-3xl bg-navy p-5 text-navy-foreground shadow-lg shadow-navy/20 sm:flex-row sm:items-center sm:justify-between sm:p-6">
       <div className="min-w-0">
         <p className="font-brand text-lg font-bold tracking-tight">{t("reportDueTitle", { title: event.title })}</p>
         <p className="mt-1 text-sm text-white/85">{t("reportDueBody")}</p>
       </div>
-      <span className="inline-flex h-10 shrink-0 items-center self-start rounded-xl bg-white px-4 text-sm font-semibold text-primary transition-transform group-hover:translate-x-0.5 sm:self-auto">{t("writeReport")}</span>
+      <span className="inline-flex h-10 shrink-0 items-center self-start rounded-xl bg-gold px-4 text-sm font-bold text-gold-foreground transition-transform group-hover:translate-x-0.5 sm:self-auto">{t("writeReport")}</span>
     </Link>
   );
 }

@@ -12,6 +12,7 @@ import { timeAgo } from "@/lib/time";
 import { t } from "@/i18n/translate";
 import { notificationText } from "@/lib/server-text";
 import { TelegramBellLink } from "@/components/telegram-connect";
+import { CountBadge, TOP_TAB_CLASS, TOP_TAB_OFF, TOP_TAB_ON } from "@/components/top-tab";
 
 // How long ago, in the app's language ("3h", "Hozir", "2 д").
 function formatTimeAgo(date: { toDate(): Date } | Date | string | number | null | undefined) {
@@ -22,7 +23,7 @@ function formatTimeAgo(date: { toDate(): Date } | Date | string | number | null 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface NotificationDoc { id: string; [key: string]: any }
 
-export function NotificationsDropdown() {
+export function NotificationsDropdown({ asTab = false }: { asTab?: boolean }) {
   const { user } = useAuth();
   const router = useRouter();
   const [notifications, setNotifications] = useState<NotificationDoc[]>([]);
@@ -71,12 +72,23 @@ export function NotificationsDropdown() {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label={t("notifications.title")} className="relative text-muted-foreground hover:text-foreground">
+      <PopoverTrigger render={asTab ? (
+        // Laptop top bar: a tab like Home and Events, with the unread count on the bell.
+        <button type="button" aria-label={t("notifications.title")} className={`${TOP_TAB_CLASS} ${open ? TOP_TAB_ON : TOP_TAB_OFF}`}>
+          <span className="relative flex">
+            <Bell className="size-6" strokeWidth={2} />
+            {unreadCount > 0 && <CountBadge count={unreadCount} />}
+          </span>
+          <span className="hidden xl:block">{t("notifications.title")}</span>
+        </button>
+      ) : (
+        <Button variant="ghost" size="icon" aria-label={t("notifications.title")} className="relative text-muted-foreground hover:text-foreground">
           <Bell className="h-5 w-5" />
           {unreadCount > 0 && (
             <span className="absolute top-2 right-2 w-2 h-2 bg-primary rounded-full animate-pulse" />
           )}
-        </Button>} />
+        </Button>
+      )} />
       <PopoverContent className="mr-6 w-80 overflow-hidden p-0" align="end">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h4 className="font-bold tracking-tight">{t("notifications.title")}</h4>

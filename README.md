@@ -1,7 +1,7 @@
 # SUper
 
 A platform where high-school students discover, build and showcase extracurriculars: projects and
-events with QR ticketing, a moderated community feed, MindSpark AI counselors and mini-games.
+events with QR ticketing, team sign-up and a moderated community feed.
 
 The product spec is the **Visualized 3.canvas** design canvas (kept outside the repo). Section names
 in code comments ("Flow: Account Deletion", "Security: Data Exposure", ...) refer to its nodes.
@@ -54,9 +54,9 @@ so choose it when creating `super-prod`:
 - **Cloud Functions:** they default to `us-central1`. Set one region in code, e.g. add
   `.region('europe-west3')` to every function (or wrap `functions` in `functions/src/index.ts`), and
   call `getFunctions(app, 'europe-west3')` in `src/lib/firebase.ts`.
-- **Cold starts:** App Hosting runs with `runConfig.minInstances: 1` in `apphosting.yaml` (roughly
-  $8–10 a month); with 0, the first visit after a quiet period waited ~28 s. `sendMindsparkMessage`
-  and `createPost` also keep one warm instance each (`INTERACTIVE_AI` in `functions/src/index.ts`).
+- **Cold starts:** nothing is kept warm (`minInstances: 0` in `apphosting.yaml` and on every function),
+  because an idle warm instance is billed all month (about $8–10 for the website alone). The first visit
+  after a quiet period waits for a cold start (about 28 s measured).
 
 Developers never write to production from a laptop. Rules, indexes, Storage rules and functions reach
 production only through the `deploy` job in `.github/workflows/ci.yml`, after the tests pass on
@@ -90,8 +90,9 @@ separate: App Hosting rolls out `main` by itself once the backend is connected t
 ### Cloud Functions
 
 - **`functions/.env.<project-id>`:** `SENTRY_DSN` (not secret).
-- **Secret Manager:** `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ADMIN_CHAT_ID`, used for MindSpark safety
-  alerts. Set them with `firebase functions:secrets:set <NAME>`.
+- **Secret Manager:** `TELEGRAM_BOT_TOKEN`, used by the SUper Telegram bot. Set it with
+  `firebase functions:secrets:set TELEGRAM_BOT_TOKEN`. (`TELEGRAM_ADMIN_CHAT_ID` was only used by
+  MindSpark safety alerts and is no longer needed.)
 - **Vertex AI:** needs no key. Model IDs live in `/config/ai` (System Settings > AI Models).
 
 ## Local development
@@ -112,8 +113,8 @@ npm run seed:emulators    # demo users, projects, events and posts
 ```
 
 Then run `npm run dev` with `NEXT_PUBLIC_USE_EMULATORS=true` in `.env.local`. The seeded accounts and
-their password are at the top of `scripts/emulator-seed.mjs`. MindSpark can't answer here, because
-the emulator has no Vertex AI.
+their password are at the top of `scripts/emulator-seed.mjs`. The AI screening of posts and images
+doesn't run here, because the emulator has no Vertex AI.
 
 ## Tests (the CI gate)
 
@@ -147,8 +148,7 @@ npm run test:integration    # callables and triggers in the emulator
 - **Sentry:** errors from the browser, the Next.js server and every Cloud Function.
   - Collects no user data: no user info, cookies, headers, bodies or query strings.
   - In Sentry, alert on new issues, on error spikes (more than 5x baseline in 10 minutes), and on any
-    error tagged `function:joinEvent`, `leaveEvent`, `checkInTicket`, `claimUsername` or
-    `sendMindsparkMessage`.
+    error tagged `function:joinEvent`, `leaveEvent`, `checkInTicket` or `claimUsername`.
 - **Uptime:** `GET /api/health` checks Firestore.
   - Returns 200 when healthy and 503 when a configured dependency fails.
   - Test site: a Cloud Monitoring uptime check calls it every 5 minutes; the alert policy "SUper test

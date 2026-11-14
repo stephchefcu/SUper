@@ -50,7 +50,6 @@ beforeEach(async () => {
 
     await setDoc(doc(db, "posts", "post1"), { authorId: ALICE, authorType: "User", postType: "Collab", content: "hi", upvotes: 0, collabStatus: "Open", expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
     await setDoc(doc(db, "notifications", "n1"), { receiverId: BOB, message: "hello", isRead: false });
-    await setDoc(doc(db, "mindspark_sessions", "s1"), { userId: ALICE, aiPersona: "major", sessionTitle: "Chat" });
     await setDoc(doc(db, "legal", "terms"), { version: "1", bodyMarkdown: "..." });
     await setDoc(doc(db, "feedback", "f1"), { userId: BOB, details: "bug" });
   });
@@ -213,7 +212,7 @@ describe("events & attendees", () => {
 
 describe("community", () => {
   const newPost = (uid, over = {}) => ({
-    postType: "SUgram", authorId: uid, authorType: "User", authorName: uid, content: "hello",
+    postType: "Moment", authorId: uid, authorType: "User", authorName: uid, content: "hello",
     upvotes: 0, downvotes: 0, flagCount: 0, commentCount: 0, trendingScore: 0,
     isDeleted: false, isQuarantined: false, collabStatus: null, applicantCount: null,
     tags: [], media: [], expiresAt: null, createdAt: serverTimestamp(), ...over,
@@ -273,48 +272,32 @@ describe("community", () => {
     await assertFails(updateDoc(doc(as(ALICE), "posts", "post1"), { isDeleted: true }));
     await assertFails(deleteDoc(doc(as(ALICE), "posts", "post1")));
   });
-  describe("votes", () => {
+  describe("likes", () => {
     beforeEach(async () => {
       await env.withSecurityRulesDisabled(async (ctx) => {
         const db = ctx.firestore();
-        const thread = { authorId: ALICE, authorType: "User", postType: "SUgram", title: "Best robot?", content: "", isDeleted: false, isQuarantined: false, upvotes: 0, downvotes: 0 };
-        await setDoc(doc(db, "posts", "thread1"), thread);
-        await setDoc(doc(db, "posts", "gone"), { ...thread, isDeleted: true });
-        await setDoc(doc(db, "posts", "held"), { ...thread, isQuarantined: true });
-        await setDoc(doc(db, "posts", "talk"), { ...thread, postType: "Discussion" });
-        await setDoc(doc(db, "posts/thread1/comments", "r1"), { authorId: ALICE, content: "this one", isDeleted: false, isQuarantined: false });
-        await setDoc(doc(db, "posts/thread1/comments", "r2"), { authorId: ALICE, content: "removed", isDeleted: true, isQuarantined: false });
+        const post = { authorId: ALICE, authorType: "User", postType: "Moment", content: "hi", isDeleted: false, isQuarantined: false, upvotes: 0 };
+        await setDoc(doc(db, "posts", "moment1"), post);
+        await setDoc(doc(db, "posts", "gone"), { ...post, isDeleted: true });
+        await setDoc(doc(db, "posts", "moment-held"), { ...post, isQuarantined: true });
+        await setDoc(doc(db, "posts", "thread1"), { ...post, postType: "SUgram", title: "Old thread" });
+        await setDoc(doc(db, "posts/moment1/comments", "r1"), { authorId: ALICE, content: "this one", isDeleted: false, isQuarantined: false });
       });
     });
-    test("own doc only, value must be +1 / -1", async () => {
-      await assertSucceeds(setDoc(doc(as(BOB), "posts/thread1/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
-      await assertSucceeds(setDoc(doc(as(BOB), "posts/thread1/votes", BOB), { userId: BOB, value: -1, createdAt: serverTimestamp() }));
-      await assertFails(setDoc(doc(as(BOB), "posts/thread1/votes", BOB), { userId: BOB, value: 50 }));
-      await assertFails(setDoc(doc(as(BOB), "posts/thread1/votes", ALICE), { userId: ALICE, value: 1 }));
+    test("own doc only; Community posts take likes (+1) only, while visible", async () => {
+      await assertSucceeds(setDoc(doc(as(BOB), "posts/moment1/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
+      await assertFails(setDoc(doc(as(BOB), "posts/moment1/votes", BOB), { userId: BOB, value: -1, createdAt: serverTimestamp() }));
+      await assertFails(setDoc(doc(as(BOB), "posts/moment1/votes", ALICE), { userId: ALICE, value: 1 }));
+      await assertSucceeds(deleteDoc(doc(as(BOB), "posts/moment1/votes", BOB)));
     });
-    test("only live SUgram threads take votes: not Looking for posts, removed or held threads, or missing ones", async () => {
-      for (const id of ["post1", "talk", "gone", "held", "nope"]) {
+    test("no likes on Looking for posts, old SUgram threads, removed, held or missing posts", async () => {
+      for (const id of ["post1", "thread1", "gone", "moment-held", "nope"]) {
         await assertFails(setDoc(doc(as(BOB), `posts/${id}/votes`, BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
       }
     });
-    test("Community posts take likes (+1) only, while visible", async () => {
-      await env.withSecurityRulesDisabled(async (ctx) => {
-        const post = { authorId: ALICE, authorType: "User", postType: "Moment", content: "hi", isDeleted: false, isQuarantined: false, upvotes: 0 };
-        await setDoc(doc(ctx.firestore(), "posts", "moment1"), post);
-        await setDoc(doc(ctx.firestore(), "posts", "moment-held"), { ...post, isQuarantined: true });
-      });
-      await assertSucceeds(setDoc(doc(as(BOB), "posts/moment1/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
-      await assertFails(setDoc(doc(as(BOB), "posts/moment1/votes", BOB), { userId: BOB, value: -1, createdAt: serverTimestamp() }));
-      await assertSucceeds(deleteDoc(doc(as(BOB), "posts/moment1/votes", BOB)));
-      await assertFails(setDoc(doc(as(BOB), "posts/moment-held/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
-    });
-    test("replies on a live thread take votes; removed replies don't", async () => {
-      await assertSucceeds(setDoc(doc(as(BOB), "posts/thread1/comments/r1/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
-      await assertFails(setDoc(doc(as(BOB), "posts/thread1/comments/r2/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
-      await assertFails(setDoc(doc(as(BOB), "posts/talk/comments/r1/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
-    });
-    test("taking a vote back always works", async () => {
-      await assertSucceeds(deleteDoc(doc(as(BOB), "posts/talk/votes", BOB)));
+    test("replies take no votes anymore, but an old one can be taken back", async () => {
+      await assertFails(setDoc(doc(as(BOB), "posts/moment1/comments/r1/votes", BOB), { userId: BOB, value: 1, createdAt: serverTimestamp() }));
+      await assertSucceeds(deleteDoc(doc(as(BOB), "posts/moment1/comments/r1/votes", BOB)));
     });
   });
   test("reporting goes through reportContent: clients cannot write flags or reports", async () => {
@@ -354,45 +337,6 @@ describe("notifications", () => {
   });
 });
 
-describe("mindspark", () => {
-  test("sessions are private to their owner", async () => {
-    await assertSucceeds(getDoc(doc(as(ALICE), "mindspark_sessions", "s1")));
-    await assertFails(getDoc(doc(as(BOB), "mindspark_sessions", "s1")));
-  });
-  test("sessions are created and deleted only by the server", async () => {
-    await assertFails(setDoc(doc(as(ALICE), "mindspark_sessions", "s2"), { userId: ALICE, aiPersona: "major", sessionTitle: "x" }));
-    await assertFails(deleteDoc(doc(as(ALICE), "mindspark_sessions", "s1")));
-  });
-  test("owner can rename a session, nothing else", async () => {
-    await assertSucceeds(updateDoc(doc(as(ALICE), "mindspark_sessions", "s1"), { sessionTitle: "Renamed" }));
-    await assertFails(updateDoc(doc(as(ALICE), "mindspark_sessions", "s1"), { contextSummary: "injected" }));
-    await assertFails(updateDoc(doc(as(BOB), "mindspark_sessions", "s1"), { sessionTitle: "x" }));
-  });
-  test("messages are server-written only (no forged AI replies, no safetyFlag edits)", async () => {
-    await assertFails(setDoc(doc(as(ALICE), "mindspark_sessions/s1/messages", "m1"), { sender: "AI", text: "hi", timestamp: "x" }));
-    await assertFails(setDoc(doc(as(ALICE), "mindspark_sessions/s1/messages", "m2"), { sender: "User", text: "hi", timestamp: "x" }));
-  });
-  test("AI usage counters are not client-writable", async () => {
-    await assertFails(updateDoc(doc(as(ALICE), `users/${ALICE}/private/account`), { aiCallsToday: 0 }));
-  });
-  test("safety alerts are admin-only", async () => {
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      await setDoc(doc(ctx.firestore(), "safetyAlerts", "a1"), { uid: ALICE, status: "Open" });
-    });
-    await assertFails(getDoc(doc(as(ALICE), "safetyAlerts", "a1")));
-    await assertFails(setDoc(doc(as(ALICE), "safetyAlerts", "a2"), { uid: ALICE }));
-    // Even SuperAdmins open alerts only through the audit-logged callable
-    await assertFails(getDoc(doc(admin(), "safetyAlerts", "a1")));
-  });
-  test("admins can never read MindSpark chats", async () => {
-    await assertFails(getDoc(doc(admin(), "mindspark_sessions", "s1")));
-    await assertFails(getDocs(collection(admin(), "mindspark_sessions/s1/messages")));
-  });
-  test("reports are server-written only", async () => {
-    await assertFails(setDoc(doc(as(ALICE), "mindspark_reports", "r1"), { userId: ALICE, isPublic: true }));
-  });
-});
-
 describe("admin & public config", () => {
   test("feedback is admin-only (created by submitFeedback)", async () => {
     await assertFails(setDoc(doc(as(BOB), "feedback", "f2"), { details: "x" }));
@@ -417,14 +361,12 @@ describe("admin & public config", () => {
   test("a role stored in a document grants nothing", async () => {
     await assertFails(getDoc(doc(as(BOB, { role: "Student" }), "feedback", "f1")));
   });
-  test("settings: students read the crisis helplines only; the moderation list and limits are admin-only", async () => {
+  test("settings (moderation list, AI model) are admin-only", async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
-      await setDoc(doc(ctx.firestore(), "config", "helplines"), { list: [] });
       await setDoc(doc(ctx.firestore(), "config", "moderation"), { blocklist: ["word"] });
     });
-    await assertSucceeds(getDoc(doc(as(BOB), "config", "helplines")));
     await assertFails(getDoc(doc(as(BOB), "config", "moderation")));
-    await assertFails(getDoc(doc(as(BOB), "config", "games")));
+    await assertFails(getDoc(doc(as(BOB), "config", "ai")));
     await assertSucceeds(getDoc(doc(admin(), "config", "moderation")));
     await assertFails(setDoc(doc(admin(), "config", "moderation"), { blocklist: [] }));
   });
@@ -436,46 +378,8 @@ describe("admin & public config", () => {
   test("legal pages are public, even signed out", async () => {
     await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), "legal", "terms")));
   });
-  test("usernames and leaderboards are read-only", async () => {
+  test("usernames are read-only", async () => {
     await assertFails(setDoc(doc(as(BOB), "usernames", "bob"), { uid: BOB }));
-    await assertFails(setDoc(doc(as(BOB), "leaderboardCache", "snake"), { topPlayers: [] }));
-  });
-});
-
-describe("SUgram topics and chat", () => {
-  const seed = () => env.withSecurityRulesDisabled(async (ctx) => {
-    const db = ctx.firestore();
-    await setDoc(doc(db, "topics/exams"), { name: "Exams", approvalStatus: "Approved", archived: false, createdBy: "root" });
-    await setDoc(doc(db, "topics/chess"), { name: "Chess", approvalStatus: "Pending", archived: false, createdBy: BOB });
-    await setDoc(doc(db, "topics/exams/chat/m1"), { authorId: ALICE, text: "hi", isDeleted: false, flagCount: 0 });
-    await setDoc(doc(db, "topics/exams/chat/m2"), { authorId: ALICE, text: "removed", isDeleted: true, flagCount: 2 });
-  });
-
-  test("live topics are public to students; a request only to the student who asked", async () => {
-    await seed();
-    await assertSucceeds(getDocs(query(collection(as(ALICE), "topics"), where("approvalStatus", "==", "Approved"))));
-    await assertSucceeds(getDoc(doc(as(BOB), "topics/chess")));
-    await assertFails(getDoc(doc(as(ALICE), "topics/chess")));
-    await assertFails(getDocs(collection(as(ALICE), "topics")));
-    await assertSucceeds(getDocs(query(collection(admin(), "topics"), where("approvalStatus", "==", "Pending"))));
-  });
-
-  test("topics and chat are written only by the callables", async () => {
-    await seed();
-    await assertFails(setDoc(doc(as(ALICE), "topics/new"), { name: "Mine", approvalStatus: "Approved", createdBy: ALICE }));
-    await assertFails(updateDoc(doc(as(BOB), "topics/chess"), { approvalStatus: "Approved" }));
-    await assertFails(setDoc(doc(as(ALICE), "topics/exams/chat/m3"), { authorId: ALICE, text: "hi", isDeleted: false }));
-    await assertFails(updateDoc(doc(as(ALICE), "topics/exams/chat/m1"), { text: "edited" }));
-    await assertFails(deleteDoc(doc(as(ALICE), "topics/exams/chat/m1")));
-  });
-
-  test("students read the chat without removed lines; admins see reported ones across topics", async () => {
-    await seed();
-    await assertSucceeds(getDocs(query(collection(as(BOB), "topics/exams/chat"), where("isDeleted", "==", false))));
-    await assertFails(getDocs(collection(as(BOB), "topics/exams/chat")));
-    await assertFails(getDoc(doc(as(BOB), "topics/exams/chat/m2")));
-    await assertFails(getDocs(query(collectionGroup(as(BOB), "chat"), where("flagCount", ">", 0))));
-    await assertSucceeds(getDocs(query(collectionGroup(admin(), "chat"), where("flagCount", ">", 0))));
   });
 });
 
@@ -542,20 +446,6 @@ describe("unapproved projects and events stay with their team", () => {
   });
 });
 
-describe("topic followers", () => {
-  test("each student reads only their own follow entry; nobody writes them directly", async () => {
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      await setDoc(doc(ctx.firestore(), "topics", "chess"), { name: "Chess", approvalStatus: "Approved", archived: false });
-      await setDoc(doc(ctx.firestore(), "topics/chess/followers", ALICE), { followerId: ALICE });
-    });
-    await assertSucceeds(getDoc(doc(as(ALICE), "topics/chess/followers", ALICE)));
-    await assertFails(getDoc(doc(as(BOB), "topics/chess/followers", ALICE)));
-    await assertFails(getDocs(collection(as(BOB), "topics/chess/followers")));
-    await assertFails(setDoc(doc(as(BOB), "topics/chess/followers", BOB), { followerId: BOB }));
-    await assertSucceeds(getDoc(doc(admin(), "topics/chess/followers", ALICE)));
-  });
-});
-
 describe("people: blocks, contacts and contact requests", () => {
   test("a block list is the owner's; a blocked student reads only the doc about themselves", async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
@@ -590,5 +480,31 @@ describe("people: blocks, contacts and contact requests", () => {
     await assertFails(getDocs(collection(as(BOB), "contactRequests")));
     await assertFails(updateDoc(doc(as(BOB), "contactRequests", `${ALICE}_${BOB}`), { status: "Accepted" }));
     await assertFails(setDoc(doc(as(BOB), "contactRequests", `${BOB}_${ALICE}`), { from: BOB, to: ALICE, status: "Pending" }));
+  });
+});
+
+describe("event extras: saved events and teams", () => {
+  test("saved events are private; the owner adds them with the server time and removes them", async () => {
+    const mine = doc(as(BOB), `users/${BOB}/savedEvents`, "e1");
+    await assertSucceeds(setDoc(mine, { savedAt: serverTimestamp() }));
+    await assertSucceeds(getDoc(mine));
+    await assertSucceeds(getDocs(collection(as(BOB), `users/${BOB}/savedEvents`)));
+    await assertFails(getDoc(doc(as(ALICE), `users/${BOB}/savedEvents`, "e1")));
+    await assertFails(setDoc(doc(as(ALICE), `users/${BOB}/savedEvents`, "e2"), { savedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(as(BOB), `users/${BOB}/savedEvents`, "e3"), { savedAt: serverTimestamp(), note: "x" }));
+    await assertFails(setDoc(doc(as(BOB), `users/${BOB}/savedEvents`, "e4"), { savedAt: new Date(0) }));
+    await assertFails(updateDoc(mine, { savedAt: serverTimestamp() }));
+    await assertSucceeds(deleteDoc(mine));
+  });
+
+  test("teams are readable by signed-in students and never client-written", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "events/e1/teams", "t1"), { name: "Net Ninjas", captainId: BOB, memberIds: [BOB], invitedIds: [], status: "Forming" });
+    });
+    await assertSucceeds(getDoc(doc(as(ALICE), "events/e1/teams", "t1")));
+    await assertSucceeds(getDocs(query(collection(as(ALICE), "events/e1/teams"), where("status", "==", "Registered"))));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "events/e1/teams", "t1")));
+    await assertFails(updateDoc(doc(as(BOB), "events/e1/teams", "t1"), { status: "Registered" }));
+    await assertFails(setDoc(doc(as(BOB), "events/e1/teams", "t2"), { name: "Mine", captainId: BOB, memberIds: [BOB], invitedIds: [], status: "Registered" }));
   });
 });

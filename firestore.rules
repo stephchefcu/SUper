@@ -83,6 +83,15 @@ service cloud.firestore {
         allow read: if isSelf(userId);
         allow write: if false;
       }
+
+      // Saved events (the heart on an event page): private to the owner, who adds and removes them.
+      match /savedEvents/{eventId} {
+        allow read, delete: if isSelf(userId);
+        allow create: if isSelf(userId)
+          && request.resource.data.keys().hasOnly(['savedAt'])
+          && request.resource.data.savedAt == request.time;
+        allow update: if false;
+      }
     }
 
     // Contact requests ({from}_{to}): the two students involved can read them; only the callables
@@ -151,10 +160,6 @@ service cloud.firestore {
     match /{path=**}/comments/{commentId} {
       allow read: if isSuperAdmin();
     }
-    // Admin Portal: reported topic chat messages
-    match /{path=**}/chat/{messageId} {
-      allow read: if isSuperAdmin();
-    }
     // Admin Portal: held / reported event rating comments
     match /{path=**}/ratings/{raterId} {
       allow read: if isSuperAdmin();
@@ -182,6 +187,12 @@ service cloud.firestore {
         allow write: if false;
       }
 
+      // Teams (team sign-up): names and players are public like rosters; written only by eventTeam.
+      match /teams/{teamId} {
+        allow read: if signedIn();
+        allow write: if false;
+      }
+
       // Ratings: written only by rateEvent. The rater sees their own, admins all; organizers get them
       // without names through getEventInsights, never by reading these docs.
       match /ratings/{raterId} {
@@ -204,20 +215,11 @@ service cloud.firestore {
             || isSuperAdmin());
     }
 
-    // A SUgram thread that can take votes (on itself or its replies): exists, not removed, not held.
-    function votableThread(postId) {
-      let post = get(/databases/$(database)/documents/posts/$(postId)).data;
-      return post.postType == 'SUgram' && post.isDeleted == false && post.isQuarantined == false;
-    }
-    // A vote on a post: up or down on a SUgram thread; on a Community post only a like (+1).
-    function votablePost(postId, value) {
+    // A like on a post: only Community posts (Moment), only +1, only while the post is visible.
+    function likablePost(postId, value) {
       let post = get(/databases/$(database)/documents/posts/$(postId)).data;
       return post.isDeleted == false && post.isQuarantined == false
-        && (post.postType == 'SUgram' || (post.postType == 'Moment' && value == 1));
-    }
-    function votableReply(postId, commentId) {
-      let reply = get(/databases/$(database)/documents/posts/$(postId)/comments/$(commentId)).data;
-      return reply.isDeleted == false && reply.isQuarantined == false;
+        && post.postType == 'Moment' && value == 1;
     }
 
     match /posts/{postId} {
@@ -226,16 +228,15 @@ service cloud.firestore {
       // Never hard-deleted.
       allow create, update, delete: if false;
 
-      // Votes (+1 / -1): the client writes only its own vote doc; onPostVote applies the delta.
-      // SUgram threads take up and down votes, Community posts only likes (+1); Looking for posts
-      // take none. Only while the post is visible.
+      // Likes (+1): the client writes only its own vote doc; onPostVote applies the delta.
+      // Community posts take likes; Looking for posts (and old SUgram threads) take none.
       match /votes/{userId} {
         allow read: if isSelf(userId);
         allow create, update: if isSelf(userId) && isActive()
           && request.resource.data.keys().hasOnly(['userId', 'value', 'createdAt'])
           && request.resource.data.userId == request.auth.uid
           && request.resource.data.value in [1, -1]
-          && votablePost(postId, request.resource.data.value);
+          && likablePost(postId, request.resource.data.value);
         allow delete: if isSelf(userId);
       }
 
@@ -258,15 +259,10 @@ service cloud.firestore {
         // Created by createComment (screened, rate limited, mentions).
         allow create, update, delete: if false;
 
+        // Votes on replies were for SUgram threads only: old ones can be read and taken back.
         match /votes/{userId} {
-          allow read: if isSelf(userId);
-          allow create, update: if isSelf(userId) && isActive()
-            && request.resource.data.keys().hasOnly(['userId', 'value', 'createdAt'])
-            && request.resource.data.userId == request.auth.uid
-            && request.resource.data.value in [1, -1]
-            && votableThread(postId)
-            && votableReply(postId, commentId);
-          allow delete: if isSelf(userId);
+          allow read, delete: if isSelf(userId);
+          allow create, update: if false;
         }
 
         match /flags/{userId} {
@@ -276,29 +272,6 @@ service cloud.firestore {
       }
     }
 
-    // ---------- SUgram topics ----------
-    // Created by adminCreateTopic / requestTopic and decided in the Approvals Inbox. Live topics are
-    // public to signed-in students; a pending or rejected request only to the student who asked.
-    match /topics/{topicId} {
-      allow read: if signedIn()
-        && (resource.data.approvalStatus == 'Approved' || resource.data.createdBy == request.auth.uid || isSuperAdmin());
-      allow create, update, delete: if false;
-
-      // Who follows the topic (toggleFollow): each student sees only their own entry.
-      match /followers/{followerId} {
-        allow read: if isSelf(followerId) || isSuperAdmin();
-        allow write: if false;
-      }
-
-      // Topic chat: sent only through sendTopicMessage (screened, rate limited); removed lines are
-      // soft-deleted by adminModerateContent.
-      match /chat/{messageId} {
-        allow read: if signedIn() && (resource.data.isDeleted == false || isSuperAdmin());
-        allow create, update, delete: if false;
-      }
-    }
-
-    // Moderation reports: written only by reportContent.
     match /reports/{reportId} {
       allow read: if isSuperAdmin();
       allow write: if false;
@@ -312,42 +285,6 @@ service cloud.firestore {
         && changedOnly(['isRead'])
         && request.resource.data.isRead == true;
       allow create, delete: if false;
-    }
-
-    // ---------- MindSpark ----------
-    // Sessions are created by sendMindsparkMessage and deleted by deleteMindsparkSession
-    // (which also removes the messages). The owner may only rename a session.
-    match /mindspark_sessions/{sessionId} {
-      allow read: if signedIn() && resource.data.userId == request.auth.uid;
-      allow update: if signedIn() && resource.data.userId == request.auth.uid && isActive()
-        && changedOnly(['sessionTitle'])
-        && isShortString(request.resource.data.sessionTitle, 200);
-      allow create, delete: if false;
-
-      // Messages (and their safetyFlag) are written only by the MindSpark server endpoint,
-      // after the input and output safety checks.
-      match /messages/{messageId} {
-        allow read: if signedIn()
-          && get(/databases/$(database)/documents/mindspark_sessions/$(sessionId)).data.userId == request.auth.uid;
-        allow write: if false;
-      }
-    }
-
-    // Saved reports: owner always; others only while shared publicly. Written by the server.
-    match /mindspark_reports/{reportId} {
-      allow read: if signedIn()
-        && (resource.data.userId == request.auth.uid || resource.data.get('isPublic', false) == true);
-      allow write: if false;
-    }
-
-    // ---------- Games ----------
-    match /leaderboardCache/{gameId} {
-      allow read: if signedIn();
-      allow write: if false;
-    }
-    // Anti-cheat sessions: server-only (TTL on expireAt).
-    match /gameSessions/{sessionId} {
-      allow read, write: if false;
     }
 
     // ---------- Platform config & content ----------
@@ -371,10 +308,9 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
-    // Platform settings: the crisis helplines are shown to every student (MindSpark); the rest
-    // (the moderation word list, AI and game limits) only to admins, so they can't be gamed.
+    // Platform settings (the moderation word list, the AI model): admins only, so they can't be gamed.
     match /config/{docId} {
-      allow read: if (signedIn() && docId == 'helplines') || isSuperAdmin();
+      allow read: if isSuperAdmin();
       allow write: if false;
     }
     // Terms & Privacy are public, including to signed-out visitors.
@@ -393,22 +329,12 @@ service cloud.firestore {
       allow read: if isSuperAdmin();
       allow write: if false; // created by submitFeedback, handled by adminHandleFeedback
     }
-    // Never readable directly, not even by admins: adminListSafetyAlerts (no message text) and
-    // adminOpenSafetyAlert (audit-logged) are the only way in.
-    match /safetyAlerts/{alertId} {
-      allow read, write: if false;
-    }
     // Append-only audit trail, written by the admin callables.
     match /auditLog/{entryId} {
       allow read: if isSuperAdmin();
       allow write: if false;
     }
     match /mediaScans/{scanId} {
-      allow read: if isSuperAdmin();
-      allow write: if false;
-    }
-    // Weekly MindSpark tag counters only (no chat content).
-    match /analytics/{docId} {
       allow read: if isSuperAdmin();
       allow write: if false;
     }

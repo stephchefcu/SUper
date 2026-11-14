@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 
-// Page titles, in the wordmark's font.
-export const TITLE_CLASS = "font-brand font-bold tracking-[-0.035em] text-balance";
+// Page titles: EB Garamond, the wordmark's font. TITLE_FONT alone for titles on a navy or red block;
+// TITLE_CLASS adds the heading color (navy by day, light at night).
+export const TITLE_FONT = "font-brand font-semibold tracking-[-0.01em] text-balance";
+export const TITLE_CLASS = `${TITLE_FONT} text-heading`;
 
 // The one page title block used across the app: title, optional one-line description, actions on the right.
 export function PageHeader({ title, description, actions, className = "" }: {

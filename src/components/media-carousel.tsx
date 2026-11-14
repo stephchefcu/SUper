@@ -42,13 +42,13 @@ export function MediaCarousel({ media, sizes = "(max-width: 768px) 100vw, 768px"
           </span>
           {index > 0 && (
             <button type="button" onClick={() => go(index - 1)} aria-label={t("upload.previous")}
-              className="absolute top-1/2 left-2 hidden size-8 -translate-y-1/2 items-center justify-center rounded-full bg-background/90 shadow-sm transition-opacity hover:bg-background md:flex md:opacity-0 md:group-hover:opacity-100">
+              className="absolute top-1/2 left-2 hidden size-8 -translate-y-1/2 items-center justify-center rounded-full bg-card/90 shadow-sm transition-opacity hover:bg-card md:flex md:opacity-0 md:group-hover:opacity-100">
               <ChevronLeft className="size-4" />
             </button>
           )}
           {index < media.length - 1 && (
             <button type="button" onClick={() => go(index + 1)} aria-label={t("upload.next")}
-              className="absolute top-1/2 right-2 hidden size-8 -translate-y-1/2 items-center justify-center rounded-full bg-background/90 shadow-sm transition-opacity hover:bg-background md:flex md:opacity-0 md:group-hover:opacity-100">
+              className="absolute top-1/2 right-2 hidden size-8 -translate-y-1/2 items-center justify-center rounded-full bg-card/90 shadow-sm transition-opacity hover:bg-card md:flex md:opacity-0 md:group-hover:opacity-100">
               <ChevronRight className="size-4" />
             </button>
           )}

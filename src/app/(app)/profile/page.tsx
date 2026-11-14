@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSettings } from "@/lib/useSettings";
-import { Shield, Share2, Settings, Bookmark, QrCode, Pencil } from "lucide-react";
+import { Shield, Share2, Settings, QrCode, Pencil } from "lucide-react";
 import Link from "next/link";
 import { db, auth } from "@/lib/firebase";
 import { updatePassword, updateProfile, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider, GoogleAuthProvider } from "firebase/auth";
@@ -26,7 +26,6 @@ import { getWaitlistPositions } from "@/lib/events";
 import { ImageUpload } from "@/components/image-upload";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { stripMarkdown } from "@/lib/text";
 import { errorText } from "@/lib/errors";
 import { LINK_LABELS, profileLinkHref } from "@/lib/links";
 import { SearchSelect, SearchMultiSelect } from "@/components/search-select";
@@ -48,7 +47,6 @@ export default function ProfilePage() {
   const [joinedProjects, setJoinedProjects] = useState<GenericDoc[]>([]);
   const [myEvents, setMyEvents] = useState<GenericDoc[]>([]);
   const [activityFeed, setActivityFeed] = useState<GenericDoc[]>([]);
-  const [reports, setReports] = useState<GenericDoc[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const { settings } = useSettings();
@@ -195,12 +193,7 @@ export default function ProfilePage() {
       setActivityFeed(actSnap.docs.map(d => ({ id: d.id, ...d.data() })));
     };
 
-    const loadReports = async () => {
-      const rSnap = await getDocs(query(collection(db, "mindspark_reports"), where("userId", "==", uid), orderBy("createdAt", "desc"), dbLimit(20)));
-      setReports(rSnap.docs.map(d => ({ id: d.id, ...d.data() })));
-    };
-
-    Promise.allSettled([loadProjects(), loadTickets(), loadActivity(), loadReports()]).then((results) => {
+    Promise.allSettled([loadProjects(), loadTickets(), loadActivity()]).then((results) => {
       results.forEach(r => { if (r.status === "rejected") console.error(r.reason); });
       setLoading(false);
     });
@@ -305,7 +298,6 @@ export default function ProfilePage() {
         <TabsList className="w-full justify-start overflow-x-auto no-scrollbar sm:w-auto">
           <TabsTrigger value="overview" className="flex-none">{t("profile.overview")}</TabsTrigger>
           <TabsTrigger value="tickets" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><QrCode /> {t("eventsPage.ticketsTab")}</TabsTrigger>
-          <TabsTrigger value="vault" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><Bookmark /> {t("profile.vault")}</TabsTrigger>
           <TabsTrigger value="settings" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><Settings /> {t("profile.settings")}</TabsTrigger>
         </TabsList>
 
@@ -373,33 +365,6 @@ export default function ProfilePage() {
                   </div>
                 );
               })}
-            </div>
-          )}
-        </TabsContent>
-
-        {/* Private vault: saved MindSpark reports */}
-        <TabsContent value="vault" className="outline-hidden">
-          {reports.length === 0 ? (
-            <div className="space-y-1">
-              <p className="font-semibold">{t("profile.vaultEmpty")}</p>
-              <p className="max-w-md text-sm text-muted-foreground">
-                {tRich("profile.vaultHint", { link: (chunks: React.ReactNode) => <Link href="/mindspark" className="font-semibold text-primary hover:underline">{chunks}</Link> })}
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-border">
-              {reports.map(r => (
-                <article key={r.id} className="space-y-1.5 py-4 first:pt-0">
-                  <div className="flex items-start justify-between gap-4">
-                    <h3 className="font-semibold leading-snug">{stripMarkdown(r.generatedTitle || t("profile.reportTitle"))}</h3>
-                    <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary capitalize">{r.aiPersona}Spark</span>
-                  </div>
-                  <p className="line-clamp-3 text-sm text-muted-foreground">{stripMarkdown(r.theVerdict)}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {r.createdAt?.toDate ? r.createdAt.toDate().toLocaleDateString(intlLocale(), { dateStyle: "medium" }) : t("profile.justNow")}
-                  </p>
-                </article>
-              ))}
             </div>
           )}
         </TabsContent>
@@ -516,6 +481,13 @@ export default function ProfilePage() {
                 className="max-w-md"
                 options={(["nobody", "connections", "everyone"] as const).map((v) => ({ value: v, label: t(`people.linksVisibility.${v}`) }))} />
               <p className="text-xs text-muted-foreground">{t(`people.linksVisibilityHint.${privacy.links}`)}</p>
+            </div>
+            <div className="space-y-2">
+              <p className="text-sm font-semibold">{t("people.goingWho")}</p>
+              <Segmented<LinkVisibility> value={privacy.showGoing} onChange={(v) => setPrivacy((p) => ({ ...p, showGoing: v }))}
+                className="max-w-md"
+                options={(["nobody", "connections", "everyone"] as const).map((v) => ({ value: v, label: t(`people.linksVisibility.${v}`) }))} />
+              <p className="text-xs text-muted-foreground">{t(`people.goingHint.${privacy.showGoing}`)}</p>
             </div>
             <div className="divide-y divide-border">
               {([

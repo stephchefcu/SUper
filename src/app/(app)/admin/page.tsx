@@ -52,9 +52,9 @@ const fmtDate = (v: unknown) => {
 
 // What is waiting for an admin, shown as badges on every section and sub-tab.
 type AttentionCounts = {
-  projects: number; events: number; topics: number; reported: number; quarantine: number; safety: number; feedback: number;
+  projects: number; events: number; reported: number; quarantine: number; feedback: number;
 };
-const NO_COUNTS: AttentionCounts = { projects: 0, events: 0, topics: 0, reported: 0, quarantine: 0, safety: 0, feedback: 0 };
+const NO_COUNTS: AttentionCounts = { projects: 0, events: 0, reported: 0, quarantine: 0, feedback: 0 };
 
 async function loadAttentionCounts(): Promise<AttentionCounts> {
   // Each count on its own: one failing query must not hide the others.
@@ -62,7 +62,7 @@ async function loadAttentionCounts(): Promise<AttentionCounts> {
     getCountFromServer(q).then(s => s.data().count).catch((e) => { console.error(e); return 0; });
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   const pendingEdits = (type: string) => count(query(collectionGroup(db, "private"), where("type", "==", type)));
-  const [projects, events, topics, reported, quarantine, feedback, alerts] = await Promise.all([
+  const [projects, events, reported, quarantine, feedback] = await Promise.all([
     Promise.all([
       count(query(collection(db, "projects"), where("approvalStatus", "==", "Pending"))),
       pendingEdits("projectEdit"),
@@ -71,12 +71,10 @@ async function loadAttentionCounts(): Promise<AttentionCounts> {
       count(query(collection(db, "events"), where("approvalStatus", "==", "Pending"))),
       pendingEdits("eventEdit"),
     ]).then(sum),
-    count(query(collection(db, "topics"), where("approvalStatus", "==", "Pending"))),
     Promise.all([
       count(query(collection(db, "posts"), where("isDeleted", "==", false), where("flagCount", ">", 0))),
       count(query(collectionGroup(db, "comments"), where("isDeleted", "==", false), where("flagCount", ">", 0))),
       count(query(collectionGroup(db, "ratings"), where("flagCount", ">", 0))),
-      count(query(collectionGroup(db, "chat"), where("isDeleted", "==", false), where("flagCount", ">", 0))),
     ]).then(sum),
     Promise.all([
       count(query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", true))),
@@ -84,10 +82,8 @@ async function loadAttentionCounts(): Promise<AttentionCounts> {
       count(query(collectionGroup(db, "ratings"), where("isQuarantined", "==", true))),
     ]).then(sum),
     count(query(collection(db, "feedback"), where("status", "==", "Open"))),
-    httpsCallable<Record<string, unknown>, { openCount: number }>(functions, "adminListSafetyAlerts")({ status: "Open" })
-      .then(r => r.data.openCount || 0).catch((e) => { console.error(e); return 0; }),
   ]);
-  return { projects, events, topics, reported, quarantine, safety: alerts, feedback };
+  return { projects, events, reported, quarantine, feedback };
 }
 
 function CountBadge({ n, onPrimary = false }: { n: number; onPrimary?: boolean }) {
@@ -125,10 +121,10 @@ export default function AdminDashboardPage() {
   if (authLoading || !isAdmin) return <PageMessage>Checking admin access…</PageMessage>;
 
   const tabs = [
-    { id: "approvals", label: "Approvals", icon: ShieldCheck, badge: counts.projects + counts.events + counts.topics },
+    { id: "approvals", label: "Approvals", icon: ShieldCheck, badge: counts.projects + counts.events },
     { id: "insights", label: "Insights", icon: BarChart3, badge: 0 },
     { id: "usage", label: "Usage", icon: Activity, badge: 0 },
-    { id: "users", label: "Users & safety", icon: Users, badge: counts.reported + counts.quarantine + counts.safety },
+    { id: "users", label: "Users & safety", icon: Users, badge: counts.reported + counts.quarantine },
     { id: "feedback", label: "Feedback", icon: MessageSquare, badge: counts.feedback },
     { id: "settings", label: "Settings", icon: SettingsIcon, badge: 0 },
     { id: "broadcast", label: "Broadcasts", icon: Megaphone, badge: 0 },
@@ -168,11 +164,11 @@ export default function AdminDashboardPage() {
 // ---------------------------------------------------------
 // Approvals Inbox: two-pane reader, oldest first, 25 per page
 // ---------------------------------------------------------
-type QueueItem = AnyDoc & { kind: "project" | "event" | "topic" | "projectEdit" | "eventEdit" };
+type QueueItem = AnyDoc & { kind: "project" | "event" | "projectEdit" | "eventEdit" };
 const isEdit = (i: { kind: string }) => i.kind === "projectEdit" || i.kind === "eventEdit";
 
 function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange: () => void }) {
-  const [tab, setTab] = useState<"projects" | "events" | "topics">("projects");
+  const [tab, setTab] = useState<"projects" | "events">("projects");
   const [items, setItems] = useState<QueueItem[]>([]);
   const [cursor, setCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -193,12 +189,12 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
     let q = query(collection(db, tab), where("approvalStatus", "==", "Pending"), orderBy("createdAt", "asc"), dbLimit(25));
     if (more && cursor) q = query(q, startAfter(cursor));
     const snap = await getDocs(q);
-    const kind = ({ projects: "project", events: "event", topics: "topic" } as const)[tab];
+    const kind = ({ projects: "project", events: "event" } as const)[tab];
     const pending: QueueItem[] = snap.docs.map(d => ({ id: d.id, kind, ...d.data() }) as QueueItem);
 
     // Edits to already-approved projects / events appear in the same queue with an "Edit" badge
     let edits: QueueItem[] = [];
-    if (!more && tab !== "topics") {
+    if (!more) {
       const editKind = tab === "projects" ? "projectEdit" : "eventEdit";
       const editSnap = await getDocs(query(collectionGroup(db, "private"), where("type", "==", editKind), dbLimit(25)));
       const liveDocs = await Promise.all(editSnap.docs.map(d => d.ref.parent.parent ? getDoc(d.ref.parent.parent).catch(() => null) : null));
@@ -232,9 +228,6 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
       if (selected.kind === "project") {
         const pitch = await getDoc(doc(db, "projects", selected.id, "private", "pitch"));
         setDetail({ id: selected.id, pitch: pitch.data()?.pitch || "No pitch provided." });
-      } else if (selected.kind === "topic") {
-        const requester = await getDoc(doc(db, "users", selected.createdBy));
-        setDetail({ id: selected.id, requester: requester.data()?.fullName || requester.data()?.username || "A student", username: requester.data()?.username });
       } else if (isEdit(selected)) {
         const live = await getDoc(doc(db, selected.kind === "projectEdit" ? "projects" : "events", selected.id));
         setDetail({ id: selected.id, live: live.data() || {} });
@@ -273,7 +266,6 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
           <Segmented value={tab} onChange={setTab} options={[
             { value: "projects", label: counts.projects ? `Projects (${counts.projects})` : "Projects" },
             { value: "events", label: counts.events ? `Events (${counts.events})` : "Events" },
-            { value: "topics", label: counts.topics ? `Topics (${counts.topics})` : "Topics" },
           ]} />
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[70vh]">
@@ -312,7 +304,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
           <>
             <div className="flex-1 space-y-6 p-5 md:p-8">
               <div>
-                <Badge className="mb-2">{{ project: "New project", event: "New event", topic: "SUgram topic request", projectEdit: "Project edit", eventEdit: "Event edit" }[selected.kind]}</Badge>
+                <Badge className="mb-2">{{ project: "New project", event: "New event", projectEdit: "Project edit", eventEdit: "Event edit" }[selected.kind]}</Badge>
                 <h2 className="font-brand text-2xl font-bold tracking-tight">{title(selected)}</h2>
                 {selected.changesRequested?.note && (
                   <p className="mt-2 text-sm font-bold text-primary">Changes requested: {selected.changesRequested.note}</p>
@@ -341,14 +333,6 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
                   <DetailRow label="Capacity" value={selected.capacity ? String(selected.capacity) : "Unlimited"} />
                   <DetailRow label="Category / tags" value={[selected.category, ...(selected.tags || [])].filter(Boolean).join(", ")} />
                   <DetailRow label="Description" value={selected.description} html />
-                </>
-              )}
-
-              {selected.kind === "topic" && (
-                <>
-                  <DetailRow label="Requested by" value={detail?.requester ? `${detail.requester}${detail.username ? ` (@${detail.username})` : ""}` : "…"} />
-                  <DetailRow label="What it's for" value={selected.description || "No description."} />
-                  <p className="text-sm text-muted-foreground">Approving opens the topic in SUgram, with its threads and chat. You can rename or archive it later in Settings.</p>
                 </>
               )}
 
@@ -381,7 +365,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
                     <Button onClick={() => setMode("reject")} disabled={busy} variant="outline" className="flex-1 border-destructive text-destructive hover:bg-destructive/10">
                       <Ban className="w-4 h-4 mr-2" /> Reject
                     </Button>
-                    {!isEdit(selected) && selected.kind !== "topic" && (
+                    {!isEdit(selected) && (
                       <Button onClick={() => setMode("requestChanges")} disabled={busy} variant="outline" className="flex-1">
                         <AlertCircle className="w-4 h-4 mr-2" /> Request changes
                       </Button>
@@ -501,14 +485,13 @@ function DetailRow({ label, value, html }: { label: string; value?: string; html
 // User Directory & Moderation
 // ---------------------------------------------------------
 function UsersAndModerationView({ counts, onChange }: { counts: AttentionCounts; onChange: () => void }) {
-  // Open on whatever needs attention first: safety alerts, then held content, then reports.
-  const [sub, setSub] = useState<"users" | "reported" | "quarantine" | "safety">(() =>
-    counts.safety ? "safety" : counts.quarantine ? "quarantine" : counts.reported ? "reported" : "users");
+  // Open on whatever needs attention first: held content, then reports.
+  const [sub, setSub] = useState<"users" | "reported" | "quarantine">(() =>
+    counts.quarantine ? "quarantine" : counts.reported ? "reported" : "users");
   const subs = [
     { id: "users", label: "User directory", n: 0 },
     { id: "reported", label: "Reported content", n: counts.reported },
     { id: "quarantine", label: "Quarantine queue", n: counts.quarantine },
-    { id: "safety", label: "Safety alerts", n: counts.safety },
   ] as const;
   return (
     <div className="flex flex-col h-full">
@@ -524,7 +507,6 @@ function UsersAndModerationView({ counts, onChange }: { counts: AttentionCounts;
       {sub === "users" && <UserDirectory />}
       {sub === "reported" && <ContentQueue mode="reported" onChange={onChange} />}
       {sub === "quarantine" && <ContentQueue mode="quarantine" onChange={onChange} />}
-      {sub === "safety" && <SafetyAlertsView onChange={onChange} />}
     </div>
   );
 }
@@ -716,7 +698,7 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
     setBusy(true);
     const res = await callAdmin("unsuspendUser", { uid: user.id });
     setBusy(false);
-    if (res) { toast.success("Account restored, with their scores back on the leaderboards."); onChanged(user.id, { isSuspended: false }); }
+    if (res) { toast.success("Account restored."); onChanged(user.id, { isSuspended: false }); }
   };
   const setRole = async (newRole: "Student" | "SuperAdmin") => {
     if (!await confirmAction({ confirmLabel: newRole === "SuperAdmin" ? "Make SuperAdmin" : "Remove access", destructive: newRole !== "SuperAdmin", title: newRole === "SuperAdmin" ? "Give this user full admin access?" : "Remove SuperAdmin access?" })) return;
@@ -728,7 +710,7 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="w-full max-w-md space-y-4 rounded-3xl bg-background p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
+      <div className="w-full max-w-md space-y-4 rounded-3xl bg-card p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="flex items-start justify-between">
           <div>
             <h3 className="font-brand text-xl font-bold tracking-tight">{user.fullName || user.displayName || (user.username ? `@${user.username}` : "No name yet")}</h3>
@@ -781,17 +763,12 @@ function ContentQueue({ mode, onChange }: { mode: "reported" | "quarantine"; onC
       const ratingQ = mode === "reported"
         ? query(collectionGroup(db, "ratings"), where("flagCount", ">", 0), orderBy("flagCount", "desc"), dbLimit(50))
         : query(collectionGroup(db, "ratings"), where("isQuarantined", "==", true), dbLimit(50));
-      // SUgram chat lines are never held (borderline ones are refused), so they only show as reported.
-      const chatQ = mode === "reported"
-        ? query(collectionGroup(db, "chat"), where("isDeleted", "==", false), where("flagCount", ">", 0), orderBy("flagCount", "desc"), dbLimit(50))
-        : null;
-      const [posts, comments, ratings, chat] = await Promise.all([getDocs(postQ), getDocs(commentQ), getDocs(ratingQ), chatQ ? getDocs(chatQ) : null]);
+      const [posts, comments, ratings] = await Promise.all([getDocs(postQ), getDocs(commentQ), getDocs(ratingQ)]);
       setItems([
         ...posts.docs.map(d => ({ id: d.id, _kind: "post", postId: d.id, ...d.data() }) as AnyDoc),
         ...comments.docs.map(d => ({ id: d.id, _kind: "comment", postId: d.ref.parent.parent?.id, ...d.data() }) as AnyDoc),
         // Event rating comments: anonymous to organizers, but admins see who wrote them.
         ...ratings.docs.map(d => ({ ...d.data(), id: d.id, _kind: "rating", eventId: d.ref.parent.parent?.id, content: `${d.data().score}/5 · ${d.data().comment || ""}` }) as AnyDoc),
-        ...(chat?.docs || []).map(d => ({ ...d.data(), id: d.id, _kind: "chat message", topicId: d.ref.parent.parent?.id, content: d.data().text }) as AnyDoc),
       ].filter(i => !i.isDeleted));
       setLoading(false);
     })().catch(e => { console.error(e); setLoading(false); });
@@ -804,8 +781,6 @@ function ContentQueue({ mode, onChange }: { mode: "reported" | "quarantine"; onC
         eventId: item.eventId, ratingId: item.id,
         action: action === "approveQuarantine" ? "approve" : action === "dismissReports" ? "dismiss" : "delete",
       })
-      : item._kind === "chat message"
-      ? await callAdmin("adminModerateContent", { topicId: item.topicId, messageId: item.id, action })
       : await callAdmin("adminModerateContent", {
         postId: item.postId, commentId: item._kind === "comment" ? item.id : null, action,
       });
@@ -820,7 +795,7 @@ function ContentQueue({ mode, onChange }: { mode: "reported" | "quarantine"; onC
     <div className="p-6 space-y-4">
       <p className="text-sm font-medium text-muted-foreground">
         {mode === "reported"
-          ? "Posts, comments, SUgram chat messages and event rating comments that were reported. Repeat offenders can be suspended from the user directory."
+          ? "Posts, comments and event rating comments that were reported. Repeat offenders can be suspended from the user directory."
           : "Posts, comments and event rating comments held by the automated safety pipeline. Only their author sees them until you decide."}
       </p>
       {loading ? <RowsSkeleton count={3} />
@@ -829,7 +804,6 @@ function ContentQueue({ mode, onChange }: { mode: "reported" | "quarantine"; onC
           <div key={`${item._kind}-${item.id}`} className="border border-border p-4 rounded-2xl space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline" className="font-bold capitalize">{item._kind}</Badge>
-              {item.topicId && item._kind === "chat message" && <span className="text-xs text-muted-foreground">in /sugram/{item.topicId}</span>}
               <span className="font-bold text-sm">{item.authorName || item.authorId}</span>
               {mode === "reported" && <Badge className="bg-destructive/10 text-destructive border-0">{item.flagCount} reports</Badge>}
               {mode === "quarantine" && item.quarantineReason && <Badge variant="outline">{item.quarantineReason}</Badge>}
@@ -854,95 +828,6 @@ function ContentQueue({ mode, onChange }: { mode: "reported" | "quarantine"; onC
   );
 }
 
-// MindSpark Safety Alerts: the list never contains message text; opening an alert is audit-logged.
-function SafetyAlertsView({ onChange }: { onChange: () => void }) {
-  const [status, setStatus] = useState<"Open" | "Reviewed">("Open");
-  const [alerts, setAlerts] = useState<AnyDoc[]>([]);
-  const [opened, setOpened] = useState<AnyDoc | null>(null);
-  const [note, setNote] = useState("");
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    const res = await callAdmin<{ alerts: AnyDoc[] }>("adminListSafetyAlerts", { status });
-    setAlerts(res?.alerts || []);
-    setLoading(false);
-  }, [status]);
-
-  useEffect(() => { load(); setOpened(null); }, [load]);
-
-  const open = async (id: string) => {
-    const res = await callAdmin<AnyDoc>("adminOpenSafetyAlert", { alertId: id });
-    if (res) { setOpened(res); setNote(res.adminNote || ""); }
-  };
-
-  const markReviewed = async () => {
-    if (!opened) return;
-    const ok = await callAdmin("adminReviewSafetyAlert", { alertId: opened.id, note: note.trim() });
-    if (ok) {
-      toast.success("Marked as reviewed.");
-      setOpened(null);
-      load();
-      onChange();
-    }
-  };
-
-  const categoryLabel: Record<string, string> = { SelfHarm: "Self-harm", Threat: "Threat", UserReportedAiReply: "Reported AI reply" };
-
-  return (
-    <div className="p-6 space-y-4">
-      <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm font-medium">
-        Follow the school&apos;s safeguarding procedure. Only the flagged message is shown, never the rest of the chat.
-      </div>
-      <Segmented value={status} onChange={setStatus} className="w-fit" options={[{ value: "Open", label: "Open" }, { value: "Reviewed", label: "Reviewed" }]} />
-      {loading ? <RowsSkeleton count={3} />
-        : alerts.length === 0 ? <p className="py-8 text-center text-muted-foreground">No {status.toLowerCase()} alerts.</p>
-        : (
-          <div className="space-y-2">
-            {alerts.map(a => (
-              <button key={a.id} onClick={() => open(a.id)} className="w-full text-left border border-border rounded-2xl p-4 hover:border-primary flex flex-wrap items-center gap-3">
-                <Badge className={a.category === "UserReportedAiReply" ? "" : "bg-destructive text-white"}>{categoryLabel[a.category] || a.category}</Badge>
-                <span className="font-bold">{a.studentName}</span>
-                {typeof a.score === "number" && <span className="text-xs text-muted-foreground">score {a.score.toFixed(2)}</span>}
-                <span className="ml-auto text-xs text-muted-foreground">{fmtDate(a.createdAt)}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-      {opened && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setOpened(null)}>
-          <div className="w-full max-w-lg space-y-4 rounded-3xl bg-background p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
-            <div className="flex items-start justify-between">
-              <div>
-                <Badge>{categoryLabel[opened.category] || opened.category}</Badge>
-                <h3 className="mt-2 font-brand text-xl font-bold tracking-tight">{opened.studentName}</h3>
-                <p className="text-xs text-muted-foreground">{fmtDate(opened.createdAt)}</p>
-              </div>
-              <button onClick={() => setOpened(null)} className="p-1 text-muted-foreground"><X className="w-4 h-4" /></button>
-            </div>
-            <div className="bg-secondary/40 rounded-2xl p-4">
-              <p className="mb-1 text-sm font-semibold text-muted-foreground">Flagged message</p>
-              <p className="font-medium whitespace-pre-wrap">{opened.messageText}</p>
-            </div>
-            {opened.status === "Open" ? (
-              <>
-                <Textarea value={note} onChange={e => setNote(e.target.value)} maxLength={2000} placeholder="Optional note (e.g. who was contacted)…" />
-                <Button onClick={markReviewed} className="w-full">Mark reviewed</Button>
-              </>
-            ) : opened.adminNote && (
-              <p className="text-sm"><span className="font-bold">Note:</span> {opened.adminNote}</p>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------
-// Feedback Inbox (ticket system)
-// ---------------------------------------------------------
 function FeedbackInboxView({ onChange }: { onChange: () => void }) {
   const [tickets, setTickets] = useState<AnyDoc[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -1057,7 +942,7 @@ function FeedbackInboxView({ onChange }: { onChange: () => void }) {
 }
 
 // ---------------------------------------------------------
-// System Settings: taxonomy (Active / Retired), Safety Resources, AI Models, Blocklist
+// System Settings: taxonomy (Active / Retired), AI model, Blocklist, Legal
 // ---------------------------------------------------------
 const TAXONOMY_TABS = [
   { id: "projectCategories", label: "Project categories" },
@@ -1069,7 +954,7 @@ const TAXONOMY_TABS = [
 
 function SystemSettingsView() {
   const [tab, setTab] = useState("projectCategories");
-  const tabs = [...TAXONOMY_TABS, { id: "topics", label: "SUgram topics" }, { id: "helplines", label: "Safety resources" }, { id: "ai", label: "AI models" }, { id: "moderation", label: "Blocklist" }, { id: "legal", label: "Legal" }];
+  const tabs = [...TAXONOMY_TABS, { id: "ai", label: "AI model" }, { id: "moderation", label: "Blocklist" }, { id: "legal", label: "Legal" }];
   return (
     <div className="p-6 space-y-6">
       <div>
@@ -1085,89 +970,9 @@ function SystemSettingsView() {
         ))}
       </div>
       {TAXONOMY_TABS.some(t => t.id === tab) && <TaxonomyEditor list={tab} />}
-      {tab === "topics" && <TopicsEditor />}
-      {tab === "helplines" && <HelplinesEditor />}
       {tab === "ai" && <AiModelsEditor />}
       {tab === "moderation" && <BlocklistEditor />}
       {tab === "legal" && <LegalEditor />}
-    </div>
-  );
-}
-
-// SUgram topics: create them directly, edit their name and description, archive (hidden, no new
-// threads or chat; threads stay readable). Students' requests are decided in Approvals > Topics.
-function TopicsEditor() {
-  const [topics, setTopics] = useState<AnyDoc[] | null>(null);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState<{ id: string; name: string; description: string } | null>(null);
-
-  const load = useCallback(async () => {
-    const snap = await getDocs(query(collection(db, "topics"), where("approvalStatus", "==", "Approved")));
-    setTopics(snap.docs.map(d => ({ id: d.id, ...d.data() }) as AnyDoc)
-      .sort((a, b) => Number(!!a.archived) - Number(!!b.archived) || String(a.name).localeCompare(String(b.name))));
-  }, []);
-  useEffect(() => { load().catch(console.error); }, [load]);
-
-  const create = async () => {
-    setBusy(true);
-    const ok = await callAdmin("adminCreateTopic", { name: name.trim(), description: description.trim() });
-    setBusy(false);
-    if (!ok) return;
-    toast.success("Topic created.");
-    setName("");
-    setDescription("");
-    load();
-  };
-  const update = async (topicId: string, changes: Record<string, unknown>, done: string) => {
-    if (await callAdmin("adminUpdateTopic", { topicId, ...changes })) {
-      toast.success(done);
-      setEditing(null);
-      load();
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="space-y-3 rounded-2xl border border-border p-4">
-        <p className="text-sm font-semibold">New topic</p>
-        <Input value={name} onChange={e => setName(e.target.value)} maxLength={40} placeholder="Name, e.g. SAT & exams" aria-label="Topic name" />
-        <Textarea value={description} onChange={e => setDescription(e.target.value)} maxLength={300} placeholder="One line on what it's for" className="min-h-[70px]" />
-        <Button onClick={create} disabled={busy || name.trim().length < 2}>Create topic</Button>
-      </div>
-      {topics === null ? <RowsSkeleton count={3} /> : (
-        <ul className="divide-y divide-border">
-          {topics.map(t => (
-            <li key={t.id} className="space-y-2 py-3">
-              {editing?.id === t.id ? (
-                <>
-                  <Input value={editing.name} onChange={e => setEditing({ ...editing, name: e.target.value })} maxLength={40} aria-label="Topic name" />
-                  <Textarea value={editing.description} onChange={e => setEditing({ ...editing, description: e.target.value })} maxLength={300} className="min-h-[70px]" />
-                  <div className="flex gap-2">
-                    <Button size="sm" onClick={() => update(t.id, { name: editing.name.trim(), description: editing.description.trim() }, "Saved.")} disabled={editing.name.trim().length < 2}>Save</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
-                  </div>
-                </>
-              ) : (
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="size-3 shrink-0 rounded-full" style={{ background: t.color || "#44474F" }} />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold">{t.name} {t.archived && <span className="text-xs font-medium text-muted-foreground">· Archived</span>}</p>
-                    <p className="truncate text-sm text-muted-foreground">{t.description || "No description"} · {t.threadCount || 0} threads</p>
-                  </div>
-                  <Button size="sm" variant="ghost" onClick={() => setEditing({ id: t.id, name: t.name, description: t.description || "" })}>Edit</Button>
-                  {t.id !== "general" && (
-                    <Button size="sm" variant="outline" onClick={() => update(t.id, { archived: !t.archived }, t.archived ? "Topic restored." : "Topic archived.")}>
-                      {t.archived ? "Restore" : "Archive"}
-                    </Button>
-                  )}
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }
@@ -1226,72 +1031,24 @@ function TaxonomyEditor({ list }: { list: string }) {
   );
 }
 
-interface HelplineRow { name: string; phone: string; hours: string; languages: string }
-
-function HelplinesEditor() {
-  const [rows, setRows] = useState<HelplineRow[]>([]);
-  useEffect(() => {
-    getDoc(doc(db, "config", "helplines")).then(snap => {
-      const items = snap.data()?.items || [];
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      setRows(items.map((h: any) => ({ name: h.name, phone: h.phone, hours: h.hours || "", languages: (h.languages || []).join(", ") })));
-    }).catch(console.error);
-  }, []);
-  const update = (i: number, key: keyof HelplineRow, value: string) => setRows(r => r.map((row, idx) => idx === i ? { ...row, [key]: value } : row));
-  const save = async () => {
-    const items = rows.filter(r => r.name.trim() && r.phone.trim()).map(r => ({
-      name: r.name.trim(), phone: r.phone.trim(), hours: r.hours.trim(),
-      languages: r.languages.split(",").map(l => l.trim()).filter(Boolean),
-    }));
-    if (await callAdmin("adminSetConfig", { key: "helplines", value: { items } })) toast.success("Helplines saved.");
-  };
-  return (
-    <div className="space-y-4">
-      <p className="text-sm font-medium text-muted-foreground">
-        Shown to students in MindSpark Crisis Mode. Call every number to confirm it works before saving.
-      </p>
-      {rows.map((r, i) => (
-        <div key={i} className="grid grid-cols-1 md:grid-cols-[2fr_1.5fr_1.5fr_1.5fr_auto] gap-2">
-          <Input value={r.name} onChange={e => update(i, "name", e.target.value)} placeholder="Name" />
-          <Input value={r.phone} onChange={e => update(i, "phone", e.target.value)} placeholder="Phone" />
-          <Input value={r.hours} onChange={e => update(i, "hours", e.target.value)} placeholder="Hours (e.g. 24/7)" />
-          <Input value={r.languages} onChange={e => update(i, "languages", e.target.value)} placeholder="Languages (comma separated)" />
-          <Button variant="ghost" onClick={() => setRows(rs => rs.filter((_, idx) => idx !== i))}><X className="w-4 h-4" /></Button>
-        </div>
-      ))}
-      <div className="flex gap-2">
-        <Button variant="outline" onClick={() => setRows(r => [...r, { name: "", phone: "", hours: "", languages: "" }])}>
-          <Plus className="w-4 h-4 mr-1" /> Add Helpline
-        </Button>
-        <Button onClick={save}>Save</Button>
-      </div>
-    </div>
-  );
-}
-
 function AiModelsEditor() {
-  const [chatModel, setChatModel] = useState("");
   const [classifierModel, setClassifierModel] = useState("");
   useEffect(() => {
     getDoc(doc(db, "config", "ai")).then(snap => {
-      setChatModel(snap.data()?.chatModel || "gemini-3.8-flash");
       setClassifierModel(snap.data()?.classifierModel || "gemini-3.5-flash-lite");
     }).catch(console.error);
   }, []);
   const save = async () => {
-    if (await callAdmin("adminSetConfig", { key: "ai", value: { chatModel: chatModel.trim(), classifierModel: classifierModel.trim() } })) {
-      toast.success("AI models saved. Servers pick up the change within 5 minutes.");
+    if (await callAdmin("adminSetConfig", { key: "ai", value: { classifierModel: classifierModel.trim() } })) {
+      toast.success("AI model saved. Servers pick up the change within 5 minutes.");
     }
   };
   return (
     <div className="space-y-4 max-w-lg">
-      <label className="block text-sm font-bold">Chat model (MindSpark replies and reports)
-        <Input value={chatModel} onChange={e => setChatModel(e.target.value)} className="mt-1" />
-      </label>
-      <label className="block text-sm font-bold">Classifier model (content screening, MindSpark safety, summaries)
+      <label className="block text-sm font-bold">Classifier model (screening posts, comments and images)
         <Input value={classifierModel} onChange={e => setClassifierModel(e.target.value)} className="mt-1" />
       </label>
-      <Button onClick={save} disabled={!chatModel.trim() || !classifierModel.trim()}>Save</Button>
+      <Button onClick={save} disabled={!classifierModel.trim()}>Save</Button>
     </div>
   );
 }
@@ -1299,9 +1056,8 @@ function AiModelsEditor() {
 // Starting outline from the canvas (Terms & Privacy), used until real text has been written.
 const LEGAL_OUTLINES = {
   terms: ["Who can use SUper and account rules", "Community guidelines (what is not allowed)", "Content you post and how moderation works",
-    "Projects, events and tickets", "MindSpark (AI counselors) disclaimer", "Suspension and account deletion", "Changes to these terms", "Contact"],
+    "Projects, events and tickets", "Suspension and account deletion", "Changes to these terms", "Contact"],
   privacy: ["What data we collect", "How we use it",
-    "MindSpark safety: chats are private, but if a message suggests someone may be at risk of harm, that one message is shown to SUper admins",
     "What is public on your profile vs private", "How long we keep data and how to delete your account", "Contact"],
 };
 const outline = (title: string, sections: string[]) => `# ${title}\n\n` + sections.map(h => `## ${h}\n\n`).join("");
@@ -1393,19 +1149,8 @@ function BlocklistEditor() {
 }
 
 // ---------------------------------------------------------
-// Broadcast Center & MindSpark Trend Analytics
+// Broadcast Center
 // ---------------------------------------------------------
-function isoWeek(date: Date) {
-  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-  const day = d.getUTCDay() || 7;
-  d.setUTCDate(d.getUTCDate() + 4 - day);
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  const week = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-  return `${d.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
-}
-
-const PRIVACY_THRESHOLD = 10; // a tag is shown only with >= 10 reports that week
-
 function BroadcastCenterView() {
   const [type, setType] = useState("FeatureUpdate");
   const [title, setTitle] = useState("");
@@ -1414,9 +1159,6 @@ function BroadcastCenterView() {
   const [isDismissible, setIsDismissible] = useState(true);
   const [activeDays, setActiveDays] = useState(7);
   const [active, setActive] = useState<AnyDoc[]>([]);
-  const [topMajors, setTopMajors] = useState<[string, number][]>([]);
-  const [topSkills, setTopSkills] = useState<[string, number][]>([]);
-  const [week] = useState(() => isoWeek(new Date()));
 
   const loadActive = useCallback(async () => {
     const snap = await getDocs(query(collection(db, "system_announcements"), where("activeUntil", ">", Timestamp.now()), orderBy("activeUntil"), dbLimit(20)));
@@ -1425,23 +1167,7 @@ function BroadcastCenterView() {
 
   useEffect(() => {
     loadActive().catch(console.error);
-    (async () => {
-      const [analytics, settings] = await Promise.all([
-        getDoc(doc(db, "analytics", `mindspark_${week}`)),
-        getDoc(doc(db, "settings", "global")),
-      ]);
-      const counts = (analytics.data()?.counts || {}) as Record<string, number>;
-      const s = settings.data() || {};
-      const majors = new Set<string>([...(s.majors || []), ...(s.retired?.majors || [])]);
-      const skills = new Set<string>([...(s.skills || []), ...(s.retired?.skills || [])]);
-      const top = (set: Set<string>) => Object.entries(counts)
-        .filter(([tag, n]) => set.has(tag) && n >= PRIVACY_THRESHOLD)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 5);
-      setTopMajors(top(majors));
-      setTopSkills(top(skills));
-    })().catch(console.error);
-  }, [loadActive, week]);
+  }, [loadActive]);
 
   const push = async () => {
     const ok = await callAdmin("adminCreateAnnouncement", {
@@ -1461,27 +1187,9 @@ function BroadcastCenterView() {
     }
   };
 
-  const TopList = ({ label, rows }: { label: string; rows: [string, number][] }) => (
-    <div className="rounded-2xl bg-secondary p-5">
-      <h3 className="mb-4 text-sm font-semibold text-muted-foreground">{label}</h3>
-      {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Not enough reports this week yet (each tag needs at least {PRIVACY_THRESHOLD}).</p>
-      ) : (
-        <ol className="space-y-3">
-          {rows.map(([name, n], i) => (
-            <li key={name} className="flex items-center justify-between">
-              <span className="font-bold"><span className="text-muted-foreground/50 mr-3">{i + 1}</span>{name}</span>
-              <span className="font-bold text-primary">{n} reports</span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </div>
-  );
-
   return (
-    <div className="flex flex-col xl:flex-row xl:divide-x divide-border">
-      <div className="xl:w-1/2 p-8 space-y-5">
+    <div className="flex flex-col">
+      <div className="max-w-2xl p-8 space-y-5">
         <div>
           <h2 className="mb-1 text-lg font-bold tracking-tight">Global broadcasts</h2>
           <p className="text-muted-foreground font-medium text-sm">One announcement document that every app reads on startup.</p>
@@ -1519,16 +1227,6 @@ function BroadcastCenterView() {
         )}
       </div>
 
-      <div className="xl:w-1/2 p-8 space-y-6 bg-secondary/10">
-        <div>
-          <h2 className="mb-1 text-lg font-bold tracking-tight">MindSpark trends</h2>
-          <p className="text-muted-foreground font-medium text-sm">
-            Week {week}. Built only from topic tags on saved reports. No chat content, and no student can be identified.
-          </p>
-        </div>
-        <TopList label="Most discussed majors this week" rows={topMajors} />
-        <TopList label="Most requested skills this week" rows={topSkills} />
-      </div>
     </div>
   );
 }

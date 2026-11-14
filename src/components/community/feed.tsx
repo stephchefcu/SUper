@@ -31,7 +31,6 @@ import { postTypeName, postHref, COMMUNITY_SECTIONS, COMMUNITY_TYPES } from "@/l
 import { useRouter, useSearchParams } from "next/navigation";
 import { t } from "@/i18n/translate";
 import { SectionTitle } from "@/components/section-title";
-import { HotThreads } from "@/components/sugram/hot-threads";
 import { LikeButton } from "@/components/vote-control";
 import { useBlockedIds } from "@/lib/people";
 
@@ -41,7 +40,7 @@ export interface PostData { id: string; [key: string]: any }
 // Lets a card (edit, close) update the post in the feed without refetching.
 export const PostUpdateContext = createContext<(id: string, changes: Partial<PostData>) => void>(() => {});
 
-/** The Community feed: posts (with photos) and "Looking for". SUgram threads live in /sugram. */
+/** The Community feed: posts (with photos) and "Looking for". */
 export function CommunityFeed() {
   const { user } = useAuth();
   const blocked = useBlockedIds(); // posts by people I blocked are hidden
@@ -75,7 +74,6 @@ export function CommunityFeed() {
       if (activeTab === "foryou") {
         // Personalized Feed: build and rank the candidate pool once, then page through it.
         if (!isNextPage || !forYouPool.current) {
-          // Threads are ranked in SUgram, not here.
           forYouPool.current = (user ? await loadForYouPool(user.uid, user.userData || {}) : [])
             .filter(p => COMMUNITY_TYPES.includes(p.postType));
         }
@@ -224,10 +222,6 @@ export function CommunityFeed() {
     </div>
     <aside className="hidden lg:block">
       <div className="sticky top-6 space-y-10">
-        <section>
-          <SectionTitle title={t("dashboard.sugramNow")} href="/sugram" link={t("dashboard.openSugram")} />
-          <HotThreads compact />
-        </section>
         <OpenLookingFor />
       </div>
     </aside>
@@ -514,9 +508,7 @@ export function PostHeader({ post, onFlag, onDeleted }: { post: PostData, onFlag
           )}
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          {post.postType === "SUgram" && post.topicId ? (
-            <Link href={`/sugram/${post.topicId}`} className="font-semibold text-foreground/80 hover:underline">{post.topicName || t("sugram.general")}</Link>
-          ) : postTypeName(post.postType)}
+          {postTypeName(post.postType)}
           {post.createdAt?.toDate ? ` · ${timeAgo(post.createdAt.toDate())}` : ""}
           {post.editedAt ? ` · ${t("community.edited")}` : ""}
         </p>
@@ -554,9 +546,8 @@ export function PostHeader({ post, onFlag, onDeleted }: { post: PostData, onFlag
 }
 
 // Notification links (mentions, replies, Collab requests) point at /community?post={id}: open that
-// post here, or a SUgram thread on its own page.
+// post here (old SUgram threads too).
 function DeepLinkedPost() {
-  const router = useRouter();
   const [post, setPost] = useState<PostData | null>(null);
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("post");
@@ -564,11 +555,10 @@ function DeepLinkedPost() {
     getDoc(doc(db, "posts", id))
       .then(snap => {
         if (!snap.exists() || snap.data().isDeleted) return;
-        if (snap.data().postType === "SUgram") router.replace(`/sugram/thread/${id}${window.location.hash}`);
-        else setPost({ id: snap.id, ...snap.data() });
+        setPost({ id: snap.id, ...snap.data() });
       })
       .catch(() => toast.error(t("community.postUnavailable")));
-  }, [router]);
+  }, []);
   return post ? <SinglePostModal key={post.id} post={post} defaultOpen /> : null;
 }
 
@@ -762,7 +752,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
     <Dialog open={open} onOpenChange={setOpen}>
       {children && <DialogTrigger render={children as React.ReactElement} />}
       <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden p-0 sm:max-w-xl">
-        <DialogHeader className="sticky top-0 z-10 flex flex-row items-center justify-between border-b border-border bg-background/90 p-4 backdrop-blur-md">
+        <DialogHeader className="sticky top-0 z-10 flex flex-row items-center justify-between border-b border-border bg-card/90 p-4 backdrop-blur-md">
           <DialogTitle className="text-lg font-bold">{postTypeName(post.postType)}</DialogTitle>
         </DialogHeader>
 
@@ -808,7 +798,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
           </div>
         </div>
 
-        <div className="flex flex-col gap-2 border-t border-border bg-background p-4">
+        <div className="flex flex-col gap-2 border-t border-border bg-card p-4">
           {replyTo && (
             <div className="flex w-max items-center justify-between rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold">
               <span>{t("community.replyingTo", { name: replyTo.name })}</span>

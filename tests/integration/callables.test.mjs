@@ -1,6 +1,6 @@
 // Integration tests for the critical callables (canvas: Environments & CI/CD, 5. Testing Gate):
 // registerForEvent (joinEvent), cancelRegistration (leaveEvent), checkInTicket, claimUsername,
-// submitScore (submitGameScore) and createPost, plus the roster, suspension and admin invariants.
+// and createPost, plus the roster, suspension and admin invariants.
 // Expectations come from the spec, not from the current implementation.
 import { test, describe, before } from "node:test";
 import assert from "node:assert/strict";
@@ -229,7 +229,7 @@ describe("initAccount", () => {
     assert.equal(profile.gameScores.snake, 99);
     const account = (await db.doc(`users/${u}/private/account`).get()).data();
     assert.equal(account.role, "Student");
-    assert.equal(account.dailyAiTokens, 20);
+    assert.equal(account.notificationPrefs?.eventReminders, true);
     assert.equal(account.email, `${u}@test.super.dev`);
   });
 
@@ -291,135 +291,12 @@ describe("claimUsername", () => {
 });
 
 // ---------------------------------------------------------------------------------------
-describe("submitScore (submitGameScore)", () => {
-  // Starts a session and pretends the game has been running for `seconds` (server-side clock).
-  async function play(uid, token, gameId, seconds) {
-    const { data, error } = await call("startGame", { gameId }, { token });
-    assert.ok(data, JSON.stringify(error));
-    await db.doc(`gameSessions/${uid}_${gameId}`).update({ startTime: Timestamp.fromMillis(Date.now() - seconds * 1000) });
-    return data.sessionToken;
-  }
-  const submit = (token, gameId, score, jwt) => call("submitGameScore", { gameId, score, jwt }, { token });
-
-  test("a session token can be used once; the personal best is stored server-side", async () => {
-    const u = id("g");
-    const token = await createTestUser(u);
-    const jwt = await play(u, token, "snake", 60);
-    const first = await submit(token, "snake", 420, jwt);
-    assert.ok(first.data, JSON.stringify(first.error));
-    assert.equal(first.data.tokensEarned, undefined, "games never grant AI Sparks");
-    const replay = await submit(token, "snake", 9000, jwt);
-    assert.equal(replay.error?.status, "PERMISSION_DENIED");
-    assert.equal((await db.doc(`users/${u}`).get()).data().gameScores.snake, 420);
-    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().dailyAiTokens, 20);
-  });
-
-  test("replaying one token in parallel still counts only once", async () => {
-    const u = id("g");
-    const token = await createTestUser(u);
-    const jwt = await play(u, token, "snake", 60);
-    const results = await Promise.all([100, 200, 300].map((score) => submit(token, "snake", score, jwt)));
-    assert.equal(results.filter((r) => r.data).length, 1, JSON.stringify(results));
-  });
-
-  test("another student's session token is rejected", async () => {
-    const [a, b] = [id("g"), id("g")];
-    const [ta, tb] = await Promise.all([a, b].map((u) => createTestUser(u)));
-    const jwt = await play(a, ta, "snake", 60);
-    assert.equal((await submit(tb, "snake", 50, jwt)).error?.status, "PERMISSION_DENIED");
-  });
-
-  test("starting a new game voids the previous token (one open session per game)", async () => {
-    const u = id("g");
-    const token = await createTestUser(u);
-    const old = await play(u, token, "snake", 60);
-    await play(u, token, "snake", 60);
-    assert.equal((await submit(token, "snake", 100, old)).error?.status, "PERMISSION_DENIED");
-  });
-
-  test("Reflex Tester is a time: the lowest average is the best, and the leaderboard runs fastest first", async () => {
-    const [a, b] = [id("g"), id("g")];
-    const [ta, tb] = await Promise.all([a, b].map((u) => createTestUser(u)));
-    assert.ok((await submit(ta, "reflextester", 300, await play(a, ta, "reflextester", 15))).data);
-    // A slower run keeps the best; a faster one replaces it.
-    assert.equal((await submit(ta, "reflextester", 340, await play(a, ta, "reflextester", 15))).data?.best, 300);
-    assert.equal((await submit(ta, "reflextester", 260, await play(a, ta, "reflextester", 15))).data?.best, 260);
-    assert.ok((await submit(tb, "reflextester", 410, await play(b, tb, "reflextester", 15))).data);
-    const top = (await db.doc("leaderboardCache/reflextester").get()).data().topPlayers.filter((p) => p.userId === a || p.userId === b);
-    assert.deepEqual(top.map((p) => [p.userId, p.score]), [[a, 260], [b, 410]]);
-  });
-
-  test("weekly board: every run counts for the week, last week's board starts over", async () => {
-    const u = id("g");
-    const token = await createTestUser(u);
-    const weekRef = db.doc("leaderboardCache/snake_week");
-    // A stale board from an earlier week is replaced, not added to.
-    await weekRef.set({ gameId: "snake", week: "2000-01-03", topPlayers: [{ userId: "old", username: "old", avatarUrl: "", score: 99999 }] });
-
-    // All-time best 500; then a weaker 300 run still gives a week best of 500 (and 300 alone would count).
-    const first = await submit(token, "snake", 500, await play(u, token, "snake", 60));
-    assert.deepEqual([first.data?.best, first.data?.weekBest], [500, 500], JSON.stringify(first.error));
-    const weaker = await submit(token, "snake", 300, await play(u, token, "snake", 60));
-    assert.deepEqual([weaker.data?.best, weaker.data?.weekBest], [500, 500]);
-
-    const week = (await weekRef.get()).data();
-    assert.notEqual(week.week, "2000-01-03");
-    assert.deepEqual(week.topPlayers.map((p) => p.userId), [u]);
-
-    // Starting a new week (simulated by an old week key): the next run is this week's best even
-    // though it doesn't beat the all-time best.
-    await weekRef.update({ week: "2000-01-03" });
-    const nextWeek = await submit(token, "snake", 300, await play(u, token, "snake", 60));
-    assert.deepEqual([nextWeek.data?.best, nextWeek.data?.weekBest], [500, 300]);
-  });
-
-  test("implausible scores are rejected by the per-game table", async () => {
-    const u = id("g");
-    const token = await createTestUser(u);
-    // Canvas example: 50,000 in Grid 2048 after 4 seconds fails maxScorePerSecond.
-    assert.equal((await submit(token, "grid2048", 50000, await play(u, token, "grid2048", 4))).error?.status, "PERMISSION_DENIED");
-    // An average reaction under 100 ms is a false start or a spoof.
-    assert.equal((await submit(token, "reflextester", 50, await play(u, token, "reflextester", 15))).error?.status, "PERMISSION_DENIED");
-    // Brain Match cannot be finished in under 5 seconds.
-    assert.equal((await submit(token, "brainmatch", 2900, await play(u, token, "brainmatch", 2))).error?.status, "PERMISSION_DENIED");
-    // A realistic score passes.
-    // Five rounds with 2-5 s waits can't be done in under 10 seconds.
-    assert.equal((await submit(token, "reflextester", 250, await play(u, token, "reflextester", 5))).error?.status, "PERMISSION_DENIED");
-    assert.ok((await submit(token, "reflextester", 250, await play(u, token, "reflextester", 15))).data);
-    const best = (await db.doc(`users/${u}`).get()).data().gameScores;
-    assert.deepEqual(best, { reflextester: 250 });
-  });
-
-  test("tokens older than 30 minutes are rejected", async () => {
-    const u = id("g");
-    const token = await createTestUser(u);
-    const jwt = await play(u, token, "grid2048", 31 * 60);
-    assert.equal((await submit(token, "grid2048", 2000, jwt)).error?.status, "PERMISSION_DENIED");
-  });
-
-  test("unknown games are refused, so no stray leaderboards appear", async () => {
-    const token = await createTestUser(id("g"));
-    assert.equal((await call("startGame", { gameId: "madeup" }, { token })).error?.status, "INVALID_ARGUMENT");
-    assert.equal((await db.doc("leaderboardCache/madeup").get()).exists, false);
-  });
-
-  test("a worse game never lowers the leaderboard entry, which shows the username", async () => {
-    const u = id("g");
-    const token = await createTestUser(u, { profile: { username: `${u}_handle`, avatarUrl: "https://x/a.png" } });
-    assert.ok((await submit(token, "pixelsprint", 800, await play(u, token, "pixelsprint", 60))).data);
-    assert.ok((await submit(token, "pixelsprint", 300, await play(u, token, "pixelsprint", 60))).data);
-    const entry = (await db.doc("leaderboardCache/pixelsprint").get()).data().topPlayers.find((p) => p.userId === u);
-    assert.deepEqual(entry, { userId: u, username: `${u}_handle`, avatarUrl: "https://x/a.png", score: 800 });
-  });
-});
-
-// ---------------------------------------------------------------------------------------
 describe("createPost", () => {
   test("when the safety classifier is unavailable the post is held for review (fail closed)", async () => {
     // The emulator has no Vertex AI access, so moderateText() fails like a provider outage.
     const u = id("p");
     const token = await createTestUser(u);
-    const res = await call("createPost", { postType: "SUgram", content: "Anyone preparing for the IELTS?" }, { token });
+    const res = await call("createPost", { postType: "Moment", content: "Anyone preparing for the IELTS?" }, { token });
     assert.ok(res.data, JSON.stringify(res.error));
     const post = (await db.doc(`posts/${res.data.postId}`).get()).data();
     assert.equal(post.isQuarantined, true);
@@ -430,14 +307,14 @@ describe("createPost", () => {
   test("phone numbers and chat invite links are rejected", async () => {
     const token = await createTestUser(id("p"));
     for (const content of ["text me +998 90 123 45 67", "join t.me/+AbCdEfGh", "https://chat.whatsapp.com/xyz"]) {
-      const res = await call("createPost", { postType: "SUgram", content }, { token });
+      const res = await call("createPost", { postType: "Moment", content }, { token });
       assert.equal(res.error?.status, "INVALID_ARGUMENT", content);
     }
   });
 
   test("blocklisted words from /config/moderation are rejected", async () => {
     const token = await createTestUser(id("p"));
-    const res = await call("createPost", { postType: "SUgram", content: "this has ForbiddenWord inside" }, { token });
+    const res = await call("createPost", { postType: "Moment", content: "this has ForbiddenWord inside" }, { token });
     assert.equal(res.error?.status, "INVALID_ARGUMENT");
   });
 
@@ -451,7 +328,7 @@ describe("createPost", () => {
       "Son of a B1tch!",           // phrase entry + digit swap
     ]) {
       const token = await createTestUser(id("p")); // fresh student: createPost allows 5 per hour
-      const res = await call("createPost", { postType: "SUgram", content }, { token });
+      const res = await call("createPost", { postType: "Moment", content }, { token });
       assert.equal(res.error?.status, "INVALID_ARGUMENT", `should block: ${content}`);
     }
   });
@@ -463,7 +340,7 @@ describe("createPost", () => {
       "Застрахуй машину перед поездкой",         // contains "хуй" mid-word, not at a word start
     ]) {
       const token = await createTestUser(id("p"));
-      const res = await call("createPost", { postType: "SUgram", content }, { token });
+      const res = await call("createPost", { postType: "Moment", content }, { token });
       assert.ok(res.data, `should allow: ${content} (${JSON.stringify(res.error)})`);
     }
   });
@@ -473,48 +350,14 @@ describe("createPost", () => {
     await createTestUser(leader);
     const projectId = await makeProject(leader);
     const token = await createTestUser(id("p"));
-    const res = await call("createPost", { postType: "SUgram", content: "hello", asProjectId: projectId }, { token });
+    const res = await call("createPost", { postType: "Moment", content: "hello", asProjectId: projectId }, { token });
     assert.equal(res.error?.status, "PERMISSION_DENIED");
   });
 
   test("suspended students are rejected even before their token refreshes", async () => {
     const token = await createTestUser(id("p"), { profile: { isSuspended: true } });
-    const res = await call("createPost", { postType: "SUgram", content: "hello" }, { token });
+    const res = await call("createPost", { postType: "Moment", content: "hello" }, { token });
     assert.equal(res.error?.status, "PERMISSION_DENIED");
-  });
-});
-
-// ---------------------------------------------------------------------------------------
-describe("MindSpark (without the AI)", () => {
-  // Vertex AI is disabled in the emulator, which behaves like a provider outage.
-  test("if the AI cannot answer, the Spark is refunded and nothing is saved", async () => {
-    const u = id("m");
-    const token = await createTestUser(u, { account: { dailyAiTokens: 5, lastTokenReset: Timestamp.now() } });
-    const res = await call("sendMindsparkMessage", { persona: "major", text: "Is computer science right for me?" }, { token });
-    assert.equal(res.error?.status, "UNAVAILABLE", JSON.stringify(res));
-    const account = (await db.doc(`users/${u}/private/account`).get()).data();
-    assert.equal(account.dailyAiTokens, 5, "the Spark comes back");
-    assert.equal(account.aiCallsToday, 1, "the call still counts toward the daily cap");
-    const sessions = await db.collection("mindspark_sessions").where("userId", "==", u).get();
-    assert.equal(sessions.size, 0, "no session or unchecked message is stored");
-  });
-
-  test("with no Sparks left the message is refused before any AI call", async () => {
-    const u = id("m");
-    const token = await createTestUser(u, { account: { dailyAiTokens: 0, lastTokenReset: Timestamp.now() } });
-    const res = await call("sendMindsparkMessage", { persona: "uni", text: "Compare MIT and Stanford" }, { token });
-    assert.equal(res.error?.status, "RESOURCE_EXHAUSTED");
-    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().aiCallsToday, undefined);
-  });
-
-  test("Sparks reset on a new day (Asia/Tashkent)", async () => {
-    const u = id("m");
-    const yesterday = Timestamp.fromMillis(Date.now() - 36 * HOUR);
-    const token = await createTestUser(u, { account: { dailyAiTokens: 0, lastTokenReset: yesterday } });
-    const res = await call("sendMindsparkMessage", { persona: "activity", text: "Find me a robotics club" }, { token });
-    // The AI is unavailable here, so the reply fails, but the budget was reset (20) and refunded.
-    assert.equal(res.error?.status, "UNAVAILABLE");
-    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().dailyAiTokens, 20);
   });
 });
 
@@ -655,7 +498,7 @@ describe("admin callables", () => {
     assert.deepEqual(res.data.soleLedProjects.map((p) => p.id), [ledProject]);
 
     // The suspended student's next write is refused.
-    const blocked = await call("createPost", { postType: "SUgram", content: "hi" }, { token: badToken });
+    const blocked = await call("createPost", { postType: "Moment", content: "hi" }, { token: badToken });
     assert.equal(blocked.error?.status, "PERMISSION_DENIED");
   });
 });
@@ -747,16 +590,6 @@ describe("rate limiting (Security: Platform-Wide Rate Limiting)", () => {
 
     const limits = (await db.doc(`users/${s}/private/rateLimits`).get()).data();
     assert.equal(limits.eventRegistration.count, 3);
-  });
-
-  test("actions have separate buckets: games do not use up event registrations", async () => {
-    const leader = id("leader");
-    await createTestUser(leader);
-    const eventId = await makeEvent(await makeProject(leader));
-    const token = await createTestUser(id("s"));
-    for (let i = 0; i < 5; i++) await call("startGame", { gameId: "snake" }, { token });
-    const res = await call("joinEvent", { eventId }, { token });
-    assert.ok(res.data, JSON.stringify(res.error));
   });
 
   test("a window that has passed resets on the next request", async () => {
@@ -901,7 +734,7 @@ describe("account deletion (Flow: Account Deletion & Data Retention)", () => {
     assert.equal(event.waitlistCount, 0);
 
     // While pending, other writes are refused but restoring works.
-    assert.equal((await call("createPost", { postType: "SUgram", content: "hi" }, { token })).error?.status, "PERMISSION_DENIED");
+    assert.equal((await call("createPost", { postType: "Moment", content: "hi" }, { token })).error?.status, "PERMISSION_DENIED");
     assert.ok((await call("restoreAccount", {}, { token })).data);
     assert.equal((await db.doc(`users/${u}`).get()).data().isPendingDeletion, false);
     assert.equal((await db.doc(`users/${u}/private/account`).get()).data().deletionScheduledFor, undefined);
@@ -954,7 +787,6 @@ describe("account deletion (Flow: Account Deletion & Data Retention)", () => {
     await db.doc(`mindspark_sessions/s_${u}/messages/m1`).set({ sender: "User", text: "hello" });
     await db.doc(`mindspark_reports/r_${u}`).set({ userId: u, theVerdict: "CS" });
     await db.doc(`safetyAlerts/a_${u}`).set({ uid: u, messageText: "x", status: "Open" });
-    await db.doc("leaderboardCache/snake").set({ gameId: "snake", topPlayers: [{ userId: u, username: u, score: 500 }] });
     await db.doc(`users/${u}/private/rateLimits`).set({ createPost: { count: 1, windowStart: Timestamp.now() } });
     await db.doc(`users/${u}/private/account`).update({ deletionScheduledFor: Timestamp.fromMillis(Date.now() - 1000), deletePostsFlag: false });
     await db.doc(`users/${u}`).update({ isPendingDeletion: true });
@@ -988,7 +820,6 @@ describe("account deletion (Flow: Account Deletion & Data Retention)", () => {
       `mindspark_reports/r_${u}`, `safetyAlerts/a_${u}`]) {
       assert.equal((await db.doc(path).get()).exists, false, `${path} is deleted`);
     }
-    assert.deepEqual((await db.doc("leaderboardCache/snake").get()).data().topPlayers, []);
 
     // Posts and comments stay (the box was not ticked) but show "Deleted user".
     const post = (await db.doc(`posts/p_${u}`).get()).data();
@@ -1064,7 +895,7 @@ describe("event reports (after the event, by the host's Leaders)", () => {
     assert.ok((await notificationsOf(leader, "EventReportDue")).some((n) => n.linkUrl === `/events/${eventId}/report`));
   });
 
-  test("a Leader saves it after the event: shown on the event, photos posted to SUgram, editable later", async () => {
+  test("a Leader saves it after the event: shown on the event, photos posted to Community, editable later", async () => {
     const leader = id("leader");
     const token = await createTestUser(leader);
     const projectId = await makeProject(leader);
@@ -1193,7 +1024,7 @@ describe("@mentions (Flow: @Mentions Resolution & Notifications)", () => {
   test("more than 5 mentions in a post is refused", async () => {
     const token = await createTestUser(id("s"));
     const content = "@aaa @bbb @ccc @ddd @eee @fff hello";
-    assert.equal((await call("createPost", { postType: "SUgram", content }, { token })).error?.status, "INVALID_ARGUMENT");
+    assert.equal((await call("createPost", { postType: "Moment", content }, { token })).error?.status, "INVALID_ARGUMENT");
   });
 
   test("held content mentions nobody until approved; then only active users with mentions on", async () => {
@@ -1207,7 +1038,7 @@ describe("@mentions (Flow: @Mentions Resolution & Notifications)", () => {
 
     // The emulator has no classifier, so the post is held for review (fail closed).
     const content = `Thanks @${fan}, @${quiet}. and @${gone} and @nobody_here and me @${author}`;
-    const res = await call("createPost", { postType: "SUgram", content }, { token: authorToken });
+    const res = await call("createPost", { postType: "Moment", content }, { token: authorToken });
     assert.equal(res.data?.quarantined, true, JSON.stringify(res));
     assert.equal((await notificationsOf(fan, "Mention")).length, 0, "nothing is sent for held content");
 
@@ -1620,94 +1451,6 @@ describe("Collab closing and expiry (Collab Applicants - Review & Expiry)", () =
   });
 });
 
-describe("WordSprint (Anti-Cheat Engine, 3: answers never leave the server)", () => {
-  test("Daily Word: the word stays secret until the end, solving scores once and starts a streak, no replay", async () => {
-    const u = id("w");
-    const token = await createTestUser(u, { profile: { username: `${u}_h` } });
-    const start = await call("startGame", { gameId: "wordsprint", mode: "daily" }, { token });
-    assert.ok(start.data?.sessionToken, JSON.stringify(start));
-    assert.equal(JSON.stringify(start.data).includes('"word"'), false, "no answer in the response");
-    // A known word, so the feedback below is predictable (the real daily word is from the shuffled list).
-    const word = "about";
-    await db.doc(`gameSessions/${u}_wordsprint-daily`).update({ word });
-
-    // Made-up words are refused without using up a try.
-    assert.equal((await call("submitGuess", { mode: "daily", jwt: start.data.sessionToken, guess: "aeiou" }, { token })).error?.status, "INVALID_ARGUMENT");
-
-    const first = await call("submitGuess", { mode: "daily", jwt: start.data.sessionToken, guess: "dizzy" }, { token });
-    assert.equal(first.data.guesses.length, 1);
-    assert.deepEqual(first.data.guesses[0].feedback, ["absent", "absent", "absent", "absent", "absent"]);
-    assert.equal(first.data.finished, false);
-    assert.equal(first.data.word, undefined, "no answer while the game is on");
-
-    const solved = await call("submitGuess", { mode: "daily", jwt: start.data.sessionToken, guess: word }, { token });
-    assert.equal(solved.data.solved, true);
-    assert.ok(solved.data.score >= 4100 && solved.data.score <= 5000, `2 guesses: ${solved.data.score}`);
-    assert.equal(solved.data.word, word, "revealed once the day's attempt is over");
-    assert.equal(solved.data.stats.streak, 1);
-    const profile = (await db.doc(`users/${u}`).get()).data();
-    assert.equal(profile.gameScores.wordsprint, solved.data.score);
-    assert.deepEqual({ played: profile.wordSprint.played, wins: profile.wordSprint.wins, streak: profile.wordSprint.streak }, { played: 1, wins: 1, streak: 1 });
-    assert.ok((await db.doc("leaderboardCache/wordsprint").get()).data().topPlayers.some((p) => p.userId === u));
-
-    const again = await call("startGame", { gameId: "wordsprint", mode: "daily" }, { token });
-    assert.equal(again.data.finished, true);
-    assert.equal(again.data.sessionToken, null, "one Daily Word a day");
-    assert.equal((await call("submitGameScore", { gameId: "wordsprint", score: 9999, jwt: "x" }, { token })).error?.status, "INVALID_ARGUMENT");
-  });
-
-  test("per-letter feedback handles repeated letters; practice reveals its word only at the end", async () => {
-    const u = id("w");
-    const token = await createTestUser(u);
-    const start = await call("startGame", { gameId: "wordsprint", mode: "practice" }, { token });
-    await db.doc(`gameSessions/${u}_wordsprint-practice`).update({ word: "apple" });
-    const jwt = start.data.sessionToken;
-
-    // "papal" against "apple": the middle p is in place, the first p and one a are elsewhere, the
-    // second a has no match left, and l is elsewhere.
-    const res = await call("submitGuess", { mode: "practice", jwt, guess: "papal" }, { token });
-    assert.deepEqual(res.data.guesses[0].feedback, ["present", "present", "correct", "absent", "present"]);
-    assert.equal((await call("submitGuess", { mode: "practice", jwt, guess: "toolong" }, { token })).error?.status, "INVALID_ARGUMENT");
-
-    let last;
-    for (const guess of ["crane", "moist", "lucky", "ghost", "vivid"]) {
-      last = await call("submitGuess", { mode: "practice", jwt, guess }, { token });
-    }
-    assert.equal(last.data.finished, true);
-    assert.equal(last.data.solved, false);
-    assert.equal(last.data.word, "apple");
-    assert.equal(last.data.score, 0, "practice is unscored");
-    assert.equal((await call("submitGuess", { mode: "practice", jwt, guess: "apple" }, { token })).error?.status, "PERMISSION_DENIED");
-  });
-
-  test("Daily Word streak: grows on consecutive days, resets after a miss", async () => {
-    const u = id("w");
-    const token = await createTestUser(u, { profile: { username: `${u}_s` } });
-    const today = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
-    const yesterday = new Date(Date.now() + 5 * 3600e3 - 86400e3).toISOString().slice(0, 10);
-    await db.doc(`users/${u}`).update({ wordSprint: { played: 4, wins: 4, streak: 4, maxStreak: 6, lastDay: yesterday, lastWinDay: yesterday } });
-
-    const start = await call("startGame", { gameId: "wordsprint", mode: "daily" }, { token });
-    await db.doc(`gameSessions/${u}_wordsprint-daily`).update({ word: "about" });
-    const won = await call("submitGuess", { mode: "daily", jwt: start.data.sessionToken, guess: "about" }, { token });
-    assert.deepEqual(won.data.stats, { played: 5, wins: 5, streak: 5, maxStreak: 6, lastDay: today, lastWinDay: today });
-
-    // A missed day: six wrong guesses end the streak but keep the best.
-    await db.doc(`gameSessions/${u}_wordsprint-daily`).delete();
-    const again = await call("startGame", { gameId: "wordsprint", mode: "daily" }, { token });
-    await db.doc(`gameSessions/${u}_wordsprint-daily`).update({ word: "about" });
-    let last;
-    for (const guess of ["crane", "moist", "lucky", "ghost", "vivid", "dizzy"]) {
-      last = await call("submitGuess", { mode: "daily", jwt: again.data.sessionToken, guess }, { token });
-    }
-    assert.equal(last.data.solved, false);
-    assert.equal(last.data.word, "about");
-    assert.equal(last.data.stats.streak, 0);
-    assert.equal(last.data.stats.maxStreak, 6);
-    assert.equal(last.data.stats.played, 6);
-  });
-});
-
 describe("follow graph (Architecture: Follow Graph & Social Relations)", () => {
   test("users and projects: prefixed docs, counters, toggle back off", async () => {
     const [me, them] = [id("f"), id("f")];
@@ -1774,22 +1517,6 @@ describe("follow graph (Architecture: Follow Graph & Social Relations)", () => {
     assert.equal((await db.doc(`users/${them}`).get()).data().followersCount, 1);
   });
 
-  test("a suspended student leaves the leaderboards and comes back on unsuspend", async () => {
-    const me = id("player");
-    await createTestUser(me);
-    await db.doc(`users/${me}`).set({ username: "player_one", gameScores: { "pixel-sprint": 420 } }, { merge: true });
-    const board = db.doc("leaderboardCache/pixel-sprint");
-    await board.set({ gameId: "pixel-sprint", topPlayers: [{ userId: me, username: "player_one", avatarUrl: "", score: 420 }] });
-    const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
-
-    assert.ok((await call("suspendUser", { uid: me, reason: "Spam" }, { token: admin })).data);
-    assert.equal((await board.get()).data().topPlayers.some((p) => p.userId === me), false);
-    assert.equal((await db.doc(`users/${me}`).get()).data().gameScores["pixel-sprint"], 420);
-
-    assert.ok((await call("unsuspendUser", { uid: me }, { token: admin })).data);
-    const entry = (await board.get()).data().topPlayers.find((p) => p.userId === me);
-    assert.equal(entry?.score, 420);
-  });
 });
 
 describe("trending score (Pagination & Feed Performance, 4)", () => {
@@ -1904,106 +1631,6 @@ describe("Terms & Privacy (System Settings > Legal)", () => {
   });
 });
 
-describe("SUgram: topics, threads and topic chat", () => {
-  test("a student's topic request waits for an admin; approving it opens it and notifies the student", async () => {
-    const student = id("s");
-    const token = await createTestUser(student);
-    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
-    const name = `Chess ${id("t")}`;
-    const res = await call("requestTopic", { name, description: "Openings and puzzles" }, { token });
-    assert.ok(res.data, JSON.stringify(res.error));
-    const ref = db.doc(`topics/${res.data.topicId}`);
-    assert.equal((await ref.get()).data().approvalStatus, "Pending");
-
-    // Not open yet: no threads, no chat; and the same name can't be asked for twice.
-    assert.equal((await call("createPost", { postType: "SUgram", topicId: res.data.topicId, title: "First!" }, { token })).error?.status, "FAILED_PRECONDITION");
-    assert.equal((await call("sendTopicMessage", { topicId: res.data.topicId, text: "hi" }, { token })).error?.status, "FAILED_PRECONDITION");
-    assert.equal((await call("requestTopic", { name: name.toUpperCase() }, { token })).error?.status, "ALREADY_EXISTS");
-    // Topics are approved or rejected, never sent back for changes.
-    assert.equal((await call("adminDecideSubmission", { kind: "topic", id: res.data.topicId, decision: "requestChanges", note: "x" }, { token: adminToken })).error?.status, "INVALID_ARGUMENT");
-
-    assert.ok((await call("adminDecideSubmission", { kind: "topic", id: res.data.topicId, decision: "approve" }, { token: adminToken })).data);
-    assert.equal((await ref.get()).data().approvalStatus, "Approved");
-    const notes = await db.collection("notifications").where("receiverId", "==", student).where("type", "==", "TopicApproved").get();
-    assert.equal(notes.size, 1);
-    assert.equal(notes.docs[0].data().linkUrl, `/sugram/${res.data.topicId}`);
-    assert.ok((await call("createPost", { postType: "SUgram", topicId: res.data.topicId, title: "Best opening?" }, { token })).data);
-  });
-
-  test("only admins create and archive topics; an archived topic takes no threads or chat", async () => {
-    const token = await createTestUser(id("s"));
-    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
-    assert.equal((await call("adminCreateTopic", { name: "Nope" }, { token })).error?.status, "PERMISSION_DENIED");
-    const res = await call("adminCreateTopic", { name: `Debate ${id("t")}`, description: "Motions and practice" }, { token: adminToken });
-    assert.ok(res.data, JSON.stringify(res.error));
-    const topicId = res.data.topicId;
-    assert.equal((await db.doc(`topics/${topicId}`).get()).data().approvalStatus, "Approved");
-    assert.ok((await call("sendTopicMessage", { topicId, text: "Hello everyone" }, { token })).data);
-
-    assert.ok((await call("adminUpdateTopic", { topicId, archived: true }, { token: adminToken })).data);
-    assert.equal((await call("createPost", { postType: "SUgram", topicId, title: "Still here?" }, { token })).error?.status, "FAILED_PRECONDITION");
-    assert.equal((await call("sendTopicMessage", { topicId, text: "hello?" }, { token })).error?.status, "FAILED_PRECONDITION");
-    assert.equal((await call("adminUpdateTopic", { topicId: "general", archived: true }, { token: adminToken })).error?.status, "FAILED_PRECONDITION");
-  });
-
-  test("a thread without a topic goes to General; a title is enough", async () => {
-    const token = await createTestUser(id("s"));
-    const res = await call("createPost", { postType: "SUgram", title: "Which laptop for CS?" }, { token });
-    assert.ok(res.data, JSON.stringify(res.error));
-    const post = (await db.doc(`posts/${res.data.postId}`).get()).data();
-    assert.equal(post.topicId, "general");
-    assert.equal(post.title, "Which laptop for CS?");
-    assert.equal(post.content, "");
-    assert.equal((await call("createPost", { postType: "SUgram", title: "", content: "" }, { token })).error?.status, "INVALID_ARGUMENT");
-  });
-
-  test("threadCount counts visible threads in the topic", async () => {
-    const topicId = id("topic");
-    await db.doc(`topics/${topicId}`).set({ name: topicId, approvalStatus: "Approved", archived: false, threadCount: 0 });
-    const thread = (n, fields = {}) => db.doc(`posts/${topicId}_${n}`).set({
-      postType: "SUgram", topicId, authorId: "x", title: "t", content: "", isDeleted: false, isQuarantined: false, ...fields,
-    });
-    await thread(1);
-    await thread(2);
-    await thread(3, { isQuarantined: true });
-    const count = async () => (await db.doc(`topics/${topicId}`).get()).data().threadCount;
-    await eventually(async () => (await count()) === 2, { timeoutMs: 30000 });
-    await db.doc(`posts/${topicId}_1`).update({ isDeleted: true });
-    await eventually(async () => (await count()) === 1, { timeoutMs: 30000 });
-    await db.doc(`posts/${topicId}_3`).update({ isQuarantined: false }); // approved after review
-    await eventually(async () => (await count()) === 2, { timeoutMs: 30000 });
-  });
-
-  test("chat messages are reported once per student and removed by admins", async () => {
-    const author = id("a");
-    const authorToken = await createTestUser(author);
-    const reporterToken = await createTestUser(id("s"));
-    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
-    const topicId = id("topic");
-    await db.doc(`topics/${topicId}`).set({ name: topicId, approvalStatus: "Approved", archived: false, threadCount: 0 });
-
-    assert.equal((await call("sendTopicMessage", { topicId, text: "this has ForbiddenWord inside" }, { token: authorToken })).error?.status, "INVALID_ARGUMENT");
-    const sent = await call("sendTopicMessage", { topicId, text: "Anyone up for practice tonight?" }, { token: authorToken });
-    assert.ok(sent.data, JSON.stringify(sent.error));
-    const messageRef = db.doc(`topics/${topicId}/chat/${sent.data.messageId}`);
-    const message = (await messageRef.get()).data();
-    assert.equal(message.authorId, author);
-    assert.equal(message.isDeleted, false);
-    assert.ok(message.expireAt.toMillis() > Date.now() + 80 * 24 * HOUR, "kept about 90 days");
-
-    const report = { targetType: "Message", topicId, messageId: sent.data.messageId, reason: "rude" };
-    assert.equal((await call("reportContent", report, { token: authorToken })).error?.status, "FAILED_PRECONDITION");
-    assert.ok((await call("reportContent", report, { token: reporterToken })).data);
-    assert.equal((await call("reportContent", report, { token: reporterToken })).error?.status, "ALREADY_EXISTS");
-    await eventually(async () => (await messageRef.get()).data().flagCount === 1, { timeoutMs: 30000 });
-
-    assert.ok((await call("adminModerateContent", { topicId, messageId: sent.data.messageId, action: "delete" }, { token: adminToken })).data);
-    assert.equal((await messageRef.get()).data().isDeleted, true);
-    const reports = await db.collection("reports").where("targetType", "==", "Message").where("targetId", "==", sent.data.messageId).get();
-    assert.ok(reports.docs.every((r) => r.data().status === "ActionTaken"));
-  });
-});
-
 describe("votes (posts: upvotes, downvotes and score)", () => {
   test("changing and taking back a vote keeps upvotes, downvotes and score right", async () => {
     const postId = id("post");
@@ -2022,7 +1649,7 @@ describe("votes (posts: upvotes, downvotes and score)", () => {
 
   test("new posts start with a score of 0", async () => {
     const token = await createTestUser(id("s"));
-    const res = await call("createPost", { postType: "SUgram", title: "Scored?" }, { token });
+    const res = await call("createPost", { postType: "Moment", content: "Scored?" }, { token });
     assert.ok(res.data, JSON.stringify(res.error));
     assert.equal((await db.doc(`posts/${res.data.postId}`).get()).data().score, 0);
   });
@@ -2088,101 +1715,6 @@ describe("where a student lives (updateProfile: country and city)", () => {
     assert.equal((await call("updateProfile", { ...profile, country: "Uzbekistan" }, { token })).error?.status, "INVALID_ARGUMENT");
     assert.equal((await call("updateProfile", { ...profile, country: "", city: "Tashkent" }, { token })).error?.status, "INVALID_ARGUMENT");
   });
-});
-
-describe("SUgram: best answers, own replies and posts, following topics", () => {
-  const thread = async (token, extra = {}) => {
-    const res = await call("createPost", { postType: "SUgram", title: "Which IELTS book?", ...extra }, { token });
-    assert.ok(res.data, JSON.stringify(res.error));
-    return res.data.postId;
-  };
-  const reply = async (token, postId, content = "Cambridge 18") => {
-    const res = await call("createComment", { postId, content }, { token });
-    assert.ok(res.data, JSON.stringify(res.error));
-    return res.data.commentId;
-  };
-
-  test("new threads start unanswered and searchable by the start of any title word", async () => {
-    const postId = await thread(await createTestUser(id("s")), { title: "Best SAT prep books" });
-    const post = (await db.doc(`posts/${postId}`).get()).data();
-    assert.equal(post.bestAnswerId, null);
-    for (const w of ["best", "sat", "prep", "books", "pr", "boo"]) assert.ok(post.searchTerms.includes(w), w);
-  });
-
-  test("the asker marks someone else's reply as the best answer; its author is told once", () => withCleanClassifier(async () => {
-    const [asker, helper, other] = [id("s"), id("s"), id("s")];
-    const [ta, th, to] = await Promise.all([createTestUser(asker, { profile: { username: `${asker}_u` } }), createTestUser(helper), createTestUser(other)]);
-    const postId = await thread(ta);
-    const good = await reply(th, postId);
-    const mine = await reply(ta, postId, "Thanks!");
-
-    assert.equal((await call("setBestAnswer", { postId, commentId: good }, { token: to })).error?.status, "PERMISSION_DENIED", "only the asker");
-    assert.equal((await call("setBestAnswer", { postId, commentId: mine }, { token: ta })).error?.status, "FAILED_PRECONDITION", "not your own reply");
-    assert.ok((await call("setBestAnswer", { postId, commentId: good }, { token: ta })).data);
-    assert.equal((await db.doc(`posts/${postId}`).get()).data().bestAnswerId, good);
-    assert.ok((await call("setBestAnswer", { postId, commentId: good }, { token: ta })).data, "picking it again is fine");
-    const notes = await db.collection("notifications").where("receiverId", "==", helper).where("type", "==", "BestAnswer").get();
-    assert.equal(notes.size, 1);
-    assert.equal(notes.docs[0].data().messageKey, "bestAnswer");
-
-    assert.ok((await call("setBestAnswer", { postId, commentId: null }, { token: ta })).data);
-    assert.equal((await db.doc(`posts/${postId}`).get()).data().bestAnswerId, null);
-  }));
-
-  test("replies: only their author edits or deletes them; deleting the best answer unanswers the thread", () => withCleanClassifier(async () => {
-    const [ta, th] = await Promise.all([createTestUser(id("s")), createTestUser(id("s"))]);
-    const postId = await thread(ta);
-    const commentId = await reply(th, postId);
-    assert.ok((await call("setBestAnswer", { postId, commentId }, { token: ta })).data);
-
-    assert.equal((await call("editComment", { postId, commentId, content: "hijacked" }, { token: ta })).error?.status, "PERMISSION_DENIED");
-    assert.ok((await call("editComment", { postId, commentId, content: "Cambridge 18 and 19" }, { token: th })).data);
-    const edited = (await db.doc(`posts/${postId}/comments/${commentId}`).get()).data();
-    assert.equal(edited.content, "Cambridge 18 and 19");
-    assert.ok(edited.editedAt);
-
-    assert.equal((await call("deleteComment", { postId, commentId }, { token: ta })).error?.status, "PERMISSION_DENIED");
-    assert.ok((await call("deleteComment", { postId, commentId }, { token: th })).data);
-    assert.equal((await db.doc(`posts/${postId}/comments/${commentId}`).get()).data().isDeleted, true);
-    assert.equal((await db.doc(`posts/${postId}`).get()).data().bestAnswerId, null);
-    assert.equal((await call("editComment", { postId, commentId, content: "back" }, { token: th })).error?.status, "NOT_FOUND");
-  }));
-
-  test("authors delete their own posts and threads, nobody else's", async () => {
-    const [ta, tb] = await Promise.all([createTestUser(id("s")), createTestUser(id("s"))]);
-    const postId = await thread(ta);
-    assert.equal((await call("deletePost", { postId }, { token: tb })).error?.status, "PERMISSION_DENIED");
-    assert.ok((await call("deletePost", { postId }, { token: ta })).data);
-    assert.equal((await db.doc(`posts/${postId}`).get()).data().isDeleted, true);
-    assert.equal((await call("deletePost", { postId }, { token: ta })).error?.status, "NOT_FOUND");
-  });
-
-  test("following a topic: new threads there are notified to followers, not to their author", () => withCleanClassifier(async () => {
-    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
-    const topic = await call("adminCreateTopic", { name: `Olympiads ${id("t")}` }, { token: adminToken });
-    assert.ok(topic.data, JSON.stringify(topic.error));
-    const topicId = topic.data.topicId;
-    const [fan, author] = [id("s"), id("s")];
-    const [tf, tw] = await Promise.all([createTestUser(fan), createTestUser(author, { profile: { username: `${author}_u` } })]);
-
-    assert.equal((await call("toggleFollow", { targetId: topicId, targetType: "topic" }, { token: tf })).data?.following, true);
-    assert.ok((await db.doc(`topics/${topicId}/followers/${fan}`).get()).exists);
-    assert.equal((await db.doc(`topics/${topicId}`).get()).data().followerCount, 1);
-    assert.equal((await db.doc(`users/${fan}`).get()).data().followingCount || 0, 0, "topics don't count as people or projects followed");
-    assert.equal((await call("toggleFollow", { targetId: topicId, targetType: "topic" }, { token: tw })).data?.following, true);
-
-    const postId = await thread(tw, { topicId, title: "IMO training camp?" });
-    const notes = async (uid) => (await db.collection("notifications").where("receiverId", "==", uid).where("type", "==", "TopicThread").get()).docs.map((d) => d.data());
-    const fanNotes = await notes(fan);
-    assert.equal(fanNotes.length, 1);
-    assert.equal(fanNotes[0].linkUrl, `/sugram/thread/${postId}`);
-    assert.equal((await notes(author)).length, 0);
-
-    assert.equal((await call("toggleFollow", { targetId: topicId, targetType: "topic" }, { token: tf })).data?.following, false);
-    assert.equal((await db.doc(`topics/${topicId}`).get()).data().followerCount, 1);
-    assert.ok((await call("adminUpdateTopic", { topicId, archived: true }, { token: adminToken })).data);
-    assert.equal((await call("toggleFollow", { targetId: topicId, targetType: "topic" }, { token: tf })).error?.status, "FAILED_PRECONDITION", "archived topics can't be followed");
-  }));
 });
 
 // ---------------------------------------------------------------------------------------
@@ -2524,13 +2056,12 @@ describe("event recaps wait for the safety check", () => {
 
 // ---------------------------------------------------------------------------------------
 describe("a confirmed email is needed to write what others see", () => {
-  test("an unconfirmed account can't post, reply, chat or apply; it can still set up its profile", async () => {
+  test("an unconfirmed account can't post, reply or apply; it can still set up its profile", async () => {
     const u = id("unv");
     const token = await createTestUser(u, { emailVerified: false });
     for (const [name, data] of [
-      ["createPost", { postType: "SUgram", title: "Hello" }],
+      ["createPost", { postType: "Moment", content: "Hello" }],
       ["createComment", { postId: "anything", content: "Hi" }],
-      ["sendTopicMessage", { topicId: "general", text: "Hi" }],
       ["joinProject", { projectId: "anything" }],
     ]) {
       const res = await call(name, data, { token });
@@ -2545,7 +2076,7 @@ describe("a confirmed email is needed to write what others see", () => {
     const u = id("unv");
     const token = await createTestUser(u, { emailVerified: false });
     await auth.updateUser(u, { emailVerified: true });
-    const res = await withCleanClassifier(() => call("createPost", { postType: "SUgram", title: "Now I can post" }, { token }));
+    const res = await withCleanClassifier(() => call("createPost", { postType: "Moment", content: "Now I can post" }, { token }));
     assert.ok(res.data, JSON.stringify(res.error));
   });
 });
@@ -2630,7 +2161,7 @@ describe("people: privacy, contacts, blocking and the people finder", () => {
     assert.equal((await rel(ta, b)).blocked, true);
     assert.equal((await call("toggleFollow", { targetType: "user", targetId: a }, { token: tb })).error?.details?.messageKey, "followUnavailable");
     assert.equal((await call("sendContactRequest", { to: a }, { token: tb })).error?.details?.messageKey, "contactUnavailable");
-    const post = await withCleanClassifier(() => call("createPost", { postType: "SUgram", title: `Hi @${a}` }, { token: tb }));
+    const post = await withCleanClassifier(() => call("createPost", { postType: "Moment", content: `Hi @${a}` }, { token: tb }));
     assert.ok(post.data, JSON.stringify(post.error));
     const mentions = await db.collection("notifications").where("receiverId", "==", a).where("type", "==", "Mention").get();
     assert.equal(mentions.size, 0, "a blocked student's mention doesn't notify");
@@ -2674,5 +2205,155 @@ describe("people: privacy, contacts, blocking and the people finder", () => {
     assert.ok(res.data, JSON.stringify(res.error));
     assert.equal((await db.doc(`users/${author}/connections/${applicant}`).get()).data()?.via, "collab");
     assert.ok((await db.doc(`users/${applicant}/connections/${author}`).get()).exists);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("event extras: +1 guests, deadline, who's going, teams", () => {
+  async function students(n) {
+    const uids = Array.from({ length: n }, () => id("st"));
+    const tokens = await Promise.all(uids.map((u) => createTestUser(u)));
+    // Username claims, so captains can invite them by @username.
+    await Promise.all(uids.map((u) => db.doc(`usernames/${u}`).set({ uid: u })));
+    return uids.map((uid, i) => ({ uid, token: tokens[i] }));
+  }
+
+  test("a +1 takes a second spot, needs room for both, and leaving frees both to the waitlist", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: 3, allowGuests: true });
+    const [a, b, c, d] = await students(4);
+
+    const withGuest = await call("joinEvent", { eventId, guest: { name: "Aziz K.", from: "School 84" } }, { token: a.token });
+    assert.equal(withGuest.data?.status, "registered", JSON.stringify(withGuest.error));
+    assert.deepEqual((await attendee(eventId, a.uid)).guest, { name: "Aziz K.", from: "School 84" });
+    assert.equal((await eventDoc(eventId)).registeredCount, 2);
+
+    // One spot left: no room for b's guest, but b can come alone.
+    assert.equal((await call("joinEvent", { eventId, guest: { name: "X" } }, { token: b.token })).error?.details?.messageKey, "guestNoRoom");
+    assert.equal((await call("joinEvent", { eventId }, { token: b.token })).data?.status, "registered");
+    assert.equal((await call("joinEvent", { eventId }, { token: c.token })).data?.status, "waitlisted");
+    assert.equal((await call("joinEvent", { eventId }, { token: d.token })).data?.status, "waitlisted");
+
+    assert.ok((await call("leaveEvent", { eventId }, { token: a.token })).data);
+    assert.equal((await attendee(eventId, c.uid)).status, "Registered");
+    assert.equal((await attendee(eventId, d.uid)).status, "Registered");
+    const e = await eventDoc(eventId);
+    assert.equal(e.registeredCount, 3);
+    assert.equal(e.waitlistCount, 0);
+  });
+
+  test("guests only where the host allows them; removing a guest promotes the waitlist", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const closed = await makeEvent(projectId, { capacity: 5 });
+    const [a, b] = await students(2);
+    assert.equal((await call("joinEvent", { eventId: closed, guest: { name: "Y" } }, { token: a.token })).error?.details?.messageKey, "guestsNotAllowed");
+
+    const eventId = await makeEvent(projectId, { capacity: 2, allowGuests: true });
+    assert.ok((await call("joinEvent", { eventId }, { token: a.token })).data);
+    assert.ok((await call("setEventGuest", { eventId, guest: { name: "Guest", from: "" } }, { token: a.token })).data);
+    assert.equal((await eventDoc(eventId)).registeredCount, 2);
+    assert.equal((await call("joinEvent", { eventId }, { token: b.token })).data?.status, "waitlisted");
+    assert.ok((await call("setEventGuest", { eventId, guest: null }, { token: a.token })).data);
+    assert.equal((await attendee(eventId, a.uid)).spots, 1);
+    assert.equal((await attendee(eventId, b.uid)).status, "Registered");
+    assert.equal((await eventDoc(eventId)).registeredCount, 2);
+  });
+
+  test("registration closes at the host's deadline", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { registrationClosesAt: Timestamp.fromMillis(Date.now() - 60e3) });
+    const [a] = await students(1);
+    assert.equal((await call("joinEvent", { eventId }, { token: a.token })).error?.details?.messageKey, "registrationDeadlinePassed");
+  });
+
+  test("who's going: contacts and follows, as each one's setting allows; never the blocked", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: 10 });
+    const [me, contact, followed, hidden, blocker] = await students(5);
+    for (const other of [contact, hidden, blocker]) {
+      await db.doc(`users/${me.uid}/connections/${other.uid}`).set({ uid: other.uid, via: "request" });
+      await db.doc(`users/${other.uid}/connections/${me.uid}`).set({ uid: me.uid, via: "request" });
+    }
+    await db.doc(`users/${me.uid}/following/user_${followed.uid}`).set({ targetType: "user", targetId: followed.uid });
+    await db.doc(`users/${hidden.uid}/private/account`).set({ privacy: { showGoing: "nobody" } }, { merge: true });
+    await db.doc(`users/${blocker.uid}/blocks/${me.uid}`).set({ blockedUid: me.uid });
+    for (const s of [contact, followed, hidden, blocker]) assert.ok((await call("joinEvent", { eventId }, { token: s.token })).data);
+
+    // Followed (not a contact) with the default "connections": not shown.
+    let res = await call("getEventGoing", { eventId }, { token: me.token });
+    assert.deepEqual(res.data?.friends.map((f) => f.uid), [contact.uid], JSON.stringify(res.error));
+    await db.doc(`users/${followed.uid}/private/account`).set({ privacy: { showGoing: "everyone" } }, { merge: true });
+    res = await call("getEventGoing", { eventId }, { token: me.token });
+    assert.deepEqual(res.data?.friends.map((f) => f.uid), [contact.uid, followed.uid]);
+    assert.equal(res.data?.friendsCount, 2);
+  });
+
+  test("teams: create, invite, accept, register (tickets for all), leave, disband", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: null, team: { min: 2, max: 3, maxTeams: 1 } });
+    const [cap, p1, p2, solo] = await students(4);
+
+    assert.equal((await call("joinEvent", { eventId }, { token: solo.token })).error?.details?.messageKey, "teamEventUseTeams");
+    const created = await call("eventTeam", { eventId, action: "create", name: "Net Ninjas" }, { token: cap.token });
+    const teamId = created.data?.teamId;
+    assert.ok(teamId, JSON.stringify(created.error));
+    assert.equal((await call("eventTeam", { eventId, action: "create", name: "Again" }, { token: cap.token })).error?.details?.messageKey, "alreadyOnTeam");
+
+    // Only the captain invites; too few players can't register.
+    assert.equal((await call("eventTeam", { eventId, action: "invite", teamId, username: p2.uid }, { token: p1.token })).error?.details?.messageKey, "teamCaptainOnly");
+    assert.equal((await call("eventTeam", { eventId, action: "register", teamId }, { token: cap.token })).error?.details?.messageKey, "teamTooSmall");
+    assert.ok((await call("eventTeam", { eventId, action: "invite", teamId, username: p1.uid }, { token: cap.token })).data);
+    assert.ok((await call("eventTeam", { eventId, action: "answer", teamId, accept: true }, { token: p1.token })).data);
+
+    const reg = await call("eventTeam", { eventId, action: "register", teamId }, { token: cap.token });
+    assert.ok(reg.data, JSON.stringify(reg.error));
+    for (const u of [cap.uid, p1.uid]) {
+      const a = await attendee(eventId, u);
+      assert.equal(a.status, "Registered");
+      assert.equal(a.teamId, teamId);
+      assert.ok(a.ticketId);
+    }
+    let e = await eventDoc(eventId);
+    assert.equal(e.teamCount, 1);
+    assert.equal(e.registeredCount, 2);
+
+    // Joining a registered team comes with a ticket; team members leave through the team.
+    assert.ok((await call("eventTeam", { eventId, action: "invite", teamId, username: p2.uid }, { token: cap.token })).data);
+    assert.ok((await call("eventTeam", { eventId, action: "answer", teamId, accept: true }, { token: p2.token })).data);
+    assert.equal((await attendee(eventId, p2.uid)).teamId, teamId);
+    assert.equal((await call("leaveEvent", { eventId }, { token: p2.token })).error?.details?.messageKey, "leaveViaTeam");
+    assert.ok((await call("eventTeam", { eventId, action: "remove", teamId }, { token: p2.token })).data);
+    assert.equal(await attendee(eventId, p2.uid), undefined);
+    assert.equal((await eventDoc(eventId)).registeredCount, 2);
+
+    // maxTeams is 1: a second team can't register.
+    const t2 = (await call("eventTeam", { eventId, action: "create", name: "Second" }, { token: solo.token })).data?.teamId;
+    assert.ok((await call("eventTeam", { eventId, action: "invite", teamId: t2, username: p2.uid }, { token: solo.token })).data);
+    assert.ok((await call("eventTeam", { eventId, action: "answer", teamId: t2, accept: true }, { token: p2.token })).data);
+    assert.equal((await call("eventTeam", { eventId, action: "register", teamId: t2 }, { token: solo.token })).error?.details?.messageKey, "teamsFull");
+
+    // Disbanding removes the tickets and frees the team spot.
+    assert.ok((await call("eventTeam", { eventId, action: "disband", teamId }, { token: cap.token })).data);
+    assert.equal(await attendee(eventId, cap.uid), undefined);
+    e = await eventDoc(eventId);
+    assert.equal(e.teamCount, 0);
+    assert.equal(e.registeredCount, 0);
+    assert.ok((await call("eventTeam", { eventId, action: "register", teamId: t2 }, { token: solo.token })).data);
+  });
+
+  test("a blocked student can't be invited", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: null, team: { min: 2, max: 4, maxTeams: 5 } });
+    const [cap, other] = await students(2);
+    await db.doc(`users/${other.uid}/blocks/${cap.uid}`).set({ blockedUid: cap.uid });
+    const teamId = (await call("eventTeam", { eventId, action: "create", name: "Blockers" }, { token: cap.token })).data?.teamId;
+    assert.equal((await call("eventTeam", { eventId, action: "invite", teamId, username: other.uid }, { token: cap.token })).error?.details?.messageKey, "playerNotFound");
   });
 });

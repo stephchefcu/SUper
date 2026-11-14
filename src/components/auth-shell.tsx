@@ -5,27 +5,40 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/language-switcher";
 
-// The SUper wordmark: Unbounded bold, "SU" in ruby. Text only, so it stays sharp at any size.
-export const WORDMARK_CLASS = "font-brand font-bold tracking-[-0.045em]";
+// The SUper logo: the Student Union pinwheel on a Seal Red tile, then "SUper" in EB Garamond
+// (navy by day, light at night; pass a text color to put it on a navy or red block).
+export const WORDMARK_CLASS = "font-brand font-semibold";
 
-export function Wordmark({ className = "" }: { className?: string }) {
+export function LogoTile({ className = "size-9" }: { className?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element -- a small static SVG; next/image adds nothing here
+  return <img src="/brand/tile.svg" alt="" aria-hidden className={`block shrink-0 ${className}`} />;
+}
+
+export function Wordmark({ className = "", tile = true, color = "text-heading" }: { className?: string; tile?: boolean; color?: string }) {
   return (
-    <span className={`${WORDMARK_CLASS} ${className}`}>
-      <span className="text-primary">SU</span>per
+    <span className={`inline-flex items-center gap-[0.28em] leading-none ${className}`}>
+      {tile && <LogoTile className="size-[1.15em]" />}
+      <span className={`${WORDMARK_CLASS} ${color}`}>SUper</span>
     </span>
   );
+}
+
+// The pinwheel supergraphic, faint, on navy blocks (sign-in panel, profile header).
+export function Pinwheel({ className = "" }: { className?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element -- decorative static SVG
+  return <img src="/brand/pinwheel-mark.svg" alt="" aria-hidden className={`pointer-events-none absolute select-none ${className}`} />;
 }
 
 // What SUper is for, as three small covers on the brand panel.
 // The big words on the covers stay English: they're part of the artwork.
 const PREVIEW = [
-  { key: "projects", word: "BUILD", color: "#1B6468", tilt: "-rotate-[4deg]" },
-  { key: "events", word: "MEET", color: "#34489E", tilt: "translate-y-3 rotate-[2deg]" },
-  { key: "games", word: "PLAY", color: "#4F6420", tilt: "-rotate-1" },
+  { key: "projects", word: "BUILD", color: "#0F766E", tilt: "-rotate-[4deg]" },
+  { key: "events", word: "JOIN", color: "#A6172B", tilt: "translate-y-3 rotate-[2deg]" },
+  { key: "people", word: "MEET", color: "#6D3FC0", tilt: "-rotate-1" },
 ] as const;
 
-// The frame for sign-in, sign-up, password reset and username pages: a ruby brand panel on wide
-// screens with the form on the right; on phones a short ruby header sits above the form. Sign-in and
+// The frame for sign-in, sign-up, password reset and username pages: a navy brand panel with the
+// pinwheel on wide screens, the form on the right; on phones a short navy header sits above the form. Sign-in and
 // sign-up show a two-way switch at the top, so a newcomer sees "Create account" as plainly as
 // "Sign in".
 export function AuthShell({ title, subtitle, children, footer = true, switcher }: {
@@ -38,14 +51,17 @@ export function AuthShell({ title, subtitle, children, footer = true, switcher }
   const t = useTranslations("authShell");
   return (
     <div className="flex min-h-screen bg-background">
-      <aside className="relative isolate hidden w-1/2 flex-col justify-between overflow-hidden bg-primary p-12 text-primary-foreground lg:flex">
-        <Link href="/" aria-label={t("homeAria")} className={`text-[clamp(5rem,9vw,9rem)] leading-[0.9] ${WORDMARK_CLASS}`}>SUper</Link>
+      <aside className="relative isolate hidden w-[43%] max-w-[620px] shrink-0 flex-col justify-between overflow-hidden bg-navy p-14 text-navy-foreground lg:flex">
+        <Pinwheel className="-right-56 top-1/2 -z-10 w-[480px] -translate-y-1/2" />
+        <Link href="/" aria-label={t("homeAria")} className="self-start">
+          <Wordmark className="text-[44px]" color="text-white" />
+        </Link>
         <div className="max-w-md space-y-4">
-          <p className={`text-3xl leading-tight xl:text-4xl ${WORDMARK_CLASS} tracking-[-0.035em]`}>{t("tagline")}</p>
-          <p className="text-lg text-white/80">{t("pitch")}</p>
+          <p className={`text-5xl leading-none xl:text-6xl ${WORDMARK_CLASS}`}>{t("tagline")}</p>
+          <p className="text-lg leading-relaxed text-[#E1E6EE]">{t("pitch")}</p>
           <div aria-hidden className="flex gap-3 pt-6">
             {PREVIEW.map((p) => (
-              <div key={p.key} className={`w-36 rounded-2xl bg-white p-2 text-foreground shadow-xl shadow-black/20 ${p.tilt}`}>
+              <div key={p.key} className={`w-36 rounded-2xl bg-card p-2 text-foreground shadow-xl shadow-black/20 ${p.tilt}`}>
                 <div className="@container relative aspect-[16/10] overflow-hidden rounded-xl" style={{ background: p.color }}>
                   <span className={`absolute -bottom-[0.22em] -left-[0.04em] text-[26cqw] leading-none text-white/40 ${WORDMARK_CLASS}`}>{p.word}</span>
                 </div>
@@ -62,11 +78,12 @@ export function AuthShell({ title, subtitle, children, footer = true, switcher }
         </p>
       </aside>
 
-      <main className="flex w-full flex-col lg:w-1/2 lg:justify-center">
-        {/* Phones: the brand in a short ruby header */}
-        <div className="relative isolate overflow-hidden bg-primary px-6 pt-8 pb-7 text-primary-foreground sm:px-12 lg:hidden">
-          <Link href="/" aria-label={t("homeAria")} className={`text-5xl leading-none ${WORDMARK_CLASS}`}>SUper</Link>
-          <p className={`mt-3 text-xl leading-tight ${WORDMARK_CLASS} tracking-[-0.03em]`}>{t("tagline")}</p>
+      <main className="flex w-full flex-col bg-card lg:flex-1 lg:justify-center">
+        {/* Phones: the brand in a short navy header */}
+        <div className="relative isolate overflow-hidden bg-navy px-6 pt-8 pb-7 text-navy-foreground sm:px-12 lg:hidden">
+          <Pinwheel className="-right-16 -top-10 -z-10 w-56" />
+          <Link href="/" aria-label={t("homeAria")}><Wordmark className="text-4xl" color="text-white" /></Link>
+          <p className={`mt-3 text-2xl leading-tight ${WORDMARK_CLASS}`}>{t("tagline")}</p>
         </div>
         <div className="mx-auto w-full max-w-sm space-y-7 px-6 py-10 sm:px-0">
           <LanguageSwitcher variant="inline" />
@@ -74,14 +91,14 @@ export function AuthShell({ title, subtitle, children, footer = true, switcher }
             <nav aria-label={t("switchAria")} className="grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1 text-sm font-semibold">
               {([["signIn", "/"], ["signUp", "/register"]] as const).map(([key, href]) => (
                 <Link key={key} href={href} aria-current={switcher === key ? "page" : undefined}
-                  className={`rounded-lg py-2 text-center transition-colors ${switcher === key ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                  className={`rounded-lg py-2 text-center transition-colors ${switcher === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
                   {t(`switch.${key}`)}
                 </Link>
               ))}
             </nav>
           )}
           <div className="space-y-1.5">
-            <h1 className={`text-3xl ${WORDMARK_CLASS} tracking-[-0.035em]`}>{title}</h1>
+            <h1 className={`text-4xl leading-tight text-heading ${WORDMARK_CLASS}`}>{title}</h1>
             {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
           </div>
           {children}
