@@ -256,11 +256,11 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           </div>
           {/* The tear line */}
           <div aria-hidden className="relative h-0 border-t-2 border-dashed border-white/40" />
-          <div className="flex flex-1 flex-col items-center justify-center gap-4 bg-white px-6 py-8 text-center text-foreground">
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 bg-white px-6 py-8 text-center text-[#262626]">
             <div className="relative">
               <QRCodeSVG value={qrPayload} size={232} level="H" includeMargin={false} bgColor="#FFFFFF" fgColor="#000000" className={checkedIn ? "opacity-25" : ""} />
               {checkedIn && (
-                <span className="absolute inset-0 m-auto flex h-fit w-fit -rotate-6 items-center gap-2 rounded-2xl border-4 border-success bg-white px-4 py-2 font-brand text-lg font-bold text-success">
+                <span className="absolute inset-0 m-auto flex h-fit w-fit -rotate-6 items-center gap-2 rounded-2xl border-4 border-[#1D7A46] bg-white px-4 py-2 font-brand text-lg font-bold text-[#1D7A46]">
                   <CheckCircle2 className="size-5" /> {t("events.checkedIn")}
                 </span>
               )}

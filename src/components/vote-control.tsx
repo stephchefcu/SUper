@@ -14,7 +14,7 @@ export function VoteControl({ score, myVote, onVote, size = "md" }: {
   score: number; myVote: number; onVote: (value: 1 | -1) => void; size?: "sm" | "md";
 }) {
   const icon = size === "md" ? "size-5" : "size-4";
-  const button = `btn-spring flex items-center justify-center rounded-full transition-colors hover:bg-background ${size === "md" ? "size-8" : "size-7"}`;
+  const button = `btn-spring flex items-center justify-center rounded-full transition-colors hover:bg-card ${size === "md" ? "size-8" : "size-7"}`;
   const click = (value: 1 | -1) => (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); onVote(value); };
   return (
     <div className="inline-flex items-center gap-0.5 rounded-full bg-secondary p-0.5">

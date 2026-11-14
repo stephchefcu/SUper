@@ -1,47 +1,101 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* Light-only app: dark: variants apply only under an explicit .dark class (never set), not the OS setting. */
-@custom-variant dark (&:is(.dark *));
+/* Day and night. The theme script in the root layout puts .dark on <html> for Night, or for Auto
+   when the device is dark (Settings: Light / Dark / Auto, saved per device). */
+@custom-variant dark (&:where(.dark, .dark *));
 
+/* SATashkent Student Union: Seal Red, Navy and Gold (design: SUper "Colors LOCKED" and "Night"). */
 :root {
-  --background: #FFFFFF;
-  --foreground: #0A0A0A;
+  --background: #F4F6F9;           /* page */
+  --foreground: #262626;           /* text */
 
   --card: #FFFFFF;
-  --card-foreground: #0A0A0A;
+  --card-foreground: #262626;
 
   --popover: #FFFFFF;
-  --popover-foreground: #0A0A0A;
+  --popover-foreground: #262626;
 
-  --primary: #9B111E;
+  --primary: #A6172B;              /* Seal Red: main buttons, active states */
   --primary-foreground: #FFFFFF;
 
-  --secondary: #F4F4F5;
-  --secondary-foreground: #0A0A0A;
+  --secondary: #E1E6EE;            /* Mist: secondary buttons, chips */
+  --secondary-foreground: #14213D;
 
-  --muted: #F4F4F5;
-  --muted-foreground: #636977;
+  --muted: #F5F7FB;                /* raised / hover */
+  --muted-foreground: #5F6675;
 
-  --accent: #F4F4F5;
-  --accent-foreground: #0A0A0A;
+  --accent: #F5F7FB;
+  --accent-foreground: #14213D;
 
   --destructive: #B91C1C;
   --destructive-foreground: #FFFFFF;
 
-  --success: #137538;
+  --success: #1D7A46;
   --warning: #B45309;
 
-  --border: #E5E7EB;
-  --input: #D4D7DD;
-  --ring: #9B111E;
+  --border: #E5E5E5;
+  --input: #D5DAE3;
+  --ring: #A6172B;
+
+  --heading: #14213D;              /* Navy: page titles and headings */
+  --link: #A6172B;
+  --navy: #14213D;                 /* navy blocks stay navy at night */
+  --navy-foreground: #FFFFFF;
+  --gold: #F2B705;                 /* points, tiers, highlights; navy text on gold */
+  --gold-foreground: #14213D;
+  --gold-tint: #FDF1CC;
 
   --radius: 0.625rem;
+  color-scheme: light;
+}
+
+.dark {
+  --background: #0B1120;
+  --foreground: #EEF1F6;
+
+  --card: #141B2B;
+  --card-foreground: #EEF1F6;
+
+  --popover: #141B2B;
+  --popover-foreground: #EEF1F6;
+
+  --primary: #C42A40;
+  --primary-foreground: #FFFFFF;
+
+  --secondary: #26314D;
+  --secondary-foreground: #F3E9EB;
+
+  --muted: #1B2334;
+  --muted-foreground: #A3ADBD;
+
+  --accent: #1B2334;
+  --accent-foreground: #F3E9EB;
+
+  --destructive: #F0606E;
+  --destructive-foreground: #0B1120;
+
+  --success: #4CC38A;
+  --warning: #F2B705;
+
+  --border: #263049;
+  --input: #33405E;
+  --ring: #F58D9B;
+
+  --heading: #F3E9EB;
+  --link: #F58D9B;
+  --navy: #14213D;
+  --navy-foreground: #FFFFFF;
+  --gold: #F2B705;
+  --gold-foreground: #14213D;
+  --gold-tint: #2E2508;
+
+  color-scheme: dark;
 }
 
 @theme inline {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-brand: var(--font-unbounded), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-open-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-brand: var(--font-garamond), Georgia, "Times New Roman", serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -64,6 +118,13 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-heading: var(--heading);
+  --color-link: var(--link);
+  --color-navy: var(--navy);
+  --color-navy-foreground: var(--navy-foreground);
+  --color-gold: var(--gold);
+  --color-gold-foreground: var(--gold-foreground);
+  --color-gold-tint: var(--gold-tint);
 
   /* Radius scale. Controls (buttons, inputs, selects) use rounded-xl, cards rounded-2xl, large panels
      and dialogs rounded-3xl; xl and up keep Tailwind's defaults (0.75 / 1 / 1.5 / 2rem). */
@@ -88,6 +149,13 @@
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
+  }
+}
+
+/* Seal Red text is too dark on night surfaces: red text and links take the night link color. */
+@layer utilities {
+  .dark .text-primary {
+    color: var(--link);
   }
 }
 

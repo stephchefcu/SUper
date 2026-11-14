@@ -728,7 +728,7 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="w-full max-w-md space-y-4 rounded-3xl bg-background p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
+      <div className="w-full max-w-md space-y-4 rounded-3xl bg-card p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="flex items-start justify-between">
           <div>
             <h3 className="font-brand text-xl font-bold tracking-tight">{user.fullName || user.displayName || (user.username ? `@${user.username}` : "No name yet")}</h3>
@@ -912,7 +912,7 @@ function SafetyAlertsView({ onChange }: { onChange: () => void }) {
 
       {opened && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setOpened(null)}>
-          <div className="w-full max-w-lg space-y-4 rounded-3xl bg-background p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
+          <div className="w-full max-w-lg space-y-4 rounded-3xl bg-card p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
             <div className="flex items-start justify-between">
               <div>
                 <Badge>{categoryLabel[opened.category] || opened.category}</Badge>

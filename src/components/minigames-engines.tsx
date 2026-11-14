@@ -287,7 +287,7 @@ export function BrainMatchGame({ onGameOver }: GameProps) {
               aria-label={shown ? t(`games.cards.${name}`) : t("games.hiddenCard")}
               className={`flex aspect-square items-center justify-center rounded-xl border transition-all duration-200 ${
                 c.matched ? "border-primary/20 bg-primary/5 text-primary/50"
-                  : c.flipped ? "border-primary bg-background text-primary shadow-sm"
+                  : c.flipped ? "border-primary bg-card text-primary shadow-sm"
                   : "border-border bg-secondary hover:border-primary/40 hover:bg-primary/5 active:scale-95"}`}
             >
               {shown ? <Icon className="size-7 sm:size-8" /> : <span className="size-2 rounded-full bg-primary/30" />}
@@ -659,8 +659,8 @@ export function Grid2048Game({ onGameOver }: GameProps) {
   }, [over]);
 
   const colors: Record<number, string> = {
-    0: "bg-background/60",
-    2: "bg-background text-foreground shadow-sm",
+    0: "bg-card/60",
+    2: "bg-card text-foreground shadow-sm",
     4: "bg-primary/10 text-primary",
     8: "bg-primary/20 text-primary",
     16: "bg-primary/35 text-primary",

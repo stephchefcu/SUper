@@ -69,7 +69,7 @@ export function ImageUpload({ value, onChange, aspectRatio = "auto", maxSizeMB =
     return (
       <div className="group relative overflow-hidden rounded-2xl border border-border bg-secondary" style={{ aspectRatio: aspectRatio === "auto" ? "16/9" : CSS_ASPECT[aspectRatio] }}>
         <StorageImage src={value} alt={t("upload.uploaded")} sizes="(max-width: 768px) 100vw, 640px" />
-        <Button type="button" variant="secondary" size="icon-sm" onClick={() => onChange("")} aria-label={t("upload.remove")} className="absolute top-2 right-2 bg-background/90 shadow-sm">
+        <Button type="button" variant="secondary" size="icon-sm" onClick={() => onChange("")} aria-label={t("upload.remove")} className="absolute top-2 right-2 bg-card/90 shadow-sm">
           <X />
         </Button>
       </div>
@@ -138,7 +138,7 @@ export function MultiImageUpload({ value, onChange, max = 4, maxSizeMB = 5 }: { 
           <div key={url} className="relative aspect-4/5 overflow-hidden rounded-xl bg-secondary">
             <StorageImage src={url} alt={t("upload.photo", { n: i + 1 })} sizes="120px" />
             <button type="button" onClick={() => onChange(value.filter((u) => u !== url))} aria-label={t("upload.removePhoto", { n: i + 1 })}
-              className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-background/90 shadow-sm hover:bg-background">
+              className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-card/90 shadow-sm hover:bg-card">
               <X className="size-3.5" />
             </button>
           </div>

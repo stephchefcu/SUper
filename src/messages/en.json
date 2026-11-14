@@ -33,14 +33,16 @@
     "more": "More",
     "account": "Account",
     "accountMenu": "Account menu",
-    "expandSidebar": "Expand sidebar",
-    "collapseSidebar": "Collapse sidebar",
     "homeAria": "SUper home",
     "search": "Search people, projects, events",
     "searchAria": "Search",
     "main": "Main",
     "mainMobile": "Main (mobile)",
-    "people": "People"
+    "people": "People",
+    "appearance": "Appearance",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeAuto": "Auto"
   },
   "gate": {
     "suspendedTitle": "Your account has been suspended",
@@ -173,7 +175,7 @@
   },
   "authShell": {
     "homeAria": "SUper home",
-    "tagline": "Extracurriculars, reimagined.",
+    "tagline": "You'll never walk alone.",
     "pitch": "Find projects, join events with a QR ticket, find teammates through Looking for posts and plan your path with MindSpark.",
     "preview": {
       "projects": {

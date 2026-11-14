@@ -762,7 +762,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
     <Dialog open={open} onOpenChange={setOpen}>
       {children && <DialogTrigger render={children as React.ReactElement} />}
       <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden p-0 sm:max-w-xl">
-        <DialogHeader className="sticky top-0 z-10 flex flex-row items-center justify-between border-b border-border bg-background/90 p-4 backdrop-blur-md">
+        <DialogHeader className="sticky top-0 z-10 flex flex-row items-center justify-between border-b border-border bg-card/90 p-4 backdrop-blur-md">
           <DialogTitle className="text-lg font-bold">{postTypeName(post.postType)}</DialogTitle>
         </DialogHeader>
 
@@ -808,7 +808,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
           </div>
         </div>
 
-        <div className="flex flex-col gap-2 border-t border-border bg-background p-4">
+        <div className="flex flex-col gap-2 border-t border-border bg-card p-4">
           {replyTo && (
             <div className="flex w-max items-center justify-between rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold">
               <span>{t("community.replyingTo", { name: replyTo.name })}</span>

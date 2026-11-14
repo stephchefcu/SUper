@@ -250,14 +250,14 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                 <button 
                   type="button"
                   onClick={() => setLocationType("physical")}
-                  className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${locationType === "physical" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                  className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${locationType === "physical" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                 >
                   {t("eventPage.inPerson")}
                 </button>
                 <button 
                   type="button"
                   onClick={() => setLocationType("virtual")}
-                  className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${locationType === "virtual" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                  className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${locationType === "virtual" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                 >
                   {t("events.online")}
                 </button>
@@ -319,7 +319,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                       key={tag}
                       type="button"
                       onClick={() => setTags(prev => on ? prev.filter(t => t !== tag) : prev.length < 10 ? [...prev, tag] : prev)}
-                      className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground hover:text-foreground"}`}
+                      className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"}`}
                     >
                       {tag}
                     </button>

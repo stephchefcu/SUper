@@ -23,7 +23,7 @@ export default function MindSparkHubPage() {
         title="MindSpark"
         description={t("mindspark.description")}
         actions={
-          <div className="flex items-center gap-2 rounded-full bg-primary px-3.5 py-1.5 text-sm text-primary-foreground" title={t("mindspark.sparksHint")}>
+          <div className="flex items-center gap-2 rounded-full bg-gold px-3.5 py-1.5 text-sm font-semibold text-gold-foreground" title={t("mindspark.sparksHint")}>
             <Zap className="size-4" />
             <span className="font-brand font-bold">{sparks}</span>
             <span className="text-white/85">{t("mindspark.sparksLeft")}</span>

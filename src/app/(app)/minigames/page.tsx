@@ -38,7 +38,7 @@ export default function GamesHubPage() {
             <Link key={game.id} href={`/minigames/${game.id}`} className="group flex min-w-0 flex-col gap-2.5">
               <div className="relative aspect-[4/3] overflow-hidden rounded-2xl md:aspect-[16/9]">
                 <CoverArt color={game.color} word={game.word} />
-                {rank && <span className="absolute top-3 left-3 rounded-full bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground shadow-sm">#{rank}</span>}
+                {rank && <span className="absolute top-3 left-3 rounded-full bg-gold px-2.5 py-1 text-xs font-bold text-gold-foreground shadow-sm">#{rank}</span>}
               </div>
               <div className="px-0.5">
                 <h2 className="font-bold transition-colors group-hover:text-primary">{game.name}</h2>

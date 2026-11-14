@@ -53,7 +53,7 @@ export function LegalDocument({ kind, initial }: { kind: LegalKind; initial?: Le
           <nav className="inline-flex rounded-xl bg-secondary p-1">
             {(Object.keys(LEGAL_TITLES) as LegalKind[]).map((k) => (
               <Link key={k} href={`/${k}`} aria-current={k === kind ? "page" : undefined}
-                className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${k === kind ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${k === kind ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
                 {LEGAL_TITLES[k]}
               </Link>
             ))}

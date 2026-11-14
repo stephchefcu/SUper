@@ -26,7 +26,7 @@ export function SearchSelect({ id, value, onChange, options, placeholder, invali
   return (
     <Combobox autoHighlight items={items} value={value || null} onValueChange={(v) => onChange((v as string | null) ?? "")}>
       <ComboboxInput id={id} placeholder={placeholder} showClear={!!value} aria-invalid={invalid || undefined}
-        className="h-11 w-full rounded-xl bg-background [&_input]:text-base md:[&_input]:text-sm" />
+        className="h-11 w-full rounded-xl bg-card [&_input]:text-base md:[&_input]:text-sm" />
       <ComboboxContent>
         <ComboboxEmpty>{t("picker.noMatches")}</ComboboxEmpty>
         <ComboboxList>
@@ -74,7 +74,7 @@ export function SearchMultiSelect({ id, values, onChange, options, placeholder, 
         setQuery("");
       }}
     >
-      <ComboboxChips ref={anchor} className="min-h-11 w-full rounded-xl bg-background px-2 py-1.5">
+      <ComboboxChips ref={anchor} className="min-h-11 w-full rounded-xl bg-card px-2 py-1.5">
         <ComboboxValue>
           {(selected: string[]) => (
             <>

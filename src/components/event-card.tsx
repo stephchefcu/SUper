@@ -76,7 +76,7 @@ export function CoverPlaceholder({ category }: { label?: string; category?: stri
 // White date chip on a cover: "FRI / 9".
 function DateChip({ date }: { date: Date }) {
   return (
-    <div className="absolute top-3 left-3 rounded-xl bg-white px-2.5 py-1.5 text-center leading-none text-foreground shadow-sm">
+    <div className="absolute top-3 left-3 rounded-xl bg-card px-2.5 py-1.5 text-center leading-none text-foreground shadow-sm">
       <span className="block text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
         {date.toLocaleDateString(intlLocale(), { weekday: "short" })}
       </span>

@@ -361,10 +361,10 @@ function ChatInterface() {
           )}
           <p className="text-xs text-muted-foreground truncate">{s.lastMessagePreview || <span>{PERSONA_NAMES[s.aiPersona] || "MindSpark"}</span>}</p>
           <div className={`absolute top-1/2 right-2 -translate-y-1/2 gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100 ${editingSessionId === s.id ? "hidden" : "flex"}`}>
-            <button onClick={(e) => handleRenameSession(e, s.id, s.sessionTitle)} className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-background hover:text-foreground" title={t("chat.rename")}>
+            <button onClick={(e) => handleRenameSession(e, s.id, s.sessionTitle)} className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-card hover:text-foreground" title={t("chat.rename")}>
               <Edit2 className="size-3.5" />
             </button>
-            <button onClick={(e) => deleteSession(e, s.id)} className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-background hover:text-destructive" title={t("chat.delete")}>
+            <button onClick={(e) => deleteSession(e, s.id)} className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-card hover:text-destructive" title={t("chat.delete")}>
               <Trash2 className="size-3.5" />
             </button>
           </div>
@@ -432,7 +432,7 @@ function ChatInterface() {
                 ))}
               </PopoverContent>
             </Popover>
-            <div className="flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-sm text-primary-foreground" title={t("chat.sparksTitle", { left: tokens, total: SPARKS_PER_DAY })}>
+            <div className="flex items-center gap-1.5 rounded-full bg-gold px-2.5 py-1 text-sm font-semibold text-gold-foreground" title={t("chat.sparksTitle", { left: tokens, total: SPARKS_PER_DAY })}>
               <Zap className="size-3.5" />
               <span className="font-brand font-bold">{tokens}</span>
               <span className="hidden text-white/85 sm:inline">{t("chat.sparks")}</span>
@@ -457,7 +457,7 @@ function ChatInterface() {
             <ul className="mt-3 grid gap-2 sm:grid-cols-2">
               {helplines.map(h => (
                 <li key={`${h.name}-${h.phone}`}>
-                  <a href={`tel:${h.phone.replace(/\s/g, "")}`} className="flex items-center gap-3 rounded-xl border border-border bg-background px-4 py-3 font-semibold hover:border-primary">
+                  <a href={`tel:${h.phone.replace(/\s/g, "")}`} className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 font-semibold hover:border-primary">
                     <Phone className="size-4 text-primary" />
                     <span>{helplineName(h.name)}: {h.phone}</span>
                     {h.hours && <span className="ml-auto text-xs font-medium text-muted-foreground">{h.hours}</span>}
@@ -559,7 +559,7 @@ function ChatInterface() {
         </div>
 
         {/* Chat Input */}
-        <div className="shrink-0 border-t border-border bg-background p-3 md:p-4">
+        <div className="shrink-0 border-t border-border bg-card p-3 md:p-4">
           <form onSubmit={handleSend} className="relative">
             <Input
               value={input}
@@ -586,7 +586,7 @@ function ChatInterface() {
       {/* 3. Saved Report (rendered from the structured report document) */}
       {report && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setReport(null)}>
-          <div className="max-h-[90vh] w-full max-w-lg space-y-6 overflow-y-auto rounded-3xl bg-background p-6 shadow-2xl md:p-8" onClick={e => e.stopPropagation()}>
+          <div className="max-h-[90vh] w-full max-w-lg space-y-6 overflow-y-auto rounded-3xl bg-card p-6 shadow-2xl md:p-8" onClick={e => e.stopPropagation()}>
             <div className="space-y-1">
               <p className="text-xs font-bold tracking-wider text-primary uppercase">{t("chat.reportOf", { name: COUNSELORS[report.aiPersona as CounselorId]?.name || "MindSpark" })}</p>
               <h3 className="font-brand text-2xl leading-tight font-bold tracking-tight">{stripMarkdown(report.generatedTitle)}</h3>

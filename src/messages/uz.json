@@ -33,14 +33,16 @@
     "more": "Yana",
     "account": "Hisob",
     "accountMenu": "Hisob menyusi",
-    "expandSidebar": "Menyuni kengaytirish",
-    "collapseSidebar": "Menyuni yig‘ish",
     "homeAria": "SUper bosh sahifasi",
     "search": "Odamlar, loyihalar, tadbirlarni qidirish",
     "searchAria": "Qidiruv",
     "main": "Asosiy menyu",
     "mainMobile": "Asosiy menyu (mobil)",
-    "people": "Odamlar"
+    "people": "Odamlar",
+    "appearance": "Koʻrinish",
+    "themeLight": "Yorugʻ",
+    "themeDark": "Qorongʻi",
+    "themeAuto": "Avto"
   },
   "gate": {
     "suspendedTitle": "Hisobingiz to‘xtatildi",
@@ -173,7 +175,7 @@
   },
   "authShell": {
     "homeAria": "SUper bosh sahifasi",
-    "tagline": "Darsdan tashqari hayot, yangicha.",
+    "tagline": "Siz hech qachon yolgʻiz emassiz.",
     "pitch": "Loyihalar toping, QR chipta bilan tadbirlarga boring, “Izlayapman” postlari orqali jamoa toping va MindSpark bilan yo‘lingizni rejalashtiring.",
     "preview": {
       "projects": {

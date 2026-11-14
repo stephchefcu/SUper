@@ -256,7 +256,7 @@ function FeaturedEvent({ event }: { event: EventDoc }) {
   const virtual = event.locationType === "Virtual";
   const summary = toPlainText(event.description || "");
   return (
-    <Link href={`/events/${event.id}`} className="group grid items-center gap-5 rounded-[28px] bg-primary p-3 text-primary-foreground shadow-lg shadow-primary/20 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-8 md:p-4 md:pr-8">
+    <Link href={`/events/${event.id}`} className="group grid items-center gap-5 rounded-[28px] bg-navy p-3 text-navy-foreground shadow-lg shadow-navy/20 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-8 md:p-4 md:pr-8">
       <div className="relative aspect-[16/10] overflow-hidden rounded-[20px]">
         {event.coverImageUrl ? (
           <StorageImage src={event.coverImageUrl} alt="" sizes="(max-width: 768px) 100vw, 640px" className="transition-transform duration-500 group-hover:scale-[1.03]" />
@@ -275,7 +275,7 @@ function FeaturedEvent({ event }: { event: EventDoc }) {
         </p>
         {summary && <p className="mt-3 line-clamp-3 text-sm text-white/85">{summary}</p>}
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          <span className="inline-flex h-10 items-center rounded-xl bg-white px-4 text-sm font-semibold text-primary transition-transform group-hover:translate-x-0.5">{t("view")}</span>
+          <span className="inline-flex h-10 items-center rounded-xl bg-gold px-4 text-sm font-bold text-gold-foreground transition-transform group-hover:translate-x-0.5">{t("view")}</span>
           {(event.registeredCount || 0) > 0 && <span className="text-sm text-white/85">{t("going", { count: event.registeredCount })}</span>}
           {event.organizerName && <span className="text-sm text-white/85">{t("by", { name: event.organizerName })}</span>}
         </div>

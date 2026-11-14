@@ -33,14 +33,16 @@
     "more": "Ещё",
     "account": "Аккаунт",
     "accountMenu": "Меню аккаунта",
-    "expandSidebar": "Развернуть меню",
-    "collapseSidebar": "Свернуть меню",
     "homeAria": "SUper, главная",
     "search": "Поиск людей, проектов, событий",
     "searchAria": "Поиск",
     "main": "Основное меню",
     "mainMobile": "Основное меню (мобильное)",
-    "people": "Люди"
+    "people": "Люди",
+    "appearance": "Оформление",
+    "themeLight": "Светлая",
+    "themeDark": "Тёмная",
+    "themeAuto": "Авто"
   },
   "gate": {
     "suspendedTitle": "Ваш аккаунт заблокирован",
@@ -173,7 +175,7 @@
   },
   "authShell": {
     "homeAria": "SUper, главная",
-    "tagline": "Внеучебная жизнь по-новому.",
+    "tagline": "Ты никогда не будешь один.",
     "pitch": "Находите проекты, ходите на события с QR-билетом, ищите команду через посты «Ищу» и планируйте свой путь с MindSpark.",
     "preview": {
       "projects": {
