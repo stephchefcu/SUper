@@ -93,10 +93,21 @@ export default function EventsPage() {
     return () => unsubs.forEach(u => u());
   }, [place]);
 
-  // "My tickets" from the dashboard opens that tab (/events?tab=tickets).
+  // "My tickets" from the dashboard opens that tab (/events?tab=tickets); ?tab=saved opens Saved.
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("tab") === "tickets") setTab("tickets");
+    const asked = new URLSearchParams(window.location.search).get("tab");
+    if (asked === "tickets" || asked === "saved") setTab(asked);
   }, []);
+
+  // Saved events (♡ on an event page): newest first, read one by one (they may be past or far off).
+  const [saved, setSaved] = useState<EventDoc[] | null>(null);
+  useEffect(() => {
+    if (!user?.uid) return;
+    return onSnapshot(query(collection(db, "users", user.uid, "savedEvents"), orderBy("savedAt", "desc"), limit(50)), async (snap) => {
+      const docs = await Promise.all(snap.docs.map((d) => getDoc(doc(db, "events", d.id)).catch(() => null)));
+      setSaved(docs.filter((d) => d?.exists()).map((d) => ({ id: d!.id, ...d!.data() })));
+    }, () => setSaved([]));
+  }, [user?.uid]);
 
   // Every location: the "All events" list when no place is picked, and always the tickets tab.
   useEffect(() => upcomingEvents((data) => setEvents(data.sort(byStart)), [], 50), []);
@@ -182,6 +193,7 @@ export default function EventsPage() {
             <TabsList className="w-full sm:w-auto">
               <TabsTrigger value="all">{t("allTab")}</TabsTrigger>
               <TabsTrigger value="tickets">{t("ticketsTab")}{myEventIds.size > 0 ? ` (${myEventIds.size})` : ""}</TabsTrigger>
+              <TabsTrigger value="saved">{t("savedTab")}{saved?.length ? ` (${saved.length})` : ""}</TabsTrigger>
             </TabsList>
           </Tabs>
           {/* Where: one chip ("Uzbekistan · All cities") that opens the country and city pickers */}
@@ -215,6 +227,12 @@ export default function EventsPage() {
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map(i => <div key={i} className="aspect-[16/10] animate-pulse rounded-2xl bg-secondary" />)}
         </div>
+      ) : tab === "saved" ? (
+        !saved ? null : saved.length === 0 ? (
+          <EmptyState title={t("noSaved")} description={t("noSavedHint")} />
+        ) : (
+          <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">{ofCategory(saved).map(card)}</div>
+        )
       ) : tab === "tickets" ? (
         tickets.length === 0 ? (
           <EmptyState title={t("noTickets")} description={t("noTicketsHint")} />

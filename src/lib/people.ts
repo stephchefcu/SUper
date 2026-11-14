@@ -13,8 +13,8 @@ export type Goal = (typeof GOALS)[number];
 export const GOALS_MAX = 3;
 
 export type LinkVisibility = "nobody" | "connections" | "everyone";
-export interface PrivacySettings { links: LinkVisibility; discoverable: boolean; showCity: boolean; contactRequests: "everyone" | "nobody" }
-export const DEFAULT_PRIVACY: PrivacySettings = { links: "connections", discoverable: true, showCity: false, contactRequests: "everyone" };
+export interface PrivacySettings { links: LinkVisibility; discoverable: boolean; showCity: boolean; contactRequests: "everyone" | "nobody"; showGoing: LinkVisibility }
+export const DEFAULT_PRIVACY: PrivacySettings = { links: "connections", discoverable: true, showCity: false, contactRequests: "everyone", showGoing: "connections" };
 
 /** The privacy settings stored on the private account doc, with the defaults filled in. */
 export function privacyFrom(account: Record<string, unknown> | undefined): PrivacySettings {
@@ -24,6 +24,7 @@ export function privacyFrom(account: Record<string, unknown> | undefined): Priva
     discoverable: p.discoverable !== false,
     showCity: p.showCity === true,
     contactRequests: p.contactRequests === "nobody" ? "nobody" : "everyone",
+    showGoing: p.showGoing === "nobody" || p.showGoing === "everyone" ? p.showGoing : "connections",
   };
 }
 

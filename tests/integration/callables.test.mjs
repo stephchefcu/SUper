@@ -2676,3 +2676,153 @@ describe("people: privacy, contacts, blocking and the people finder", () => {
     assert.ok((await db.doc(`users/${applicant}/connections/${author}`).get()).exists);
   });
 });
+
+// ---------------------------------------------------------------------------------------
+describe("event extras: +1 guests, deadline, who's going, teams", () => {
+  async function students(n) {
+    const uids = Array.from({ length: n }, () => id("st"));
+    const tokens = await Promise.all(uids.map((u) => createTestUser(u)));
+    // Username claims, so captains can invite them by @username.
+    await Promise.all(uids.map((u) => db.doc(`usernames/${u}`).set({ uid: u })));
+    return uids.map((uid, i) => ({ uid, token: tokens[i] }));
+  }
+
+  test("a +1 takes a second spot, needs room for both, and leaving frees both to the waitlist", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: 3, allowGuests: true });
+    const [a, b, c, d] = await students(4);
+
+    const withGuest = await call("joinEvent", { eventId, guest: { name: "Aziz K.", from: "School 84" } }, { token: a.token });
+    assert.equal(withGuest.data?.status, "registered", JSON.stringify(withGuest.error));
+    assert.deepEqual((await attendee(eventId, a.uid)).guest, { name: "Aziz K.", from: "School 84" });
+    assert.equal((await eventDoc(eventId)).registeredCount, 2);
+
+    // One spot left: no room for b's guest, but b can come alone.
+    assert.equal((await call("joinEvent", { eventId, guest: { name: "X" } }, { token: b.token })).error?.details?.messageKey, "guestNoRoom");
+    assert.equal((await call("joinEvent", { eventId }, { token: b.token })).data?.status, "registered");
+    assert.equal((await call("joinEvent", { eventId }, { token: c.token })).data?.status, "waitlisted");
+    assert.equal((await call("joinEvent", { eventId }, { token: d.token })).data?.status, "waitlisted");
+
+    assert.ok((await call("leaveEvent", { eventId }, { token: a.token })).data);
+    assert.equal((await attendee(eventId, c.uid)).status, "Registered");
+    assert.equal((await attendee(eventId, d.uid)).status, "Registered");
+    const e = await eventDoc(eventId);
+    assert.equal(e.registeredCount, 3);
+    assert.equal(e.waitlistCount, 0);
+  });
+
+  test("guests only where the host allows them; removing a guest promotes the waitlist", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const closed = await makeEvent(projectId, { capacity: 5 });
+    const [a, b] = await students(2);
+    assert.equal((await call("joinEvent", { eventId: closed, guest: { name: "Y" } }, { token: a.token })).error?.details?.messageKey, "guestsNotAllowed");
+
+    const eventId = await makeEvent(projectId, { capacity: 2, allowGuests: true });
+    assert.ok((await call("joinEvent", { eventId }, { token: a.token })).data);
+    assert.ok((await call("setEventGuest", { eventId, guest: { name: "Guest", from: "" } }, { token: a.token })).data);
+    assert.equal((await eventDoc(eventId)).registeredCount, 2);
+    assert.equal((await call("joinEvent", { eventId }, { token: b.token })).data?.status, "waitlisted");
+    assert.ok((await call("setEventGuest", { eventId, guest: null }, { token: a.token })).data);
+    assert.equal((await attendee(eventId, a.uid)).spots, 1);
+    assert.equal((await attendee(eventId, b.uid)).status, "Registered");
+    assert.equal((await eventDoc(eventId)).registeredCount, 2);
+  });
+
+  test("registration closes at the host's deadline", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { registrationClosesAt: Timestamp.fromMillis(Date.now() - 60e3) });
+    const [a] = await students(1);
+    assert.equal((await call("joinEvent", { eventId }, { token: a.token })).error?.details?.messageKey, "registrationDeadlinePassed");
+  });
+
+  test("who's going: contacts and follows, as each one's setting allows; never the blocked", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: 10 });
+    const [me, contact, followed, hidden, blocker] = await students(5);
+    for (const other of [contact, hidden, blocker]) {
+      await db.doc(`users/${me.uid}/connections/${other.uid}`).set({ uid: other.uid, via: "request" });
+      await db.doc(`users/${other.uid}/connections/${me.uid}`).set({ uid: me.uid, via: "request" });
+    }
+    await db.doc(`users/${me.uid}/following/user_${followed.uid}`).set({ targetType: "user", targetId: followed.uid });
+    await db.doc(`users/${hidden.uid}/private/account`).set({ privacy: { showGoing: "nobody" } }, { merge: true });
+    await db.doc(`users/${blocker.uid}/blocks/${me.uid}`).set({ blockedUid: me.uid });
+    for (const s of [contact, followed, hidden, blocker]) assert.ok((await call("joinEvent", { eventId }, { token: s.token })).data);
+
+    // Followed (not a contact) with the default "connections": not shown.
+    let res = await call("getEventGoing", { eventId }, { token: me.token });
+    assert.deepEqual(res.data?.friends.map((f) => f.uid), [contact.uid], JSON.stringify(res.error));
+    await db.doc(`users/${followed.uid}/private/account`).set({ privacy: { showGoing: "everyone" } }, { merge: true });
+    res = await call("getEventGoing", { eventId }, { token: me.token });
+    assert.deepEqual(res.data?.friends.map((f) => f.uid), [contact.uid, followed.uid]);
+    assert.equal(res.data?.friendsCount, 2);
+  });
+
+  test("teams: create, invite, accept, register (tickets for all), leave, disband", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: null, team: { min: 2, max: 3, maxTeams: 1 } });
+    const [cap, p1, p2, solo] = await students(4);
+
+    assert.equal((await call("joinEvent", { eventId }, { token: solo.token })).error?.details?.messageKey, "teamEventUseTeams");
+    const created = await call("eventTeam", { eventId, action: "create", name: "Net Ninjas" }, { token: cap.token });
+    const teamId = created.data?.teamId;
+    assert.ok(teamId, JSON.stringify(created.error));
+    assert.equal((await call("eventTeam", { eventId, action: "create", name: "Again" }, { token: cap.token })).error?.details?.messageKey, "alreadyOnTeam");
+
+    // Only the captain invites; too few players can't register.
+    assert.equal((await call("eventTeam", { eventId, action: "invite", teamId, username: p2.uid }, { token: p1.token })).error?.details?.messageKey, "teamCaptainOnly");
+    assert.equal((await call("eventTeam", { eventId, action: "register", teamId }, { token: cap.token })).error?.details?.messageKey, "teamTooSmall");
+    assert.ok((await call("eventTeam", { eventId, action: "invite", teamId, username: p1.uid }, { token: cap.token })).data);
+    assert.ok((await call("eventTeam", { eventId, action: "answer", teamId, accept: true }, { token: p1.token })).data);
+
+    const reg = await call("eventTeam", { eventId, action: "register", teamId }, { token: cap.token });
+    assert.ok(reg.data, JSON.stringify(reg.error));
+    for (const u of [cap.uid, p1.uid]) {
+      const a = await attendee(eventId, u);
+      assert.equal(a.status, "Registered");
+      assert.equal(a.teamId, teamId);
+      assert.ok(a.ticketId);
+    }
+    let e = await eventDoc(eventId);
+    assert.equal(e.teamCount, 1);
+    assert.equal(e.registeredCount, 2);
+
+    // Joining a registered team comes with a ticket; team members leave through the team.
+    assert.ok((await call("eventTeam", { eventId, action: "invite", teamId, username: p2.uid }, { token: cap.token })).data);
+    assert.ok((await call("eventTeam", { eventId, action: "answer", teamId, accept: true }, { token: p2.token })).data);
+    assert.equal((await attendee(eventId, p2.uid)).teamId, teamId);
+    assert.equal((await call("leaveEvent", { eventId }, { token: p2.token })).error?.details?.messageKey, "leaveViaTeam");
+    assert.ok((await call("eventTeam", { eventId, action: "remove", teamId }, { token: p2.token })).data);
+    assert.equal(await attendee(eventId, p2.uid), undefined);
+    assert.equal((await eventDoc(eventId)).registeredCount, 2);
+
+    // maxTeams is 1: a second team can't register.
+    const t2 = (await call("eventTeam", { eventId, action: "create", name: "Second" }, { token: solo.token })).data?.teamId;
+    assert.ok((await call("eventTeam", { eventId, action: "invite", teamId: t2, username: p2.uid }, { token: solo.token })).data);
+    assert.ok((await call("eventTeam", { eventId, action: "answer", teamId: t2, accept: true }, { token: p2.token })).data);
+    assert.equal((await call("eventTeam", { eventId, action: "register", teamId: t2 }, { token: solo.token })).error?.details?.messageKey, "teamsFull");
+
+    // Disbanding removes the tickets and frees the team spot.
+    assert.ok((await call("eventTeam", { eventId, action: "disband", teamId }, { token: cap.token })).data);
+    assert.equal(await attendee(eventId, cap.uid), undefined);
+    e = await eventDoc(eventId);
+    assert.equal(e.teamCount, 0);
+    assert.equal(e.registeredCount, 0);
+    assert.ok((await call("eventTeam", { eventId, action: "register", teamId: t2 }, { token: solo.token })).data);
+  });
+
+  test("a blocked student can't be invited", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: null, team: { min: 2, max: 4, maxTeams: 5 } });
+    const [cap, other] = await students(2);
+    await db.doc(`users/${other.uid}/blocks/${cap.uid}`).set({ blockedUid: cap.uid });
+    const teamId = (await call("eventTeam", { eventId, action: "create", name: "Blockers" }, { token: cap.token })).data?.teamId;
+    assert.equal((await call("eventTeam", { eventId, action: "invite", teamId, username: other.uid }, { token: cap.token })).error?.details?.messageKey, "playerNotFound");
+  });
+});

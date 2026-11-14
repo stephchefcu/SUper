@@ -122,6 +122,13 @@ const events = [
     start: now + 3 * 24 * HOUR, end: now + 3 * 24 * HOUR + 2 * HOUR, capacity: null, locationType: "Virtual", location: "https://meet.google.com/abc-defg-hij", tags: ["Virtual"] },
   { id: "robot-expo", projectId: "robotics", organizerName: "Robotics Club", title: "Spring Robot Expo", approvalStatus: "Pending",
     start: now + 10 * 24 * HOUR, end: now + 10 * 24 * HOUR + 4 * HOUR, capacity: 100, locationType: "Physical", location: "School gym", tags: [] },
+  // A team event (teams of 3 to 5, 6 teams) and one that allows a +1 guest.
+  { id: "debate-cup", projectId: "debate", organizerName: "Debate Society", title: "Debate Cup: Teams of 3", approvalStatus: "Approved",
+    start: now + 5 * 24 * HOUR, end: now + 5 * 24 * HOUR + 5 * HOUR, capacity: null, locationType: "Physical", location: "Main hall",
+    tags: [], team: { min: 3, max: 5, maxTeams: 6 }, teamCount: 0 },
+  { id: "movie-night", projectId: "robotics", organizerName: "Robotics Club", title: "Movie Night: The Martian", approvalStatus: "Approved",
+    start: now + 2 * 24 * HOUR, end: now + 2 * 24 * HOUR + 3 * HOUR, capacity: 30, locationType: "Physical", location: "Room 3",
+    tags: [], allowGuests: true, registrationClosesAt: ts(now + 2 * 24 * HOUR - 2 * HOUR) },
 ];
 for (const e of events) {
   const { id, start, end, ...fields } = e;

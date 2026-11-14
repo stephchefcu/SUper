@@ -83,6 +83,15 @@ service cloud.firestore {
         allow read: if isSelf(userId);
         allow write: if false;
       }
+
+      // Saved events (the heart on an event page): private to the owner, who adds and removes them.
+      match /savedEvents/{eventId} {
+        allow read, delete: if isSelf(userId);
+        allow create: if isSelf(userId)
+          && request.resource.data.keys().hasOnly(['savedAt'])
+          && request.resource.data.savedAt == request.time;
+        allow update: if false;
+      }
     }
 
     // Contact requests ({from}_{to}): the two students involved can read them; only the callables
@@ -179,6 +188,12 @@ service cloud.firestore {
 
       match /private/{docId} {
         allow read: if isLeaderOf(get(/databases/$(database)/documents/events/$(eventId)).data.projectId);
+        allow write: if false;
+      }
+
+      // Teams (team sign-up): names and players are public like rosters; written only by eventTeam.
+      match /teams/{teamId} {
+        allow read: if signedIn();
         allow write: if false;
       }
 

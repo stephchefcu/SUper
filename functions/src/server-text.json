@@ -137,7 +137,34 @@
     "contactRequestWaiting": "This student already sent you a request. Accept it on the People page.",
     "contactRequestPending": "Your request is waiting for a reply.",
     "contactRequestWait": "You can ask again in {days} days.",
-    "contactRequestsLimit": "You have {n} requests waiting for a reply. Wait for some answers first."
+    "contactRequestsLimit": "You have {n} requests waiting for a reply. Wait for some answers first.",
+    "teamEventUseTeams": "This event is for teams. Start a team or join one.",
+    "guestsNotAllowed": "The host doesn't allow +1 guests at this event.",
+    "guestNoRoom": "There's no spot left for a guest. You can still register on your own.",
+    "guestNameMissing": "Add your guest's name.",
+    "guestNeedsTicket": "Register first, then add your guest.",
+    "leaveViaTeam": "You're registered with a team. Leave the team to give up your spot.",
+    "registrationClosesInvalid": "Registration has to close before the event starts.",
+    "registrationDeadlinePassed": "Registration for this event has closed.",
+    "teamSettingsInvalid": "Check the team settings: at least 2 players, and the maximum can't be below the minimum.",
+    "teamSettingsLocked": "Teams have already signed up, so the team settings can't change.",
+    "guestsAlreadyComing": "Some people are already bringing a guest, so +1s stay on.",
+    "notTeamEvent": "This event doesn't use teams.",
+    "teamNameShort": "Give your team a name (at least 2 characters).",
+    "alreadyOnTeam": "You're already on a team for this event.",
+    "playerNotFound": "No student with that username.",
+    "teamMissing": "This team no longer exists.",
+    "teamCaptainOnly": "Only the team captain can do that.",
+    "playerOnAnotherTeam": "That student is already on a team for this event.",
+    "playerAlreadyInvited": "You've already invited that student.",
+    "teamFull": "A team can have at most {n} players.",
+    "teamInviteMissing": "This invite is no longer open.",
+    "captainCantLeave": "The captain can't leave the team. Disband it instead.",
+    "notOnTeam": "That student isn't on this team.",
+    "teamAlreadyRegistered": "Your team is already registered.",
+    "teamTooSmall": "A team needs at least {n} players to register.",
+    "teamsFull": "All team spots are taken.",
+    "playerAlreadyRegistered": "Someone on your team already has a ticket for this event."
   },
   "notifications": {
     "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
@@ -175,6 +202,10 @@
     "bestAnswer": "@{username} marked your reply as the best answer",
     "topicThread": "New thread in {topic}: \"{title}\"",
     "contactRequest": "{name} wants to connect with you.",
-    "contactAccepted": "{name} accepted your contact request. You can now see each other's links."
+    "contactAccepted": "{name} accepted your contact request. You can now see each other's links.",
+    "teamInvite": "You're invited to join the team \"{team}\" for \"{title}\".",
+    "teamJoined": "{name} joined your team \"{team}\".",
+    "teamRegistered": "Your team \"{team}\" is registered for \"{title}\". Your ticket is ready.",
+    "teamDisbanded": "The team \"{team}\" for \"{title}\" was disbanded."
   }
 }

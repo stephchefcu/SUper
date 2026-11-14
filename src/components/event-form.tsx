@@ -3,6 +3,7 @@
 import { Button, buttonVariants } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SearchSelect } from "@/components/search-select";
@@ -55,6 +56,11 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const countries = useMemo(countryOptions, []);
   const [description, setDescription] = useState("");
   const [capacity, setCapacity] = useState("");
+  // Registration options: +1 guests, a deadline, and team sign-up (teams replace seats).
+  const [allowGuests, setAllowGuests] = useState(false);
+  const [closesStr, setClosesStr] = useState("");
+  const [teamsOn, setTeamsOn] = useState(false);
+  const [team, setTeam] = useState({ min: "3", max: "6", maxTeams: "12" });
   const [tags, setTags] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const { settings } = useSettings();
@@ -91,6 +97,10 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
       setLocation(e.location || "");
       setDescription(e.description || "");
       setCapacity(e.capacity ? String(e.capacity) : "");
+      setAllowGuests(e.allowGuests === true);
+      setClosesStr(e.registrationClosesAt ? toLocalInput(e.registrationClosesAt.toMillis()) : "");
+      setTeamsOn(!!e.team);
+      if (e.team) setTeam({ min: String(e.team.min), max: String(e.team.max), maxTeams: String(e.team.maxTeams) });
       setTags(e.tags || []);
       setCountry(e.country || "");
       setCity(e.city || "");
@@ -142,8 +152,11 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
         country: locationType === "physical" ? country : "",
         city: locationType === "physical" ? city : "",
         description,
-        capacity: capacity ? parseInt(capacity) : null,
+        capacity: capacity && !teamsOn ? parseInt(capacity) : null,
         tags,
+        allowGuests: allowGuests && !teamsOn,
+        registrationClosesAt: closesStr ? new Date(closesStr).getTime() : null,
+        team: teamsOn ? { min: parseInt(team.min), max: parseInt(team.max), maxTeams: parseInt(team.maxTeams) } : null,
       };
       if (editEventId) {
         const res = await httpsCallable<object, { result: string }>(functions, "editEvent")({ eventId: editEventId, ...fields });
@@ -306,7 +319,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="mb-2 block text-sm font-semibold">{t("eventForm.capacity")}</label>
-              <Input value={capacity} onChange={e => setCapacity(e.target.value)} type="number" placeholder={t("eventForm.capacityPlaceholder")} min={1} />
+              <Input value={teamsOn ? "" : capacity} onChange={e => setCapacity(e.target.value)} type="number" placeholder={teamsOn ? t("eventForm.capacityTeams") : t("eventForm.capacityPlaceholder")} min={1} disabled={teamsOn} />
             </div>
             <div>
               <label className="mb-2 block text-sm font-semibold">{t("eventForm.tags")}</label>
@@ -326,6 +339,44 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                   );
                 })}
               </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="space-y-5 border-t border-border pt-8">
+          <h2 className="text-lg font-bold tracking-tight">{t("eventForm.registration")}</h2>
+          <div className="max-w-sm">
+            <label htmlFor="event-closes" className="mb-2 block text-sm font-semibold">{t("eventForm.closes")}</label>
+            <Input id="event-closes" type="datetime-local" value={closesStr} onChange={e => setClosesStr(e.target.value)} max={dateStr || undefined} />
+            <p className="mt-1.5 text-xs text-muted-foreground">{t("eventForm.closesHint")}</p>
+          </div>
+          <div className="divide-y divide-border">
+            <div className="flex items-center justify-between gap-4 py-3">
+              <div>
+                <p className="text-sm font-semibold">{t("eventForm.allowGuests")}</p>
+                <p className="text-sm text-muted-foreground">{t("eventForm.allowGuestsHint")}</p>
+              </div>
+              <Switch checked={allowGuests && !teamsOn} disabled={teamsOn} onCheckedChange={(v) => setAllowGuests(!!v)} />
+            </div>
+            <div className="space-y-4 py-3">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-semibold">{t("eventForm.teams")}</p>
+                  <p className="text-sm text-muted-foreground">{t("eventForm.teamsHint")}</p>
+                </div>
+                <Switch checked={teamsOn} onCheckedChange={(v) => setTeamsOn(!!v)} />
+              </div>
+              {teamsOn && (
+                <div className="grid max-w-lg grid-cols-3 gap-3">
+                  {(["min", "max", "maxTeams"] as const).map((k) => (
+                    <div key={k}>
+                      <label htmlFor={`team-${k}`} className="mb-1.5 block text-xs font-semibold">{t(`eventForm.team_${k}`)}</label>
+                      <Input id={`team-${k}`} type="number" min={2} max={k === "maxTeams" ? 500 : 30} required value={team[k]}
+                        onChange={e => setTeam((x) => ({ ...x, [k]: e.target.value }))} />
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </section>

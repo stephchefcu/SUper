@@ -517,6 +517,13 @@ export default function ProfilePage() {
                 options={(["nobody", "connections", "everyone"] as const).map((v) => ({ value: v, label: t(`people.linksVisibility.${v}`) }))} />
               <p className="text-xs text-muted-foreground">{t(`people.linksVisibilityHint.${privacy.links}`)}</p>
             </div>
+            <div className="space-y-2">
+              <p className="text-sm font-semibold">{t("people.goingWho")}</p>
+              <Segmented<LinkVisibility> value={privacy.showGoing} onChange={(v) => setPrivacy((p) => ({ ...p, showGoing: v }))}
+                className="max-w-md"
+                options={(["nobody", "connections", "everyone"] as const).map((v) => ({ value: v, label: t(`people.linksVisibility.${v}`) }))} />
+              <p className="text-xs text-muted-foreground">{t(`people.goingHint.${privacy.showGoing}`)}</p>
+            </div>
             <div className="divide-y divide-border">
               {([
                 ["discoverable", privacy.discoverable],

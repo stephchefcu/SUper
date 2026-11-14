@@ -143,6 +143,9 @@ const RATE_LIMITS = {
   contactResponse: { max: 60, windowMs: HOUR }, // accept, decline, withdraw, remove
   block: { max: 30, windowMs: HOUR },
   peopleSearch: { max: 60, windowMs: MINUTE }, // findPeople, getRelationship, listContacts
+  eventGoing: { max: 60, windowMs: MINUTE }, // getEventGoing
+  eventGuest: { max: 10, windowMs: HOUR }, // setEventGuest
+  teamAction: { max: 60, windowMs: HOUR }, // eventTeam: create, invite, answer, leave, register
 };
 type RateLimitAction = keyof typeof RATE_LIMITS;
 
@@ -177,6 +180,7 @@ export const joinEvent = fn.https.onCall(reported('joinEvent', async (data, cont
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'eventRegistration');
   const eventId = requireDocId(data?.eventId, 'eventId');
+  const guest = parseGuest(data?.guest);
 
   const eventRef = db.collection('events').doc(eventId);
   const attendeeRef = db.collection(`events/${eventId}/attendees`).doc(uid);
@@ -194,6 +198,9 @@ export const joinEvent = fn.https.onCall(reported('joinEvent', async (data, cont
     if ((event.startDateTime?.toMillis?.() ?? 0) <= Date.now()) {
       throw userError('failed-precondition', 'eventStarted');
     }
+    requireRegistrationOpen(event);
+    if (event.team) throw userError('failed-precondition', 'teamEventUseTeams');
+    if (guest && !event.allowGuests) throw userError('failed-precondition', 'guestsNotAllowed');
 
     const attendeeDoc = await t.get(attendeeRef);
     if (attendeeDoc.exists) {
@@ -207,6 +214,12 @@ export const joinEvent = fn.https.onCall(reported('joinEvent', async (data, cont
     const registeredCount = eventData.registeredCount || 0;
     const waitlistCount = eventData.waitlistCount || 0;
     
+    // A +1 needs a second free spot now: the waitlist holds single spots only.
+    const spots = guest ? 2 : 1;
+    if (guest && capacity > 0 && registeredCount + spots > capacity) {
+      throw userError('failed-precondition', 'guestNoRoom');
+    }
+
     // Check waitlist condition
     if (capacity !== undefined && capacity > 0 && registeredCount >= capacity) {
       t.update(eventRef, { waitlistCount: waitlistCount + 1 });
@@ -221,12 +234,14 @@ export const joinEvent = fn.https.onCall(reported('joinEvent', async (data, cont
     // Register as attendee
     const ticketId = crypto.randomUUID();
     t.update(eventRef, {
-      registeredCount: registeredCount + 1
+      registeredCount: registeredCount + spots
     });
     t.set(attendeeRef, {
       userId: uid,
       status: 'Registered',
       ticketId,
+      spots,
+      guest,
       joinedAt: FieldValue.serverTimestamp(),
       ticketIssuedAt: FieldValue.serverTimestamp()
     });
@@ -247,6 +262,8 @@ export const leaveEvent = fn.https.onCall(reported('leaveEvent', async (data, co
   if (event.status === 'Cancelled' || (event.startDateTime?.toMillis?.() ?? 0) <= Date.now()) {
     throw userError('failed-precondition', 'leaveAfterStart');
   }
+  const mine = (await db.doc(`events/${eventId}/attendees/${uid}`).get()).data();
+  if (mine?.teamId) throw userError('failed-precondition', 'leaveViaTeam');
 
   await removeAttendee(eventId, uid);
   return { success: true };
@@ -615,53 +632,36 @@ async function removeAttendee(eventId: string, uid: string) {
     const status = attendeeDoc.data()?.status;
 
     if (status === 'Registered') {
-      const registeredCount = eventData.registeredCount || 0;
-      let promotedWaitlistId = null;
-      let nextWaitlistDocRef = null;
+      // A ticket with a +1 frees two spots; each goes to the next person on the waitlist.
+      const freed = attendeeDoc.data()?.spots === 2 ? 2 : 1;
+      const teamId: string | undefined = attendeeDoc.data()?.teamId;
+      const teamRef = teamId ? eventRef.collection('teams').doc(teamId) : null;
+      const team = teamRef ? (await t.get(teamRef)).data() : undefined;
+      const promoted = (await t.get(db.collection(`events/${eventId}/attendees`).where('status', '==', 'Waitlisted')
+        .orderBy('joinedAt', 'asc').limit(freed))).docs;
 
-      // If there's capacity left or we are about to create capacity, check waitlist
-      const waitlistQuery = db.collection(`events/${eventId}/attendees`).where('status', '==', 'Waitlisted').orderBy('joinedAt', 'asc').limit(1);
-      const waitlistSnap = await t.get(waitlistQuery);
-
-      if (!waitlistSnap.empty) {
-        nextWaitlistDocRef = waitlistSnap.docs[0].ref;
-        promotedWaitlistId = waitlistSnap.docs[0].id;
-      }
-
-      if (promotedWaitlistId && nextWaitlistDocRef) {
-        // Promote waitlisted user
-        const ticketId = crypto.randomUUID();
-        const waitlistCount = eventData.waitlistCount || 0;
-        
-        t.delete(attendeeRef);
-        
-        t.update(nextWaitlistDocRef, {
+      t.delete(attendeeRef);
+      // A team member's place on the team goes with their ticket (suspension, deletion).
+      if (teamRef && team) t.update(teamRef, { memberIds: FieldValue.arrayRemove(uid), [`people.${uid}`]: FieldValue.delete() });
+      t.update(eventRef, {
+        registeredCount: Math.max(0, (eventData.registeredCount || 0) - freed + promoted.length),
+        waitlistCount: Math.max(0, (eventData.waitlistCount || 0) - promoted.length),
+        cancelledCount: FieldValue.increment(1),
+      });
+      for (const next of promoted) {
+        t.update(next.ref, {
           status: 'Registered',
-          ticketId,
+          ticketId: crypto.randomUUID(),
           ticketIssuedAt: FieldValue.serverTimestamp(),
           promotedFromWaitlist: true
         });
-
-        t.update(eventRef, {
-          waitlistCount: Math.max(0, waitlistCount - 1),
-          cancelledCount: FieldValue.increment(1),
-        });
-
-        // Create a notification for the promoted user
         t.set(db.collection('notifications').doc(), notificationDoc({
-          receiverId: promotedWaitlistId,
+          receiverId: next.id,
           senderId: eventData.projectId || 'system',
           type: 'WaitlistPromoted',
           ...noteText('waitlistPromoted', { title: eventData.title }),
           linkUrl: `/events/${eventId}`,
         }));
-      } else {
-        // No one on waitlist, just leave normally
-        t.update(eventRef, {
-          registeredCount: Math.max(0, registeredCount - 1),
-          cancelledCount: FieldValue.increment(1),
-        });
-        t.delete(attendeeRef);
       }
     } else if (status === 'Waitlisted') {
       const waitlistCount = eventData.waitlistCount || 0;
@@ -672,6 +672,344 @@ async function removeAttendee(eventId: string, uid: string) {
     }
   });
 }
+
+// ---- Event extras: +1 guests, registration deadline, who's going, team sign-up ----
+// - +1 guest (events whose host allows it): one guest per ticket, named for the front desk. A guest
+//   takes a spot but has no ticket and earns nothing; adding one needs a second free spot right now,
+//   since the waitlist holds single spots only. Removing one frees the spot for the waitlist.
+// - registrationClosesAt (optional, at or before the start): no new tickets, guests or teams after it.
+// - Who's going: getEventGoing lists the people you know (contacts and people you follow) who are
+//   going, as each one's "Show the events I'm going to" setting allows (privacy.showGoing:
+//   everyone / connections / nobody, default connections). The public avatar stack
+//   (attendeePreview) shows only people who show their events to everyone.
+// - Teams (events with team settings { min, max, maxTeams }): a captain starts a team and invites
+//   players by username; players accept; the captain registers the team once it has the minimum.
+//   Every player then gets their own ticket (attendee doc with teamId), checked in like any other.
+//   teamCount counts registered teams against maxTeams. A student is on at most one team per event.
+const GUEST_NAME_MAX = 80;
+const TEAM_NAME_MAX = 40;
+const GOING_SHOWN = 12;
+const GOING_SCAN = 600; // people you know whose attendance is looked up
+interface TeamSettings { min: number; max: number; maxTeams: number }
+
+function parseGuest(value: unknown): { name: string; from: string } | null {
+  if (value === null || value === undefined) return null;
+  const v = value as Record<string, unknown>;
+  const name = requireString(v?.name, 'guest.name', GUEST_NAME_MAX, false).trim().replace(/\s+/g, ' ');
+  if (!name) throw userError('invalid-argument', 'guestNameMissing');
+  return { name, from: requireString(v?.from, 'guest.from', GUEST_NAME_MAX, false).trim().replace(/\s+/g, ' ') };
+}
+
+function parseTeamSettings(value: unknown): TeamSettings | null {
+  if (value === null || value === undefined || value === '') return null;
+  const v = value as Record<string, unknown>;
+  const min = Number(v?.min);
+  const max = Number(v?.max);
+  const maxTeams = Number(v?.maxTeams);
+  const within = (n: number, lo: number, hi: number) => Number.isInteger(n) && n >= lo && n <= hi;
+  if (!within(min, 2, 30) || !within(max, min, 30) || !within(maxTeams, 2, 500)) {
+    throw userError('invalid-argument', 'teamSettingsInvalid');
+  }
+  return { min, max, maxTeams };
+}
+
+function requireRegistrationOpen(event: FirebaseFirestore.DocumentData) {
+  const closes = event.registrationClosesAt?.toMillis?.();
+  if (closes && closes <= Date.now()) throw userError('failed-precondition', 'registrationDeadlinePassed');
+}
+
+// Waitlisted students moved up into freed spots: their tickets and a notification each.
+function promoteWrites(t: FirebaseFirestore.Transaction, eventId: string, event: FirebaseFirestore.DocumentData, promoted: FirebaseFirestore.QueryDocumentSnapshot[]) {
+  for (const next of promoted) {
+    t.update(next.ref, {
+      status: 'Registered', ticketId: crypto.randomUUID(), ticketIssuedAt: FieldValue.serverTimestamp(), promotedFromWaitlist: true,
+    });
+    t.set(db.collection('notifications').doc(), notificationDoc({
+      receiverId: next.id,
+      senderId: event.projectId || 'system',
+      type: 'WaitlistPromoted',
+      ...noteText('waitlistPromoted', { title: event.title }),
+      linkUrl: `/events/${eventId}`,
+    }));
+  }
+}
+
+// Add, rename or remove your +1 (guest: null removes it).
+export const setEventGuest = fn.https.onCall(reported('setEventGuest', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'eventGuest');
+  const eventId = requireDocId(data?.eventId, 'eventId');
+  const guest = parseGuest(data?.guest);
+  const eventRef = db.collection('events').doc(eventId);
+  const attendeeRef = eventRef.collection('attendees').doc(uid);
+
+  await db.runTransaction(async (t) => {
+    const [eventSnap, attendeeSnap] = await Promise.all([t.get(eventRef), t.get(attendeeRef)]);
+    const event = eventSnap.data();
+    if (!event) throw userError('not-found', 'eventMissing');
+    if (event.status === 'Cancelled' || (event.startDateTime?.toMillis?.() ?? 0) <= Date.now()) {
+      throw userError('failed-precondition', 'leaveAfterStart');
+    }
+    const mine = attendeeSnap.data();
+    if (mine?.status !== 'Registered') throw userError('failed-precondition', 'guestNeedsTicket');
+    const hadGuest = mine.spots === 2;
+    const registered = event.registeredCount || 0;
+
+    if (guest) {
+      if (!event.allowGuests) throw userError('failed-precondition', 'guestsNotAllowed');
+      if (!hadGuest) {
+        requireRegistrationOpen(event);
+        if (event.capacity > 0 && registered + 1 > event.capacity) throw userError('failed-precondition', 'guestNoRoom');
+        t.update(eventRef, { registeredCount: registered + 1 });
+      }
+      t.update(attendeeRef, { guest, spots: 2 });
+      return;
+    }
+    if (!hadGuest) return;
+    const promoted = (await t.get(eventRef.collection('attendees').where('status', '==', 'Waitlisted')
+      .orderBy('joinedAt', 'asc').limit(1))).docs;
+    t.update(attendeeRef, { guest: null, spots: 1 });
+    t.update(eventRef, {
+      registeredCount: Math.max(0, registered - 1 + promoted.length),
+      waitlistCount: Math.max(0, (event.waitlistCount || 0) - promoted.length),
+    });
+    promoteWrites(t, eventId, event, promoted);
+  });
+  return { guest };
+}));
+
+// "Madina and 5 people you know are going": your contacts and the people you follow who are
+// going, each only if their showGoing setting lets you see it. Read one by one (never the list).
+export const getEventGoing = fn.https.onCall(reported('getEventGoing', async (data, context) => {
+  const me = await requireActiveCaller(context);
+  await enforceRateLimit(me, 'eventGoing');
+  const eventId = requireDocId(data?.eventId, 'eventId');
+  const event = (await db.collection('events').doc(eventId).get()).data();
+  if (!event || event.approvalStatus !== 'Approved') throw userError('not-found', 'eventMissing');
+
+  const [connections, following, blocked] = await Promise.all([
+    db.collection(`users/${me}/connections`).select().limit(GOING_SCAN).get(),
+    db.collection(`users/${me}/following`).select().limit(GOING_SCAN).get(),
+    blockedSet(me),
+  ]);
+  const contacts = new Set(connections.docs.map((d) => d.id));
+  // following/{user_<uid>}; older follows are stored under the bare uid.
+  const followed = following.docs.map((d) => d.id)
+    .map((id) => id.startsWith('user_') ? id.slice(5) : /^(project|topic)_/.test(id) ? '' : id)
+    .filter(Boolean);
+  const known = [...new Set([...contacts, ...followed])].filter((u) => u !== me && !blocked.has(u)).slice(0, GOING_SCAN);
+
+  const going: string[] = [];
+  for (let i = 0; i < known.length; i += 100) {
+    const chunk = known.slice(i, i + 100);
+    const snaps = await db.getAll(...chunk.map((u) => db.doc(`events/${eventId}/attendees/${u}`)));
+    snaps.forEach((a) => { if (['Registered', 'CheckedIn'].includes(a.data()?.status)) going.push(a.id); });
+  }
+  if (going.length === 0) return { friendsCount: 0, friends: [] };
+
+  const [profiles, accounts] = await Promise.all([
+    db.getAll(...going.map((u) => db.collection('users').doc(u))),
+    db.getAll(...going.map((u) => accountRef(u))),
+  ]);
+  const shown = going.map((u, i) => ({ u, p: profiles[i].data(), show: privacyOf(accounts[i].data()).showGoing }))
+    .filter(({ u, p, show }) => isActiveProfile(p) && (show === 'everyone' || (show === 'connections' && contacts.has(u))))
+    // Contacts first, then the people you follow.
+    .sort((a, b) => Number(contacts.has(b.u)) - Number(contacts.has(a.u)));
+  return {
+    friendsCount: shown.length,
+    friends: shown.slice(0, GOING_SHOWN).map(({ u, p }) => ({
+      uid: u, name: String(p?.fullName || p?.username || ''), username: String(p?.username || ''),
+      avatarUrl: p?.avatarUrl || null, contact: contacts.has(u),
+    })),
+  };
+}));
+
+const teamPerson = (p: FirebaseFirestore.DocumentData | undefined) => ({
+  name: String(p?.fullName || p?.username || ''), username: String(p?.username || ''), avatarUrl: p?.avatarUrl || null,
+});
+
+// Team sign-up, one callable for the whole flow (action):
+// create { name } · invite { teamId, username } (captain) · answer { teamId, accept } (invited player)
+// · remove { teamId, uid? } (captain removes a player or an invite; without uid, you leave)
+// · register { teamId } (captain, once the team has the minimum) · disband { teamId } (captain).
+export const eventTeam = fn.https.onCall(reported('eventTeam', async (data, context) => {
+  const me = await requireActiveCaller(context);
+  await enforceRateLimit(me, 'teamAction');
+  const action = requireString(data?.action, 'action', 20);
+  const eventId = requireDocId(data?.eventId, 'eventId');
+  const eventRef = db.collection('events').doc(eventId);
+  const teams = eventRef.collection('teams');
+  const attendeeRef = (u: string) => eventRef.collection('attendees').doc(u);
+  const teamOf = (u: string) => teams.where('memberIds', 'array-contains', u).limit(1);
+
+  // Every change: an approved team event that hasn't started.
+  const openEvent = (event: FirebaseFirestore.DocumentData | undefined): TeamSettings => {
+    if (!event) throw userError('not-found', 'eventMissing');
+    if (!event.team) throw userError('failed-precondition', 'notTeamEvent');
+    if (event.approvalStatus !== 'Approved' || event.status === 'Cancelled' || event.status === 'Completed') {
+      throw userError('failed-precondition', 'registrationClosed');
+    }
+    if ((event.startDateTime?.toMillis?.() ?? 0) <= Date.now()) throw userError('failed-precondition', 'eventStarted');
+    return event.team as TeamSettings;
+  };
+  const note = (receiverId: string, key: NotificationKey, values: TextValues, type: string) => notificationDoc({
+    receiverId, senderId: me, type, ...noteText(key, values), linkUrl: `/events/${eventId}`,
+  });
+
+  if (action === 'create') {
+    const name = requireString(data?.name, 'name', TEAM_NAME_MAX).trim().replace(/\s+/g, ' ');
+    if (name.length < 2) throw userError('invalid-argument', 'teamNameShort');
+    await screenText([name]);
+    const profile = (await db.collection('users').doc(me).get()).data();
+    const ref = teams.doc();
+    await db.runTransaction(async (t) => {
+      const [eventSnap, mine] = await Promise.all([t.get(eventRef), t.get(teamOf(me))]);
+      const event = eventSnap.data();
+      openEvent(event);
+      requireRegistrationOpen(event!);
+      if (!mine.empty) throw userError('already-exists', 'alreadyOnTeam');
+      t.set(ref, {
+        name, captainId: me, memberIds: [me], invitedIds: [], people: { [me]: teamPerson(profile) },
+        status: 'Forming', createdAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return { teamId: ref.id };
+  }
+
+  const teamId = requireDocId(data?.teamId, 'teamId');
+  const teamRef = teams.doc(teamId);
+
+  if (action === 'invite') {
+    const username = requireString(data?.username, 'username', 40).trim().replace(/^@/, '').toLowerCase();
+    const other = username ? (await db.collection('usernames').doc(username).get()).data()?.uid as string | undefined : undefined;
+    if (!other || other === me) throw userError('not-found', 'playerNotFound');
+    const [profileSnap, blocked] = await Promise.all([db.collection('users').doc(other).get(), blockedEitherWay(me, other)]);
+    if (!isActiveProfile(profileSnap.data()) || blocked) throw userError('not-found', 'playerNotFound');
+    await db.runTransaction(async (t) => {
+      const [eventSnap, teamSnap, theirs] = await Promise.all([t.get(eventRef), t.get(teamRef), t.get(teamOf(other))]);
+      const event = eventSnap.data();
+      const settings = openEvent(event);
+      const team = teamSnap.data();
+      if (!team) throw userError('not-found', 'teamMissing');
+      if (team.captainId !== me) throw userError('permission-denied', 'teamCaptainOnly');
+      if (!theirs.empty) throw userError('already-exists', 'playerOnAnotherTeam');
+      const invited: string[] = team.invitedIds || [];
+      if (invited.includes(other)) throw userError('already-exists', 'playerAlreadyInvited');
+      if (team.memberIds.length + invited.length >= settings.max) throw userError('failed-precondition', 'teamFull', { n: settings.max });
+      t.update(teamRef, { invitedIds: FieldValue.arrayUnion(other), [`people.${other}`]: teamPerson(profileSnap.data()) });
+      t.set(db.collection('notifications').doc(), note(other, 'teamInvite', { team: team.name, title: event!.title }, 'TeamInvite'));
+    });
+    return { invited: true };
+  }
+
+  if (action === 'answer') {
+    const accept = requireBoolean(data?.accept, 'accept');
+    await db.runTransaction(async (t) => {
+      const [eventSnap, teamSnap, mine] = await Promise.all([t.get(eventRef), t.get(teamRef), t.get(teamOf(me))]);
+      const team = teamSnap.data();
+      if (!team || !(team.invitedIds || []).includes(me)) throw userError('not-found', 'teamInviteMissing');
+      if (!accept) {
+        t.update(teamRef, { invitedIds: FieldValue.arrayRemove(me), [`people.${me}`]: FieldValue.delete() });
+        return;
+      }
+      const event = eventSnap.data();
+      const settings = openEvent(event);
+      if (!mine.empty) throw userError('already-exists', 'alreadyOnTeam');
+      if (team.memberIds.length >= settings.max) throw userError('failed-precondition', 'teamFull', { n: settings.max });
+      t.update(teamRef, { invitedIds: FieldValue.arrayRemove(me), memberIds: FieldValue.arrayUnion(me) });
+      // Joining a registered team comes with a ticket.
+      if (team.status === 'Registered') {
+        t.set(attendeeRef(me), {
+          userId: me, status: 'Registered', ticketId: crypto.randomUUID(), teamId, spots: 1, guest: null,
+          joinedAt: FieldValue.serverTimestamp(), ticketIssuedAt: FieldValue.serverTimestamp(),
+        });
+        t.update(eventRef, { registeredCount: (event!.registeredCount || 0) + 1 });
+      }
+      t.set(db.collection('notifications').doc(), note(team.captainId, 'teamJoined', { name: team.people?.[me]?.name || '', team: team.name }, 'TeamJoined'));
+    });
+    return { accepted: accept };
+  }
+
+  if (action === 'remove') {
+    const target = data?.uid ? requireDocId(data.uid, 'uid') : me;
+    await db.runTransaction(async (t) => {
+      const [eventSnap, teamSnap, attendeeSnap] = await Promise.all([t.get(eventRef), t.get(teamRef), t.get(attendeeRef(target))]);
+      const event = eventSnap.data();
+      openEvent(event);
+      const team = teamSnap.data();
+      if (!team) throw userError('not-found', 'teamMissing');
+      if (target !== me && team.captainId !== me) throw userError('permission-denied', 'teamCaptainOnly');
+      if (target === team.captainId) throw userError('failed-precondition', 'captainCantLeave');
+      const isMember = (team.memberIds || []).includes(target);
+      if (!isMember && !(team.invitedIds || []).includes(target)) throw userError('not-found', 'notOnTeam');
+      t.update(teamRef, {
+        memberIds: FieldValue.arrayRemove(target), invitedIds: FieldValue.arrayRemove(target), [`people.${target}`]: FieldValue.delete(),
+      });
+      if (isMember && attendeeSnap.data()?.teamId === teamId) {
+        t.delete(attendeeRef(target));
+        t.update(eventRef, { registeredCount: Math.max(0, (event!.registeredCount || 0) - 1), cancelledCount: FieldValue.increment(1) });
+      }
+    });
+    return { removed: true };
+  }
+
+  if (action === 'register') {
+    await db.runTransaction(async (t) => {
+      const [eventSnap, teamSnap] = await Promise.all([t.get(eventRef), t.get(teamRef)]);
+      const event = eventSnap.data();
+      const settings = openEvent(event);
+      requireRegistrationOpen(event!);
+      const team = teamSnap.data();
+      if (!team) throw userError('not-found', 'teamMissing');
+      if (team.captainId !== me) throw userError('permission-denied', 'teamCaptainOnly');
+      if (team.status === 'Registered') throw userError('already-exists', 'teamAlreadyRegistered');
+      const members: string[] = team.memberIds || [];
+      if (members.length < settings.min) throw userError('failed-precondition', 'teamTooSmall', { n: settings.min });
+      if ((event!.teamCount || 0) >= settings.maxTeams) throw userError('failed-precondition', 'teamsFull');
+      const existing = await Promise.all(members.map((u) => t.get(attendeeRef(u))));
+      if (existing.some((a) => a.exists)) throw userError('already-exists', 'playerAlreadyRegistered');
+
+      t.update(teamRef, { status: 'Registered', registeredAt: FieldValue.serverTimestamp() });
+      t.update(eventRef, { teamCount: (event!.teamCount || 0) + 1, registeredCount: (event!.registeredCount || 0) + members.length });
+      for (const u of members) {
+        t.set(attendeeRef(u), {
+          userId: u, status: 'Registered', ticketId: crypto.randomUUID(), teamId, spots: 1, guest: null,
+          joinedAt: FieldValue.serverTimestamp(), ticketIssuedAt: FieldValue.serverTimestamp(),
+        });
+        if (u !== me) t.set(db.collection('notifications').doc(), note(u, 'teamRegistered', { team: team.name, title: event!.title }, 'TeamRegistered'));
+      }
+    });
+    return { registered: true };
+  }
+
+  if (action === 'disband') {
+    await db.runTransaction(async (t) => {
+      const [eventSnap, teamSnap] = await Promise.all([t.get(eventRef), t.get(teamRef)]);
+      const event = eventSnap.data();
+      openEvent(event);
+      const team = teamSnap.data();
+      if (!team) throw userError('not-found', 'teamMissing');
+      if (team.captainId !== me) throw userError('permission-denied', 'teamCaptainOnly');
+      const members: string[] = team.memberIds || [];
+      const tickets = (await Promise.all(members.map((u) => t.get(attendeeRef(u))))).filter((a) => a.data()?.teamId === teamId);
+      t.delete(teamRef);
+      tickets.forEach((a) => t.delete(a.ref));
+      if (team.status === 'Registered') {
+        t.update(eventRef, {
+          teamCount: Math.max(0, (event!.teamCount || 0) - 1),
+          registeredCount: Math.max(0, (event!.registeredCount || 0) - tickets.length),
+          cancelledCount: FieldValue.increment(tickets.length),
+        });
+      }
+      for (const u of members) {
+        if (u !== me) t.set(db.collection('notifications').doc(), note(u, 'teamDisbanded', { team: team.name, title: event!.title }, 'TeamDisbanded'));
+      }
+    });
+    return { disbanded: true };
+  }
+
+  throw new functions.https.HttpsError('invalid-argument', 'Invalid action.');
+}));
 
 export const cleanupZombieProjects = fn.firestore
   .document('projects/{projectId}/members/{memberId}')
@@ -3841,17 +4179,22 @@ export const onAttendeeWrite = fn.firestore
   .document('events/{eventId}/attendees/{userId}')
   .onWrite(reported('onAttendeeWrite', async (change, context) => {
     const eventRef = db.collection('events').doc(context.params.eventId);
+    // Up to 5 faces, only of people who show the events they go to to everyone (privacy.showGoing).
     const attendeesSnap = await eventRef.collection('attendees')
       .where('status', 'in', ['Registered', 'CheckedIn'])
-      .limit(5)
+      .limit(40)
       .get();
 
     const userIds = attendeesSnap.docs.map((d) => d.id);
-    const profiles = userIds.length
-      ? await db.getAll(...userIds.map((id) => db.collection('users').doc(id)))
-      : [];
+    const [profiles, accounts] = userIds.length
+      ? await Promise.all([
+        db.getAll(...userIds.map((id) => db.collection('users').doc(id))),
+        db.getAll(...userIds.map((id) => accountRef(id))),
+      ])
+      : [[], []];
     const attendeePreview = profiles
-      .filter((p) => p.exists && !p.data()?.isSuspended && !p.data()?.isDeleted)
+      .filter((p, i) => p.exists && !p.data()?.isSuspended && !p.data()?.isDeleted && privacyOf(accounts[i].data()).showGoing === 'everyone')
+      .slice(0, 5)
       .map((p) => ({ userId: p.id, avatarUrl: p.data()?.avatarUrl || '' }));
 
     await eventRef.update({ attendeePreview });
@@ -4898,6 +5241,7 @@ interface EventInput {
   title: string; category: string; description: string; coverImageUrl: string | null;
   locationType: string; location: string; country: string | null; city: string | null;
   tags: string[]; startMs: number; endMs: number; capacity: number | null;
+  allowGuests: boolean; registrationClosesMs: number | null; team: TeamSettings | null;
 }
 
 // A country (ISO 3166 alpha-2, e.g. "UZ") and city: where an in-person event happens, and where a
@@ -4935,7 +5279,17 @@ function parseEventInput(data: Record<string, unknown>): EventInput {
       throw userError('invalid-argument', 'capacityInvalid');
     }
   }
+  const team = parseTeamSettings(data?.team);
+  const registrationClosesMs = data?.registrationClosesAt === null || data?.registrationClosesAt === undefined || data?.registrationClosesAt === ''
+    ? null : Number(data.registrationClosesAt);
+  if (registrationClosesMs !== null && (!Number.isFinite(registrationClosesMs) || registrationClosesMs > startMs)) {
+    throw userError('invalid-argument', 'registrationClosesInvalid');
+  }
   return {
+    // Team events count teams, not seats, and have no +1s.
+    allowGuests: !team && data?.allowGuests === true,
+    registrationClosesMs,
+    team,
     title: requireString(data?.title, 'title', 150),
     category: requireString(data?.category, 'category', 100, false),
     description: requireString(data?.description, 'description', 20000),
@@ -4946,7 +5300,7 @@ function parseEventInput(data: Record<string, unknown>): EventInput {
     tags: requireStringArray(data?.tags, 'tags', 10, 50),
     startMs,
     endMs,
-    capacity,
+    capacity: team ? null : capacity,
   };
 }
 
@@ -4974,6 +5328,9 @@ function eventFields(f: EventInput) {
     startDateTime: Timestamp.fromMillis(f.startMs),
     endDateTime: Timestamp.fromMillis(f.endMs),
     capacity: f.capacity,
+    allowGuests: f.allowGuests,
+    registrationClosesAt: f.registrationClosesMs === null ? null : Timestamp.fromMillis(f.registrationClosesMs),
+    team: f.team,
   };
 }
 
@@ -5000,6 +5357,7 @@ export const submitEvent = fn.https.onCall(reported('submitEvent', async (data, 
     registeredCount: 0,
     waitlistCount: 0,
     checkedInCount: 0,
+    teamCount: 0,
     attendeePreview: [],
     reminder24hSentAt: null,
     reminder1hSentAt: null,
@@ -5032,6 +5390,14 @@ export const editEvent = fn.https.onCall(reported('editEvent', async (data, cont
     throw userError('failed-precondition', 'editUpcomingOnly');
   }
   const input = parseEventInput(data);
+  if (JSON.stringify(input.team) !== JSON.stringify(event.team ?? null)
+    && !(await eventRef.collection('teams').limit(1).get()).empty) {
+    throw userError('failed-precondition', 'teamSettingsLocked');
+  }
+  if (input.allowGuests === false && event.allowGuests
+    && !(await eventRef.collection('attendees').where('spots', '==', 2).limit(1).get()).empty) {
+    throw userError('failed-precondition', 'guestsAlreadyComing');
+  }
   await screenEventInput(input, uid, event.coverImageUrl || null);
   const fields = eventFields(input);
 
@@ -5162,7 +5528,7 @@ const GOALS = ['teammates', 'cofounder', 'studyPartner', 'findMentor', 'beMentor
 const GOALS_MAX = 3;
 const LINK_VISIBILITY = ['nobody', 'connections', 'everyone'] as const;
 type LinkVisibility = typeof LINK_VISIBILITY[number];
-interface PrivacySettings { links: LinkVisibility; discoverable: boolean; showCity: boolean; contactRequests: 'everyone' | 'nobody' }
+interface PrivacySettings { links: LinkVisibility; discoverable: boolean; showCity: boolean; contactRequests: 'everyone' | 'nobody'; showGoing: LinkVisibility }
 const BLOCKS_MAX = 200;
 const PENDING_REQUESTS_MAX = 20;
 const REREQUEST_WAIT_MS = 30 * DAY;
@@ -5176,6 +5542,8 @@ function privacyOf(account: FirebaseFirestore.DocumentData | undefined): Privacy
     discoverable: p.discoverable !== false,
     showCity: p.showCity === true,
     contactRequests: p.contactRequests === 'nobody' ? 'nobody' : 'everyone',
+    // Who sees which events you're going to (event pages: "people you know are going").
+    showGoing: LINK_VISIBILITY.includes(p.showGoing) ? p.showGoing : 'connections',
   };
 }
 
@@ -5254,14 +5622,18 @@ export const updatePrivacy = fn.https.onCall(reported('updatePrivacy', async (da
   if (!LINK_VISIBILITY.includes(links as LinkVisibility)) throw new functions.https.HttpsError('invalid-argument', 'Invalid links.');
   const contactRequests = requireString(data?.contactRequests, 'contactRequests', 20);
   if (!['everyone', 'nobody'].includes(contactRequests)) throw new functions.https.HttpsError('invalid-argument', 'Invalid contactRequests.');
+  // Optional, so older app versions keep the setting they don't know about.
+  const showGoing = data?.showGoing === undefined ? null : requireString(data.showGoing, 'showGoing', 20);
+  if (showGoing !== null && !LINK_VISIBILITY.includes(showGoing as LinkVisibility)) throw new functions.https.HttpsError('invalid-argument', 'Invalid showGoing.');
+  const [profileSnap, accountSnap] = await db.getAll(db.collection('users').doc(uid), accountRef(uid));
+  const account = accountSnap.data();
   const privacy: PrivacySettings = {
     links: links as LinkVisibility,
     discoverable: requireBoolean(data?.discoverable, 'discoverable'),
     showCity: requireBoolean(data?.showCity, 'showCity'),
     contactRequests: contactRequests as 'everyone' | 'nobody',
+    showGoing: (showGoing as LinkVisibility | null) ?? privacyOf(account).showGoing,
   };
-  const [profileSnap, accountSnap] = await db.getAll(db.collection('users').doc(uid), accountRef(uid));
-  const account = accountSnap.data();
   const ownLinks = linksOf(account, profileSnap.data());
   const batch = db.batch();
   batch.set(accountRef(uid), { privacy, externalLinks: ownLinks }, { merge: true });

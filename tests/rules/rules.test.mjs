@@ -592,3 +592,29 @@ describe("people: blocks, contacts and contact requests", () => {
     await assertFails(setDoc(doc(as(BOB), "contactRequests", `${BOB}_${ALICE}`), { from: BOB, to: ALICE, status: "Pending" }));
   });
 });
+
+describe("event extras: saved events and teams", () => {
+  test("saved events are private; the owner adds them with the server time and removes them", async () => {
+    const mine = doc(as(BOB), `users/${BOB}/savedEvents`, "e1");
+    await assertSucceeds(setDoc(mine, { savedAt: serverTimestamp() }));
+    await assertSucceeds(getDoc(mine));
+    await assertSucceeds(getDocs(collection(as(BOB), `users/${BOB}/savedEvents`)));
+    await assertFails(getDoc(doc(as(ALICE), `users/${BOB}/savedEvents`, "e1")));
+    await assertFails(setDoc(doc(as(ALICE), `users/${BOB}/savedEvents`, "e2"), { savedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(as(BOB), `users/${BOB}/savedEvents`, "e3"), { savedAt: serverTimestamp(), note: "x" }));
+    await assertFails(setDoc(doc(as(BOB), `users/${BOB}/savedEvents`, "e4"), { savedAt: new Date(0) }));
+    await assertFails(updateDoc(mine, { savedAt: serverTimestamp() }));
+    await assertSucceeds(deleteDoc(mine));
+  });
+
+  test("teams are readable by signed-in students and never client-written", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "events/e1/teams", "t1"), { name: "Net Ninjas", captainId: BOB, memberIds: [BOB], invitedIds: [], status: "Forming" });
+    });
+    await assertSucceeds(getDoc(doc(as(ALICE), "events/e1/teams", "t1")));
+    await assertSucceeds(getDocs(query(collection(as(ALICE), "events/e1/teams"), where("status", "==", "Registered"))));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "events/e1/teams", "t1")));
+    await assertFails(updateDoc(doc(as(BOB), "events/e1/teams", "t1"), { status: "Registered" }));
+    await assertFails(setDoc(doc(as(BOB), "events/e1/teams", "t2"), { name: "Mine", captainId: BOB, memberIds: [BOB], invitedIds: [], status: "Registered" }));
+  });
+});
