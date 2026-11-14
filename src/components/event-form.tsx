@@ -9,104 +9,154 @@ import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SearchSelect } from "@/components/search-select";
 import Link from "next/link";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { query, where, doc, getDoc, getDocs, collection, collectionGroup, limit } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
+import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { ImageUpload } from "@/components/image-upload";
-import { useSettings } from "@/lib/useSettings";
+import { useSettings, STUDENT_GRADES } from "@/lib/useSettings";
 import { BackLink, PageHeader } from "@/components/page-header";
 import { toPlainText } from "@/components/rich-text";
 import { errorText } from "@/lib/errors";
 import { countryName, countryOptions } from "@/lib/countries";
+import { gradeLabel } from "@/components/branch-grade";
+import {
+  ChipGroup, ClashWarning, EventPreview, FaqEditor, ListEditor, ShareKit, StepBar, WIZARD_STEPS, useClashes, whenLine,
+  type RegistrationChoice,
+} from "@/components/event-form-parts";
 import { t } from "@/i18n/translate";
+import { formatUzs } from "@/lib/money";
 
-// View: Create Event Form. With editEventId it becomes the Edit Event form (Flow: Edit Event &
-// Re-approval): the host project is fixed and saving calls editEvent, which decides per field what
-// goes live now and what waits for admin review.
+// Create Event wizard: basics → when & where → details → registration → publish, with a live
+// preview beside it and a share kit once it's out. With editEventId it edits an upcoming event (the
+// host club is fixed; every step can be opened directly), and saving calls editEvent, which decides per
+// field what goes live now and what waits for admin review (student groups only).
 const toLocalInput = (ms: number) => new Date(ms - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+const REGISTRATION_CHOICES: RegistrationChoice[] = ["rsvp", "team", "apply", "dropin"];
+const LANGUAGES = ["uz", "ru", "en"] as const;
+
+interface Club { id: string; name: string; clubType?: string }
 
 export function EventForm({ editEventId }: { editEventId?: string }) {
   const { user } = useAuth();
   const router = useRouter();
-  const [editing, setEditing] = useState<{ approvalStatus: string; organizerName: string } | null>(null);
+  const [editing, setEditing] = useState<{ approvalStatus: string; organizerName: string; seriesIndex?: number } | null>(null);
+  const [step, setStep] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [published, setPublished] = useState<{ eventId: string; live: boolean; count: number } | null>(null);
 
-  const [locationType, setLocationType] = useState("physical");
+  // Basics
   const [title, setTitle] = useState("");
   const [coverImageUrl, setCoverImageUrl] = useState("");
   const [hostProjectId, setHostProjectId] = useState("");
+  const [coHostIds, setCoHostIds] = useState<string[]>([]);
   const [category, setCategory] = useState("");
+  // When & where
+  const [weeks, setWeeks] = useState(1);
   const [dateStr, setDateStr] = useState("");
   const [endDateStr, setEndDateStr] = useState("");
+  const [locationType, setLocationType] = useState("physical");
   const [location, setLocation] = useState("");
   // A new event starts in the host's own country and city (from their profile); they can change it.
   const [country, setCountry] = useState<string>(editEventId ? "" : user?.userData?.country || "");
   const [city, setCity] = useState<string>(editEventId ? "" : user?.userData?.city || "");
-  const myCountry: string = user?.userData?.country || "";
-  const myCity: string = user?.userData?.city || "";
-  useEffect(() => {
-    if (editEventId || !myCountry) return;
-    setCountry((c) => c || myCountry);
-    setCity((c) => c || myCity);
-  }, [editEventId, myCountry, myCity]);
-  // Cities other events in the chosen country already use, offered while typing so one city
-  // doesn't end up spelled three ways.
-  const [knownCities, setKnownCities] = useState<string[]>([]);
-  const countries = useMemo(countryOptions, []);
+  const [branch, setBranch] = useState<string>(editEventId ? "" : user?.userData?.branch || "");
+  // Details
   const [description, setDescription] = useState("");
-  const [capacity, setCapacity] = useState("");
-  // Registration options: +1 guests, a deadline, and team sign-up (teams replace seats).
-  const [allowGuests, setAllowGuests] = useState(false);
-  const [branch, setBranch] = useState("");
-  const [closesStr, setClosesStr] = useState("");
-  const [teamsOn, setTeamsOn] = useState(false);
-  const [team, setTeam] = useState({ min: "3", max: "6", maxTeams: "12" });
   const [tags, setTags] = useState<string[]>([]);
+  const [perks, setPerks] = useState<string[]>([]);
+  const [faq, setFaq] = useState<{ q: string; a: string }[]>([]);
+  const [languages, setLanguages] = useState<string[]>([]);
+  const [audience, setAudience] = useState<string[]>([]);
+  // Registration
+  const [registration, setRegistration] = useState<RegistrationChoice>("rsvp");
+  const [capacity, setCapacity] = useState("");
+  const [allowGuests, setAllowGuests] = useState(false);
+  const [closesStr, setClosesStr] = useState("");
+  const [team, setTeam] = useState({ min: "3", max: "6", maxTeams: "12" });
+  const [questions, setQuestions] = useState<string[]>([]);
+  const [priceOn, setPriceOn] = useState(false);
+  const [price, setPrice] = useState("");
+  const [priceNote, setPriceNote] = useState("");
+  const [membersOnly, setMembersOnly] = useState(false);
+  const [doorOn, setDoorOn] = useState(false);
+  const [doorFans, setDoorFans] = useState(false);
+  const [registrationLocked, setRegistrationLocked] = useState(false);
+
   const [loading, setLoading] = useState(false);
   const { settings } = useSettings();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [myProjects, setMyProjects] = useState<any[]>([]);
+  const [myClubs, setMyClubs] = useState<Club[]>([]);
+  const [allClubs, setAllClubs] = useState<Club[]>([]);
+  const [knownCities, setKnownCities] = useState<string[]>([]);
+  const countries = useMemo(countryOptions, []);
+
+  const myCountry: string = user?.userData?.country || "";
+  const myCity: string = user?.userData?.city || "";
+  const myBranch: string = user?.userData?.branch || "";
+  useEffect(() => {
+    if (editEventId) return;
+    if (myCountry) { setCountry((c) => c || myCountry); setCity((c) => c || myCity); }
+    if (myBranch) setBranch((b) => b || myBranch);
+  }, [editEventId, myCountry, myCity, myBranch]);
 
   useEffect(() => {
-    // Host Project dropdown: only Approved projects the user leads (memberships derived from /members)
+    // Host club: live clubs the user is an officer of (memberships from /members).
     if (!user) return;
-    async function loadLedProjects() {
-      const memberships = await getDocs(query(collectionGroup(db, "members"), where("userId", "==", user!.uid)));
+    (async () => {
+      const memberships = await getDocs(query(collectionGroup(db, "members"), where("userId", "==", user.uid)));
       const ledIds = memberships.docs.filter(m => m.data().role === "Leader").map(m => m.data().projectId);
       const projects = await Promise.all(ledIds.map(id => getDoc(doc(db, "projects", id))));
-      setMyProjects(projects
-        .filter(p => p.exists() && p.data().approvalStatus === "Approved")
-        .map(p => ({ id: p.id, ...p.data() })));
-    }
-    loadLedProjects().catch(console.error);
-  }, [user]);
+      const mine = projects.filter(p => p.exists() && p.data().approvalStatus === "Approved")
+        .map(p => ({ id: p.id, name: p.data()!.name, clubType: p.data()!.clubType }));
+      setMyClubs(mine);
+      if (!editEventId && mine.length === 1) setHostProjectId((h) => h || mine[0].id);
+    })().catch(console.error);
+    // Co-hosts: any live club.
+    getDocs(query(collection(db, "projects"), where("approvalStatus", "==", "Approved"), limit(300)))
+      .then((snap) => setAllClubs(snap.docs.map((d) => ({ id: d.id, name: d.data().name, clubType: d.data().clubType }))))
+      .catch(() => {});
+  }, [user, editEventId]);
 
   useEffect(() => {
     if (!editEventId) return;
     getDoc(doc(db, "events", editEventId)).then(snap => {
       const e = snap.data();
       if (!e) return;
-      setEditing({ approvalStatus: e.approvalStatus, organizerName: e.organizerName || "" });
+      setEditing({ approvalStatus: e.approvalStatus, organizerName: e.organizerName || "", seriesIndex: e.seriesIndex });
       setTitle(e.title || "");
       setCoverImageUrl(e.coverImageUrl || "");
       setHostProjectId(e.projectId);
+      setCoHostIds(e.coHostIds || []);
       setCategory(e.category || "");
       setDateStr(e.startDateTime ? toLocalInput(e.startDateTime.toMillis()) : "");
       setEndDateStr(e.endDateTime ? toLocalInput(e.endDateTime.toMillis()) : "");
       setLocationType(e.locationType === "Virtual" ? "virtual" : "physical");
       setLocation(e.location || "");
-      setDescription(e.description || "");
-      setCapacity(e.capacity ? String(e.capacity) : "");
-      setAllowGuests(e.allowGuests === true);
-      setClosesStr(e.registrationClosesAt ? toLocalInput(e.registrationClosesAt.toMillis()) : "");
-      setTeamsOn(!!e.team);
-      if (e.team) setTeam({ min: String(e.team.min), max: String(e.team.max), maxTeams: String(e.team.maxTeams) });
-      setTags(e.tags || []);
       setCountry(e.country || "");
       setCity(e.city || "");
       setBranch(e.branch || "");
+      setDescription(e.description || "");
+      setTags(e.tags || []);
+      setPerks(e.perks || []);
+      setFaq(e.faq || []);
+      setLanguages(e.languages || []);
+      setAudience(e.audience || []);
+      setRegistration(e.team ? "team" : (e.registrationType || "rsvp"));
+      setRegistrationLocked((e.registeredCount || 0) + (e.waitlistCount || 0) + (e.appliedCount || 0) > 0);
+      setCapacity(e.capacity ? String(e.capacity) : "");
+      setAllowGuests(e.allowGuests === true);
+      setClosesStr(e.registrationClosesAt ? toLocalInput(e.registrationClosesAt.toMillis()) : "");
+      if (e.team) setTeam({ min: String(e.team.min), max: String(e.team.max), maxTeams: String(e.team.maxTeams) });
+      setQuestions(e.questions || []);
+      setPriceOn(!!e.price);
+      setPrice(e.price ? String(e.price.amount) : "");
+      setPriceNote(e.price?.note || "");
+      setMembersOnly(e.membersOnly === true);
+      setDoorOn(e.doorCheckIn?.enabled === true);
+      setDoorFans(e.doorCheckIn?.fans === true);
     }).catch(console.error);
   }, [editEventId]);
 
@@ -118,63 +168,94 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
       .catch(() => {});
   }, [country]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user) {
-      toast.error(t("eventForm.signIn"));
-      return;
-    }
-    if (!category) {
-      toast.error(t("eventForm.chooseCategory"));
-      document.getElementById("event-category")?.focus();
-      return;
-    }
-    if (locationType === "physical" && (!country || !city.trim())) {
-      toast.error(t("eventForm.addPlace"));
-      return;
-    }
-    if (!toPlainText(description)) {
-      toast.error(t("eventForm.addDescription"));
-      return;
-    }
+  const startMs = dateStr ? new Date(dateStr).getTime() : null;
+  const endMs = endDateStr ? new Date(endDateStr).getTime() : null;
+  const clashes = useClashes(startMs, endMs, locationType === "physical" ? branch : "", editEventId);
+  const hostClub = myClubs.find((c) => c.id === hostProjectId);
+  const hostName = editing?.organizerName || hostClub?.name || "";
+  const goesLive = editEventId ? editing?.approvalStatus === "Approved" : hostClub?.clubType !== "group";
+  const place = locationType === "virtual" ? t("events.online")
+    : [location, city].filter(Boolean).join(" · ");
+  const priceAmount = priceOn && Number(price) > 0 ? Math.round(Number(price)) : null;
+  const isTeam = registration === "team";
+  const isDropIn = registration === "dropin";
 
+  // The first problem on a step, or "" when it's ready.
+  const problem = (i: number): string => {
+    const s = WIZARD_STEPS[i];
+    if (s === "basics") {
+      if (!title.trim()) return t("wizard.needTitle");
+      if (!hostProjectId) return t("eventForm.pickProject");
+      if (!category) return t("eventForm.chooseCategory");
+    }
+    if (s === "when") {
+      if (!startMs || !endMs) return t("wizard.needTimes");
+      if (endMs <= startMs) return t("wizard.endAfterStart");
+      if (!editEventId && startMs <= Date.now()) return t("wizard.startInFuture");
+      if (locationType === "physical" && (!country || !city.trim())) return t("eventForm.addPlace");
+      if (!location.trim()) return locationType === "physical" ? t("wizard.needAddress") : t("wizard.needLink");
+    }
+    if (s === "details" && !toPlainText(description)) return t("eventForm.addDescription");
+    if (s === "registration") {
+      if (isTeam && !(Number(team.min) >= 2 && Number(team.max) >= Number(team.min) && Number(team.maxTeams) >= 2)) return t("wizard.teamNumbers");
+      if (priceOn && !(Number(price) > 0)) return t("wizard.needPrice");
+      if (closesStr && startMs && new Date(closesStr).getTime() > startMs) return t("wizard.closesBeforeStart");
+    }
+    return "";
+  };
+  const firstProblemStep = WIZARD_STEPS.findIndex((_, i) => problem(i));
+  const canJump = (i: number) => !!editEventId || i <= step || firstProblemStep === -1 || i <= firstProblemStep;
+
+  const next = () => {
+    const p = problem(step);
+    if (p) { toast.error(p); return; }
+    setStep((s) => Math.min(s + 1, WIZARD_STEPS.length - 1));
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const submit = async () => {
+    if (!user) { toast.error(t("eventForm.signIn")); return; }
+    if (firstProblemStep !== -1) {
+      setStep(firstProblemStep);
+      toast.error(problem(firstProblemStep));
+      return;
+    }
     setLoading(true);
     try {
-      if (!hostProjectId) {
-        toast.error(t("eventForm.pickProject"));
-        return;
-      }
       const fields = {
-        title,
-        coverImageUrl,
-        category,
-        startDateTime: new Date(dateStr).getTime(),
-        endDateTime: new Date(endDateStr).getTime(),
+        title, coverImageUrl, category,
+        startDateTime: startMs, endDateTime: endMs,
         locationType: locationType === "virtual" ? "Virtual" : "Physical",
         location,
         country: locationType === "physical" ? country : "",
         city: locationType === "physical" ? city : "",
         branch: locationType === "physical" ? branch : "",
-        description,
-        capacity: capacity && !teamsOn ? parseInt(capacity) : null,
-        tags,
-        allowGuests: allowGuests && !teamsOn,
-        registrationClosesAt: closesStr ? new Date(closesStr).getTime() : null,
-        team: teamsOn ? { min: parseInt(team.min), max: parseInt(team.max), maxTeams: parseInt(team.maxTeams) } : null,
+        description, tags,
+        perks: perks.map((p) => p.trim()).filter(Boolean),
+        faq: faq.map((x) => ({ q: x.q.trim(), a: x.a.trim() })).filter((x) => x.q && x.a),
+        languages, audience,
+        registrationType: isTeam ? "rsvp" : registration,
+        capacity: capacity && !isTeam && !isDropIn ? parseInt(capacity) : null,
+        allowGuests: allowGuests && !isTeam && !isDropIn,
+        registrationClosesAt: closesStr && !isDropIn ? new Date(closesStr).getTime() : null,
+        team: isTeam ? { min: parseInt(team.min), max: parseInt(team.max), maxTeams: parseInt(team.maxTeams) } : null,
+        questions: isDropIn ? [] : questions.map((q) => q.trim()).filter(Boolean),
+        price: priceAmount ? { amount: priceAmount, note: priceNote.trim() } : null,
+        membersOnly: membersOnly && !isDropIn,
+        coHostIds,
+        doorCheckIn: { enabled: isDropIn || doorOn, fans: isDropIn || (doorOn && doorFans) },
       };
       if (editEventId) {
         const res = await httpsCallable<object, { result: string }>(functions, "editEvent")({ eventId: editEventId, ...fields });
-        toast.success({
-          resubmitted: t("eventForm.resubmitted"),
-          pendingReview: t("eventForm.pendingReview"),
-        }[res.data.result] || t("eventForm.saved"));
+        toast.success({ resubmitted: t("eventForm.resubmitted"), pendingReview: t("eventForm.pendingReview") }[res.data.result] || t("eventForm.saved"));
         router.push(`/events/${editEventId}`);
         return;
       }
-      // submitEvent verifies the caller leads the host project and forces approvalStatus to Pending
-      await httpsCallable(functions, "submitEvent")({ projectId: hostProjectId, ...fields });
-      toast.success(t("eventForm.submitted"));
-      router.push("/events");
+      const res = await httpsCallable<object, { eventId: string; eventIds: string[]; live: boolean }>(functions, "submitEvent")({
+        projectId: hostProjectId, ...fields, repeatWeeks: weeks,
+      });
+      setPublished({ eventId: res.data.eventId, live: res.data.live, count: res.data.eventIds?.length || 1 });
+      window.scrollTo({ top: 0 });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
       console.error(err);
@@ -184,8 +265,29 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
     }
   };
 
+  if (published) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-6">
+        <PageHeader title={published.live ? t("wizard.liveTitle") : t("wizard.sentTitle")}
+          description={[published.live ? t("wizard.liveBody") : t("wizard.sentBody"), published.count > 1 ? t("wizard.seriesCreated", { n: published.count }) : ""].filter(Boolean).join(" ")} />
+        <section className="rounded-3xl border border-border bg-card p-5 sm:p-6">
+          <h2 className="mb-4 text-lg font-bold tracking-tight">{t("wizard.shareKit")}</h2>
+          <ShareKit eventId={published.eventId} title={title} startMs={startMs} endMs={endMs} place={place} price={priceAmount} />
+        </section>
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/events/${published.eventId}`} className={buttonVariants()}>{t("wizard.openEvent")}</Link>
+          <Link href="/events" className={buttonVariants({ variant: "ghost" })}>{t("nav.events")}</Link>
+        </div>
+      </div>
+    );
+  }
+
+  const field = "mb-2 block text-sm font-semibold";
+  const current = WIZARD_STEPS[step];
+  const coHostOptions = allClubs.filter((c) => c.id !== hostProjectId && !coHostIds.includes(c.id)).map((c) => c.name);
+
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       <BackLink href={editEventId ? `/events/${editEventId}` : "/events"} label={editEventId ? t("eventForm.backToEvent") : t("nav.events")} />
       <PageHeader
         title={editEventId ? t("eventForm.editTitle") : t("eventForm.createTitle")}
@@ -194,209 +296,340 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
           : editEventId ? t("eventForm.editPendingHint") : t("eventForm.createHint")}
       />
 
-      <form onSubmit={handleSubmit} className="space-y-8">
-        <section className="space-y-5 border-t border-border pt-8 first:border-t-0 first:pt-0">
-          <h2 className="text-lg font-bold tracking-tight">{t("eventForm.basics")}</h2>
-          
-          <div className="space-y-4">
-            <div>
-              <label className="mb-2 block text-sm font-semibold">{t("eventForm.title")} *</label>
-              <Input required value={title} onChange={e => setTitle(e.target.value)} placeholder={t("eventForm.titlePlaceholder")} />
-            </div>
+      <div className="grid gap-8 lg:grid-cols-[1fr_20rem]">
+        <form ref={formRef} className="min-w-0 scroll-mt-24 space-y-8" onSubmit={(e) => { e.preventDefault(); if (step === WIZARD_STEPS.length - 1 || editEventId) submit(); else next(); }}>
+          <div className="scroll-mt-24"><StepBar step={step} onStep={setStep} canJump={canJump} /></div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {editEventId ? (
+          {current === "basics" && (
+            <section className="space-y-5">
+              <h2 className="text-lg font-bold tracking-tight">{t("eventForm.basics")}</h2>
               <div>
-                <label className="mb-2 block text-sm font-semibold">{t("eventForm.hostProject")}</label>
-                <p className="flex h-10 items-center rounded-xl bg-secondary px-3.5 text-sm font-medium">{editing?.organizerName}</p>
+                <label htmlFor="event-title" className={field}>{t("eventForm.title")} *</label>
+                <Input id="event-title" value={title} maxLength={150} onChange={e => setTitle(e.target.value)} placeholder={t("eventForm.titlePlaceholder")} />
               </div>
-              ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {editEventId ? (
+                  <div>
+                    <p className={field}>{t("eventForm.hostProject")}</p>
+                    <p className="flex h-10 items-center rounded-xl bg-secondary px-3.5 text-sm font-medium">{editing?.organizerName}</p>
+                  </div>
+                ) : (
+                  <div>
+                    <label className={field}>{t("eventForm.hostProject")} *</label>
+                    <Select value={hostProjectId} items={Object.fromEntries(myClubs.map((c) => [c.id, c.name]))}
+                      onValueChange={val => { setHostProjectId(String(val || "")); setCoHostIds((c) => c.filter((x) => x !== val)); }}>
+                      <SelectTrigger aria-label={t("eventForm.hostProject")}><SelectValue placeholder={t("eventForm.pickProjectPlaceholder")} /></SelectTrigger>
+                      <SelectContent>
+                        {myClubs.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    {myClubs.length === 0 && <p className="mt-1.5 text-xs text-muted-foreground">{t("wizard.noClubs")} <Link href="/clubs/create" className="font-semibold text-primary hover:underline">{t("wizard.startClub")}</Link></p>}
+                  </div>
+                )}
+                <div>
+                  <label htmlFor="event-category" className={field}>{t("eventForm.category")} *</label>
+                  <SearchSelect id="event-category" value={category} onChange={setCategory} options={settings.projectCategories} placeholder={t("eventForm.categoryPlaceholder")} />
+                </div>
+              </div>
               <div>
-                <label className="mb-2 block text-sm font-semibold">{t("eventForm.hostProject")} *</label>
-                <Select required value={hostProjectId} onValueChange={val => setHostProjectId(val || "")}>
-                  <SelectTrigger>
-                    <SelectValue placeholder={t("eventForm.pickProjectPlaceholder")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {myProjects.map(p => (
-                      <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                <label htmlFor="event-cohost" className={field}>{t("wizard.coHosts")}</label>
+                {coHostIds.length > 0 && (
+                  <div className="mb-2 flex flex-wrap gap-2">
+                    {coHostIds.map((id) => (
+                      <span key={id} className="inline-flex items-center gap-1 rounded-full bg-secondary py-1 pr-1 pl-3 text-sm font-medium">
+                        {allClubs.find((c) => c.id === id)?.name || id}
+                        <button type="button" aria-label={t("wizard.remove")} onClick={() => setCoHostIds((c) => c.filter((x) => x !== id))} className="rounded-full p-0.5 hover:bg-muted"><X className="size-3.5" /></button>
+                      </span>
                     ))}
-                    {myProjects.length === 0 && <SelectItem value="personal">{t("eventForm.personal")}</SelectItem>}
-                  </SelectContent>
-                </Select>
+                  </div>
+                )}
+                {coHostIds.length < 2 && (
+                  <SearchSelect id="event-cohost" value="" placeholder={t("wizard.coHostPlaceholder")} options={coHostOptions}
+                    onChange={(name) => { const c = allClubs.find((x) => x.name === name); if (c) setCoHostIds((ids) => [...ids, c.id]); }} />
+                )}
+                <p className="mt-1.5 text-xs text-muted-foreground">{t("wizard.coHostsHint")}</p>
               </div>
-              )}
               <div>
-                <label htmlFor="event-category" className="mb-2 block text-sm font-semibold">{t("eventForm.category")} *</label>
-                {/* Project Categories list; an older (retired) value on an edited event stays selected */}
-                <SearchSelect id="event-category" value={category} onChange={setCategory}
-                  options={settings.projectCategories} placeholder={t("eventForm.categoryPlaceholder")} />
+                <label className={field}>{t("eventForm.cover")}</label>
+                <ImageUpload value={coverImageUrl} onChange={setCoverImageUrl} aspectRatio="16:9" maxSizeMB={5} />
               </div>
-            </div>
-            
-            <div>
-              <label className="mb-2 block text-sm font-semibold">{t("eventForm.cover")}</label>
-              <ImageUpload 
-                value={coverImageUrl} 
-                onChange={setCoverImageUrl} 
-                aspectRatio="16:9"
-                maxSizeMB={5}
-              />
-            </div>
-          </div>
-        </section>
+            </section>
+          )}
 
-        <section className="space-y-5 border-t border-border pt-8 first:border-t-0 first:pt-0">
-          <h2 className="text-lg font-bold tracking-tight">{t("eventForm.whenWhere")}</h2>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="mb-2 block text-sm font-semibold">{t("eventForm.starts")} *</label>
-              <Input required type="datetime-local" value={dateStr} onChange={e => setDateStr(e.target.value)} />
-            </div>
-            <div>
-              <label className="mb-2 block text-sm font-semibold">{t("eventForm.ends")} *</label>
-              <Input required type="datetime-local" value={endDateStr} onChange={e => setEndDateStr(e.target.value)} />
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <div>
-              <label className="mb-2 block text-sm font-semibold">{t("eventForm.locationType")}</label>
-              <div className="inline-flex rounded-xl bg-secondary p-1">
-                <button 
-                  type="button"
-                  onClick={() => setLocationType("physical")}
-                  className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${locationType === "physical" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-                >
-                  {t("eventPage.inPerson")}
-                </button>
-                <button 
-                  type="button"
-                  onClick={() => setLocationType("virtual")}
-                  className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${locationType === "virtual" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-                >
-                  {t("events.online")}
-                </button>
-              </div>
-            </div>
-
-            {locationType === "physical" && (
+          {current === "when" && (
+            <section className="space-y-5">
+              <h2 className="text-lg font-bold tracking-tight">{t("eventForm.whenWhere")}</h2>
+              {!editEventId && (
+                <div className="space-y-3">
+                  <div className="inline-flex rounded-xl bg-secondary p-1" role="radiogroup" aria-label={t("wizard.repeat")}>
+                    {[false, true].map((weekly) => (
+                      <button key={String(weekly)} type="button" role="radio" aria-checked={(weeks > 1) === weekly} onClick={() => setWeeks(weekly ? 4 : 1)}
+                        className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${(weeks > 1) === weekly ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                        {weekly ? t("wizard.weekly") : t("wizard.oneTime")}
+                      </button>
+                    ))}
+                  </div>
+                  {weeks > 1 && (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label htmlFor="event-weeks" className="text-sm font-semibold">{t("wizard.howManyWeeks")}</label>
+                      <Input id="event-weeks" type="number" min={2} max={12} value={weeks} className="w-24"
+                        onChange={(e) => setWeeks(Math.max(2, Math.min(12, Number(e.target.value) || 2)))} />
+                      <p className="w-full text-xs text-muted-foreground">{t("wizard.weeklyHint")}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+              {editEventId && editing?.seriesIndex && <p className="text-sm text-muted-foreground">{t("wizard.editOneOfSeries")}</p>}
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
-                  <label htmlFor="event-country" className="text-sm font-bold mb-2 block">{t("place.country")} *</label>
-                  <SearchSelect id="event-country" value={country ? countryName(country) : ""} placeholder={t("place.countryPlaceholder")}
-                    onChange={name => setCountry(countries.find(c => c.name === name)?.code || "")} options={countries.map(c => c.name)} />
+                  <label htmlFor="event-start" className={field}>{weeks > 1 ? t("wizard.firstStarts") : t("eventForm.starts")} *</label>
+                  <Input id="event-start" type="datetime-local" value={dateStr} onChange={e => setDateStr(e.target.value)} />
                 </div>
                 <div>
-                  <label htmlFor="event-city" className="text-sm font-bold mb-2 block">{t("place.city")} *</label>
-                  <Input id="event-city" required maxLength={80} list="event-cities" value={city} onChange={e => setCity(e.target.value)} placeholder={t("place.cityPlaceholder")} />
-                  <datalist id="event-cities">
-                    {knownCities.map(c => <option key={c} value={c} />)}
-                  </datalist>
-                </div>
-                <div className="md:col-span-2">
-                  <FilterSelect label={t("branch.eventBranch")} value={branch} onChange={setBranch} className="sm:w-full"
-                    options={[{ value: "", label: t("branch.none") }, ...settings.branches.map((b) => ({ value: b, label: b }))]} />
-                  <p className="mt-1.5 text-xs text-muted-foreground">{t("branch.eventBranchHint")}</p>
+                  <label htmlFor="event-end" className={field}>{t("eventForm.ends")} *</label>
+                  <Input id="event-end" type="datetime-local" value={endDateStr} min={dateStr || undefined} onChange={e => setEndDateStr(e.target.value)} />
                 </div>
               </div>
-            )}
+              <div>
+                <p className={field}>{t("eventForm.locationType")}</p>
+                <div className="inline-flex rounded-xl bg-secondary p-1">
+                  {(["physical", "virtual"] as const).map((lt) => (
+                    <button key={lt} type="button" onClick={() => setLocationType(lt)} aria-pressed={locationType === lt}
+                      className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${locationType === lt ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                      {lt === "physical" ? t("eventPage.inPerson") : t("events.online")}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {locationType === "physical" && (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div>
+                    <label htmlFor="event-country" className={field}>{t("place.country")} *</label>
+                    <SearchSelect id="event-country" value={country ? countryName(country) : ""} placeholder={t("place.countryPlaceholder")}
+                      onChange={name => setCountry(countries.find(c => c.name === name)?.code || "")} options={countries.map(c => c.name)} />
+                  </div>
+                  <div>
+                    <label htmlFor="event-city" className={field}>{t("place.city")} *</label>
+                    <Input id="event-city" maxLength={80} list="event-cities" value={city} onChange={e => setCity(e.target.value)} placeholder={t("place.cityPlaceholder")} />
+                    <datalist id="event-cities">{knownCities.map(c => <option key={c} value={c} />)}</datalist>
+                  </div>
+                  <div className="md:col-span-2">
+                    <p className={field}>{t("branch.eventBranch")}</p>
+                    <FilterSelect label={t("branch.eventBranch")} value={branch} onChange={setBranch} className="sm:w-full"
+                      options={[{ value: "", label: t("branch.none") }, ...settings.branches.map((b) => ({ value: b, label: b }))]} />
+                    <p className="mt-1.5 text-xs text-muted-foreground">{t("branch.eventBranchHint")}</p>
+                  </div>
+                </div>
+              )}
+              <div>
+                <label htmlFor="event-location" className={field}>{locationType === "physical" ? t("eventForm.address") : t("eventForm.meetingLink")} *</label>
+                <Input id="event-location" value={location} maxLength={500} onChange={e => setLocation(e.target.value)}
+                  placeholder={locationType === "physical" ? t("eventForm.addressPlaceholder") : "https://zoom.us/j/..."} />
+              </div>
+              <ClashWarning clashes={clashes} />
+            </section>
+          )}
 
-            <div>
-              <label className="mb-2 block text-sm font-semibold">
-                {locationType === "physical" ? t("eventForm.address") : t("eventForm.meetingLink")} *
-              </label>
-              <Input 
-                required 
-                value={location}
-                onChange={e => setLocation(e.target.value)}
-                placeholder={locationType === "physical" ? t("eventForm.addressPlaceholder") : "https://zoom.us/j/..."} 
-              />
-            </div>
-          </div>
-        </section>
+          {current === "details" && (
+            <section className="space-y-6">
+              <h2 className="text-lg font-bold tracking-tight">{t("wizard.step.details")}</h2>
+              <div>
+                <p className={field}>{t("eventForm.description")} *</p>
+                <RichTextEditor value={description} onChange={setDescription} placeholder={t("eventForm.descriptionPlaceholder")} />
+              </div>
+              <div>
+                <p className={field}>{t("wizard.perks")}</p>
+                <p className="mb-2 text-xs text-muted-foreground">{t("wizard.perksHint")}</p>
+                <ListEditor items={perks} onChange={setPerks} max={5} maxLength={80} placeholder={t("wizard.perkPlaceholder")} addLabel={t("wizard.addPerk")} label={t("wizard.perks")} />
+              </div>
+              <div className="grid gap-6 md:grid-cols-2">
+                <div>
+                  <p className={field}>{t("wizard.languages")}</p>
+                  <ChipGroup label={t("wizard.languages")} value={languages} onChange={setLanguages}
+                    options={LANGUAGES.map((l) => ({ value: l, label: t(`wizard.lang.${l}`) }))} />
+                </div>
+                <div>
+                  <p className={field}>{t("wizard.audience")}</p>
+                  <ChipGroup label={t("wizard.audience")} value={audience} onChange={setAudience}
+                    options={STUDENT_GRADES.map((g) => ({ value: g, label: gradeLabel(g) }))} />
+                  <p className="mt-1.5 text-xs text-muted-foreground">{t("wizard.audienceHint")}</p>
+                </div>
+              </div>
+              <div>
+                <p className={field}>{t("eventForm.tags")}</p>
+                <div className="flex flex-wrap gap-2">
+                  {[...settings.eventTags, ...tags.filter(x => !settings.eventTags.includes(x))].map(tag => {
+                    const on = tags.includes(tag);
+                    return (
+                      <button key={tag} type="button" aria-pressed={on}
+                        onClick={() => setTags(prev => on ? prev.filter(x => x !== tag) : prev.length < 10 ? [...prev, tag] : prev)}
+                        className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"}`}>
+                        {tag}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div>
+                <p className={field}>{t("wizard.faq")}</p>
+                <p className="mb-2 text-xs text-muted-foreground">{t("wizard.faqHint")}</p>
+                <FaqEditor items={faq} onChange={setFaq} />
+              </div>
+            </section>
+          )}
 
-        <section className="space-y-5 border-t border-border pt-8 first:border-t-0 first:pt-0">
-          <h2 className="text-lg font-bold tracking-tight">{t("eventForm.details")}</h2>
-          
-          <div>
-            <label className="mb-2 block text-sm font-semibold">{t("eventForm.description")} *</label>
-            <RichTextEditor value={description} onChange={setDescription} placeholder={t("eventForm.descriptionPlaceholder")} />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="mb-2 block text-sm font-semibold">{t("eventForm.capacity")}</label>
-              <Input value={teamsOn ? "" : capacity} onChange={e => setCapacity(e.target.value)} type="number" placeholder={teamsOn ? t("eventForm.capacityTeams") : t("eventForm.capacityPlaceholder")} min={1} disabled={teamsOn} />
-            </div>
-            <div>
-              <label className="mb-2 block text-sm font-semibold">{t("eventForm.tags")}</label>
-              {/* Event Tags list (System Settings); up to 10 */}
-              <div className="flex flex-wrap gap-2">
-                {[...settings.eventTags, ...tags.filter(t => !settings.eventTags.includes(t))].map(tag => {
-                  const on = tags.includes(tag);
+          {current === "registration" && (
+            <section className="space-y-6">
+              <h2 className="text-lg font-bold tracking-tight">{t("eventForm.registration")}</h2>
+              <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label={t("wizard.howToRegister")}>
+                {REGISTRATION_CHOICES.map((r) => {
+                  const on = registration === r;
                   return (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => setTags(prev => on ? prev.filter(t => t !== tag) : prev.length < 10 ? [...prev, tag] : prev)}
-                      className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"}`}
-                    >
-                      {tag}
+                    <button key={r} type="button" role="radio" aria-checked={on} disabled={registrationLocked && !on} onClick={() => setRegistration(r)}
+                      className={`rounded-2xl border-2 p-4 text-left transition-colors disabled:opacity-50 ${on ? "border-primary bg-primary/5" : "border-border hover:bg-muted"}`}>
+                      <span className="block font-semibold text-heading">{t(`wizard.reg.${r}.title`)}</span>
+                      <span className="mt-1 block text-sm text-muted-foreground">{t(`wizard.reg.${r}.body`)}</span>
                     </button>
                   );
                 })}
               </div>
-            </div>
-          </div>
-        </section>
+              {registrationLocked && <p className="text-xs text-muted-foreground">{t("wizard.registrationLocked")}</p>}
 
-        <section className="space-y-5 border-t border-border pt-8">
-          <h2 className="text-lg font-bold tracking-tight">{t("eventForm.registration")}</h2>
-          <div className="max-w-sm">
-            <label htmlFor="event-closes" className="mb-2 block text-sm font-semibold">{t("eventForm.closes")}</label>
-            <Input id="event-closes" type="datetime-local" value={closesStr} onChange={e => setClosesStr(e.target.value)} max={dateStr || undefined} />
-            <p className="mt-1.5 text-xs text-muted-foreground">{t("eventForm.closesHint")}</p>
-          </div>
-          <div className="divide-y divide-border">
-            <div className="flex items-center justify-between gap-4 py-3">
-              <div>
-                <p className="text-sm font-semibold">{t("eventForm.allowGuests")}</p>
-                <p className="text-sm text-muted-foreground">{t("eventForm.allowGuestsHint")}</p>
-              </div>
-              <Switch checked={allowGuests && !teamsOn} disabled={teamsOn} onCheckedChange={(v) => setAllowGuests(!!v)} />
-            </div>
-            <div className="space-y-4 py-3">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold">{t("eventForm.teams")}</p>
-                  <p className="text-sm text-muted-foreground">{t("eventForm.teamsHint")}</p>
-                </div>
-                <Switch checked={teamsOn} onCheckedChange={(v) => setTeamsOn(!!v)} />
-              </div>
-              {teamsOn && (
+              {isTeam && (
                 <div className="grid max-w-lg grid-cols-3 gap-3">
                   {(["min", "max", "maxTeams"] as const).map((k) => (
                     <div key={k}>
                       <label htmlFor={`team-${k}`} className="mb-1.5 block text-xs font-semibold">{t(`eventForm.team_${k}`)}</label>
-                      <Input id={`team-${k}`} type="number" min={2} max={k === "maxTeams" ? 500 : 30} required value={team[k]}
+                      <Input id={`team-${k}`} type="number" min={2} max={k === "maxTeams" ? 500 : 30} value={team[k]}
                         onChange={e => setTeam((x) => ({ ...x, [k]: e.target.value }))} />
                     </div>
                   ))}
                 </div>
               )}
+
+              {!isDropIn && (
+                <div className="grid gap-4 md:grid-cols-2">
+                  {!isTeam && (
+                    <div>
+                      <label htmlFor="event-capacity" className={field}>{t("eventForm.capacity")}</label>
+                      <Input id="event-capacity" value={capacity} onChange={e => setCapacity(e.target.value)} type="number" min={1} placeholder={t("eventForm.capacityPlaceholder")} />
+                    </div>
+                  )}
+                  <div>
+                    <label htmlFor="event-closes" className={field}>{t("eventForm.closes")}</label>
+                    <Input id="event-closes" type="datetime-local" value={closesStr} onChange={e => setClosesStr(e.target.value)} max={dateStr || undefined} />
+                    <p className="mt-1.5 text-xs text-muted-foreground">{t("eventForm.closesHint")}</p>
+                  </div>
+                </div>
+              )}
+
+              {!isDropIn && (
+                <div>
+                  <p className={field}>{t("wizard.questions")}</p>
+                  <p className="mb-2 text-xs text-muted-foreground">{registration === "apply" ? t("wizard.questionsApplyHint") : t("wizard.questionsHint")}</p>
+                  <ListEditor items={questions} onChange={setQuestions} max={3} maxLength={150} placeholder={t("wizard.questionPlaceholder")} addLabel={t("wizard.addQuestion")} label={t("wizard.questions")} />
+                </div>
+              )}
+
+              <div className="divide-y divide-border rounded-2xl border border-border px-4">
+                {!isTeam && !isDropIn && (
+                  <ToggleRow title={t("eventForm.allowGuests")} hint={t("eventForm.allowGuestsHint")} checked={allowGuests} onChange={setAllowGuests} />
+                )}
+                <div className="space-y-3 py-3">
+                  <ToggleRow bare title={t("wizard.fee")} hint={t("wizard.feeHint")} checked={priceOn} onChange={setPriceOn} />
+                  {priceOn && (
+                    <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
+                      <div>
+                        <label htmlFor="event-price" className="mb-1.5 block text-xs font-semibold">{t("wizard.feeAmount")}</label>
+                        <Input id="event-price" type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="130000" />
+                      </div>
+                      <div>
+                        <label htmlFor="event-price-note" className="mb-1.5 block text-xs font-semibold">{t("wizard.feeNote")}</label>
+                        <Input id="event-price-note" maxLength={150} value={priceNote} onChange={(e) => setPriceNote(e.target.value)} placeholder={t("wizard.feeNotePlaceholder")} />
+                      </div>
+                    </div>
+                  )}
+                </div>
+                {!isDropIn && (
+                  <ToggleRow title={t("wizard.membersOnly")} hint={t("wizard.membersOnlyHint")} checked={membersOnly} onChange={setMembersOnly} />
+                )}
+                {!isDropIn && (
+                  <div className="space-y-3 py-3">
+                    <ToggleRow bare title={t("wizard.door")} hint={t("wizard.doorHint")} checked={doorOn} onChange={setDoorOn} />
+                    {doorOn && <ToggleRow bare title={t("wizard.doorFans")} hint={t("wizard.doorFansHint")} checked={doorFans} onChange={setDoorFans} />}
+                  </div>
+                )}
+                {isDropIn && <p className="py-3 text-sm text-muted-foreground">{t("wizard.dropInDoor")}</p>}
+              </div>
+            </section>
+          )}
+
+          {current === "publish" && (
+            <section className="space-y-5">
+              <h2 className="text-lg font-bold tracking-tight">{t("wizard.step.publish")}</h2>
+              <dl className="divide-y divide-border rounded-2xl border border-border">
+                {[
+                  [t("eventForm.hostProject"), [hostName, ...coHostIds.map((id) => allClubs.find((c) => c.id === id)?.name || "")].filter(Boolean).join(" + ")],
+                  [t("wizard.when"), `${whenLine(startMs, endMs)}${weeks > 1 ? ` · ${t("wizard.everyWeekN", { n: weeks })}` : ""}`],
+                  [t("wizard.where"), place || "—"],
+                  [t("wizard.howToRegister"), t(`wizard.reg.${registration}.title`) + (capacity && !isTeam && !isDropIn ? ` · ${t("wizard.seats", { n: capacity })}` : "")],
+                  [t("wizard.fee"), priceAmount ? `${formatUzs(priceAmount)}${priceNote ? ` · ${priceNote}` : ""}` : t("wizard.free")],
+                  [t("wizard.checkIn"), isDropIn || doorOn ? t("wizard.checkInDoor") : t("wizard.checkInTickets")],
+                ].map(([k, v]) => (
+                  <div key={k} className="grid grid-cols-[8rem_1fr] gap-3 px-4 py-2.5 text-sm">
+                    <dt className="text-muted-foreground">{k}</dt>
+                    <dd className="min-w-0 font-medium break-words">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="rounded-2xl bg-secondary p-4 text-sm">{goesLive ? t("wizard.willGoLive") : t("wizard.willBeReviewed")}</p>
+            </section>
+          )}
+
+          <div className="sticky bottom-20 z-20 flex items-center justify-between gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
+            <div className="flex gap-2">
+              {step > 0 ? (
+                <Button type="button" variant="ghost" onClick={() => setStep((s) => s - 1)}><ArrowLeft data-icon="inline-start" /> {t("wizard.back")}</Button>
+              ) : (
+                <Link href={editEventId ? `/events/${editEventId}` : "/events"} className={buttonVariants({ variant: "ghost" })}>{t("common.cancel")}</Link>
+              )}
+            </div>
+            <div className="flex gap-2">
+              {editEventId && step < WIZARD_STEPS.length - 1 && (
+                <Button type="button" variant="outline" onClick={next}>{t("wizard.next")} <ArrowRight data-icon="inline-end" /></Button>
+              )}
+              {step < WIZARD_STEPS.length - 1 && !editEventId ? (
+                <Button type="submit">{t("wizard.next")} <ArrowRight data-icon="inline-end" /></Button>
+              ) : (
+                <Button type="submit" disabled={loading} loading={loading}>
+                  {loading ? t("common.saving") : !editEventId ? (goesLive ? t("wizard.publish") : t("eventForm.submit"))
+                    : editing?.approvalStatus === "Rejected" ? t("eventForm.resubmit") : t("eventForm.save")}
+                </Button>
+              )}
             </div>
           </div>
-        </section>
+        </form>
 
-        <div className="sticky bottom-20 z-20 flex justify-end gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
-          <Link href={editEventId ? `/events/${editEventId}` : "/events"} className={buttonVariants({ variant: "ghost" })}>{t("common.cancel")}</Link>
-          <Button disabled={loading} loading={loading} type="submit">
-            {loading ? t("common.saving") : !editEventId ? t("eventForm.submit") : editing?.approvalStatus === "Rejected" ? t("eventForm.resubmit") : t("eventForm.save")}
-          </Button>
-        </div>
-      </form>
+        <aside className="hidden lg:block" aria-label={t("wizard.preview")}>
+          <div className="sticky top-24 space-y-2">
+            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("wizard.preview")}</p>
+            <EventPreview title={title} category={category} coverImageUrl={coverImageUrl} startMs={startMs} endMs={endMs} place={place}
+              clubName={hostName} registration={registration} price={priceAmount} perks={perks} weeks={weeks} />
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function ToggleRow({ title, hint, checked, onChange, bare = false }: { title: string; hint: string; checked: boolean; onChange: (v: boolean) => void; bare?: boolean }) {
+  return (
+    <div className={`flex items-center justify-between gap-4 ${bare ? "" : "py-3"}`}>
+      <div>
+        <p className="text-sm font-semibold">{title}</p>
+        <p className="text-sm text-muted-foreground">{hint}</p>
+      </div>
+      <Switch checked={checked} onCheckedChange={(v) => onChange(!!v)} aria-label={title} />
     </div>
   );
 }

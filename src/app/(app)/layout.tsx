@@ -23,6 +23,7 @@ import { useTheme } from "@/lib/theme";
 import { useTranslations } from "next-intl";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { useUsageTracking } from "@/lib/usage";
+import { PublicEventView } from "@/components/public-event";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, gateState, logOut, reloadUser } = useAuth();
@@ -62,15 +63,21 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
 
+  // Anyone with an event's link sees its public page signed out (poster, time, place, description).
+  const eventPath = /^\/events\/([A-Za-z0-9_-]+)$/.exec(pathname)?.[1];
+  const publicEventId = gateState === "unauthenticated" && eventPath && eventPath !== "create" ? eventPath : undefined;
+
   useEffect(() => {
     if (!loading) {
-      if (gateState === "unauthenticated") {
-        router.push("/");
+      if (gateState === "unauthenticated" && !publicEventId) {
+        // Back here after signing in (e.g. a scanned door QR or a shared link).
+        const here = pathname + window.location.search;
+        router.push(here && here !== "/" ? `/?next=${encodeURIComponent(here)}` : "/");
       } else if (gateState === "needs_username") {
         router.push("/claim");
       }
     }
-  }, [gateState, loading, router]);
+  }, [gateState, loading, router, pathname, publicEventId]);
 
   // Close mobile menu on route change
   useEffect(() => {
@@ -81,6 +88,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (loading || gateState === "loading") {
     return <FullScreenLoader />;
   }
+  if (publicEventId) return <PublicEventView id={publicEventId} />;
 
   // V2 Auth Routing Gate - Step 1: Suspended
   if (gateState === "suspended") {

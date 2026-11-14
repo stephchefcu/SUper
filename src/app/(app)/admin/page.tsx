@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Activity, BarChart3, ShieldCheck, Users, MessageSquare, Settings as SettingsIcon, Megaphone, Check, Ban, Search, MessageCircle, AlertCircle, X, Plus, RotateCcw, Archive, Award } from "lucide-react";
+import { Activity, BarChart3, ShieldCheck, Users, MessageSquare, Settings as SettingsIcon, Megaphone, Check, Ban, Search, MessageCircle, AlertCircle, X, Plus, RotateCcw, Archive, Award, Wallet } from "lucide-react";
 import { db, functions } from "@/lib/firebase";
 import {
   collection, collectionGroup, query, where, getDocs, doc, orderBy, getDoc, startAfter, limit as dbLimit,
@@ -28,6 +28,7 @@ import { errorText } from "@/lib/errors";
 import { AdminInsightsView } from "@/components/admin-insights";
 import { AdminUsageView } from "@/components/admin-usage";
 import { AdminClubTracker, StandingRulesEditor } from "@/components/admin-clubs";
+import { AdminFinanceView } from "@/components/club-budget";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDoc = { id: string; [key: string]: any };
@@ -127,6 +128,7 @@ export default function AdminDashboardPage() {
     { id: "insights", label: "Insights", icon: BarChart3, badge: 0 },
     { id: "usage", label: "Usage", icon: Activity, badge: 0 },
     { id: "clubs", label: "Clubs", icon: Award, badge: 0 },
+    { id: "finance", label: "Finance", icon: Wallet, badge: 0 },
     { id: "users", label: "Users & safety", icon: Users, badge: counts.reported + counts.quarantine },
     { id: "feedback", label: "Feedback", icon: MessageSquare, badge: counts.feedback },
     { id: "settings", label: "Settings", icon: SettingsIcon, badge: 0 },
@@ -155,6 +157,7 @@ export default function AdminDashboardPage() {
           {activeTab === "insights" && <AdminInsightsView />}
           {activeTab === "usage" && <AdminUsageView />}
           {activeTab === "clubs" && <AdminClubTracker />}
+          {activeTab === "finance" && <AdminFinanceView />}
           {activeTab === "users" && <UsersAndModerationView counts={counts} onChange={refreshBadges} />}
           {activeTab === "feedback" && <FeedbackInboxView onChange={refreshBadges} />}
           {activeTab === "settings" && <SystemSettingsView />}

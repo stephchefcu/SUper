@@ -34,6 +34,12 @@ service cloud.firestore {
       return signedIn()
         && get(/databases/$(database)/documents/projects/$(projectId)/members/$(request.auth.uid)).data.get('role', '') == 'Leader';
     }
+    // An event's organizers: the host club's officers and the officers of up to two co-host clubs.
+    function isOrganizerOf(e) {
+      return isLeaderOf(e.projectId)
+        || (e.get('coHostIds', []).size() > 0 && isLeaderOf(e.coHostIds[0]))
+        || (e.get('coHostIds', []).size() > 1 && isLeaderOf(e.coHostIds[1]));
+    }
     function isShortString(v, max) { return v is string && v.size() <= max; }
 
     // ---------- Users ----------
@@ -171,14 +177,14 @@ service cloud.firestore {
     // project the caller leads).
     match /events/{eventId} {
       allow read: if signedIn()
-        && (resource.data.approvalStatus == 'Approved' || isSuperAdmin() || isLeaderOf(resource.data.projectId));
+        && (resource.data.approvalStatus == 'Approved' || isSuperAdmin() || isOrganizerOf(resource.data));
       // Created by submitEvent; cancellation (cancelEvent), edits and all counters are server-side.
       allow create, update, delete: if false;
 
-      // Attendee docs hold the ticketId: attendee + host Leaders only; written only by callables.
+      // Attendee docs hold the ticketId: attendee + organizers only; written only by callables.
       match /attendees/{attendeeId} {
         allow read: if isSelf(attendeeId) || isSuperAdmin()
-          || isLeaderOf(get(/databases/$(database)/documents/events/$(eventId)).data.projectId);
+          || isOrganizerOf(get(/databases/$(database)/documents/events/$(eventId)).data);
         allow write: if false;
       }
 

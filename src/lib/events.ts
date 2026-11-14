@@ -2,7 +2,7 @@ import { functions } from './firebase';
 import { httpsCallable } from 'firebase/functions';
 
 export async function joinEvent(userId: string, eventId: string) {
-  const joinEventFn = httpsCallable<{ eventId: string }, { status: 'registered' | 'waitlisted'; ticketId?: string }>(functions, 'joinEvent');
+  const joinEventFn = httpsCallable<{ eventId: string }, { status: 'registered' | 'waitlisted' | 'applied'; ticketId?: string }>(functions, 'joinEvent');
   const result = await joinEventFn({ eventId });
   return result.data;
 }
@@ -40,9 +40,9 @@ export async function getWaitlistPositions(eventIds: string[]): Promise<Record<s
 // ---- Event extras (server: "Event extras" in functions/src/index.ts) ----
 export interface Guest { name: string; from: string }
 
-export async function joinEventWithGuest(eventId: string, guest: Guest | null) {
-  const fn = httpsCallable<{ eventId: string; guest: Guest | null }, { status: 'registered' | 'waitlisted'; ticketId?: string }>(functions, 'joinEvent');
-  return (await fn({ eventId, guest })).data;
+export async function joinEventWithGuest(eventId: string, guest: Guest | null, answers: string[] = []) {
+  const fn = httpsCallable<{ eventId: string; guest: Guest | null; answers: string[] }, { status: 'registered' | 'waitlisted' | 'applied'; ticketId?: string }>(functions, 'joinEvent');
+  return (await fn({ eventId, guest, answers })).data;
 }
 
 /** Add, rename or (null) remove your +1. */

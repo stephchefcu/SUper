@@ -139,6 +139,8 @@ const RATE_LIMITS = {
   teamAction: { max: 60, windowMs: HOUR }, // eventTeam: create, invite, answer, leave, register
   activityRecord: { max: 30, windowMs: HOUR }, // getActivityRecord reads a student's whole history
   eventPhotos: { max: 30, windowMs: HOUR }, // addEventPhoto, deleteEventPhoto
+  doorCheckIn: { max: 10, windowMs: MINUTE }, // a student scanning the door QR (retries included)
+  attendeeList: { max: 300, windowMs: HOUR }, // getEventAttendees: reloaded after each action at the door
 };
 type RateLimitAction = keyof typeof RATE_LIMITS;
 
@@ -169,6 +171,14 @@ async function enforceRateLimit(uid: string, action: RateLimitAction) {
   });
 }
 
+// Answers to an event's registration questions: one per question, each required, up to 300 characters.
+function parseAnswers(value: unknown, questions: string[]): string[] {
+  if (!questions.length) return [];
+  const answers = requireStringArray(value ?? [], 'answers', questions.length, 300);
+  if (answers.length !== questions.length) throw userError('invalid-argument', 'answersRequired');
+  return answers;
+}
+
 export const joinEvent = fn.https.onCall(reported('joinEvent', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'eventRegistration');
@@ -193,13 +203,28 @@ export const joinEvent = fn.https.onCall(reported('joinEvent', async (data, cont
     }
     requireRegistrationOpen(event);
     if (event.team) throw userError('failed-precondition', 'teamEventUseTeams');
+    if (event.registrationType === 'dropin') throw userError('failed-precondition', 'dropInNoRegistration');
     if (guest && !event.allowGuests) throw userError('failed-precondition', 'guestsNotAllowed');
+    const answers = parseAnswers(data?.answers, event.questions || []);
+    if (event.membersOnly) {
+      const clubs = [event.projectId, ...(event.coHostIds || [])].filter(Boolean) as string[];
+      const memberships = await Promise.all(clubs.map((c) => t.get(db.doc(`projects/${c}/members/${uid}`))));
+      if (!memberships.some((m) => m.exists)) throw userError('permission-denied', 'membersOnlyEvent');
+    }
 
     const attendeeDoc = await t.get(attendeeRef);
     if (attendeeDoc.exists) {
       const status = attendeeDoc.data()?.status;
       if (status === 'Waitlisted') throw userError('already-exists', 'alreadyWaitlisted');
+      if (status === 'Applied') throw userError('already-exists', 'alreadyAppliedEvent');
       throw userError('already-exists', 'alreadyRegistered');
+    }
+
+    // Apply-to-join: the request waits for the organizers (decideEventApplication); no seat yet.
+    if (event.registrationType === 'apply') {
+      t.update(eventRef, { appliedCount: FieldValue.increment(1) });
+      t.set(attendeeRef, { userId: uid, status: 'Applied', guest, spots: guest ? 2 : 1, answers, joinedAt: FieldValue.serverTimestamp() });
+      return { status: 'applied' };
     }
 
     const eventData = eventDoc.data() || {};
@@ -219,6 +244,7 @@ export const joinEvent = fn.https.onCall(reported('joinEvent', async (data, cont
       t.set(attendeeRef, {
         userId: uid,
         status: 'Waitlisted',
+        answers,
         joinedAt: FieldValue.serverTimestamp()
       });
       return { status: 'waitlisted' };
@@ -235,6 +261,7 @@ export const joinEvent = fn.https.onCall(reported('joinEvent', async (data, cont
       ticketId,
       spots,
       guest,
+      answers,
       joinedAt: FieldValue.serverTimestamp(),
       ticketIssuedAt: FieldValue.serverTimestamp()
     });
@@ -257,6 +284,11 @@ export const leaveEvent = fn.https.onCall(reported('leaveEvent', async (data, co
   }
   const mine = (await db.doc(`events/${eventId}/attendees/${uid}`).get()).data();
   if (mine?.teamId) throw userError('failed-precondition', 'leaveViaTeam');
+  if (mine?.status === 'Applied') {
+    await db.doc(`events/${eventId}/attendees/${uid}`).delete();
+    await db.collection('events').doc(eventId).update({ appliedCount: FieldValue.increment(-1) });
+    return { success: true };
+  }
 
   await removeAttendee(eventId, uid);
   return { success: true };
@@ -3136,11 +3168,8 @@ export const checkInTicket = fn.https.onCall(reported('checkInTicket', async (da
   }
   const event = eventSnap.data() || {};
 
-  // 1. Caller must be a Leader of the host project
-  const memberSnap = await db.doc(`projects/${event.projectId}/members/${uid}`).get();
-  if (!memberSnap.exists || memberSnap.data()?.role !== 'Leader') {
-    throw userError('permission-denied', 'checkInLeadersOnly');
-  }
+  // 1. Caller must be an officer of the host club or a co-host club
+  await requireEventOrganizer(eventId, uid);
 
   // Phase is derived from timestamps, never from the stored status
   if (event.approvalStatus !== 'Approved' || event.status === 'Cancelled') {
@@ -3336,6 +3365,257 @@ export const adminClubTracker = fn.https.onCall(reported('adminClubTracker', asy
       };
     }).sort((a, b) => a.counted - b.counted || a.name.localeCompare(b.name)),
   };
+}));
+
+// ---- Event organizers: attendee list, applications, fees, door QR ----
+// Organizers are the host club's officers and the co-host clubs' officers (requireEventOrganizer).
+
+export const getEventAttendees = fn.https.onCall(reported('getEventAttendees', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'attendeeList');
+  const eventId = requireDocId(data?.eventId, 'eventId', 128);
+  const event = await requireEventOrganizer(eventId, uid, context);
+  const snap = await db.collection(`events/${eventId}/attendees`).orderBy('joinedAt', 'asc').limit(2000).get()
+    .catch(() => db.collection(`events/${eventId}/attendees`).limit(2000).get());
+  const docs = snap.docs;
+  const profiles = docs.length ? await db.getAll(...docs.map((d) => db.collection('users').doc(d.id))) : [];
+  return {
+    questions: event.questions || [],
+    price: event.price || null,
+    attendees: docs.map((d, i) => {
+      const a = d.data();
+      const p = profiles[i]?.data() || {};
+      return {
+        uid: d.id, name: String(p.fullName || p.username || ''), username: p.username || null, avatarUrl: p.avatarUrl || null,
+        grade: p.grade || null, branch: p.branch || null,
+        status: a.status, spots: a.spots || 1, guest: a.guest?.name || null, answers: a.answers || [],
+        paid: a.paid === true, fan: a.fan === true, teamId: a.teamId || null,
+        joinedAtMs: millis(a.joinedAt), checkedInAtMs: millis(a.checkedInAt),
+      };
+    }),
+  };
+}));
+
+// Apply-to-join events: accepting issues a ticket (or a waitlist place when full); declining removes the request.
+export const decideEventApplication = fn.https.onCall(reported('decideEventApplication', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  const eventId = requireDocId(data?.eventId, 'eventId', 128);
+  const userId = requireDocId(data?.userId, 'userId', 128);
+  const accept = requireBoolean(data?.accept, 'accept');
+  await requireEventOrganizer(eventId, uid, context);
+  const eventRef = db.collection('events').doc(eventId);
+  const attendeeRef = eventRef.collection('attendees').doc(userId);
+  const result = await db.runTransaction(async (t) => {
+    const [eventSnap, attendeeSnap] = await Promise.all([t.get(eventRef), t.get(attendeeRef)]);
+    const event = eventSnap.data() || {};
+    if (attendeeSnap.data()?.status !== 'Applied') throw userError('failed-precondition', 'applicationGone');
+    t.update(eventRef, { appliedCount: FieldValue.increment(-1) });
+    if (!accept) {
+      t.delete(attendeeRef);
+      return 'declined';
+    }
+    const spots = attendeeSnap.data()?.spots === 2 ? 2 : 1;
+    const capacity = event.capacity || 0;
+    if (capacity > 0 && (event.registeredCount || 0) + spots > capacity) {
+      t.update(eventRef, { waitlistCount: FieldValue.increment(1) });
+      t.update(attendeeRef, { status: 'Waitlisted', spots: 1, guest: null, acceptedAt: FieldValue.serverTimestamp() });
+      return 'waitlisted';
+    }
+    t.update(eventRef, { registeredCount: FieldValue.increment(spots) });
+    t.update(attendeeRef, {
+      status: 'Registered', ticketId: crypto.randomUUID(), ticketIssuedAt: FieldValue.serverTimestamp(), acceptedAt: FieldValue.serverTimestamp(),
+    });
+    return 'registered';
+  });
+  const event = (await eventRef.get()).data() || {};
+  await db.collection('notifications').add(notificationDoc({
+    receiverId: userId, senderId: event.projectId || 'system',
+    type: accept ? 'EventApplicationAccepted' : 'EventApplicationDeclined',
+    ...noteText(accept ? 'eventApplicationAccepted' : 'eventApplicationDeclined', { title: String(event.title || '') }),
+    linkUrl: `/events/${eventId}`,
+  }));
+  return { result };
+}));
+
+// Fees are paid to the organizers in person (no online payments); they tick who has paid. Organizers
+// can also check someone in by hand when their phone is dead.
+export const markAttendee = fn.https.onCall(reported('markAttendee', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'checkIn');
+  const eventId = requireDocId(data?.eventId, 'eventId', 128);
+  const userId = requireDocId(data?.userId, 'userId', 128);
+  const action = requireString(data?.action, 'action', 20);
+  if (!['paid', 'unpaid', 'checkIn'].includes(action)) throw new functions.https.HttpsError('invalid-argument', 'Invalid action.');
+  await requireEventOrganizer(eventId, uid, context);
+  const eventRef = db.collection('events').doc(eventId);
+  const attendeeRef = eventRef.collection('attendees').doc(userId);
+  return await db.runTransaction(async (t) => {
+    const a = (await t.get(attendeeRef)).data();
+    if (!a) throw userError('not-found', 'notRegistered');
+    if (action !== 'checkIn') {
+      t.update(attendeeRef, { paid: action === 'paid', paidMarkedBy: uid, paidMarkedAt: FieldValue.serverTimestamp() });
+      return { result: action };
+    }
+    if (a.status === 'CheckedIn') return { result: 'duplicate' };
+    if (a.status !== 'Registered') throw userError('failed-precondition', 'doorNotRegistered');
+    t.update(attendeeRef, { status: 'CheckedIn', checkedInAt: FieldValue.serverTimestamp(), checkedInBy: uid });
+    t.update(eventRef, { checkedInCount: FieldValue.increment(1) });
+    return { result: 'checkedIn' };
+  });
+}));
+
+// Door QR: the organizer's screen shows a code that changes every 15 seconds (HMAC of the window
+// number with the event's door secret); students scan it with their phone to check themselves in.
+const DOOR_WINDOW_MS = 15_000;
+const doorCode = (secret: string, eventId: string, w: number) =>
+  crypto.createHmac('sha256', secret).update(`${eventId}:${w}`).digest('base64url').slice(0, 12);
+
+export const getDoorSecret = fn.https.onCall(reported('getDoorSecret', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  const eventId = requireDocId(data?.eventId, 'eventId', 128);
+  const event = await requireEventOrganizer(eventId, uid, context);
+  if (!event.doorCheckIn?.enabled) throw userError('failed-precondition', 'doorOff');
+  const ref = db.doc(`events/${eventId}/private/door`);
+  const secret = await db.runTransaction(async (t) => {
+    const existing = (await t.get(ref)).data()?.secret;
+    if (existing) return existing as string;
+    const fresh = crypto.randomBytes(24).toString('base64url');
+    t.set(ref, { secret: fresh, createdAt: FieldValue.serverTimestamp() });
+    return fresh;
+  });
+  return { secret, windowMs: DOOR_WINDOW_MS };
+}));
+
+export const doorCheckIn = fn.https.onCall(reported('doorCheckIn', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'doorCheckIn');
+  const eventId = requireDocId(data?.eventId, 'eventId', 128);
+  const code = requireString(data?.code, 'code', 20);
+  const w = Number(data?.w);
+  const eventRef = db.collection('events').doc(eventId);
+  const event = (await eventRef.get()).data();
+  if (!event) throw userError('not-found', 'eventMissing');
+  if (event.approvalStatus !== 'Approved' || event.status === 'Cancelled') throw userError('failed-precondition', 'checkInNotOpen');
+  if (!event.doorCheckIn?.enabled) throw userError('failed-precondition', 'doorOff');
+  const now = Date.now();
+  const startMs = millis(event.startDateTime) ?? 0;
+  const endMs = millis(event.endDateTime) ?? startMs;
+  if (now < startMs - 2 * HOUR || now > endMs) throw userError('failed-precondition', 'checkInWindow');
+  // The code shown up to ~45 seconds ago still works (slow scans, clocks a little off).
+  const current = Math.floor(now / DOOR_WINDOW_MS);
+  const secret = (await db.doc(`events/${eventId}/private/door`).get()).data()?.secret;
+  if (!secret || !Number.isInteger(w) || w < current - 3 || w > current + 1 || doorCode(secret, eventId, w) !== code) {
+    throw userError('failed-precondition', 'doorCodeExpired');
+  }
+  const attendeeRef = eventRef.collection('attendees').doc(uid);
+  const result = await db.runTransaction(async (t) => {
+    const a = (await t.get(attendeeRef)).data();
+    if (a?.status === 'CheckedIn') return 'duplicate';
+    if (a?.status === 'Registered') {
+      t.update(attendeeRef, { status: 'CheckedIn', checkedInAt: FieldValue.serverTimestamp(), checkedInBy: 'door' });
+      t.update(eventRef, { checkedInCount: FieldValue.increment(1) });
+      return 'checkedIn';
+    }
+    // Not registered: only when the organizers let fans (anyone who comes) check in.
+    if (!event.doorCheckIn?.fans) throw userError('failed-precondition', 'doorNotRegistered');
+    t.set(attendeeRef, {
+      userId: uid, status: 'CheckedIn', fan: true, spots: 1, guest: null,
+      joinedAt: a?.joinedAt || FieldValue.serverTimestamp(), checkedInAt: FieldValue.serverTimestamp(), checkedInBy: 'door',
+    });
+    t.update(eventRef, {
+      checkedInCount: FieldValue.increment(1),
+      ...(a?.status === 'Waitlisted' ? { waitlistCount: FieldValue.increment(-1) } : {}),
+      ...(a?.status === 'Applied' ? { appliedCount: FieldValue.increment(-1) } : {}),
+    });
+    return 'checkedIn';
+  });
+  return { result, title: String(event.title || '') };
+}));
+
+// ---- Club budgets (record-only: SU Finance approves by hand; no online payments) ----
+// Officers ask for money (a request) or log what they spent with a receipt photo (an expense); SU
+// admins approve or decline each line in Admin → Finance. Lines live in /budget, read via callables.
+const BUDGET_KINDS = ['request', 'expense'];
+
+async function budgetRows(snap: FirebaseFirestore.QuerySnapshot) {
+  return snap.docs.map((d) => {
+    const b = d.data();
+    return {
+      id: d.id, projectId: b.projectId, clubName: b.clubName, kind: b.kind, title: b.title, amount: b.amount,
+      note: b.note || '', receiptUrl: b.receiptUrl || null, eventId: b.eventId || null, status: b.status,
+      createdBy: b.createdBy, createdAtMs: millis(b.createdAt), decisionNote: b.decisionNote || '', decidedAtMs: millis(b.decidedAt),
+    };
+  }).sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+}
+
+export const addBudgetLine = fn.https.onCall(reported('addBudgetLine', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'projectEdits');
+  const projectId = requireDocId(data?.projectId, 'projectId', 128);
+  await requireLeader(projectId, uid);
+  const kind = requireString(data?.kind, 'kind', 20);
+  if (!BUDGET_KINDS.includes(kind)) throw new functions.https.HttpsError('invalid-argument', 'Invalid kind.');
+  const title = requireString(data?.title, 'title', 120).trim();
+  const note = requireString(data?.note, 'note', 500, false).trim();
+  const amount = Number(data?.amount);
+  if (!Number.isInteger(amount) || amount < 1 || amount > 1_000_000_000) throw userError('invalid-argument', 'priceInvalid');
+  const receiptUrl = requireUploadUrl(data?.receiptUrl, 'receiptUrl') || null;
+  if (kind === 'expense' && !receiptUrl) throw userError('invalid-argument', 'receiptRequired');
+  const eventId = data?.eventId ? requireDocId(data.eventId, 'eventId', 128) : null;
+  await screenText([title, note]);
+  const project = (await db.collection('projects').doc(projectId).get()).data() || {};
+  const ref = await db.collection('budget').add({
+    projectId, clubName: project.name || '', kind, title, amount, note, receiptUrl, eventId, currency: 'UZS',
+    status: 'Pending', createdBy: uid, createdAt: FieldValue.serverTimestamp(),
+  });
+  return { lineId: ref.id };
+}));
+
+export const withdrawBudgetLine = fn.https.onCall(reported('withdrawBudgetLine', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  const lineId = requireDocId(data?.lineId, 'lineId', 128);
+  const ref = db.collection('budget').doc(lineId);
+  const line = (await ref.get()).data();
+  if (!line) throw userError('not-found', 'budgetLineGone');
+  await requireLeader(line.projectId, uid);
+  if (line.status !== 'Pending') throw userError('failed-precondition', 'budgetLineDecided');
+  await ref.delete();
+  return { success: true };
+}));
+
+export const listClubBudget = fn.https.onCall(reported('listClubBudget', async (data, context) => {
+  const projectId = requireDocId(data?.projectId, 'projectId', 128);
+  await requireLeaderOrAdmin(projectId, context);
+  return { lines: await budgetRows(await db.collection('budget').where('projectId', '==', projectId).limit(500).get()) };
+}));
+
+export const adminBudgetQueue = fn.https.onCall(reported('adminBudgetQueue', async (data, context) => {
+  requireSuperAdmin(context);
+  const status = data?.status === 'Decided' ? 'Decided' : 'Pending';
+  const snap = status === 'Pending'
+    ? await db.collection('budget').where('status', '==', 'Pending').limit(500).get()
+    : await db.collection('budget').where('status', 'in', ['Approved', 'Declined']).limit(500).get();
+  return { lines: await budgetRows(snap) };
+}));
+
+export const adminDecideBudgetLine = fn.https.onCall(reported('adminDecideBudgetLine', async (data, context) => {
+  const adminId = requireSuperAdmin(context);
+  const lineId = requireDocId(data?.lineId, 'lineId', 128);
+  const approve = requireBoolean(data?.approve, 'approve');
+  const note = requireString(data?.note, 'note', 500, false).trim();
+  if (!approve && !note) throw userError('invalid-argument', 'budgetReasonRequired');
+  const ref = db.collection('budget').doc(lineId);
+  const line = (await ref.get()).data();
+  if (!line) throw userError('not-found', 'budgetLineGone');
+  if (line.status !== 'Pending') throw userError('failed-precondition', 'budgetLineDecided');
+  await ref.update({ status: approve ? 'Approved' : 'Declined', decisionNote: note, decidedBy: adminId, decidedAt: FieldValue.serverTimestamp() });
+  await db.collection('notifications').add(notificationDoc({
+    receiverId: line.createdBy, senderId: 'system', type: approve ? 'BudgetApproved' : 'BudgetDeclined',
+    ...noteText(approve ? 'budgetApproved' : 'budgetDeclined', { title: line.title, note }),
+    linkUrl: `/clubs/${line.projectId}/manage`,
+  }));
+  await writeAudit(adminId, approve ? 'approveBudget' : 'declineBudget', 'budget', lineId);
+  return { success: true };
 }));
 
 // ---- Clubs: join settings, officers, becoming official ----
@@ -4541,6 +4821,59 @@ interface EventInput {
   tags: string[]; startMs: number; endMs: number; capacity: number | null;
   allowGuests: boolean; registrationClosesMs: number | null; team: TeamSettings | null;
   branch: string | null;
+  // Create wizard (details, registration, check-in):
+  perks: string[]; faq: { q: string; a: string }[]; languages: string[]; audience: string[];
+  registrationType: RegistrationType; questions: string[]; price: { amount: number; note: string } | null;
+  membersOnly: boolean; coHostIds: string[]; doorCheckIn: { enabled: boolean; fans: boolean };
+}
+
+// rsvp: register, get a ticket. apply: organizers accept each request first (then a ticket).
+// dropin: no registration, everyone checks in at the door QR. Team events are rsvp with team settings.
+type RegistrationType = 'rsvp' | 'apply' | 'dropin';
+const REGISTRATION_TYPES: RegistrationType[] = ['rsvp', 'apply', 'dropin'];
+const EVENT_LANGUAGES = ['uz', 'ru', 'en'];
+const CO_HOSTS_MAX = 2;
+
+function parseEventExtras(data: Record<string, unknown>, hasTeam: boolean) {
+  const faqRaw = data?.faq ?? [];
+  if (!Array.isArray(faqRaw) || faqRaw.length > 6) throw new functions.https.HttpsError('invalid-argument', 'Invalid faq.');
+  const faq = faqRaw.map((x) => ({
+    q: requireString((x as { q?: unknown })?.q, 'faq', 150, false).trim(),
+    a: requireString((x as { a?: unknown })?.a, 'faq', 500, false).trim(),
+  })).filter((x) => x.q && x.a);
+  const pick = (v: unknown, allowed: string[], field: string) => {
+    const list = requireStringArray(v, field, allowed.length, 20);
+    if (!list.every((x) => allowed.includes(x))) throw new functions.https.HttpsError('invalid-argument', `Invalid ${field}.`);
+    return [...new Set(list)];
+  };
+  const type = (data?.registrationType ?? 'rsvp') as RegistrationType;
+  if (!REGISTRATION_TYPES.includes(type) || (hasTeam && type !== 'rsvp')) {
+    throw new functions.https.HttpsError('invalid-argument', 'Invalid registrationType.');
+  }
+  let price: { amount: number; note: string } | null = null;
+  const p = data?.price as { amount?: unknown; note?: unknown } | null | undefined;
+  if (p && p.amount !== undefined && p.amount !== null && p.amount !== '' && Number(p.amount) !== 0) {
+    const amount = Number(p.amount);
+    if (!Number.isInteger(amount) || amount < 0 || amount > 100_000_000) throw userError('invalid-argument', 'priceInvalid');
+    price = { amount, note: requireString(p.note, 'price', 150, false).trim() };
+  }
+  const coHostIds = [...new Set(requireStringArray(data?.coHostIds, 'coHostIds', CO_HOSTS_MAX, 128))];
+  if (!coHostIds.every(isDocId)) throw new functions.https.HttpsError('invalid-argument', 'Invalid coHostIds.');
+  const door = data?.doorCheckIn as { enabled?: unknown; fans?: unknown } | undefined;
+  return {
+    perks: requireStringArray(data?.perks, 'perks', 5, 80),
+    faq,
+    languages: pick(data?.languages, EVENT_LANGUAGES, 'languages'),
+    audience: pick(data?.audience, STUDENT_GRADES, 'audience'),
+    registrationType: type,
+    // Drop-in events have no registration, so nothing to ask.
+    questions: type === 'dropin' ? [] : requireStringArray(data?.questions, 'questions', 3, 150),
+    price,
+    membersOnly: type !== 'dropin' && data?.membersOnly === true,
+    coHostIds,
+    // Drop-in events are checked in at the door, by anyone who comes.
+    doorCheckIn: type === 'dropin' ? { enabled: true, fans: true } : { enabled: door?.enabled === true, fans: door?.enabled === true && door?.fans === true },
+  };
 }
 
 // A country (ISO 3166 alpha-2, e.g. "UZ") and city: where an in-person event happens, and where a
@@ -4602,13 +4935,15 @@ async function parseEventInput(data: Record<string, unknown>): Promise<EventInpu
     startMs,
     endMs,
     capacity: team ? null : capacity,
+    ...parseEventExtras(data, !!team),
   };
 }
 
 // currentCover: the cover already saved (an edit), which isn't checked again.
 async function screenEventInput(f: EventInput, uid: string, currentCover: string | null = null) {
   await Promise.all([
-    screenText([f.title, f.description, ...f.tags, ...(f.city ? [f.city] : [])]),
+    screenText([f.title, f.description, ...f.tags, ...(f.city ? [f.city] : []),
+      ...f.perks, ...f.faq.flatMap((x) => [x.q, x.a]), ...f.questions, ...(f.price?.note ? [f.price.note] : [])]),
     f.coverImageUrl && f.coverImageUrl !== currentCover ? screenMedia([f.coverImageUrl], 'reviewed', uid) : null,
   ]);
   // Virtual links are structured, so invite links are allowed in `location` only.
@@ -4633,7 +4968,49 @@ function eventFields(f: EventInput) {
     registrationClosesAt: f.registrationClosesMs === null ? null : Timestamp.fromMillis(f.registrationClosesMs),
     team: f.team,
     branch: f.branch,
+    perks: f.perks,
+    faq: f.faq,
+    languages: f.languages,
+    audience: f.audience,
+    registrationType: f.registrationType,
+    questions: f.questions,
+    price: f.price,
+    membersOnly: f.membersOnly,
+    coHostIds: f.coHostIds,
+    doorCheckIn: f.doorCheckIn,
   };
+}
+
+// Co-hosts: up to two other live clubs whose officers can also see registrations and check people in.
+async function checkCoHosts(coHostIds: string[], hostId: string) {
+  if (coHostIds.includes(hostId)) throw userError('invalid-argument', 'coHostSelf');
+  const docs = coHostIds.length ? await db.getAll(...coHostIds.map((id) => db.collection('projects').doc(id))) : [];
+  if (docs.some((d) => d.data()?.approvalStatus !== 'Approved')) throw userError('invalid-argument', 'coHostNotFound');
+  return docs;
+}
+
+async function notifyCoHosts(coHosts: FirebaseFirestore.DocumentSnapshot[], hostName: string, eventId: string, title: string, already: string[] = []) {
+  const fresh = coHosts.filter((c) => !already.includes(c.id));
+  if (!fresh.length) return;
+  const leaders = await Promise.all(fresh.map((c) => c.ref.collection('members').where('role', '==', 'Leader').get()));
+  const batch = db.batch();
+  leaders.forEach((snap, i) => snap.docs.forEach((m) => batch.set(db.collection('notifications').doc(), notificationDoc({
+    receiverId: m.id, senderId: fresh[i].id, type: 'CoHostAdded',
+    ...noteText('coHostAdded', { club: hostName, title, coHost: String(fresh[i].data()?.name || '') }),
+    linkUrl: `/events/${eventId}`,
+  }))));
+  await batch.commit();
+}
+
+/** The host club's officers, or a co-host club's officers. Returns the event. */
+async function requireEventOrganizer(eventId: string, uid: string, context?: functions.https.CallableContext) {
+  const event = (await db.collection('events').doc(eventId).get()).data();
+  if (!event) throw userError('not-found', 'eventMissing');
+  if (context?.auth?.token.role === 'SuperAdmin') return event;
+  const clubs = [event.projectId, ...(event.coHostIds || [])].filter(Boolean) as string[];
+  const memberships = await db.getAll(...clubs.map((c) => db.doc(`projects/${c}/members/${uid}`)));
+  if (!memberships.some((m) => m.data()?.role === 'Leader')) throw userError('permission-denied', 'checkInLeadersOnly');
+  return event;
 }
 
 export const submitEvent = fn.https.onCall(reported('submitEvent', async (data, context) => {
@@ -4649,13 +5026,28 @@ export const submitEvent = fn.https.onCall(reported('submitEvent', async (data, 
   if (project?.approvalStatus !== 'Approved') {
     throw userError('failed-precondition', 'hostApprovedOnly');
   }
+  const coHosts = await checkCoHosts(input.coHostIds, projectId);
+  // A weekly series: the same event every week, `repeatWeeks` times in all (1 = a one-time event).
+  const repeatWeeks = data?.repeatWeeks === undefined || data?.repeatWeeks === null ? 1 : Number(data.repeatWeeks);
+  if (!Number.isInteger(repeatWeeks) || repeatWeeks < 1 || repeatWeeks > 12) {
+    throw new functions.https.HttpsError('invalid-argument', 'Invalid repeatWeeks.');
+  }
   await screenEventInput(input, uid);
 
-  const eventRef = db.collection('events').doc();
-  await eventRef.set({
+  const refs = Array.from({ length: repeatWeeks }, () => db.collection('events').doc());
+  const seriesId = repeatWeeks > 1 ? refs[0].id : null;
+  const WEEK = 7 * DAY;
+  const batch = db.batch();
+  refs.forEach((eventRef, i) => batch.set(eventRef, {
     projectId,
     organizerName: project.name,
     ...eventFields(input),
+    ...(seriesId ? {
+      seriesId, seriesIndex: i + 1, seriesCount: repeatWeeks,
+      startDateTime: Timestamp.fromMillis(input.startMs + i * WEEK),
+      endDateTime: Timestamp.fromMillis(input.endMs + i * WEEK),
+      registrationClosesAt: input.registrationClosesMs === null ? null : Timestamp.fromMillis(input.registrationClosesMs + i * WEEK),
+    } : {}),
     registeredCount: 0,
     waitlistCount: 0,
     checkedInCount: 0,
@@ -4669,8 +5061,10 @@ export const submitEvent = fn.https.onCall(reported('submitEvent', async (data, 
     ...(project.clubType === 'group' ? {} : { approvedAt: FieldValue.serverTimestamp(), approvedBy: 'official-club' }),
     createdBy: uid,
     createdAt: FieldValue.serverTimestamp(),
-  });
-  return { eventId: eventRef.id, live: project.clubType !== 'group' };
+  }));
+  await batch.commit();
+  await notifyCoHosts(coHosts, String(project.name || ''), refs[0].id, input.title);
+  return { eventId: refs[0].id, eventIds: refs.map((r) => r.id), live: project.clubType !== 'group' };
 }));
 
 // Flow: Edit Event & Re-approval.
@@ -4678,7 +5072,7 @@ export const submitEvent = fn.https.onCall(reported('submitEvent', async (data, 
 // - Approved: time, tags, capacity and a physical address change instantly (attendees get EventUpdate
 //   from onEventUpdate); title, category, description, cover and virtual links go to admin review
 //   through /events/{id}/private/pendingEdit while the live version stays public.
-const EVENT_REVIEWED_FIELDS = ['title', 'category', 'description', 'coverImageUrl'];
+const EVENT_REVIEWED_FIELDS = ['title', 'category', 'description', 'coverImageUrl', 'perks', 'faq', 'questions'];
 
 export const editEvent = fn.https.onCall(reported('editEvent', async (data, context) => {
   const uid = await requireActiveCaller(context);
@@ -4702,8 +5096,14 @@ export const editEvent = fn.https.onCall(reported('editEvent', async (data, cont
     && !(await eventRef.collection('attendees').where('spots', '==', 2).limit(1).get()).empty) {
     throw userError('failed-precondition', 'guestsAlreadyComing');
   }
+  const coHosts = await checkCoHosts(input.coHostIds, event.projectId);
+  if (input.registrationType !== (event.registrationType || 'rsvp') && (event.registeredCount || 0) + (event.waitlistCount || 0) > 0) {
+    throw userError('failed-precondition', 'registrationTypeLocked');
+  }
   await screenEventInput(input, uid, event.coverImageUrl || null);
   const fields = eventFields(input);
+  // Series: an edit changes this one event; the series fields stay.
+  await notifyCoHosts(coHosts, String(event.organizerName || ''), eventId, input.title, event.coHostIds || []);
 
   if (event.approvalStatus === 'Pending') {
     await eventRef.update({ ...fields, updatedAt: FieldValue.serverTimestamp() });
@@ -4721,7 +5121,10 @@ export const editEvent = fn.https.onCall(reported('editEvent', async (data, cont
   }
 
   const virtual = input.locationType === 'Virtual';
-  const reviewedKeys = [...EVENT_REVIEWED_FIELDS, ...(virtual ? ['locationType', 'location', 'country', 'city'] : [])];
+  // Official clubs' events go live without review, and so do their edits (still screened above).
+  const host = (await db.collection('projects').doc(event.projectId).get()).data();
+  const reviewedKeys = host?.clubType !== 'group' ? []
+    : [...EVENT_REVIEWED_FIELDS, ...(virtual ? ['locationType', 'location', 'country', 'city'] : [])];
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   // The rich-text editor re-wraps unchanged text (e.g. in <p>), so descriptions compare by their text.
   const unchanged = (k: string, v: unknown) => k === 'description'

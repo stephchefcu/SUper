@@ -68,7 +68,12 @@
       "teamRegistered": "\"{team}\" jamoangiz \"{title}\" uchun ro‘yxatdan o‘tdi. Chiptangiz tayyor.",
       "teamDisbanded": "\"{title}\" uchun \"{team}\" jamoasi tarqatildi.",
       "officialApproved": "\"{name}\" endi rasmiy SU klubi!",
-      "officialDeclined": "\"{name}\" hozircha talabalar guruhi bo‘lib qoladi. SU javobi: {note}"
+      "officialDeclined": "\"{name}\" hozircha talabalar guruhi bo‘lib qoladi. SU javobi: {note}",
+      "coHostAdded": "{club} \"{title}\" tadbiriga {coHost} klubini hamkor tashkilotchi sifatida qo‘shdi. Rahbarlaringiz ro‘yxatni ko‘rishi va odamlarni belgilashi mumkin.",
+      "eventApplicationAccepted": "Qabul qilindingiz! \"{title}\" tadbiriga so‘rovingiz qabul qilindi. Chiptangiz tayyor.",
+      "eventApplicationDeclined": "\"{title}\" tadbiriga so‘rovingiz bu safar qabul qilinmadi.",
+      "budgetApproved": "SU moliya bo‘limi \"{title}\" ni tasdiqladi. {note}",
+      "budgetDeclined": "SU moliya bo‘limi \"{title}\" ni rad etdi: {note}"
     }
   },
   "ru": {
@@ -125,7 +130,12 @@
       "teamRegistered": "Ваша команда «{team}» зарегистрирована на «{title}». Билет готов.",
       "teamDisbanded": "Команда «{team}» на «{title}» распущена.",
       "officialApproved": "«{name}» теперь официальный клуб SU!",
-      "officialDeclined": "«{name}» пока остаётся студенческой группой. Ответ SU: {note}"
+      "officialDeclined": "«{name}» пока остаётся студенческой группой. Ответ SU: {note}",
+      "coHostAdded": "{club} добавил {coHost} соорганизатором «{title}». Ваши руководители видят регистрации и могут отмечать гостей.",
+      "eventApplicationAccepted": "Вы в списке! Заявку на «{title}» приняли. Ваш билет готов.",
+      "eventApplicationDeclined": "Заявку на «{title}» в этот раз не приняли.",
+      "budgetApproved": "SU Finance одобрили «{title}». {note}",
+      "budgetDeclined": "SU Finance отклонили «{title}»: {note}"
     }
   }
 }
