@@ -14,7 +14,7 @@ const CSS_ASPECT: Record<Aspect, string> = { "1:1": "1/1", "4:5": "4/5", "16:9":
 
 // Compresses in the browser, then uploads under uploads/{uid}/ (Storage rules check the owner and
 // re-check type and size, since client compression isn't trusted). Resolves to the download URL.
-async function uploadImage(file: File, { maxSizeMB, maxDimension }: { maxSizeMB: number; maxDimension: number }, onProgress?: (percent: number) => void) {
+export async function uploadImage(file: File, { maxSizeMB, maxDimension }: { maxSizeMB: number; maxDimension: number }, onProgress?: (percent: number) => void) {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error(t("eventForm.signIn"));
   // Loaded on first upload, so pages with an upload button don't download the compressor up front.

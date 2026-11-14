@@ -25,8 +25,9 @@ import { useSettings } from "@/lib/useSettings";
 import { countryName } from "@/lib/countries";
 import { errorText } from "@/lib/errors";
 import { LINK_LABELS, profileLinkHref } from "@/lib/links";
-import { GOALS, peopleApi, type ContactsList, type PeopleFilters, type PersonCard, type Relation } from "@/lib/people";
+import { GOALS, peopleApi, satMonthLabel, type ContactsList, type PeopleFilters, type PersonCard, type Relation } from "@/lib/people";
 import { t } from "@/i18n/translate";
+import { useAuth } from "@/components/auth-provider";
 
 const LANGUAGES = ["Uzbek", "Russian", "English", "Karakalpak", "Tajik", "Kazakh", "Turkish", "Korean", "German", "French", "Chinese", "Arabic", "Spanish", "Japanese"];
 type Tab = "find" | "contacts";
@@ -68,6 +69,9 @@ function People() {
 
 function FindPeople() {
   const { settings } = useSettings();
+  // Study partners: your own SAT month (Profile → Settings), offered as a one-tap filter.
+  const { user } = useAuth();
+  const mySatMonth: string = typeof user?.userData?.satMonth === "string" ? user.userData.satMonth : "";
   const [q, setQ] = useState("");
   const [filters, setFilters] = useState<PeopleFilters>({});
   const [showFilters, setShowFilters] = useState(false);
@@ -131,6 +135,12 @@ function FindPeople() {
             </button>
           );
         })}
+        {mySatMonth && (
+          <button type="button" aria-pressed={filters.satMonth === mySatMonth} onClick={() => set({ satMonth: filters.satMonth ? undefined : mySatMonth })}
+            className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${filters.satMonth ? "border-gold bg-gold text-gold-foreground" : "border-border hover:bg-secondary"}`}>
+            {t("people.sameSat", { month: satMonthLabel(mySatMonth) })}
+          </button>
+        )}
       </div>
 
       {showFilters && (
@@ -234,6 +244,7 @@ function PersonTile({ person: p, onRequest, onAccepted }: {
           {[p.intendedMajor, p.place ? [p.place.city, countryName(p.place.country)].filter(Boolean).join(", ") : ""].filter(Boolean).join(" · ")}
         </p>
       )}
+      {p.satMonth && <p className="text-sm text-muted-foreground">{t("people.satOn", { month: satMonthLabel(p.satMonth) })}</p>}
       {p.goals.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {p.goals.map((g) => <span key={g} className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">{t(`people.goals.${g}`)}</span>)}

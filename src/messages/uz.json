@@ -1054,7 +1054,10 @@
     "deletePosts": "Postlarim va izohlarimni ham o‘chirish",
     "deleting": "O‘chirilmoqda…",
     "deleteMine": "Hisobimni o‘chirish",
-    "deleteGoogle": "Google orqali tasdiqlab o‘chirish"
+    "deleteGoogle": "Google orqali tasdiqlab o‘chirish",
+    "satMonth": "Keyingi SAT",
+    "satClear": "Tozalash",
+    "satHint": "SAT topshiradigan oyingiz. Shu oyda topshiradiganlar sizni o‘quv sherigi sifatida topa oladi."
   },
   "server": {
     "errors": {
@@ -1196,7 +1199,13 @@
       "teamAlreadyRegistered": "Jamoangiz allaqachon ro‘yxatdan o‘tgan.",
       "teamTooSmall": "Ro‘yxatdan o‘tish uchun jamoada kamida {n} o‘yinchi bo‘lishi kerak.",
       "teamsFull": "Jamoalar uchun barcha joylar band.",
-      "playerAlreadyRegistered": "Jamoangizdagi kimdir bu tadbirga allaqachon chiptaga ega."
+      "playerAlreadyRegistered": "Jamoangizdagi kimdir bu tadbirga allaqachon chiptaga ega.",
+      "photosAfterStart": "Rasmlarni tadbir boshlangandan keyin qo‘shish mumkin.",
+      "photosCheckedInOnly": "Rasmlarni faqat tadbirda belgilangan qatnashchilar va tashkilotchilar qo‘sha oladi.",
+      "photosLimit": "Bitta tadbirga ko‘pi bilan {n} ta rasm qo‘shish mumkin.",
+      "photoMissing": "Bu rasm endi mavjud emas.",
+      "photoNotYours": "Bu rasmni faqat uni qo‘shgan kishi, tashkilotchilar yoki administrator olib tashlay oladi.",
+      "satMonthInvalid": "Keyingi SAT oyingizni tanlang (keyingi ikki yil ichida)."
     },
     "notifications": {
       "waitlistPromoted": "Joy bo‘shadi: siz “{title}” tadbiriga ro‘yxatdan o‘tdingiz!",
@@ -1396,7 +1405,9 @@
       "nobody": "Qaysi tadbirlarga borishingizni hech kim ko‘rmaydi.",
       "connections": "Kontaktlaringiz sizni “tanishlaringiz boradi” qatorida ko‘radi.",
       "everyone": "Sizni kuzatadigan hamma ko‘radi, rasmingiz tadbir sahifalarida chiqishi mumkin."
-    }
+    },
+    "sameSat": "Bir xil SAT: {month}",
+    "satOn": "SAT: {month}"
   },
   "eventExtras": {
     "oneFriendGoing": "{name} boradi",
@@ -1463,5 +1474,69 @@
     "teamCreatedToast": "Jamoa tuzildi. Endi o‘yinchilarni taklif qiling.",
     "players": "{count} o‘yinchi",
     "teamFailed": "Jamoani yangilab bo‘lmadi."
+  },
+  "eventPerks": {
+    "addToCalendar": "Taqvimga qo‘shish",
+    "googleCalendar": "Google Taqvim",
+    "icsFile": "Apple / Outlook (.ics)",
+    "certificate": "Sertifikatni olish",
+    "album": "Rasmlar",
+    "addPhotos": "Rasm qo‘shish",
+    "albumEmpty": "Hozircha rasm yo‘q. Siz ham bormidingiz? O‘zingiznikini qo‘shing.",
+    "albumNote": "Rasmlar ko‘rsatilishidan oldin tekshiriladi. Ularni faqat belgilangan qatnashchilar va tashkilotchilar qo‘sha oladi, rasmdagilar belgilanmaydi.",
+    "photosAdded": "{count} ta rasm qo‘shildi",
+    "photoFailed": "Rasmni qo‘shib bo‘lmadi.",
+    "openPhoto": "{name} rasmi",
+    "addedBy": "{name} qo‘shgan",
+    "removePhoto": "Rasmni olib tashlash",
+    "removePhotoTitle": "Bu rasmni olib tashlaysizmi?",
+    "removePhotoBody": "U tadbir albomidan yo‘qoladi."
+  },
+  "certificate": {
+    "unavailable": "Sertifikat tadbirdan keyin kirishda belgilangan qatnashchilar va tashkilotchilar uchun mavjud.",
+    "print": "Chop etish yoki PDF saqlash",
+    "printHint": "Chop etish oynasida faylga saqlash uchun “PDF sifatida saqlash”ni tanlang. Albom yo‘nalishi eng yaxshisi.",
+    "sealAlt": "SATashkent Talabalar ittifoqi muhri",
+    "union": "SATashkent Talabalar ittifoqi",
+    "titleParticipation": "Ishtirok sertifikati",
+    "titleOrganization": "Tashkilotchilik sertifikati",
+    "presentedTo": "Ushbu sertifikat taqdim etiladi",
+    "bodyParticipation": "{date} kuni {host} o‘tkazgan “{event}” tadbirida ishtirok etgani uchun.",
+    "bodyOrganization": "{date} kuni bo‘lib o‘tgan “{event}” tadbirini {host} bilan tashkil etgani uchun.",
+    "tagline": "Siz hech qachon yolg‘iz emassiz.",
+    "id": "Sertifikat raqami: {code}",
+    "fromRecords": "SUper belgilash yozuvlari asosida berilgan"
+  },
+  "record": {
+    "title": "Faoliyat yozuvi",
+    "description": "SUper tasdiqlagan barcha faolligingiz, universitetga hujjat topshirish uchun tayyor.",
+    "cardHint": "Tasdiqlangan tadbirlar, soatlar va rollaringiz, hujjatlar uchun PDF yoki matn sifatida",
+    "copy": "Matn sifatida nusxalash",
+    "copied": "Nusxalandi. Uni hujjatingizga joylashtiring.",
+    "copyFailed": "Nusxalab bo‘lmadi. Matnni belgilab nusxalang.",
+    "print": "PDF saqlash",
+    "failed": "Faoliyat yozuvini yuklab bo‘lmadi.",
+    "generated": "{date} da yaratilgan",
+    "totals": {
+      "eventsAttended": "Qatnashgan tadbirlar",
+      "hours": "Soatlar",
+      "eventsOrganized": "Tashkil etilgan tadbirlar",
+      "peopleReached": "Qamrab olingan odamlar"
+    },
+    "summary": "{events} ta tadbirda qatnashgan ({hours} soat), {organized} ta tadbir tashkil etgan, {people} kishini qamrab olgan.",
+    "projects": "Loyihalar va rollar",
+    "organized": "Tashkil etilgan tadbirlar",
+    "attended": "Qatnashgan tadbirlar",
+    "role": {
+      "Leader": "Rahbar",
+      "Member": "A’zo"
+    },
+    "since": "{date} dan beri",
+    "checkedIn": "{count} kishi belgilangan",
+    "hours": "{n} soat",
+    "certificate": "Sertifikat",
+    "empty": "Hozircha hech narsa yo‘q. SU tadbirida belgilaning va u shu yerda paydo bo‘ladi.",
+    "findEvents": "Tadbirlarni topish",
+    "verifiedNote": "Faqat tasdiqlangan faollik ko‘rsatiladi: kirishda belgilangan tadbirlar, siz rahbarlik qiladigan loyihalarning o‘tkazilgan tadbirlari va a’zo bo‘lgan loyihalaringiz."
   }
 }

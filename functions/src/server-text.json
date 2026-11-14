@@ -138,7 +138,13 @@
     "teamAlreadyRegistered": "Your team is already registered.",
     "teamTooSmall": "A team needs at least {n} players to register.",
     "teamsFull": "All team spots are taken.",
-    "playerAlreadyRegistered": "Someone on your team already has a ticket for this event."
+    "playerAlreadyRegistered": "Someone on your team already has a ticket for this event.",
+    "photosAfterStart": "Photos can be added once the event has started.",
+    "photosCheckedInOnly": "Only people who were checked in at the event, and its organizers, can add photos.",
+    "photosLimit": "You can add up to {n} photos to an event.",
+    "photoMissing": "This photo is no longer there.",
+    "photoNotYours": "Only the person who added this photo, the organizers or an admin can remove it.",
+    "satMonthInvalid": "Pick the month of your next SAT (within the next two years)."
   },
   "notifications": {
     "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",

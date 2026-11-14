@@ -2357,3 +2357,83 @@ describe("event extras: +1 guests, deadline, who's going, teams", () => {
     assert.equal((await call("eventTeam", { eventId, action: "invite", teamId, username: other.uid }, { token: cap.token })).error?.details?.messageKey, "playerNotFound");
   });
 });
+
+// ---------------------------------------------------------------------------------------
+describe("perks: activity record, event albums, SAT study partners, bot /events", () => {
+  const upload = (uid, n) => `https://firebasestorage.googleapis.com/v0/b/demo-super.appspot.com/o/uploads%2F${uid}%2F${n}.jpg?alt=media`;
+  const pastEvent = (projectId, over = {}) => makeEvent(projectId, {
+    startDateTime: Timestamp.fromMillis(Date.now() - 5 * HOUR), endDateTime: Timestamp.fromMillis(Date.now() - 2 * HOUR),
+    status: "Completed", organizerName: "Robotics Club", checkedInCount: 7, ...over,
+  });
+
+  test("the activity record lists only verified activity: check-ins (with hours), held events of led projects, projects", async () => {
+    const leader = id("lead");
+    const leaderToken = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const held = await pastEvent(projectId);
+    const cancelled = await pastEvent(projectId, { status: "Cancelled" });
+    const me = id("st");
+    const token = await createTestUser(me);
+    await db.doc(`events/${held}/attendees/${me}`).set({ userId: me, status: "CheckedIn", ticketId: "t1" });
+    await db.doc(`events/${cancelled}/attendees/${me}`).set({ userId: me, status: "CheckedIn", ticketId: "t2" });
+    const registeredOnly = await pastEvent(projectId);
+    await db.doc(`events/${registeredOnly}/attendees/${me}`).set({ userId: me, status: "Registered", ticketId: "t3" });
+
+    const mine = await call("getActivityRecord", {}, { token });
+    assert.ok(mine.data, JSON.stringify(mine.error));
+    assert.deepEqual(mine.data.attended.map((e) => e.eventId), [held]);
+    assert.equal(mine.data.attended[0].hours, 3);
+    assert.equal(mine.data.totals.eventsOrganized, 0);
+
+    const lead = (await call("getActivityRecord", {}, { token: leaderToken })).data;
+    assert.ok(lead.organized.some((e) => e.eventId === held && e.checkedIn === 7));
+    assert.equal(lead.organized.some((e) => e.eventId === cancelled), false);
+    assert.equal(lead.projects[0].role, "Leader");
+    assert.equal(lead.totals.peopleReached >= 7, true);
+  });
+
+  test("event albums: only checked-in people and organizers add photos, after the start; uploader or organizer removes", async () => {
+    const leader = id("lead");
+    const leaderToken = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const eventId = await pastEvent(projectId);
+    const future = await makeEvent(projectId);
+    const [guest, outsider] = [id("st"), id("st")];
+    const guestToken = await createTestUser(guest);
+    const outsiderToken = await createTestUser(outsider);
+    await db.doc(`events/${eventId}/attendees/${guest}`).set({ userId: guest, status: "CheckedIn", ticketId: "t" });
+
+    assert.equal((await call("addEventPhoto", { eventId, url: upload(outsider, 1) }, { token: outsiderToken })).error?.details?.messageKey, "photosCheckedInOnly");
+    assert.equal((await call("addEventPhoto", { eventId: future, url: upload(leader, 1) }, { token: leaderToken })).error?.details?.messageKey, "photosAfterStart");
+    const added = await withCleanClassifier(() => call("addEventPhoto", { eventId, url: upload(guest, 1) }, { token: guestToken }));
+    assert.ok(added.data?.photoId, JSON.stringify(added.error));
+    const photo = (await db.doc(`events/${eventId}/photos/${added.data.photoId}`).get()).data();
+    assert.equal(photo.uid, guest);
+
+    assert.equal((await call("deleteEventPhoto", { eventId, photoId: added.data.photoId }, { token: outsiderToken })).error?.details?.messageKey, "photoNotYours");
+    assert.ok((await call("deleteEventPhoto", { eventId, photoId: added.data.photoId }, { token: leaderToken })).data);
+    assert.equal((await db.doc(`events/${eventId}/photos/${added.data.photoId}`).get()).exists, false);
+  });
+
+  test("SAT month: saved on the profile, and the people finder matches the same month", async () => {
+    const [a, b] = [id("sat"), id("sat")];
+    const ta = await createTestUser(a, { profile: { isDiscoverable: true } });
+    await createTestUser(b, { profile: { isDiscoverable: true, satMonth: "2099-01" } });
+    const now = new Date();
+    const month = `${now.getUTCFullYear() + 1}-03`;
+    const profile = { fullName: a, bio: "", skills: [], languages: [] };
+    assert.equal((await call("updateProfile", { ...profile, satMonth: "2001-01" }, { token: ta })).error?.details?.messageKey, "satMonthInvalid");
+    assert.ok((await withCleanClassifier(() => call("updateProfile", { ...profile, satMonth: month }, { token: ta }))).data);
+    assert.equal((await db.doc(`users/${a}`).get()).data().satMonth, month);
+    await db.doc(`users/${b}`).update({ satMonth: month });
+    const found = await call("findPeople", { satMonth: month }, { token: ta });
+    assert.ok(found.data, JSON.stringify(found.error));
+    assert.ok(found.data.people.some((p) => p.uid === b && p.satMonth === month));
+  });
+
+  test("the bot answers /events (the emulator sends nothing, so it just must not fail)", async () => {
+    const secret = createHmac("sha256", "emulator-placeholder").update("super-telegram-webhook").digest("hex");
+    const status = await postTelegramUpdate({ update_id: 991, message: { message_id: 1, chat: { id: 991, type: "private" }, from: { language_code: "uz" }, text: "/events" } }, secret);
+    assert.equal(status, 200);
+  });
+});

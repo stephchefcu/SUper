@@ -205,9 +205,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const openSearch = () => document.dispatchEvent(new CustomEvent("open-search"));
 
   return (
-    <div className="relative flex h-screen flex-col overflow-hidden bg-background">
+    <div className="relative flex h-screen flex-col overflow-hidden bg-background print:block print:h-auto print:overflow-visible print:bg-white">
       {/* Top bar (design: SUper "Top bar"): logo, search, tabs, notifications and you */}
-      <header className="z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-4 lg:gap-4 lg:px-7">
+      <header className="z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-4 lg:gap-4 lg:px-7 print:hidden">
         <Link href="/dashboard" aria-label={t("nav.homeAria")} className="shrink-0">
           <Wordmark className="text-[26px] lg:text-[30px]" />
         </Link>
@@ -256,10 +256,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <EmailVerificationBanner />
-        <SystemAnnouncements />
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 md:p-8 lg:pb-8">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto print:block print:overflow-visible">
+        <div className="print:hidden">
+          <EmailVerificationBanner />
+          <SystemAnnouncements />
+        </div>
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 md:p-8 lg:pb-8 print:p-0">
           {children}
         </main>
       </div>
@@ -283,7 +285,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Phones: bottom bar */}
-      <nav aria-label={t("nav.mainMobile")} className="fixed right-0 bottom-0 left-0 z-40 flex items-center justify-around gap-0.5 border-t border-border bg-card px-1.5 pt-1.5 pb-safe shadow-[0_-4px_16px_rgba(1,33,105,0.08)] lg:hidden">
+      <nav aria-label={t("nav.mainMobile")} className="print:hidden fixed right-0 bottom-0 left-0 z-40 flex items-center justify-around gap-0.5 border-t border-border bg-card px-1.5 pt-1.5 pb-safe shadow-[0_-4px_16px_rgba(1,33,105,0.08)] lg:hidden">
         <MobileNavItem href="/dashboard" icon={<Home size={24} />} label={t("nav.home")} active={isActive("/dashboard")} />
         <MobileNavItem href="/events" icon={<CalendarDays size={24} />} label={t("nav.events")} active={isActive("/events")} />
         <MobileNavItem href="/community" icon={<Users size={24} />} label={t("nav.community")} active={isActive("/community")} />
