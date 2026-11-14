@@ -127,7 +127,17 @@
     "telegramCodeWrong": "That code isn't right. Check the message from the SUper bot. Tries left: {n}.",
     "telegramCodeTooMany": "Too many wrong codes. Tap Connect Telegram to start again.",
     "textCheckUnavailable": "We couldn't check this text just now. Please try again in a moment.",
-    "verifyEmailFirst": "Please confirm your email address first: open the link we sent you (check spam too). You can resend it from the banner at the top."
+    "verifyEmailFirst": "Please confirm your email address first: open the link we sent you (check spam too). You can resend it from the banner at the top.",
+    "blockSelf": "You can't block yourself.",
+    "blocksLimit": "You can block up to {n} students. Unblock someone first.",
+    "contactSelf": "You can't send a contact request to yourself.",
+    "contactUnavailable": "This student isn't available.",
+    "contactRequestsOff": "This student doesn't accept contact requests.",
+    "alreadyContacts": "You're already contacts.",
+    "contactRequestWaiting": "This student already sent you a request. Accept it on the People page.",
+    "contactRequestPending": "Your request is waiting for a reply.",
+    "contactRequestWait": "You can ask again in {days} days.",
+    "contactRequestsLimit": "You have {n} requests waiting for a reply. Wait for some answers first."
   },
   "notifications": {
     "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
@@ -163,6 +173,8 @@
     "changesRequested": "Changes requested for \"{name}\": {note}",
     "feedbackReply": "The SUper team replied to your feedback: {reply}",
     "bestAnswer": "@{username} marked your reply as the best answer",
-    "topicThread": "New thread in {topic}: \"{title}\""
+    "topicThread": "New thread in {topic}: \"{title}\"",
+    "contactRequest": "{name} wants to connect with you.",
+    "contactAccepted": "{name} accepted your contact request. You can now see each other's links."
   }
 }

@@ -555,3 +555,40 @@ describe("topic followers", () => {
     await assertSucceeds(getDoc(doc(admin(), "topics/chess/followers", ALICE)));
   });
 });
+
+describe("people: blocks, contacts and contact requests", () => {
+  test("a block list is the owner's; a blocked student reads only the doc about themselves", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `users/${ALICE}/blocks`, BOB), { blockedUid: BOB });
+      await setDoc(doc(ctx.firestore(), `users/${ALICE}/blocks`, "dave"), { blockedUid: "dave" });
+    });
+    await assertSucceeds(getDocs(collection(as(ALICE), `users/${ALICE}/blocks`)));
+    await assertSucceeds(getDoc(doc(as(BOB), `users/${ALICE}/blocks`, BOB)));
+    await assertFails(getDoc(doc(as(BOB), `users/${ALICE}/blocks`, "dave")));
+    await assertFails(getDocs(collection(as(BOB), `users/${ALICE}/blocks`)));
+    await assertFails(setDoc(doc(as(ALICE), `users/${ALICE}/blocks`, "erin"), { blockedUid: "erin" }));
+    await assertFails(deleteDoc(doc(as(ALICE), `users/${ALICE}/blocks`, BOB)));
+  });
+
+  test("contacts are readable by their owner only and written only by the server", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `users/${ALICE}/connections`, BOB), { uid: BOB, via: "request" });
+    });
+    await assertSucceeds(getDocs(collection(as(ALICE), `users/${ALICE}/connections`)));
+    await assertFails(getDoc(doc(as(BOB), `users/${ALICE}/connections`, BOB)));
+    await assertFails(setDoc(doc(as(BOB), `users/${BOB}/connections`, ALICE), { uid: ALICE, via: "request" }));
+  });
+
+  test("a contact request is readable by the two students only, and never client-written", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "contactRequests", `${ALICE}_${BOB}`), { from: ALICE, to: BOB, status: "Pending" });
+    });
+    await assertSucceeds(getDoc(doc(as(ALICE), "contactRequests", `${ALICE}_${BOB}`)));
+    await assertSucceeds(getDoc(doc(as(BOB), "contactRequests", `${ALICE}_${BOB}`)));
+    await assertFails(getDoc(doc(as("dave"), "contactRequests", `${ALICE}_${BOB}`)));
+    await assertSucceeds(getDocs(query(collection(as(BOB), "contactRequests"), where("to", "==", BOB))));
+    await assertFails(getDocs(collection(as(BOB), "contactRequests")));
+    await assertFails(updateDoc(doc(as(BOB), "contactRequests", `${ALICE}_${BOB}`), { status: "Accepted" }));
+    await assertFails(setDoc(doc(as(BOB), "contactRequests", `${BOB}_${ALICE}`), { from: BOB, to: ALICE, status: "Pending" }));
+  });
+});

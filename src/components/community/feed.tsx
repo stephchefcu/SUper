@@ -33,6 +33,7 @@ import { t } from "@/i18n/translate";
 import { SectionTitle } from "@/components/section-title";
 import { HotThreads } from "@/components/sugram/hot-threads";
 import { LikeButton } from "@/components/vote-control";
+import { useBlockedIds } from "@/lib/people";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface PostData { id: string; [key: string]: any }
@@ -43,6 +44,7 @@ export const PostUpdateContext = createContext<(id: string, changes: Partial<Pos
 /** The Community feed: posts (with photos) and "Looking for". SUgram threads live in /sugram. */
 export function CommunityFeed() {
   const { user } = useAuth();
+  const blocked = useBlockedIds(); // posts by people I blocked are hidden
   const router = useRouter();
   const searchParams = useSearchParams();
   // Latest first: with a small community, Trending keeps the same early posts on top.
@@ -193,7 +195,7 @@ export function CommunityFeed() {
       <div>
         <PostUpdateContext.Provider value={updatePost}>
           <div className="divide-y divide-border">
-            {posts.map((post) => (
+            {posts.filter((post) => !blocked.has(post.authorId)).map((post) => (
               <FeedPost key={post.id} post={post} onFlag={() => handleFlag(post.id)} />
             ))}
           </div>
@@ -236,6 +238,7 @@ export function CommunityFeed() {
 // The newest "Looking for" posts that are still open, each opening like it does in the feed.
 function OpenLookingFor() {
   const [posts, setPosts] = useState<PostData[] | null>(null);
+  const blocked = useBlockedIds();
   useEffect(() => {
     getDocs(query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", false),
       where("postType", "==", "Collab"), orderBy("createdAt", "desc"), limit(10)))
@@ -248,7 +251,7 @@ function OpenLookingFor() {
     <section>
       <SectionTitle title={t("community.section.Collab")} href="/community?section=looking-for" link={t("dashboard.seeAll")} />
       <div className="divide-y divide-border">
-        {posts.map((p) => (
+        {posts.filter((p) => !blocked.has(p.authorId)).map((p) => (
           <SinglePostModal key={p.id} post={p}>
             <button type="button" className="group block w-full py-3 text-left first:pt-0">
               <span className="line-clamp-2 text-sm font-semibold leading-snug transition-colors group-hover:text-primary">{p.title}</span>
@@ -677,6 +680,7 @@ function PostActions({ post }: { post: PostData }) {
 // Thread Modal
 function SinglePostModal({ post, children, defaultOpen = false }: { post: PostData, children?: React.ReactNode, defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
+  const blocked = useBlockedIds();
   const [comments, setComments] = useState<AnyDoc[]>([]);
   const [commentText, setCommentText] = useState("");
   const [replyTo, setReplyTo] = useState<{id: string, name: string} | null>(null);
@@ -776,7 +780,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
 
           <div className="space-y-4">
             {comments.length === 0 && pending.length === 0 && <p className="text-center text-sm text-muted-foreground">{t("community.noComments")}</p>}
-            {[...comments, ...pending].map(c => (
+            {[...comments, ...pending].filter(c => !blocked.has(c.authorId)).map(c => (
               <div key={c.id} id={`comment-${c.id}`} className={`flex gap-3 transition-opacity ${c.parentId ? "ml-8" : ""} ${c._pending ? "opacity-60" : ""}`}>
                 <PersonAvatar name={c.authorName} src={c.authorAvatar} size={32} />
                 <div className="min-w-0 flex-1">

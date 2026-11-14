@@ -16,6 +16,7 @@ import { MentionText } from "@/components/community/feed";
 import { errorText } from "@/lib/errors";
 import type { AnyDoc } from "@/lib/types";
 import { intlLocale, t } from "@/i18n/translate";
+import { useBlockedIds } from "@/lib/people";
 
 const SHOWN = 100; // the latest messages; older ones are in the topic's threads, not the chat
 const GROUP_MS = 5 * 60 * 1000; // one sender's lines within 5 minutes share a name and avatar
@@ -23,6 +24,7 @@ const GROUP_MS = 5 * 60 * 1000; // one sender's lines within 5 minutes share a n
 /** A topic's live chat: everyone signed in can read it; sendTopicMessage screens every line. */
 export function TopicChat({ topicId, topicName }: { topicId: string; topicName: string }) {
   const { user } = useAuth();
+  const blocked = useBlockedIds(); // chat lines by people I blocked are hidden
   const [messages, setMessages] = useState<AnyDoc[] | null>(null);
   const [pending, setPending] = useState<AnyDoc[]>([]);
   const [text, setText] = useState("");
@@ -72,7 +74,7 @@ export function TopicChat({ topicId, topicName }: { topicId: string; topicName: 
     }
   };
 
-  const all = [...(messages || []), ...pending];
+  const all = [...(messages || []), ...pending].filter((m) => !blocked.has(m.authorId));
   const ms = (m?: AnyDoc) => m?.createdAt?.toMillis?.() ?? Date.now();
   const time = (m: AnyDoc) => new Date(ms(m)).toLocaleTimeString(intlLocale(), { hour: "numeric", minute: "2-digit" });
 

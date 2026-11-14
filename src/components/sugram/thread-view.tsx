@@ -22,6 +22,7 @@ import { timeAgo } from "@/lib/time";
 import { markSeen } from "@/lib/sugram-seen";
 import type { AnyDoc } from "@/lib/types";
 import { t } from "@/i18n/translate";
+import { useBlockedIds } from "@/lib/people";
 
 const MAX_INDENT = 6; // deeper replies keep this indent so phones stay readable
 
@@ -106,6 +107,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
 
 function Replies({ thread }: { thread: PostData }) {
   const { user } = useAuth();
+  const blocked = useBlockedIds(); // replies by people I blocked are hidden
   const [comments, setComments] = useState<AnyDoc[] | null>(null);
   const [sort, setSort] = useState<"top" | "new">("top");
   const [replyingTo, setReplyingTo] = useState<string | null>(null); // a comment id, or "thread"
@@ -153,7 +155,7 @@ function Replies({ thread }: { thread: PostData }) {
   };
 
   const { tree, byId } = useMemo(() => {
-    const byId = new Map<string, Reply>((comments || []).map((c) => [c.id, { ...c, children: [] }]));
+    const byId = new Map<string, Reply>((comments || []).filter((c) => !blocked.has(c.authorId)).map((c) => [c.id, { ...c, children: [] }]));
     const roots: Reply[] = [];
     for (const c of byId.values()) {
       const parent = c.parentId ? byId.get(c.parentId) : undefined;
@@ -166,7 +168,7 @@ function Replies({ thread }: { thread: PostData }) {
     };
     order(roots);
     return { tree: roots, byId };
-  }, [comments, sort]);
+  }, [comments, sort, blocked]);
 
   const best = bestId ? byId.get(bestId) : undefined;
 

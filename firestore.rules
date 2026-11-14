@@ -69,6 +69,27 @@ service cloud.firestore {
       match /rateLimits/{docId} {
         allow read, write: if false;
       }
+
+      // Blocks: written only by blockUser / unblockUser. The owner lists theirs (Settings); a
+      // blocked student can read only the one doc about themselves (that profile shows as
+      // unavailable), never the owner's list.
+      match /blocks/{blockedId} {
+        allow read: if isSelf(userId) || isSelf(blockedId);
+        allow write: if false;
+      }
+
+      // Contacts (both sides written by the callables): only the owner reads their list.
+      match /connections/{otherId} {
+        allow read: if isSelf(userId);
+        allow write: if false;
+      }
+    }
+
+    // Contact requests ({from}_{to}): the two students involved can read them; only the callables
+    // write (screened message, limits, blocks).
+    match /contactRequests/{requestId} {
+      allow read: if signedIn() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow write: if false;
     }
 
     // Username claims: readable for the availability hint, written only by claimUsername.

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LayoutDashboard, Calendar, Folder, Users, Gamepad2, Sparkles, User, ShieldAlert, LogOut, Menu, X, Search, PanelLeftClose, Clock, RotateCcw, Mail, MessageSquare, ChevronsUpDown, FileText, MessagesSquare } from "lucide-react";
+import { LayoutDashboard, Calendar, Folder, Users, Gamepad2, Sparkles, User, ShieldAlert, LogOut, Menu, X, Search, PanelLeftClose, Clock, RotateCcw, Mail, MessageSquare, ChevronsUpDown, FileText, MessagesSquare, UserSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { FeedbackModal } from "@/components/feedback-modal";
@@ -222,6 +222,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <NavItem isCollapsed={isCollapsed} href="/projects" icon={<Folder size={20} />} label={t("nav.projects")} pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/community" icon={<Users size={20} />} label={t("nav.community")} pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/sugram" icon={<MessagesSquare size={20} />} label={t("nav.sugram")} pathname={pathname} />
+        <NavItem isCollapsed={isCollapsed} href="/people" icon={<UserSearch size={20} />} label={t("nav.people")} pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/minigames" icon={<Gamepad2 size={20} />} label={t("nav.games")} pathname={pathname} />
         <NavItem isCollapsed={isCollapsed} href="/mindspark" icon={<Sparkles size={20} />} label={t("nav.mindspark")} pathname={pathname} />
       </nav>
@@ -275,6 +276,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <X className="h-5 w-5 text-muted-foreground" />
               </Button>
             </div>
+            <NavItem href="/people" icon={<UserSearch size={20} />} label={t("nav.people")} pathname={pathname} />
             <NavItem href="/minigames" icon={<Gamepad2 size={20} />} label={t("nav.games")} pathname={pathname} />
             <NavItem href="/mindspark" icon={<Sparkles size={20} />} label={t("nav.mindspark")} pathname={pathname} />
             <NavItem href="/profile" icon={<User size={20} />} label={t("nav.myProfile")} pathname={pathname} />

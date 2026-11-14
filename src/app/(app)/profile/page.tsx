@@ -34,6 +34,9 @@ import { PlaceFields } from "@/components/place-fields";
 import { intlLocale, t, tRich } from "@/i18n/translate";
 import { postTypeName } from "@/lib/post-types";
 import { TelegramConnect } from "@/components/telegram-connect";
+import { PersonAvatar } from "@/components/person-avatar";
+import { Segmented } from "@/components/segmented";
+import { GOALS, GOALS_MAX, peopleApi, privacyFrom, useBlockedPeople, type LinkVisibility, type PrivacySettings } from "@/lib/people";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -64,7 +67,12 @@ export default function ProfilePage() {
   const [avatarUrl, setAvatarUrl] = useState("");
   const [tab, setTab] = useState("overview");
   // notificationPrefs in /private/account; the server skips a notification type that is turned off
-  const [notificationPrefs, setNotificationPrefs] = useState({ eventReminders: true, applicationUpdates: true, collabRequests: true, mentions: true, comments: true });
+  const [notificationPrefs, setNotificationPrefs] = useState({ eventReminders: true, applicationUpdates: true, collabRequests: true, mentions: true, comments: true, contacts: true });
+  // What the student is looking for (people finder), and who sees what (updatePrivacy).
+  const [goals, setGoals] = useState<string[]>([]);
+  const [privacy, setPrivacy] = useState<PrivacySettings>(privacyFrom(undefined));
+  const blockedPeople = useBlockedPeople();
+  const [unblocking, setUnblocking] = useState<string | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState("");
@@ -131,7 +139,10 @@ export default function ProfilePage() {
         collabRequests: userData.notificationPrefs?.collabRequests ?? true,
         mentions: userData.notificationPrefs?.mentions ?? true,
         comments: userData.notificationPrefs?.comments ?? true,
+        contacts: userData.notificationPrefs?.contacts ?? true,
       });
+      setGoals(Array.isArray(userData.goals) ? userData.goals : []);
+      setPrivacy(privacyFrom(userData));
     }
   }, [user, userData]);
 
@@ -221,9 +232,15 @@ export default function ProfilePage() {
         skills,
         languages: languagesStr.split(",").map(s => s.trim()).filter(Boolean),
         externalLinks: links,
+        goals,
         country,
         city: country ? city : "",
       });
+      // Privacy settings (who sees links, search, city, contact requests), only when changed.
+      const saved = privacyFrom(userData);
+      if ((Object.keys(privacy) as (keyof PrivacySettings)[]).some((k) => privacy[k] !== saved[k])) {
+        await peopleApi.privacy(privacy);
+      }
       // Notification preferences live on the owner-only private doc
       await updateDoc(doc(db, `users/${user.uid}/private/account`), {
         notificationPrefs: {
@@ -451,6 +468,25 @@ export default function ProfilePage() {
 
           <section className="space-y-4">
             <div>
+              <SectionTitle title={t("people.lookingFor")} className="mb-1" />
+              <p className="text-sm text-muted-foreground">{t("people.goalsHint", { max: GOALS_MAX })}</p>
+            </div>
+            <div className="flex flex-wrap gap-2" role="group" aria-label={t("people.lookingFor")}>
+              {GOALS.map((g) => {
+                const on = goals.includes(g);
+                return (
+                  <button key={g} type="button" aria-pressed={on} disabled={!on && goals.length >= GOALS_MAX}
+                    onClick={() => setGoals((list) => (on ? list.filter((x) => x !== g) : [...list, g]))}
+                    className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors disabled:opacity-40 ${on ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+                    {t(`people.goals.${g}`)}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="space-y-4">
+            <div>
               <SectionTitle title={t("profile.links")} className="mb-1" />
               <p className="text-sm text-muted-foreground">{t("profile.linksHint")}</p>
             </div>
@@ -470,11 +506,41 @@ export default function ProfilePage() {
           </section>
 
           <section className="space-y-4">
+            <div>
+              <SectionTitle title={t("people.privacyTitle")} className="mb-1" />
+              <p className="text-sm text-muted-foreground">{t("people.privacyHint")}</p>
+            </div>
+            <div className="space-y-2">
+              <p className="text-sm font-semibold">{t("people.linksWho")}</p>
+              <Segmented<LinkVisibility> value={privacy.links} onChange={(v) => setPrivacy((p) => ({ ...p, links: v }))}
+                className="max-w-md"
+                options={(["nobody", "connections", "everyone"] as const).map((v) => ({ value: v, label: t(`people.linksVisibility.${v}`) }))} />
+              <p className="text-xs text-muted-foreground">{t(`people.linksVisibilityHint.${privacy.links}`)}</p>
+            </div>
+            <div className="divide-y divide-border">
+              {([
+                ["discoverable", privacy.discoverable],
+                ["showCity", privacy.showCity],
+                ["contactRequests", privacy.contactRequests === "everyone"],
+              ] as const).map(([key, on]) => (
+                <div key={key} className="flex items-center justify-between gap-4 py-3 first:pt-0">
+                  <div>
+                    <p className="text-sm font-semibold">{t(`people.privacy.${key}`)}</p>
+                    <p className="text-sm text-muted-foreground">{t(`people.privacyHints.${key}`)}</p>
+                  </div>
+                  <Switch checked={on} onCheckedChange={(v) => setPrivacy((p) => key === "contactRequests"
+                    ? { ...p, contactRequests: v ? "everyone" : "nobody" } : { ...p, [key]: !!v })} />
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="space-y-4">
             <SectionTitle title={t("profile.notifications")} className="mb-0" />
             <TelegramConnect />
             <div className="divide-y divide-border">
               {([
-                "eventReminders", "applicationUpdates", "collabRequests", "mentions", "comments",
+                "eventReminders", "applicationUpdates", "collabRequests", "contacts", "mentions", "comments",
               ] as const).map((key) => (
                 <div key={key} className="flex items-center justify-between gap-4 py-3 first:pt-0">
                   <div>
@@ -485,6 +551,39 @@ export default function ProfilePage() {
                 </div>
               ))}
             </div>
+          </section>
+
+          <section className="space-y-4">
+            <div>
+              <SectionTitle title={t("people.blockedTitle")} className="mb-1" />
+              <p className="text-sm text-muted-foreground">{t("people.blockedHint")}</p>
+            </div>
+            {blockedPeople.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("people.blockedEmpty")}</p>
+            ) : (
+              <div className="divide-y divide-border">
+                {blockedPeople.map((b) => (
+                  <div key={b.uid} className="flex items-center gap-3 py-2.5 first:pt-0">
+                    <PersonAvatar name={b.name || b.username} src={b.avatarUrl} size={36} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{b.name || b.username}</p>
+                      {b.username && <p className="truncate text-xs text-muted-foreground">@{b.username}</p>}
+                    </div>
+                    <Button size="sm" variant="outline" disabled={unblocking === b.uid} onClick={async () => {
+                      setUnblocking(b.uid);
+                      try {
+                        await peopleApi.unblock({ uid: b.uid });
+                        toast.success(t("people.unblocked", { name: b.name || b.username }));
+                      } catch (e) {
+                        toast.error(errorText(e));
+                      } finally {
+                        setUnblocking(null);
+                      }
+                    }}>{t("people.unblock")}</Button>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
           <section className="space-y-4">

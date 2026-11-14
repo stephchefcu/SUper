@@ -71,7 +71,8 @@ async function firestoreSearch(text: string, words: string[]): Promise<SearchRes
     ...events.filter((d) => d.data().status !== "Cancelled").slice(0, PER_TYPE)
       .map((d) => ({ id: d.id, type: "event" as const, title: d.data().title, subtitle: d.data().locationType === "Virtual" ? "Online" : d.data().location,
         image: d.data().coverImageUrl || null, category: d.data().category, startMs: d.data().startDateTime?.toMillis?.() })),
-    ...users.filter((d) => !d.data().isSuspended && !d.data().isPendingDeletion && !d.data().isDeleted).slice(0, PER_TYPE)
+    // Students who turned off "Appear in search" (Privacy settings) are left out.
+    ...users.filter((d) => !d.data().isSuspended && !d.data().isPendingDeletion && !d.data().isDeleted && d.data().isDiscoverable !== false).slice(0, PER_TYPE)
       .map((d) => ({ id: d.id, type: "user" as const, title: d.data().fullName || d.data().username, subtitle: `@${d.data().username}`,
         image: d.data().avatarUrl || null })),
   ];
