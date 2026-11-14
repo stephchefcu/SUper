@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { RateEventCard } from "@/components/rate-event";
 import { MediaCarousel } from "@/components/media-carousel";
 import { GoingFriends, GuestRow, RegisterDialog, SaveEventButton, TeamSection } from "@/components/event-extras";
+import { AddToCalendar, CertificateLink, EventAlbum } from "@/components/event-perks";
 import type { Guest } from "@/lib/events";
 import { intlLocale, t } from "@/i18n/translate";
 import { serverText } from "@/lib/server-text";
@@ -241,6 +242,13 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
     : null;
   const teamSettings = event.team as { min: number; max: number; maxTeams: number } | null | undefined;
   const teamCount: number = event.teamCount || 0;
+  // Perks: calendar details, the album (after the start) and the certificate (after the end).
+  const calendarEvent = {
+    id: event.id, title: event.title || "", startMs: dateObj.getTime(), endMs: endObj ? endObj.getTime() : dateObj.getTime() + 2 * 3600e3,
+    place: event.locationType === "Virtual" ? t("events.online") : eventPlace(event),
+  };
+  const canAddPhotos = started && event.approvalStatus === "Approved" && event.status !== "Cancelled" && (ticketStatus === "CheckedIn" || isOrganizer);
+  const canCertificate = ended && event.status !== "Cancelled" && event.approvalStatus === "Approved" && (ticketStatus === "CheckedIn" || isOrganizer);
 
   // The ticket, opened from the panel or the phone bar: full screen on a phone, like a real
   // ticket at the door. Ruby top with what and when, the QR code on white below the tear line.
@@ -393,7 +401,12 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
               {t("eventPage.hostedBy")} <Link href={`/projects/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>
             </p>
             {/* Phones: Save sits under the title (the side panel has it on wide screens) */}
-            {showActions && <SaveEventButton eventId={event.id} className="lg:hidden" />}
+            {showActions && (
+              <div className="flex flex-wrap gap-2 lg:hidden">
+                <SaveEventButton eventId={event.id} />
+                {!ended && <AddToCalendar event={calendarEvent} />}
+              </div>
+            )}
             {/* Organizer tools: check-in first, then edit and insights; cancelling sits in the menu. */}
             {(isOrganizer || user?.role === "SuperAdmin") && (
               <div className="flex flex-wrap items-center gap-2">
@@ -478,6 +491,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             />
           </div>
 
+          {canCertificate && <div className="max-w-xs"><CertificateLink eventId={event.id} /></div>}
+
           {ticketStatus === "CheckedIn" && user && event.endDateTime?.toMillis && (
             <RateEventCard eventId={event.id} uid={user.uid} endMs={event.endDateTime.toMillis()} />
           )}
@@ -519,6 +534,10 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             {event.approvalStatus === "Approved" && <div className="mt-4"><GoingFriends eventId={event.id} list /></div>}
           </section>
 
+          {started && event.approvalStatus === "Approved" && (
+            <EventAlbum eventId={event.id} canAdd={canAddPhotos} canModerate={isOrganizer || user?.role === "SuperAdmin"} />
+          )}
+
           {teamSettings && event.approvalStatus === "Approved" && (
             <TeamSection eventId={event.id} settings={teamSettings} teamCount={teamCount}
               open={!started && event.status !== "Cancelled"} signUpOpen={!deadlinePassed} />
@@ -540,6 +559,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
               {event.approvalStatus === "Approved" && <GoingFriends eventId={event.id} />}
               {renderActions(false)}
               <SaveEventButton eventId={event.id} className="w-full" />
+              {!ended && <AddToCalendar event={calendarEvent} className="w-full" />}
               {userContext === "standard" && !isSoldOut && !teamSettings && <p className="text-center text-xs text-muted-foreground">{t("eventPage.qrHint")}</p>}
               {closesLabel && <p className="text-center text-xs font-semibold text-muted-foreground">{t("eventExtras.closesAt", { when: closesLabel })}</p>}
             </div>

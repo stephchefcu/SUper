@@ -6,6 +6,7 @@ import { collection, onSnapshot } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
+import { intlLocale } from "@/i18n/translate";
 
 /** What a student is looking for (profile field `goals`, at most GOALS_MAX). Labels: people.goals.* */
 export const GOALS = ["teammates", "cofounder", "studyPartner", "findMentor", "beMentor", "competition"] as const;
@@ -40,6 +41,7 @@ export interface PersonCard {
   goals: string[];
   available: boolean;
   place: { country: string; city: string | null } | null;
+  satMonth: string | null;
 }
 
 export type Relation = "contact" | "sent" | "received" | "none";
@@ -63,8 +65,15 @@ export interface ContactsList {
 }
 
 export interface PeopleFilters {
-  q?: string; skill?: string; major?: string; university?: string; language?: string; goal?: string;
+  q?: string; skill?: string; major?: string; university?: string; language?: string; goal?: string; satMonth?: string;
   country?: string; city?: string; available?: boolean; page?: number;
+}
+
+/** "2027-03" as "March 2027" in the app's language. */
+export function satMonthLabel(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  if (!y || !m) return month;
+  return new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString(intlLocale(), { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 const call = <I, O>(name: string) => async (data: I) => (await httpsCallable<I, O>(functions, name)(data)).data;

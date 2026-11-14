@@ -39,7 +39,8 @@
     "appearance": "Appearance",
     "themeLight": "Light",
     "themeDark": "Dark",
-    "themeAuto": "Auto"
+    "themeAuto": "Auto",
+    "guide": "How SUper works"
   },
   "gate": {
     "suspendedTitle": "Your account has been suspended",
@@ -287,7 +288,8 @@
     "comingIntro": "Register for an event and you get a QR ticket to check in at the door.",
     "noEvents": "No events coming up right now. New ones from projects show up on your dashboard.",
     "allEvents": "All events",
-    "toDashboard": "Go to my dashboard"
+    "toDashboard": "Go to my dashboard",
+    "guide": "How SUper works"
   },
   "dashboard": {
     "greeting": {
@@ -1054,7 +1056,10 @@
     "deletePosts": "Also delete my posts and comments",
     "deleting": "Deleting…",
     "deleteMine": "Delete my account",
-    "deleteGoogle": "Confirm with Google and delete"
+    "deleteGoogle": "Confirm with Google and delete",
+    "satMonth": "Next SAT",
+    "satClear": "Clear",
+    "satHint": "The month you're taking the SAT. Others taking it the same month can find you as a study partner."
   },
   "server": {
     "errors": {
@@ -1196,7 +1201,13 @@
       "teamAlreadyRegistered": "Your team is already registered.",
       "teamTooSmall": "A team needs at least {n} players to register.",
       "teamsFull": "All team spots are taken.",
-      "playerAlreadyRegistered": "Someone on your team already has a ticket for this event."
+      "playerAlreadyRegistered": "Someone on your team already has a ticket for this event.",
+      "photosAfterStart": "Photos can be added once the event has started.",
+      "photosCheckedInOnly": "Only people who were checked in at the event, and its organizers, can add photos.",
+      "photosLimit": "You can add up to {n} photos to an event.",
+      "photoMissing": "This photo is no longer there.",
+      "photoNotYours": "Only the person who added this photo, the organizers or an admin can remove it.",
+      "satMonthInvalid": "Pick the month of your next SAT (within the next two years)."
     },
     "notifications": {
       "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
@@ -1396,7 +1407,9 @@
       "nobody": "Nobody sees which events you're going to.",
       "connections": "Your contacts see you in “people you know are going”.",
       "everyone": "Everyone who follows you sees it, and your photo can appear on event pages."
-    }
+    },
+    "sameSat": "Same SAT: {month}",
+    "satOn": "SAT in {month}"
   },
   "eventExtras": {
     "oneFriendGoing": "{name} is going",
@@ -1463,5 +1476,184 @@
     "teamCreatedToast": "Team created. Now invite your players.",
     "players": "{count, plural, one {# player} other {# players}}",
     "teamFailed": "Couldn't update the team."
+  },
+  "eventPerks": {
+    "addToCalendar": "Add to calendar",
+    "googleCalendar": "Google Calendar",
+    "icsFile": "Apple / Outlook (.ics)",
+    "certificate": "Get your certificate",
+    "album": "Photos",
+    "addPhotos": "Add photos",
+    "albumEmpty": "No photos yet. Were you there? Add yours.",
+    "albumNote": "Photos are checked before they appear. Only people who were checked in and the organizers can add them, and people in photos aren't tagged.",
+    "photosAdded": "{count, plural, one {# photo added} other {# photos added}}",
+    "photoFailed": "Couldn't add the photo.",
+    "openPhoto": "Photo by {name}",
+    "addedBy": "Added by {name}",
+    "removePhoto": "Remove photo",
+    "removePhotoTitle": "Remove this photo?",
+    "removePhotoBody": "It disappears from the event's album."
+  },
+  "certificate": {
+    "unavailable": "A certificate is available after the event for people who were checked in at the door, and for its organizers.",
+    "print": "Print or save as PDF",
+    "printHint": "In the print window, choose “Save as PDF” to keep it as a file. Landscape works best.",
+    "sealAlt": "SATashkent Student Union seal",
+    "union": "SATashkent Student Union",
+    "titleParticipation": "Certificate of Participation",
+    "titleOrganization": "Certificate of Organization",
+    "presentedTo": "This certificate is presented to",
+    "bodyParticipation": "for taking part in “{event}”, hosted by {host} on {date}.",
+    "bodyOrganization": "for organizing “{event}” with {host}, held on {date}.",
+    "tagline": "You'll never walk alone.",
+    "id": "Certificate ID: {code}",
+    "fromRecords": "Issued from SUper check-in records"
+  },
+  "record": {
+    "title": "Activity record",
+    "description": "Everything SUper has verified about your involvement, ready for university applications.",
+    "cardHint": "Your verified events, hours and roles, as a PDF or text for applications",
+    "copy": "Copy as text",
+    "copied": "Copied. Paste it into your application.",
+    "copyFailed": "Couldn't copy. Select the text and copy it instead.",
+    "print": "Save as PDF",
+    "failed": "Couldn't load your activity record.",
+    "generated": "Generated {date}",
+    "totals": {
+      "eventsAttended": "Events attended",
+      "hours": "Hours",
+      "eventsOrganized": "Events organized",
+      "peopleReached": "People reached"
+    },
+    "summary": "{events} events attended ({hours} hours), {organized} events organized, {people} people reached.",
+    "projects": "Projects and roles",
+    "organized": "Events organized",
+    "attended": "Events attended",
+    "role": {
+      "Leader": "Leader",
+      "Member": "Member"
+    },
+    "since": "since {date}",
+    "checkedIn": "{count, plural, one {# person checked in} other {# people checked in}}",
+    "hours": "{n} h",
+    "certificate": "Certificate",
+    "empty": "Nothing here yet. Check in at an SU event and it shows up here.",
+    "findEvents": "Find events",
+    "verifiedNote": "Only verified activity is listed: events where you were checked in at the door, held events of projects you lead, and projects you belong to."
+  },
+  "gettingStarted": {
+    "title": "Getting started",
+    "intro": "Six quick steps to get the most out of SUper. They tick themselves off as you go.",
+    "progress": "{done} of {total} done",
+    "hide": "Hide getting started",
+    "readGuide": "Read how SUper works",
+    "steps": {
+      "about": {
+        "title": "Tell us about you",
+        "hint": "What you study and what you're good at"
+      },
+      "photo": {
+        "title": "Add a photo",
+        "hint": "So people recognize you at events"
+      },
+      "telegram": {
+        "title": "Connect Telegram",
+        "hint": "Reminders and replies where you already are"
+      },
+      "follow": {
+        "title": "Follow a project or club",
+        "hint": "Hear about their events first"
+      },
+      "event": {
+        "title": "Register for an event",
+        "hint": "Get a QR ticket in one tap"
+      },
+      "people": {
+        "title": "Say what you're looking for",
+        "hint": "Teammates, study partners or a mentor"
+      }
+    }
+  },
+  "guide": {
+    "title": "How SUper works",
+    "intro": "Everything the SATashkent Student Union runs, in one place. Here's what you can do, step by step.",
+    "step": "Step {n}",
+    "sections": {
+      "events": {
+        "title": "Find events and register",
+        "p1": "Events lists everything coming up. Filter by topic or place, and tap ♡ Save to keep one for later.",
+        "p2": "Tap Register to get a QR ticket. If it's full, you join the waitlist and get a spot automatically when someone cancels.",
+        "p3": "Some events let you bring a +1 guest, and tournaments let a captain sign up a whole team.",
+        "p4": "Can't make it? Cancel before it starts, so someone else can go.",
+        "cta": "Browse events"
+      },
+      "checkin": {
+        "title": "Check in and keep a record",
+        "p1": "Show your QR ticket at the door. The organizer scans it and you're checked in.",
+        "p2": "After the event, get a certificate and rate it. You can also add your photos to the event's album.",
+        "p3": "Your activity record collects every verified event and role, ready for university applications.",
+        "cta": "Open my activity record"
+      },
+      "people": {
+        "title": "Meet people",
+        "p1": "People helps you find teammates, study partners and mentors by skills, languages and goals.",
+        "p2": "Add your next SAT month to find others taking it the same month.",
+        "p3": "Send a contact request to share links. Event pages show which of your contacts are going.",
+        "cta": "Find people"
+      },
+      "projects": {
+        "title": "Join projects and clubs",
+        "p1": "Projects are the clubs and teams that host SU events. Follow one to hear about its events first.",
+        "p2": "Ask to join, or apply for an open role. A leader approves new members.",
+        "p3": "Leaders can start their own project and, once it's approved, host events.",
+        "cta": "Explore projects"
+      },
+      "community": {
+        "title": "Post in Community",
+        "p1": "Share posts and photos, and like or reply to others.",
+        "p2": "Use a “Looking for” post to find teammates for a project or competition.",
+        "p3": "Everything is checked for safety before others see it.",
+        "cta": "Open Community"
+      },
+      "telegram": {
+        "title": "Stay in the loop",
+        "p1": "Connect Telegram in Profile → Settings to get reminders, replies and decisions there, in your language.",
+        "p2": "Send /events to the SUper bot to see what's on this week.",
+        "p3": "Add any event to your calendar from its page.",
+        "cta": "Connect Telegram"
+      },
+      "safety": {
+        "title": "Your safety and privacy",
+        "p1": "Profiles are for SU members only. You choose who sees your links, your city and the events you go to.",
+        "p2": "Block anyone from their profile, and report posts or comments that break the rules.",
+        "p3": "Change your privacy settings any time in Profile → Settings.",
+        "cta": "Privacy settings"
+      }
+    },
+    "faqTitle": "Common questions",
+    "faq": {
+      "free": {
+        "q": "Does SUper cost anything?",
+        "a": "No. SUper and its events are free for SATashkent students."
+      },
+      "cancel": {
+        "q": "What if I can't come after registering?",
+        "a": "Open the event and tap Cancel registration before it starts. Your spot goes to the next person on the waitlist."
+      },
+      "who": {
+        "q": "Who can see my profile?",
+        "a": "Only signed-in SU members. Your email and phone are never shown, and you choose who sees your links, city and the events you go to."
+      },
+      "minor": {
+        "q": "I'm under 18. Is it safe?",
+        "a": "Posts, comments and photos are screened before others see them, there are no private chats with strangers, and you can block or report anyone. Admins review reports."
+      },
+      "lost": {
+        "q": "I lost my ticket. What now?",
+        "a": "Your ticket is always in SUper: open the event, or Events → My tickets. The organizer can also type the code under the QR."
+      }
+    },
+    "more": "Want to set up your profile again?",
+    "setup": "Run the quick setup"
   }
 }

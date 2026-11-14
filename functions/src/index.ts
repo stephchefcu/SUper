@@ -137,6 +137,8 @@ const RATE_LIMITS = {
   eventGoing: { max: 60, windowMs: MINUTE }, // getEventGoing
   eventGuest: { max: 10, windowMs: HOUR }, // setEventGuest
   teamAction: { max: 60, windowMs: HOUR }, // eventTeam: create, invite, answer, leave, register
+  activityRecord: { max: 30, windowMs: HOUR }, // getActivityRecord reads a student's whole history
+  eventPhotos: { max: 30, windowMs: HOUR }, // addEventPhoto, deleteEventPhoto
 };
 type RateLimitAction = keyof typeof RATE_LIMITS;
 
@@ -1086,6 +1088,154 @@ export const updateEventStatuses = fn.pubsub.schedule('every 15 minutes').onRun(
   return null;
 }));
 
+// ---- Activity record and event albums ----
+// - getActivityRecord: a student's own record for university applications, built only from what
+//   SUper verified: events they were checked in at (with hours), events of projects they lead that
+//   were held, and the projects they belong to. Only the student can ask for their own.
+// - Event albums (events/{id}/photos): after an event starts, people who were checked in and the
+//   host's Leaders add photos (up to EVENT_PHOTOS_MAX each), screened like report photos (blocked
+//   and borderline images refused; refused when the classifier is down). The uploader, the host's
+//   Leaders and admins can remove one. No tagging: photos of students are never linked to names.
+const EVENT_PHOTOS_MAX = 10;
+const RECORD_HOURS_CAP = 12; // a multi-day event counts at most this many hours
+
+const roundHalf = (n: number) => Math.round(n * 2) / 2;
+
+export const getActivityRecord = fn.https.onCall(reported('getActivityRecord', async (_data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'activityRecord');
+  const now = Date.now();
+  const [profileSnap, attendance, memberships] = await Promise.all([
+    db.collection('users').doc(uid).get(),
+    db.collectionGroup('attendees').where('userId', '==', uid).get(),
+    db.collectionGroup('members').where('userId', '==', uid).get(),
+  ]);
+  const profile = profileSnap.data() || {};
+
+  // Events attended: checked in at the door, held (not cancelled).
+  const checkedIn = attendance.docs.filter((a) => a.data().status === 'CheckedIn' && a.ref.parent.parent);
+  const eventSnaps = checkedIn.length ? await db.getAll(...checkedIn.map((a) => a.ref.parent.parent!)) : [];
+  const attended = eventSnaps.map((e, i) => ({ e: e.data(), id: e.id, a: checkedIn[i].data() }))
+    .filter(({ e }) => e && e.approvalStatus === 'Approved' && e.status !== 'Cancelled')
+    .map(({ e, id, a }) => {
+      const startMs = millis(e!.startDateTime) ?? 0;
+      const endMs = millis(e!.endDateTime) ?? startMs;
+      return {
+        eventId: id, title: String(e!.title || ''), host: String(e!.organizerName || ''), startMs,
+        hours: roundHalf(Math.min(RECORD_HOURS_CAP, Math.max(0, (endMs - startMs) / HOUR))),
+        teamId: a.teamId || null,
+      };
+    })
+    .sort((x, y) => y.startMs - x.startMs);
+
+  // Projects: approved ones they belong to, with their role.
+  const projectSnaps = memberships.docs.length
+    ? await db.getAll(...memberships.docs.map((m) => db.collection('projects').doc(String(m.data().projectId))))
+    : [];
+  const projects = projectSnaps.map((p, i) => ({ p: p.data(), id: p.id, m: memberships.docs[i].data() }))
+    .filter(({ p }) => p && (p.approvalStatus === 'Approved' || p.isArchived === true))
+    .map(({ p, id, m }) => ({
+      projectId: id, name: String(p!.name || ''), role: m.role === 'Leader' ? 'Leader' : 'Member',
+      roleTitle: String(m.roleTitle || ''), sinceMs: millis(m.joinedAt),
+    }));
+
+  // Events organized: held events of the projects they lead now.
+  const led = projects.filter((p) => p.role === 'Leader');
+  const ledEvents = await Promise.all(led.map((p) => db.collection('events')
+    .where('projectId', '==', p.projectId).where('approvalStatus', '==', 'Approved')
+    .orderBy('startDateTime', 'desc').limit(50).get()));
+  const organized = ledEvents.flatMap((snap, i) => snap.docs
+    .filter((d) => d.data().status !== 'Cancelled' && (millis(d.data().endDateTime) ?? Infinity) < now)
+    .map((d) => ({
+      eventId: d.id, title: String(d.data().title || ''), project: led[i].name,
+      startMs: millis(d.data().startDateTime) ?? 0, checkedIn: Number(d.data().checkedInCount || 0),
+    })))
+    .sort((x, y) => y.startMs - x.startMs);
+
+  return {
+    name: String(profile.fullName || profile.username || ''),
+    username: String(profile.username || ''),
+    generatedAt: now,
+    totals: {
+      eventsAttended: attended.length,
+      hours: roundHalf(attended.reduce((sum, e) => sum + e.hours, 0)),
+      eventsOrganized: organized.length,
+      peopleReached: organized.reduce((sum, e) => sum + e.checkedIn, 0),
+      projects: projects.length,
+    },
+    attended, organized, projects,
+  };
+}));
+
+async function isHostLeader(projectId: string, uid: string) {
+  if (!projectId) return false;
+  const m = (await db.doc(`projects/${projectId}/members/${uid}`).get()).data();
+  return m?.role === 'Leader';
+}
+
+export const addEventPhoto = fn.runWith({ memory: '512MB' }).https.onCall(reported('addEventPhoto', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await requireVerifiedEmail(context);
+  await enforceRateLimit(uid, 'eventPhotos');
+  const eventId = requireDocId(data?.eventId, 'eventId');
+  const url = requireUploadUrl(data?.url, 'url');
+  if (!url) throw new functions.https.HttpsError('invalid-argument', 'Invalid url.');
+  const eventRef = db.collection('events').doc(eventId);
+  const [eventSnap, attendeeSnap, mine] = await Promise.all([
+    eventRef.get(),
+    eventRef.collection('attendees').doc(uid).get(),
+    eventRef.collection('photos').where('uid', '==', uid).count().get(),
+  ]);
+  const event = eventSnap.data();
+  if (!event || event.approvalStatus !== 'Approved' || event.status === 'Cancelled') throw userError('not-found', 'eventMissing');
+  if ((millis(event.startDateTime) ?? Infinity) > Date.now()) throw userError('failed-precondition', 'photosAfterStart');
+  if (attendeeSnap.data()?.status !== 'CheckedIn' && !(await isHostLeader(event.projectId, uid))) {
+    throw userError('permission-denied', 'photosCheckedInOnly');
+  }
+  if (mine.data().count >= EVENT_PHOTOS_MAX) throw userError('resource-exhausted', 'photosLimit', { n: EVENT_PHOTOS_MAX });
+  await screenMedia([url], 'instant', uid);
+  const profile = (await db.collection('users').doc(uid).get()).data() || {};
+  const ref = eventRef.collection('photos').doc();
+  await ref.set({
+    url, uid, authorName: String(profile.fullName || profile.username || ''), createdAt: FieldValue.serverTimestamp(),
+  });
+  return { photoId: ref.id };
+}));
+
+export const deleteEventPhoto = fn.https.onCall(reported('deleteEventPhoto', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'eventPhotos');
+  const eventId = requireDocId(data?.eventId, 'eventId');
+  const photoId = requireDocId(data?.photoId, 'photoId');
+  const ref = db.doc(`events/${eventId}/photos/${photoId}`);
+  const [photoSnap, eventSnap] = await Promise.all([ref.get(), db.collection('events').doc(eventId).get()]);
+  const photo = photoSnap.data();
+  if (!photo) throw userError('not-found', 'photoMissing');
+  const allowed = photo.uid === uid || context.auth?.token.role === 'SuperAdmin'
+    || await isHostLeader(String(eventSnap.data()?.projectId || ''), uid);
+  if (!allowed) throw userError('permission-denied', 'photoNotYours');
+  await ref.delete();
+  if (photo.uid !== uid) await writeAudit(uid, 'deleteEventPhoto', 'event', eventId, { photoId });
+  return { deleted: true };
+}));
+
+// The SUper bot's /events: approved events in the next 7 days (at most 8), in the chat's language
+// and Tashkent time, with a button to all events.
+async function upcomingEventsText(language: BotLanguage): Promise<string> {
+  const now = Date.now();
+  const snap = await db.collection('events').where('approvalStatus', '==', 'Approved')
+    .where('startDateTime', '>=', Timestamp.fromMillis(now)).orderBy('startDateTime', 'asc').limit(20).get();
+  const soon = snap.docs.map((d) => d.data())
+    .filter((e) => e.status !== 'Cancelled' && (millis(e.startDateTime) ?? Infinity) < now + 7 * DAY)
+    .slice(0, 8);
+  if (soon.length === 0) return botText(language, 'eventsNone');
+  const locale = ({ en: 'en-GB', uz: 'uz-UZ', ru: 'ru-RU' } as Record<string, string>)[language] || 'en-GB';
+  const when = (ms: number) => new Date(ms).toLocaleString(locale, {
+    timeZone: 'Asia/Tashkent', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
+  return [botText(language, 'eventsHeader'), '', ...soon.map((e) => `• ${when(millis(e.startDateTime) ?? now)} · ${e.title}${e.organizerName ? ` (${e.organizerName})` : ''}`)].join('\n');
+}
+
 // ---- Event reports: the organizers' recap after an event ----
 // Optional and never locked: a Leader of the host project can write or edit it any time after the
 // event ends. It shows on the event page, and its photos go to Community as one post from the project
@@ -1594,6 +1744,10 @@ async function handleTelegramUpdate(update: { message?: { chat?: { id: number; t
   if (command === '/stop' && linkedUid) {
     await unlinkTelegramChat(linkedUid, chatId);
     await sendBotMessage(chatId, botText(language, 'disconnected'));
+    return;
+  }
+  if (command === '/events') {
+    await sendBotMessage(chatId, await upcomingEventsText(language), { text: botText(language, 'allEvents'), url: `${SITE_URL}/events` });
     return;
   }
   await sendBotMessage(chatId, botText(language, linkedUid ? 'linkedHelp' : 'welcome'), linkedUid ? undefined : { text: botText(language, 'openSettings'), url: `${SITE_URL}/profile` });
@@ -4515,7 +4669,23 @@ function personCard(id: string, p: FirebaseFirestore.DocumentData) {
     goals: Array.isArray(p.goals) ? p.goals : [],
     available: p.isAvailableForProjects !== false,
     place: p.place || null,
+    satMonth: typeof p.satMonth === 'string' ? p.satMonth : null,
   };
+}
+
+// The month of a student's next SAT ("2027-03"), for finding study partners on the same test date:
+// from last month to two years ahead. '' or null clears it.
+function parseSatMonth(value: unknown): string | null {
+  if (value === null || value === '') return null;
+  const month = requireString(value, 'satMonth', 7);
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+  const now = new Date();
+  const index = (y: number, mo: number) => y * 12 + mo;
+  const here = index(now.getUTCFullYear(), now.getUTCMonth() + 1);
+  if (!m || index(Number(m[1]), Number(m[2])) < here - 1 || index(Number(m[1]), Number(m[2])) > here + 24) {
+    throw userError('invalid-argument', 'satMonthInvalid');
+  }
+  return month;
 }
 
 function requireGoals(value: unknown): string[] {
@@ -4788,6 +4958,7 @@ export const findPeople = fn.https.onCall(reported('findPeople', async (data, co
   const language = requireString(data?.language, 'language', 50, false).toLowerCase();
   const goal = requireString(data?.goal, 'goal', 30, false);
   if (goal && !GOALS.includes(goal)) throw new functions.https.HttpsError('invalid-argument', 'Invalid goal.');
+  const satMonth = requireString(data?.satMonth, 'satMonth', 7, false);
   const country = requireString(data?.country, 'country', 2, false).toUpperCase();
   const city = requireString(data?.city, 'city', 80, false).toLowerCase();
   const availableOnly = data?.available === true;
@@ -4818,6 +4989,7 @@ export const findPeople = fn.https.onCall(reported('findPeople', async (data, co
     if (words.length && !(Array.isArray(p.searchTerms) && words.every((w) => p.searchTerms.includes(w)))) return false;
     if (skill && !has(p.skills, skill)) return false;
     if (goal && !has(p.goals, goal)) return false;
+    if (satMonth && p.satMonth !== satMonth) return false;
     if (major && p.intendedMajor !== major) return false;
     if (university && p.dreamUniversity !== university) return false;
     if (language && !has(p.languages, language)) return false;
@@ -4858,6 +5030,8 @@ export const updateProfile = fn.https.onCall(reported('updateProfile', async (da
     ? true : requireBoolean(data.isAvailableForProjects, 'isAvailableForProjects');
   // Goals: what the student is looking for (people finder filter); left as they are when not sent.
   const goals = data?.goals === undefined ? undefined : requireGoals(data.goals);
+  // Optional, so older app versions keep the month they don't know about.
+  const satMonth = data?.satMonth === undefined ? undefined : parseSatMonth(data.satMonth);
 
   const externalLinks: Record<string, string> = {};
   const rawLinks = data?.externalLinks || {};
@@ -4902,6 +5076,7 @@ export const updateProfile = fn.https.onCall(reported('updateProfile', async (da
   batch.update(db.collection('users').doc(uid), {
     fullName, bio, intendedMajor, dreamUniversity, skills, languages, avatarUrl: avatar, isAvailableForProjects,
     ...(goals !== undefined ? { goals } : {}),
+    ...(satMonth !== undefined ? { satMonth } : {}),
     ...publicMirror(privacyOf(account), externalLinks, nextAccount),
   });
   batch.set(accountRef(uid), { externalLinks, ...(place || {}) }, { merge: true });

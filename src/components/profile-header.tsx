@@ -4,6 +4,7 @@ import { Pinwheel } from "@/components/auth-shell";
 import { PersonAvatar } from "@/components/person-avatar";
 import { t, tRich } from "@/i18n/translate";
 import { countryName } from "@/lib/countries";
+import { satMonthLabel } from "@/lib/people";
 
 // The top of a profile (yours or someone else's), on a navy block with the pinwheel. The main actions (Edit and Share, or
 // Follow) sit on the right; profile links are a row of small pills under the bio.
@@ -77,6 +78,7 @@ export function ProfileDetails({ profile }: { profile: { [key: string]: any } })
     [t("people.livesIn"), place ? [place] : []],
     [t("profile.wantsToStudy"), profile.intendedMajor ? [profile.intendedMajor] : []],
     [t("profile.dreamUniversity"), profile.dreamUniversity ? [profile.dreamUniversity] : []],
+    [t("profile.satMonth"), typeof profile.satMonth === "string" && profile.satMonth ? [satMonthLabel(profile.satMonth)] : []],
     [t("profile.skills"), profile.skills || []],
     [t("profile.languages"), profile.languages || []],
   ] as [string, string[]][]).filter(([, v]) => v.length > 0);

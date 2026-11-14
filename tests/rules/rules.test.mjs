@@ -508,3 +508,15 @@ describe("event extras: saved events and teams", () => {
     await assertFails(setDoc(doc(as(BOB), "events/e1/teams", "t2"), { name: "Mine", captainId: BOB, memberIds: [BOB], invitedIds: [], status: "Registered" }));
   });
 });
+
+describe("event albums", () => {
+  test("photos are readable by signed-in students and never client-written", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "events/e1/photos", "p1"), { url: "https://x", uid: BOB, authorName: "bob" });
+    });
+    await assertSucceeds(getDoc(doc(as(ALICE), "events/e1/photos", "p1")));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "events/e1/photos", "p1")));
+    await assertFails(setDoc(doc(as(BOB), "events/e1/photos", "p2"), { url: "https://x", uid: BOB }));
+    await assertFails(deleteDoc(doc(as(BOB), "events/e1/photos", "p1")));
+  });
+});

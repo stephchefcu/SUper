@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSettings } from "@/lib/useSettings";
-import { Shield, Share2, Settings, QrCode, Pencil } from "lucide-react";
+import { Award, Shield, Share2, Settings, QrCode, Pencil } from "lucide-react";
 import Link from "next/link";
 import { db, auth } from "@/lib/firebase";
 import { updatePassword, updateProfile, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider, GoogleAuthProvider } from "firebase/auth";
@@ -68,6 +68,7 @@ export default function ProfilePage() {
   const [notificationPrefs, setNotificationPrefs] = useState({ eventReminders: true, applicationUpdates: true, collabRequests: true, mentions: true, comments: true, contacts: true });
   // What the student is looking for (people finder), and who sees what (updatePrivacy).
   const [goals, setGoals] = useState<string[]>([]);
+  const [satMonth, setSatMonth] = useState("");
   const [privacy, setPrivacy] = useState<PrivacySettings>(privacyFrom(undefined));
   const blockedPeople = useBlockedPeople();
   const [unblocking, setUnblocking] = useState<string | null>(null);
@@ -140,6 +141,7 @@ export default function ProfilePage() {
         contacts: userData.notificationPrefs?.contacts ?? true,
       });
       setGoals(Array.isArray(userData.goals) ? userData.goals : []);
+      setSatMonth(typeof userData.satMonth === "string" ? userData.satMonth : "");
       setPrivacy(privacyFrom(userData));
     }
   }, [user, userData]);
@@ -226,6 +228,7 @@ export default function ProfilePage() {
         languages: languagesStr.split(",").map(s => s.trim()).filter(Boolean),
         externalLinks: links,
         goals,
+        satMonth,
         country,
         city: country ? city : "",
       });
@@ -304,6 +307,14 @@ export default function ProfilePage() {
         {/* Overview: what others see, plus your own posts with their review status */}
         <TabsContent value="overview" className="space-y-10 outline-hidden">
           <ProfileDetails profile={userData} />
+
+          <Link href="/profile/record" className="group flex items-center gap-4 rounded-2xl border border-border bg-card p-4 transition-colors hover:bg-muted">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-gold-tint text-gold-foreground dark:text-gold"><Award className="size-5" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold text-heading">{t("record.title")}</span>
+              <span className="block text-sm text-muted-foreground">{t("record.cardHint")}</span>
+            </span>
+          </Link>
 
           <section>
             <SectionTitle title={t("nav.projects")} />
@@ -448,6 +459,15 @@ export default function ProfilePage() {
                 );
               })}
             </div>
+          </section>
+
+          <section className="space-y-2">
+            <label htmlFor="profile-sat" className="block text-sm font-semibold">{t("profile.satMonth")}</label>
+            <div className="flex max-w-sm gap-2">
+              <Input id="profile-sat" type="month" value={satMonth} onChange={(e) => setSatMonth(e.target.value)} />
+              {satMonth && <Button type="button" variant="ghost" onClick={() => setSatMonth("")}>{t("profile.satClear")}</Button>}
+            </div>
+            <p className="text-sm text-muted-foreground">{t("profile.satHint")}</p>
           </section>
 
           <section className="space-y-4">

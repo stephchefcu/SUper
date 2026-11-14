@@ -193,6 +193,13 @@ service cloud.firestore {
         allow write: if false;
       }
 
+      // Event album: screened photos, public to signed-in students; written only by addEventPhoto
+      // and deleteEventPhoto.
+      match /photos/{photoId} {
+        allow read: if signedIn();
+        allow write: if false;
+      }
+
       // Ratings: written only by rateEvent. The rater sees their own, admins all; organizers get them
       // without names through getEventInsights, never by reading these docs.
       match /ratings/{raterId} {

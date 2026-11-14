@@ -78,3 +78,48 @@ export async function teamAction(eventId: string, input: TeamAction) {
   const fn = httpsCallable<TeamAction & { eventId: string }, { teamId?: string }>(functions, 'eventTeam');
   return (await fn({ ...input, eventId })).data;
 }
+
+// ---- Activity record and event albums (server: "Activity record and event albums") ----
+export interface ActivityRecord {
+  name: string; username: string; generatedAt: number;
+  totals: { eventsAttended: number; hours: number; eventsOrganized: number; peopleReached: number; projects: number };
+  attended: { eventId: string; title: string; host: string; startMs: number; hours: number; teamId: string | null }[];
+  organized: { eventId: string; title: string; project: string; startMs: number; checkedIn: number }[];
+  projects: { projectId: string; name: string; role: "Leader" | "Member"; roleTitle: string; sinceMs: number | null }[];
+}
+
+export async function getActivityRecord() {
+  return (await httpsCallable<Record<string, never>, ActivityRecord>(functions, 'getActivityRecord')({})).data;
+}
+
+export async function addEventPhoto(eventId: string, url: string) {
+  return (await httpsCallable<{ eventId: string; url: string }, { photoId: string }>(functions, 'addEventPhoto')({ eventId, url })).data;
+}
+
+export async function deleteEventPhoto(eventId: string, photoId: string) {
+  return (await httpsCallable<{ eventId: string; photoId: string }, { deleted: boolean }>(functions, 'deleteEventPhoto')({ eventId, photoId })).data;
+}
+
+// "Add to calendar": a Google Calendar link and an .ics file (Apple Calendar, Outlook).
+const icsTime = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+const icsText = (s: string) => s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/([,;])/g, "\\$1");
+
+export function googleCalendarUrl(e: { title: string; startMs: number; endMs: number; place: string; url: string }) {
+  const q = new URLSearchParams({ action: "TEMPLATE", text: e.title, dates: `${icsTime(e.startMs)}/${icsTime(e.endMs)}`, location: e.place, details: e.url });
+  return `https://calendar.google.com/calendar/render?${q.toString()}`;
+}
+
+export function downloadIcs(e: { id: string; title: string; startMs: number; endMs: number; place: string; url: string }) {
+  const body = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SUper//Events//EN", "BEGIN:VEVENT",
+    `UID:${e.id}@super`, `DTSTAMP:${icsTime(Date.now())}`, `DTSTART:${icsTime(e.startMs)}`, `DTEND:${icsTime(e.endMs)}`,
+    `SUMMARY:${icsText(e.title)}`, `LOCATION:${icsText(e.place)}`, `DESCRIPTION:${icsText(e.url)}`, `URL:${e.url}`,
+    "BEGIN:VALARM", "TRIGGER:-PT1H", "ACTION:DISPLAY", `DESCRIPTION:${icsText(e.title)}`, "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR",
+  ].join("\r\n");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([body], { type: "text/calendar;charset=utf-8" }));
+  link.download = `${e.title.replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 60) || "event"}.ics`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
