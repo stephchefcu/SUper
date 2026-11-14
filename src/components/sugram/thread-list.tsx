@@ -18,6 +18,7 @@ import { THREAD_SORTS, topicColor, type ThreadSort, type Topic } from "@/lib/top
 import type { PostData } from "@/components/community/feed";
 import { VoteControl, netScore, votePost } from "@/components/vote-control";
 import { t } from "@/i18n/translate";
+import { useBlockedIds } from "@/lib/people";
 
 const PAGE = 20;
 const SEARCH_LIMIT = 50;
@@ -30,6 +31,7 @@ export function ThreadList({ topicId, topics, onNewThread, followed, search = ""
   topicId?: string; topics?: Topic[] | null; onNewThread?: () => void; followed?: Set<string> | null; search?: string;
 }) {
   const { user } = useAuth();
+  const blocked = useBlockedIds();
   const [sort, setSort] = useState<ThreadSort>("hot");
   const [threads, setThreads] = useState<PostData[]>([]);
   const [loading, setLoading] = useState(false);
@@ -143,7 +145,7 @@ export function ThreadList({ topicId, topics, onNewThread, followed, search = ""
         <FilterChips label={t("sugram.sortLabel")} value={sort} onChange={(v) => setSort(v as ThreadSort)} options={sorts.map((s) => ({ value: s, label: t(`sugram.sort.${s}`) }))} />
       )}
       <ul className="mt-4 divide-y divide-border">
-        {threads.map((th) => (
+        {threads.filter((th) => !blocked.has(th.authorId)).map((th) => (
           <ThreadRow key={th.id} thread={th} showTopic={!topicId} topic={topicById(th.topicId)}
             onVote={(v) => (user ? votePost(user.uid, th, v, (c) => update(th.id, c)) : toast.error(t("eventForm.signIn")))} />
         ))}

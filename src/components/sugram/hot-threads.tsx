@@ -7,6 +7,7 @@ import { MessageSquare } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { db } from "@/lib/firebase";
 import { topicColor, useTopics, type Topic } from "@/lib/topics";
+import { useBlockedIds } from "@/lib/people";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
@@ -16,6 +17,7 @@ export function HotThreads({ count = 3, compact = false }: { count?: number; com
   const t = useTranslations("dashboard");
   const [threads, setThreads] = useState<Doc[] | null>(null);
   const topics = useTopics();
+  const blocked = useBlockedIds();
 
   useEffect(() => {
     const visible = [where("isDeleted", "==", false), where("isQuarantined", "==", false), where("postType", "==", "SUgram")];
@@ -43,7 +45,7 @@ export function HotThreads({ count = 3, compact = false }: { count?: number; com
   }
   return (
     <div className="divide-y divide-border">
-      {threads.map((th) => <ThreadRow key={th.id} thread={th} topic={topics?.find((tp) => tp.id === th.topicId)} compact={compact} />)}
+      {threads.filter((th) => !blocked.has(th.authorId)).map((th) => <ThreadRow key={th.id} thread={th} topic={topics?.find((tp) => tp.id === th.topicId)} compact={compact} />)}
     </div>
   );
 }

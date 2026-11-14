@@ -2,6 +2,7 @@ import { ExternalLink } from "lucide-react";
 import { TITLE_CLASS } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
 import { t, tRich } from "@/i18n/translate";
+import { countryName } from "@/lib/countries";
 
 // The top of a profile (yours or someone else's), on ruby. The main actions (Edit and Share, or
 // Follow) sit on the right; profile links are a row of small pills under the bio.
@@ -66,7 +67,12 @@ export const HEADER_BUTTON = "bg-white/15 text-white hover:bg-white/25 hover:tex
 // Studies, skills and languages as labeled rows (only the ones that are filled in).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function ProfileDetails({ profile }: { profile: { [key: string]: any } }) {
+  const place = profile.place?.country
+    ? [profile.place.city, countryName(profile.place.country)].filter(Boolean).join(", ")
+    : "";
   const rows = ([
+    [t("people.lookingFor"), (Array.isArray(profile.goals) ? profile.goals : []).map((g: string) => t(`people.goals.${g}`))],
+    [t("people.livesIn"), place ? [place] : []],
     [t("profile.wantsToStudy"), profile.intendedMajor ? [profile.intendedMajor] : []],
     [t("profile.dreamUniversity"), profile.dreamUniversity ? [profile.dreamUniversity] : []],
     [t("profile.skills"), profile.skills || []],

@@ -8,11 +8,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query, where } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
-import { UserPlus, UserCheck } from "lucide-react";
+import { UserPlus, UserCheck, Contact, Ban, Clock, Check, X } from "lucide-react";
 import { toast } from "sonner";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { confirmAction } from "@/components/app-dialogs";
+import { peopleApi, type Relationship } from "@/lib/people";
 import { TITLE_CLASS } from "@/components/page-header";
 import { ProfileSkeleton } from "@/components/skeletons";
 import { ProjectRow } from "@/components/project-tile";
@@ -36,6 +40,11 @@ export function PublicProfile({ uid }: { uid: string }) {
   const [moments, setMoments] = useState<Doc[]>([]);
   const [following, setFollowing] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
+  // Contacts, requests, blocks and the links this student shares with me (getRelationship).
+  const [rel, setRel] = useState<Relationship | null>(null);
+  const [relBusy, setRelBusy] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestText, setRequestText] = useState("");
 
   useEffect(() => {
     if (user && uid === user.uid) router.replace("/profile");
@@ -45,16 +54,21 @@ export function PublicProfile({ uid }: { uid: string }) {
     if (!user || uid === user.uid) return;
     let cancelled = false;
     (async () => {
-      const snap = await getDoc(doc(db, "users", uid));
+      const [snap, relationship] = await Promise.all([
+        getDoc(doc(db, "users", uid)),
+        peopleApi.relationship({ uid }).catch(() => null),
+      ]);
       const data = snap.data();
-      // Suspended, pending-deletion and deleted accounts are not shown to others.
-      if (!data || data.isSuspended || data.isPendingDeletion || data.isDeleted) {
+      // Suspended, pending-deletion and deleted accounts (and students who blocked me) are not shown.
+      if (!data || data.isSuspended || data.isPendingDeletion || data.isDeleted || relationship?.unavailable) {
         if (!cancelled) setStatus("unavailable");
         return;
       }
       if (cancelled) return;
       setProfile({ id: snap.id, ...data });
+      setRel(relationship);
       setStatus("ready");
+      if (relationship?.blocked) return; // nothing else is loaded for someone I blocked
 
       const [memberships, posts, followDoc, legacyFollowDoc] = await Promise.all([
         getDocs(query(collectionGroup(db, "members"), where("userId", "==", uid))),
@@ -95,6 +109,44 @@ export function PublicProfile({ uid }: { uid: string }) {
     }
   };
 
+  // Runs a contact or block action, then reloads the relationship (links may now be visible).
+  const relAction = async (action: () => Promise<unknown>, done: string) => {
+    setRelBusy(true);
+    try {
+      await action();
+      toast.success(done);
+      setRel(await peopleApi.relationship({ uid }));
+      return true;
+    } catch (e) {
+      toast.error(errorText(e));
+      return false;
+    } finally {
+      setRelBusy(false);
+    }
+  };
+  const name = String(profile?.fullName || profile?.username || "");
+  const sendRequest = async () => {
+    if (await relAction(() => peopleApi.request({ to: uid, message: requestText.trim() }), t("people.requestSent"))) {
+      setRequestOpen(false);
+      setRequestText("");
+    }
+  };
+  const removeContact = async () => {
+    if (!await confirmAction({ title: t("people.removeTitle", { name }), description: t("people.removeBody"), confirmLabel: t("people.remove"), destructive: true })) return;
+    await relAction(() => peopleApi.remove({ uid }), t("people.removed"));
+  };
+  const withdraw = async () => {
+    if (!await confirmAction({ title: t("people.withdrawTitle"), description: t("people.withdrawBody", { name }), confirmLabel: t("people.withdraw") })) return;
+    await relAction(() => peopleApi.withdraw({ to: uid }), t("people.withdrawn"));
+  };
+  const block = async () => {
+    if (!await confirmAction({ title: t("people.blockTitle", { name }), description: t("people.blockBody"), confirmLabel: t("people.block"), destructive: true })) return;
+    if (await relAction(() => peopleApi.block({ uid }), t("people.blocked", { name }))) {
+      setFollowing(false);
+      setLed([]); setJoined([]); setMoments([]);
+    }
+  };
+
   if (status === "loading") return <ProfileSkeleton />;
   if (status === "unavailable" || !profile) {
     return (
@@ -105,7 +157,20 @@ export function PublicProfile({ uid }: { uid: string }) {
     );
   }
 
-  const links = Object.entries((profile.externalLinks || {}) as Record<string, string>)
+  if (rel?.blocked) {
+    return (
+      <div className="mx-auto max-w-md space-y-4 py-24 text-center">
+        <h1 className={`text-2xl ${TITLE_CLASS}`}>{t("people.youBlocked", { name })}</h1>
+        <p className="text-sm text-muted-foreground">{t("people.youBlockedHint")}</p>
+        <Button variant="outline" disabled={relBusy} onClick={() => relAction(() => peopleApi.unblock({ uid }), t("people.unblocked", { name })).then((ok) => ok && window.location.reload())}>
+          {t("people.unblock")}
+        </Button>
+      </div>
+    );
+  }
+
+  // Links come from getRelationship: shown only when this student shares them with me.
+  const links = Object.entries((rel?.links || {}) as Record<string, string>)
     .map(([kind, value]) => [kind, typeof value === "string" ? profileLinkHref(kind, value) : null] as const)
     .filter((l): l is readonly [string, string] => !!l[1]);
 
@@ -127,9 +192,40 @@ export function PublicProfile({ uid }: { uid: string }) {
           <Button onClick={toggleFollow} disabled={followBusy} className={following ? HEADER_BUTTON : HEADER_BUTTON_MAIN}>
             {following ? <><UserCheck data-icon="inline-start" /> {t("project.following")}</> : <><UserPlus data-icon="inline-start" /> {t("project.follow")}</>}
           </Button>
+          {rel?.contact ? (
+            <Button onClick={removeContact} disabled={relBusy} className={HEADER_BUTTON}><Check data-icon="inline-start" /> {t("people.isContact")}</Button>
+          ) : rel?.request === "sent" ? (
+            <Button onClick={withdraw} disabled={relBusy} className={HEADER_BUTTON}><Clock data-icon="inline-start" /> {t("people.requested")}</Button>
+          ) : rel?.request === "received" ? null : rel?.canRequest ? (
+            <Button onClick={() => setRequestOpen(true)} disabled={relBusy} className={HEADER_BUTTON}><Contact data-icon="inline-start" /> {t("people.addContact")}</Button>
+          ) : null}
+          <Button onClick={block} disabled={relBusy} className={HEADER_BUTTON} aria-label={t("people.blockTitle", { name })}>
+            <Ban data-icon="inline-start" /> {t("people.block")}
+          </Button>
         </>}
         links={links.map(([kind, href]) => ({ label: LINK_LABELS[kind] || kind, href }))}
       />
+
+      {rel?.request === "received" && (
+        <section className="flex flex-col gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">{t("people.wantsToConnect", { name })}</p>
+            {rel.receivedMessage && <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">“{rel.receivedMessage}”</p>}
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <Button size="sm" disabled={relBusy} onClick={() => relAction(() => peopleApi.respond({ from: uid, accept: true }), t("people.accepted", { name }))}>
+              <Check data-icon="inline-start" /> {t("people.accept")}
+            </Button>
+            <Button size="sm" variant="outline" disabled={relBusy} onClick={() => relAction(() => peopleApi.respond({ from: uid, accept: false }), t("people.declined"))}>
+              <X data-icon="inline-start" /> {t("people.decline")}
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {links.length === 0 && profile.hasLinks && rel?.linksVisibility === "connections" && !rel.contact && (
+        <p className="text-sm text-muted-foreground">{t("people.linksForContacts", { name })}</p>
+      )}
 
       <ProfileDetails profile={profile} />
 
@@ -166,6 +262,22 @@ export function PublicProfile({ uid }: { uid: string }) {
           </div>
         )}
       </section>
+
+      <Dialog open={requestOpen} onOpenChange={setRequestOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("people.requestTitle", { name })}</DialogTitle>
+            <DialogDescription>{t("people.requestIntro")}</DialogDescription>
+          </DialogHeader>
+          <Textarea value={requestText} onChange={(e) => setRequestText(e.target.value.slice(0, 300))} placeholder={t("people.requestPlaceholder")}
+            aria-label={t("people.requestLabel")} className="min-h-24 resize-none" />
+          <p className="text-right text-xs text-muted-foreground">{requestText.length}/300</p>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setRequestOpen(false)}>{t("common.cancel")}</Button>
+            <Button onClick={sendRequest} disabled={relBusy}>{t("people.sendRequest")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

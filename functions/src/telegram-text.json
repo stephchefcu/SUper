@@ -56,7 +56,9 @@
       "changesRequested": "“{name}” uchun o‘zgartirish so‘raldi: {note}",
       "feedbackReply": "SUper jamoasi fikringizga javob berdi: {reply}",
       "bestAnswer": "@{username} javobingizni eng yaxshi javob deb belgiladi",
-      "topicThread": "{topic} bo‘limida yangi mavzu: \"{title}\""
+      "topicThread": "{topic} bo‘limida yangi mavzu: \"{title}\"",
+      "contactRequest": "{name} siz bilan bog‘lanmoqchi.",
+      "contactAccepted": "{name} kontakt so‘rovingizni qabul qildi. Endi bir-biringizning havolalaringizni ko‘ra olasiz."
     }
   },
   "ru": {
@@ -104,7 +106,9 @@
       "changesRequested": "Нужны изменения в «{name}»: {note}",
       "feedbackReply": "Команда SUper ответила на ваш отзыв: {reply}",
       "bestAnswer": "@{username} отметил(а) ваш ответ как лучший",
-      "topicThread": "Новая тема в разделе {topic}: «{title}»"
+      "topicThread": "Новая тема в разделе {topic}: «{title}»",
+      "contactRequest": "{name} хочет добавить вас в контакты.",
+      "contactAccepted": "{name} принял(а) ваш запрос. Теперь вы видите ссылки друг друга."
     }
   }
 }

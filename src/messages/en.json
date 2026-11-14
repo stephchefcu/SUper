@@ -39,7 +39,8 @@
     "search": "Search people, projects, events",
     "searchAria": "Search",
     "main": "Main",
-    "mainMobile": "Main (mobile)"
+    "mainMobile": "Main (mobile)",
+    "people": "People"
   },
   "gate": {
     "suspendedTitle": "Your account has been suspended",
@@ -1086,7 +1087,7 @@
     "languagesPlaceholder": "English, Uzbek",
     "commas": "Separate them with commas.",
     "links": "Links",
-    "linksHint": "How students reach you after you accept them on a “Looking for” post. A full link or just your handle.",
+    "linksHint": "How your contacts reach you. Who sees them is up to you in Privacy below. A full link or just your handle.",
     "usernamePlaceholder": "username",
     "notifications": "Notifications",
     "prefs": {
@@ -1094,14 +1095,16 @@
       "applicationUpdates": "Application updates",
       "collabRequests": "Applications to your posts",
       "mentions": "Mentions",
-      "comments": "Comments and replies"
+      "comments": "Comments and replies",
+      "contacts": "Contact requests"
     },
     "prefsHint": {
       "eventReminders": "24 hours and 1 hour before events you registered for.",
       "applicationUpdates": "When a project accepts or declines your role application.",
       "collabRequests": "When someone applies to one of your “Looking for” posts.",
       "mentions": "When someone @mentions you in a post or comment.",
-      "comments": "When someone comments on your post or replies to your comment."
+      "comments": "When someone comments on your post or replies to your comment.",
+      "contacts": "When a student sends you a contact request or accepts yours."
     },
     "password": "Password",
     "newPassword": "New password",
@@ -1487,7 +1490,17 @@
       "telegramCodeWrong": "That code isn't right. Check the message from the SUper bot. Tries left: {n}.",
       "telegramCodeTooMany": "Too many wrong codes. Tap Connect Telegram to start again.",
       "textCheckUnavailable": "We couldn't check this text just now. Please try again in a moment.",
-      "verifyEmailFirst": "Please confirm your email address first: open the link we sent you (check spam too). You can resend it from the banner at the top."
+      "verifyEmailFirst": "Please confirm your email address first: open the link we sent you (check spam too). You can resend it from the banner at the top.",
+      "blockSelf": "You can't block yourself.",
+      "blocksLimit": "You can block up to {n} students. Unblock someone first.",
+      "contactSelf": "You can't send a contact request to yourself.",
+      "contactUnavailable": "This student isn't available.",
+      "contactRequestsOff": "This student doesn't accept contact requests.",
+      "alreadyContacts": "You're already contacts.",
+      "contactRequestWaiting": "This student already sent you a request. Accept it on the People page.",
+      "contactRequestPending": "Your request is waiting for a reply.",
+      "contactRequestWait": "You can ask again in {days} days.",
+      "contactRequestsLimit": "You have {n} requests waiting for a reply. Wait for some answers first."
     },
     "notifications": {
       "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
@@ -1523,7 +1536,9 @@
       "changesRequested": "Changes requested for \"{name}\": {note}",
       "feedbackReply": "The SUper team replied to your feedback: {reply}",
       "bestAnswer": "@{username} marked your reply as the best answer",
-      "topicThread": "New thread in {topic}: \"{title}\""
+      "topicThread": "New thread in {topic}: \"{title}\"",
+      "contactRequest": "{name} wants to connect with you.",
+      "contactAccepted": "{name} accepted your contact request. You can now see each other's links."
     }
   },
   "telegram": {
@@ -1575,5 +1590,108 @@
     "title": "Something went wrong",
     "body": "The error has been reported. Try again.",
     "retry": "Try again"
+  },
+  "people": {
+    "title": "People",
+    "subtitle": "Find students to build with, and keep your contacts in one place.",
+    "findTab": "Find people",
+    "contactsTab": "Contacts",
+    "contactsTabCount": "Contacts ({n})",
+    "searchPlaceholder": "Search by name or @username",
+    "searchLabel": "Search people",
+    "filters": "Filters",
+    "filtersCount": "Filters ({n})",
+    "lookingFor": "Looking for",
+    "goals": {
+      "teammates": "Project teammates",
+      "cofounder": "A co-founder",
+      "studyPartner": "A study partner",
+      "findMentor": "A mentor",
+      "beMentor": "Mentoring others",
+      "competition": "A competition team"
+    },
+    "goalsHint": "Pick up to {max}. Students can find you by what you're looking for.",
+    "anySkill": "Any skill",
+    "anyMajor": "Any major",
+    "anyUniversity": "Any university",
+    "anyLanguage": "Any language",
+    "cityHint": "Only students who chose to show their city can be found by place.",
+    "openOnly": "Only students open to projects",
+    "clearAll": "Clear all",
+    "emptyTitle": "No students found",
+    "emptyText": "Try another search or fewer filters.",
+    "found": "{n, plural, one {# student} other {# students}}",
+    "more": "Show more",
+    "viewProfile": "Profile",
+    "isContact": "Contact",
+    "requested": "Requested",
+    "accept": "Accept",
+    "decline": "Decline",
+    "addContact": "Add contact",
+    "requestTitle": "Send a contact request to {name}",
+    "requestIntro": "Say who you are and why you'd like to connect. If they accept, you'll both see each other's social links.",
+    "requestPlaceholder": "Hi! I saw you're into robotics. Want to team up for…",
+    "requestLabel": "Your message (optional)",
+    "sendRequest": "Send request",
+    "requestSent": "Contact request sent",
+    "accepted": "You and {name} are now contacts",
+    "declined": "Request declined",
+    "noContactsTitle": "No contacts yet",
+    "noContactsText": "Find students on the Find people tab and send a contact request. Accepted Collab applicants and project teammates appear here too.",
+    "incomingTitle": "Requests for you ({n})",
+    "contactsTitle": "Your contacts ({n})",
+    "outgoingTitle": "Requests you sent ({n})",
+    "via": {
+      "request": "Contact request",
+      "collab": "From a “Looking for” post",
+      "project": "Project teammate"
+    },
+    "noLinksShared": "No social links shared.",
+    "removeTitle": "Remove {name} from your contacts?",
+    "removeBody": "You'll stop seeing each other's links unless they're shown to all students.",
+    "remove": "Remove",
+    "removed": "Contact removed",
+    "withdrawTitle": "Withdraw your request?",
+    "withdrawBody": "{name} won't see it any more. You can ask again later.",
+    "withdraw": "Withdraw",
+    "withdrawn": "Request withdrawn",
+    "waitingReply": "Waiting for a reply",
+    "blockTitle": "Block {name}?",
+    "blockBody": "They won't be able to see your profile, follow you, send you contact requests or notify you. Their posts, replies and chat messages will be hidden from you. You can unblock them in Settings.",
+    "block": "Block",
+    "blocked": "You blocked {name}",
+    "youBlocked": "You blocked {name}",
+    "youBlockedHint": "Unblock them to see their profile again.",
+    "unblock": "Unblock",
+    "unblocked": "{name} was unblocked",
+    "wantsToConnect": "{name} wants to connect with you",
+    "linksForContacts": "{name} shares their social links with contacts only.",
+    "livesIn": "Lives in",
+    "privacyTitle": "Privacy",
+    "privacyHint": "Choose what other students can see and do.",
+    "linksWho": "Who can see your social links",
+    "linksVisibility": {
+      "nobody": "Nobody",
+      "connections": "My contacts",
+      "everyone": "All students"
+    },
+    "linksVisibilityHint": {
+      "nobody": "Your links stay hidden, even from your contacts.",
+      "connections": "Only students you've accepted as contacts see them (recommended).",
+      "everyone": "Every signed-in student sees them on your profile."
+    },
+    "privacy": {
+      "discoverable": "Appear in search",
+      "showCity": "Show my city",
+      "contactRequests": "Allow contact requests"
+    },
+    "privacyHints": {
+      "discoverable": "Let students find you in search and on the People page.",
+      "showCity": "Show your city on your profile and let students find you by place.",
+      "contactRequests": "Let any student send you a contact request."
+    },
+    "blockedTitle": "Blocked students",
+    "blockedHint": "Blocked students can't see your profile or contact you, and you won't see their posts.",
+    "blockedEmpty": "You haven't blocked anyone."
   }
 }

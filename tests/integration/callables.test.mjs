@@ -6,7 +6,7 @@ import { test, describe, before } from "node:test";
 import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
 import { createHash, createHmac } from "node:crypto";
-import { db, auth, createTestUser, call, clearAll, eventually, postTelegramUpdate } from "./helpers.mjs";
+import { db, auth, createTestUser, call, clearAll, eventually, postTelegramUpdate, signIn } from "./helpers.mjs";
 
 let seq = 0;
 const id = (prefix) => `${prefix}${++seq}`;
@@ -2547,5 +2547,132 @@ describe("a confirmed email is needed to write what others see", () => {
     await auth.updateUser(u, { emailVerified: true });
     const res = await withCleanClassifier(() => call("createPost", { postType: "SUgram", title: "Now I can post" }, { token }));
     assert.ok(res.data, JSON.stringify(res.error));
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("people: privacy, contacts, blocking and the people finder", () => {
+  const profile = { fullName: "Pat", bio: "", intendedMajor: "", dreamUniversity: "", skills: [], languages: [] };
+  const rel = async (token, uid) => (await call("getRelationship", { uid }, { token })).data;
+
+  test("links are private by default; privacy settings decide what the public profile shows", async () => {
+    const u = id("priv");
+    const token = await createTestUser(u);
+    const saved = await call("updateProfile", { ...profile, externalLinks: { telegram: "pat_tg" }, goals: ["teammates", "cofounder"] }, { token });
+    assert.ok(saved.data, JSON.stringify(saved.error));
+    let pub = (await db.doc(`users/${u}`).get()).data();
+    assert.deepEqual(pub.externalLinks, {}, "contacts-only by default: nothing on the public profile");
+    assert.equal(pub.hasLinks, true);
+    assert.deepEqual(pub.goals, ["teammates", "cofounder"]);
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().externalLinks.telegram, "pat_tg");
+
+    const res = await call("updatePrivacy", { links: "everyone", discoverable: false, showCity: false, contactRequests: "everyone" }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    pub = (await db.doc(`users/${u}`).get()).data();
+    assert.equal(pub.externalLinks.telegram, "pat_tg");
+    assert.equal(pub.isDiscoverable, false);
+    const badGoal = await call("updateProfile", { ...profile, goals: ["fame"] }, { token });
+    assert.equal(badGoal.error?.status, "INVALID_ARGUMENT");
+  });
+
+  test("a contact request: the other student accepts, and only then are links visible", async () => {
+    const a = id("ca"); const b = id("cb");
+    const [ta, tb] = await Promise.all([createTestUser(a), createTestUser(b)]);
+    assert.ok((await call("updateProfile", { ...profile, externalLinks: { telegram: "bee" } }, { token: tb })).data);
+    assert.deepEqual((await rel(ta, b)).links, {}, "not contacts yet");
+
+    const sent = await call("sendContactRequest", { to: b, message: "Want to build a robot together?" }, { token: ta });
+    assert.ok(sent.data, JSON.stringify(sent.error));
+    assert.equal((await call("sendContactRequest", { to: b }, { token: ta })).error?.details?.messageKey, "contactRequestPending");
+    assert.equal((await call("sendContactRequest", { to: a }, { token: tb })).error?.details?.messageKey, "contactRequestWaiting");
+    const notes = await db.collection("notifications").where("receiverId", "==", b).where("type", "==", "ContactRequest").get();
+    assert.equal(notes.size, 1);
+    const seen = await rel(tb, a);
+    assert.equal(seen.request, "received");
+    assert.equal(seen.receivedMessage, "Want to build a robot together?");
+
+    assert.ok((await call("respondContactRequest", { from: a, accept: true }, { token: tb })).data);
+    assert.ok((await db.doc(`users/${a}/connections/${b}`).get()).exists);
+    assert.ok((await db.doc(`users/${b}/connections/${a}`).get()).exists);
+    const now = await rel(ta, b);
+    assert.equal(now.contact, true);
+    assert.equal(now.links.telegram, "bee");
+    const list = (await call("listContacts", {}, { token: ta })).data;
+    assert.equal(list.contacts[0].uid, b);
+    assert.equal(list.contacts[0].links.telegram, "bee");
+    assert.equal((await call("sendContactRequest", { to: b }, { token: ta })).error?.details?.messageKey, "alreadyContacts");
+  });
+
+  test("declined requests wait 30 days; students can turn requests off", async () => {
+    const a = id("cd"); const b = id("ce"); const c = id("cf");
+    const [ta, tb, tc] = await Promise.all([createTestUser(a), createTestUser(b), createTestUser(c)]);
+    assert.ok((await call("sendContactRequest", { to: b }, { token: ta })).data);
+    assert.ok((await call("respondContactRequest", { from: a, accept: false }, { token: tb })).data);
+    assert.equal((await call("sendContactRequest", { to: b }, { token: ta })).error?.details?.messageKey, "contactRequestWait");
+    assert.ok((await call("updatePrivacy", { links: "connections", discoverable: true, showCity: false, contactRequests: "nobody" }, { token: tb })).data);
+    assert.equal((await call("sendContactRequest", { to: b }, { token: tc })).error?.details?.messageKey, "contactRequestsOff");
+  });
+
+  test("blocking ends contacts and follows, hides the profile and stops follows, requests and mentions", async () => {
+    const a = id("ba"); const b = id("bb");
+    const [ta, tb] = await Promise.all([createTestUser(a), createTestUser(b)]);
+    await db.doc(`usernames/${a}`).set({ uid: a });
+    assert.ok((await call("toggleFollow", { targetType: "user", targetId: a }, { token: tb })).data?.following);
+    assert.ok((await call("sendContactRequest", { to: b }, { token: ta })).data);
+    assert.ok((await call("respondContactRequest", { from: a, accept: true }, { token: tb })).data);
+
+    const blocked = await call("blockUser", { uid: b }, { token: ta });
+    assert.ok(blocked.data, JSON.stringify(blocked.error));
+    assert.equal((await db.doc(`users/${a}/connections/${b}`).get()).exists, false);
+    assert.equal((await db.doc(`users/${b}/following/user_${a}`).get()).exists, false);
+    assert.equal((await db.doc(`users/${a}`).get()).data().followersCount, 0);
+    assert.equal((await rel(tb, a)).unavailable, true, "the blocked student can't see the profile");
+    assert.equal((await rel(ta, b)).blocked, true);
+    assert.equal((await call("toggleFollow", { targetType: "user", targetId: a }, { token: tb })).error?.details?.messageKey, "followUnavailable");
+    assert.equal((await call("sendContactRequest", { to: a }, { token: tb })).error?.details?.messageKey, "contactUnavailable");
+    const post = await withCleanClassifier(() => call("createPost", { postType: "SUgram", title: `Hi @${a}` }, { token: tb }));
+    assert.ok(post.data, JSON.stringify(post.error));
+    const mentions = await db.collection("notifications").where("receiverId", "==", a).where("type", "==", "Mention").get();
+    assert.equal(mentions.size, 0, "a blocked student's mention doesn't notify");
+
+    assert.ok((await call("unblockUser", { uid: b }, { token: ta })).data);
+    assert.ok((await call("toggleFollow", { targetType: "user", targetId: a }, { token: tb })).data?.following);
+  });
+
+  test("the people finder filters, and leaves out hidden and blocked students", async () => {
+    const me = id("pf");
+    const token = await createTestUser(me);
+    const skill = `Skill${seq}`;
+    const fit = id("pfit"); const hidden = id("phid"); const blockedOne = id("pblk"); const other = id("poth");
+    await Promise.all([
+      createTestUser(fit, { profile: { skills: [skill], goals: ["teammates"], place: { country: "UZ", city: "Tashkent" }, profileCompletion: 80 } }),
+      createTestUser(hidden, { profile: { skills: [skill], isDiscoverable: false } }),
+      createTestUser(blockedOne, { profile: { skills: [skill] } }),
+      createTestUser(other, { profile: { skills: ["Other"] } }),
+    ]);
+    assert.ok((await call("blockUser", { uid: blockedOne }, { token })).data);
+    const res = await call("findPeople", { skill }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    assert.deepEqual(res.data.people.map((p) => p.uid), [fit]);
+    assert.equal(res.data.people[0].relation, "none");
+    assert.deepEqual((await call("findPeople", { skill, goal: "cofounder" }, { token })).data.people, []);
+    assert.equal((await call("findPeople", { skill, country: "UZ", city: "tashkent" }, { token })).data.people.length, 1);
+
+    // The blocked student doesn't find me either.
+    const tb = await signIn(blockedOne);
+    await db.doc(`users/${me}`).update({ skills: [skill] });
+    assert.ok(!(await call("findPeople", { skill }, { token: tb })).data.people.some((p) => p.uid === me));
+  });
+
+  test("an accepted Collab applicant and the author become contacts", async () => {
+    const author = id("cola"); const applicant = id("colb");
+    const [ta] = await Promise.all([createTestUser(author), createTestUser(applicant)]);
+    const postId = id("colpost");
+    await db.doc(`posts/${postId}`).set({ postType: "Collab", authorId: author, collabStatus: "Open", isDeleted: false, isQuarantined: false, title: "Team" });
+    await db.doc(`posts/${postId}/applicants/${applicant}`).set({ userId: applicant, status: "Pending", pitch: "me" });
+    const res = await call("decideCollabApplicant", { postId, applicantId: applicant, decision: "Accepted" }, { token: ta });
+    assert.ok(res.data, JSON.stringify(res.error));
+    assert.equal((await db.doc(`users/${author}/connections/${applicant}`).get()).data()?.via, "collab");
+    assert.ok((await db.doc(`users/${applicant}/connections/${author}`).get()).exists);
   });
 });

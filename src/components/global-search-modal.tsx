@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Search, Loader2, CornerDownLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { searchAll, type SearchResult } from "@/lib/search";
+import { useBlockedIds } from "@/lib/people";
 import { PersonAvatar } from "@/components/person-avatar";
 import { ProjectLogo } from "@/components/project-tile";
 import { CoverArt } from "@/components/event-card";
@@ -25,6 +26,7 @@ export function GlobalSearchModal() {
   const [open, setOpen] = useState(false);
   const [queryText, setQueryText] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
+  const blocked = useBlockedIds();
   const [loading, setLoading] = useState(false);
   const [active, setActive] = useState(0);
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
@@ -75,7 +77,7 @@ export function GlobalSearchModal() {
       // Never throws, so the page can't crash on search failure.
       const found = await searchAll(val);
       if (id !== latest.current) return;
-      setResults(found);
+      setResults(found.filter((r) => r.type !== "user" || !blocked.has(r.id)));
       setActive(0);
       setLoading(false);
     }, 250);

@@ -39,7 +39,8 @@
     "search": "Odamlar, loyihalar, tadbirlarni qidirish",
     "searchAria": "Qidiruv",
     "main": "Asosiy menyu",
-    "mainMobile": "Asosiy menyu (mobil)"
+    "mainMobile": "Asosiy menyu (mobil)",
+    "people": "Odamlar"
   },
   "gate": {
     "suspendedTitle": "Hisobingiz to‘xtatildi",
@@ -1086,7 +1087,7 @@
     "languagesPlaceholder": "Ingliz, o‘zbek",
     "commas": "Vergul bilan ajrating.",
     "links": "Havolalar",
-    "linksHint": "“Jamoadosh izlanmoqda” e’loningizga qabul qilgan talabalar siz bilan shu orqali bog‘lanadi. To‘liq havola yoki faqat nik.",
+    "linksHint": "Kontaktlaringiz siz bilan shu orqali bog‘lanadi. Ularni kim ko‘rishini pastdagi «Maxfiylik» bo‘limida tanlaysiz. To‘liq havola yoki faqat nik.",
     "usernamePlaceholder": "foydalanuvchi nomi",
     "notifications": "Bildirishnomalar",
     "prefs": {
@@ -1094,14 +1095,16 @@
       "applicationUpdates": "Arizalar bo‘yicha javoblar",
       "collabRequests": "Postlaringizga arizalar",
       "mentions": "Eslatib o‘tishlar",
-      "comments": "Izohlar va javoblar"
+      "comments": "Izohlar va javoblar",
+      "contacts": "Kontakt so‘rovlari"
     },
     "prefsHint": {
       "eventReminders": "Ro‘yxatdan o‘tgan tadbirlaringizdan 24 soat va 1 soat oldin.",
       "applicationUpdates": "Loyiha rolga arizangizni qabul qilganda yoki rad etganda.",
       "collabRequests": "Kimdir “Jamoadosh izlanmoqda” postingizga ariza berganda.",
       "mentions": "Kimdir sizni post yoki izohda @eslatganda.",
-      "comments": "Kimdir postingizga izoh yozganda yoki izohingizga javob berganda."
+      "comments": "Kimdir postingizga izoh yozganda yoki izohingizga javob berganda.",
+      "contacts": "Talaba sizga kontakt so‘rovi yuborganda yoki sizning so‘rovingizni qabul qilganda."
     },
     "password": "Parol",
     "newPassword": "Yangi parol",
@@ -1487,7 +1490,17 @@
       "telegramCodeWrong": "Kod noto‘g‘ri. SUper botidan kelgan xabarni tekshiring. Qolgan urinishlar: {n}.",
       "telegramCodeTooMany": "Noto‘g‘ri kod juda ko‘p kiritildi. Qaytadan boshlash uchun “Telegram’ni ulash”ni bosing.",
       "textCheckUnavailable": "Hozir bu matnni tekshira olmadik. Birozdan keyin qaytadan urinib ko‘ring.",
-      "verifyEmailFirst": "Avval email manzilingizni tasdiqlang: biz yuborgan havolani oching (spamni ham tekshiring). Xatni yuqoridagi bannerdan qayta yuborishingiz mumkin."
+      "verifyEmailFirst": "Avval email manzilingizni tasdiqlang: biz yuborgan havolani oching (spamni ham tekshiring). Xatni yuqoridagi bannerdan qayta yuborishingiz mumkin.",
+      "blockSelf": "O‘zingizni bloklay olmaysiz.",
+      "blocksLimit": "Ko‘pi bilan {n} nafar talabani bloklash mumkin. Avval kimnidir blokdan chiqaring.",
+      "contactSelf": "O‘zingizga kontakt so‘rovi yubora olmaysiz.",
+      "contactUnavailable": "Bu talaba mavjud emas.",
+      "contactRequestsOff": "Bu talaba kontakt so‘rovlarini qabul qilmaydi.",
+      "alreadyContacts": "Siz allaqachon kontaktlarsiz.",
+      "contactRequestWaiting": "Bu talaba sizga allaqachon so‘rov yuborgan. Uni «Odamlar» sahifasida qabul qiling.",
+      "contactRequestPending": "So‘rovingiz javob kutmoqda.",
+      "contactRequestWait": "{days} kundan keyin qayta so‘rashingiz mumkin.",
+      "contactRequestsLimit": "Sizda javob kutayotgan {n} ta so‘rov bor. Avval ba’zilariga javob kelishini kuting."
     },
     "notifications": {
       "waitlistPromoted": "Joy bo‘shadi: siz “{title}” tadbiriga ro‘yxatdan o‘tdingiz!",
@@ -1523,7 +1536,9 @@
       "changesRequested": "“{name}” uchun o‘zgartirish so‘raldi: {note}",
       "feedbackReply": "SUper jamoasi fikringizga javob berdi: {reply}",
       "bestAnswer": "@{username} javobingizni eng yaxshi javob deb belgiladi",
-      "topicThread": "{topic} bo‘limida yangi mavzu: \"{title}\""
+      "topicThread": "{topic} bo‘limida yangi mavzu: \"{title}\"",
+      "contactRequest": "{name} siz bilan bog‘lanmoqchi.",
+      "contactAccepted": "{name} kontakt so‘rovingizni qabul qildi. Endi bir-biringizning havolalaringizni ko‘ra olasiz."
     }
   },
   "telegram": {
@@ -1575,5 +1590,108 @@
     "title": "Nimadir xato ketdi",
     "body": "Xatolik haqida xabar yuborildi. Qaytadan urinib ko‘ring.",
     "retry": "Qayta urinish"
+  },
+  "people": {
+    "title": "Odamlar",
+    "subtitle": "Birga ish qiladigan talabalarni toping va kontaktlaringizni bir joyda saqlang.",
+    "findTab": "Odam topish",
+    "contactsTab": "Kontaktlar",
+    "contactsTabCount": "Kontaktlar ({n})",
+    "searchPlaceholder": "Ism yoki @username bo‘yicha qidiring",
+    "searchLabel": "Odamlarni qidirish",
+    "filters": "Filtrlar",
+    "filtersCount": "Filtrlar ({n})",
+    "lookingFor": "Kimni izlayapti",
+    "goals": {
+      "teammates": "Loyiha uchun jamoadoshlar",
+      "cofounder": "Hammuassis",
+      "studyPartner": "Birga o‘qish uchun sherik",
+      "findMentor": "Mentor",
+      "beMentor": "Boshqalarga mentorlik",
+      "competition": "Musobaqa jamoasi"
+    },
+    "goalsHint": "Ko‘pi bilan {max} tasini tanlang. Talabalar sizni nima izlayotganingiz bo‘yicha topa oladi.",
+    "anySkill": "Istalgan ko‘nikma",
+    "anyMajor": "Istalgan yo‘nalish",
+    "anyUniversity": "Istalgan universitet",
+    "anyLanguage": "Istalgan til",
+    "cityHint": "Faqat shahrini ko‘rsatishni tanlagan talabalarni joy bo‘yicha topish mumkin.",
+    "openOnly": "Faqat loyihalarga ochiq talabalar",
+    "clearAll": "Hammasini tozalash",
+    "emptyTitle": "Talaba topilmadi",
+    "emptyText": "Boshqacha qidirib ko‘ring yoki filtrlarni kamaytiring.",
+    "found": "{n, plural, other {# ta talaba}}",
+    "more": "Yana ko‘rsatish",
+    "viewProfile": "Profil",
+    "isContact": "Kontakt",
+    "requested": "So‘ralgan",
+    "accept": "Qabul qilish",
+    "decline": "Rad etish",
+    "addContact": "Kontaktga qo‘shish",
+    "requestTitle": "{name}ga kontakt so‘rovi yuborish",
+    "requestIntro": "Kim ekaningiz va nega bog‘lanmoqchi ekaningizni yozing. Qabul qilinsa, bir-biringizning ijtimoiy tarmoq havolalaringizni ko‘rasiz.",
+    "requestPlaceholder": "Salom! Robototexnikaga qiziqishingizni ko‘rdim. Birga…",
+    "requestLabel": "Xabaringiz (ixtiyoriy)",
+    "sendRequest": "So‘rov yuborish",
+    "requestSent": "Kontakt so‘rovi yuborildi",
+    "accepted": "Siz va {name} endi kontaktsiz",
+    "declined": "So‘rov rad etildi",
+    "noContactsTitle": "Hali kontaktlar yo‘q",
+    "noContactsText": "«Odam topish» bo‘limida talabalarni toping va kontakt so‘rovi yuboring. Qabul qilingan Collab arizachilari va loyihadagi jamoadoshlar ham shu yerda chiqadi.",
+    "incomingTitle": "Sizga kelgan so‘rovlar ({n})",
+    "contactsTitle": "Kontaktlaringiz ({n})",
+    "outgoingTitle": "Siz yuborgan so‘rovlar ({n})",
+    "via": {
+      "request": "Kontakt so‘rovi",
+      "collab": "“Jamoadosh izlanmoqda” postidan",
+      "project": "Loyihadagi jamoadosh"
+    },
+    "noLinksShared": "Ijtimoiy tarmoq havolalari ulashilmagan.",
+    "removeTitle": "{name} kontaktlaringizdan olib tashlansinmi?",
+    "removeBody": "Havolalar barcha talabalarga ko‘rsatilmasa, endi ularni bir-biringiz ko‘rmaysiz.",
+    "remove": "Olib tashlash",
+    "removed": "Kontakt olib tashlandi",
+    "withdrawTitle": "So‘rovingizni qaytarib olasizmi?",
+    "withdrawBody": "{name} uni endi ko‘rmaydi. Keyinroq yana so‘rashingiz mumkin.",
+    "withdraw": "Qaytarib olish",
+    "withdrawn": "So‘rov qaytarib olindi",
+    "waitingReply": "Javob kutilmoqda",
+    "blockTitle": "{name} bloklansinmi?",
+    "blockBody": "U profilingizni ko‘ra olmaydi, sizni kuzata olmaydi, kontakt so‘rovi yubora olmaydi va bildirishnoma jo‘nata olmaydi. Uning postlari, javoblari va chatdagi xabarlari sizga ko‘rinmaydi. Blokdan Sozlamalarda chiqarishingiz mumkin.",
+    "block": "Bloklash",
+    "blocked": "{name} bloklandi",
+    "youBlocked": "Siz {name}ni bloklagansiz",
+    "youBlockedHint": "Profilini yana ko‘rish uchun blokdan chiqaring.",
+    "unblock": "Blokdan chiqarish",
+    "unblocked": "{name} blokdan chiqarildi",
+    "wantsToConnect": "{name} siz bilan bog‘lanmoqchi",
+    "linksForContacts": "{name} ijtimoiy tarmoq havolalarini faqat kontaktlariga ko‘rsatadi.",
+    "livesIn": "Yashash joyi",
+    "privacyTitle": "Maxfiylik",
+    "privacyHint": "Boshqa talabalar nimani ko‘rishi va qila olishini tanlang.",
+    "linksWho": "Ijtimoiy tarmoq havolalaringizni kim ko‘radi",
+    "linksVisibility": {
+      "nobody": "Hech kim",
+      "connections": "Kontaktlarim",
+      "everyone": "Barcha talabalar"
+    },
+    "linksVisibilityHint": {
+      "nobody": "Havolalaringiz yashirin qoladi, hatto kontaktlaringizdan ham.",
+      "connections": "Faqat kontakt sifatida qabul qilgan talabalaringiz ko‘radi (tavsiya etiladi).",
+      "everyone": "Tizimga kirgan har bir talaba ularni profilingizda ko‘radi."
+    },
+    "privacy": {
+      "discoverable": "Qidiruvda ko‘rinish",
+      "showCity": "Shahrimni ko‘rsatish",
+      "contactRequests": "Kontakt so‘rovlariga ruxsat berish"
+    },
+    "privacyHints": {
+      "discoverable": "Talabalar sizni qidiruvda va «Odamlar» sahifasida topa oladi.",
+      "showCity": "Shahringiz profilingizda ko‘rinadi va talabalar sizni joy bo‘yicha topa oladi.",
+      "contactRequests": "Istalgan talaba sizga kontakt so‘rovi yubora oladi."
+    },
+    "blockedTitle": "Bloklangan talabalar",
+    "blockedHint": "Bloklangan talabalar profilingizni ko‘ra olmaydi va siz bilan bog‘lana olmaydi, siz esa ularning postlarini ko‘rmaysiz.",
+    "blockedEmpty": "Siz hech kimni bloklamagansiz."
   }
 }
