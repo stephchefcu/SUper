@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings, Users, Inbox, AlertTriangle, UserPlus, Check, X, Plus, Trash2 } from "lucide-react";
+import { Settings, Users, Inbox, AlertTriangle, UserPlus, Check, X, Plus, Trash2, Award } from "lucide-react";
 import { db, functions } from "@/lib/firebase";
 import { httpsCallable } from "firebase/functions";
 import { doc, getDoc, collection, query, where, getDocs } from "firebase/firestore";
@@ -24,6 +24,7 @@ import { errorText } from "@/lib/errors";
 import { SearchSelect } from "@/components/search-select";
 import { t, tRich } from "@/i18n/translate";
 import { JoinSettings, type JoinPolicy } from "@/components/club-settings";
+import { ClubStandingPanel } from "@/components/club-standing";
 import { OFFICER_TITLES, officerTitleKey, officerTitleOf, presidentIdOf } from "@/lib/projects";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -300,6 +301,9 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
             <TabsTrigger value="roster" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
               <Users className="mr-3 size-4" /> {t("manage.members")}
             </TabsTrigger>
+            <TabsTrigger value="standing" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+              <Award className="mr-3 size-4" /> {t("standing.tab")}
+            </TabsTrigger>
             <TabsTrigger value="danger" className="h-10 flex-none justify-start rounded-xl px-3.5 text-destructive hover:bg-destructive/5 hover:text-destructive data-active:bg-destructive/10 data-active:text-destructive data-active:shadow-none">
               <AlertTriangle className="mr-3 size-4" /> {t("manage.danger")}
             </TabsTrigger>
@@ -403,6 +407,10 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
                 </div>
               </div>
             )}
+          </TabsContent>
+
+          <TabsContent value="standing" className="mt-0 outline-hidden">
+            {activeTab === "standing" && <ClubStandingPanel projectId={params.id} />}
           </TabsContent>
 
           <TabsContent value="applications" className="mt-0 outline-hidden space-y-6">

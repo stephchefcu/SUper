@@ -3217,6 +3217,127 @@ export const submitFeedback = fn.https.onCall(reported('submitFeedback', async (
 }));
 
 // ---- Projects: submission, join, leave ----
+// ---- Club standing (SU rule: events per semester) ----
+// An event counts for its club once STANDING.minCheckIns people check in; a club needs
+// STANDING.minimum counted events a semester, STANDING.good for good standing. Admins can change the
+// numbers and the semester dates (Admin → Settings → Club standing). By default fall runs Sep 1 –
+// Jan 31 and spring Feb 1 – Jun 30, in Tashkent time; fall ends the day before spring starts.
+const DEFAULT_STANDING = { minCheckIns: 5, minimum: 2, good: 4, fallStart: '09-01', springStart: '02-01', springEnd: '06-30' };
+type StandingRules = typeof DEFAULT_STANDING;
+
+async function standingRules(): Promise<StandingRules> {
+  const r = (await db.doc('settings/global').get()).data()?.clubStanding || {};
+  const int = (k: 'minCheckIns' | 'minimum' | 'good') => (Number.isInteger(r[k]) ? r[k] : DEFAULT_STANDING[k]);
+  const day = (k: 'fallStart' | 'springStart' | 'springEnd') => (/^\d\d-\d\d$/.test(r[k] || '') ? r[k] : DEFAULT_STANDING[k]);
+  return {
+    minCheckIns: int('minCheckIns'), minimum: int('minimum'), good: int('good'),
+    fallStart: day('fallStart'), springStart: day('springStart'), springEnd: day('springEnd'),
+  };
+}
+
+/**
+ * The semester a moment falls in, or the one that just ended during the summer break:
+ * { season: 'fall', year: 2026, startMs, endMs } (Tashkent time, UTC+5; endMs is exclusive).
+ */
+function semesterOf(rules: StandingRules, ms = Date.now()) {
+  const local = new Date(ms + 5 * HOUR);
+  const y = local.getUTCFullYear();
+  const at = (year: number, mmdd: string, plusDays = 0) =>
+    Date.UTC(year, +mmdd.slice(0, 2) - 1, +mmdd.slice(3) + plusDays) - 5 * HOUR;
+  const fall = (year: number) => ({ season: 'fall', year, startMs: at(year, rules.fallStart), endMs: at(year + 1, rules.springStart) });
+  const spring = { season: 'spring', year: y, startMs: at(y, rules.springStart), endMs: at(y, rules.springEnd, 1) };
+  if (ms < spring.startMs) return fall(y - 1);
+  if (ms < at(y, rules.fallStart)) return spring;
+  return fall(y);
+}
+
+function standingStatus(counted: number, rules: { minimum: number; good: number }) {
+  return counted >= rules.good ? 'good' : counted >= rules.minimum ? 'minimum' : 'below';
+}
+
+// Held events of one club this semester (approved, not cancelled, already ended).
+async function heldEvents(projectId: string, startMs: number, endMs: number) {
+  const snap = await db.collection('events').where('projectId', '==', projectId)
+    .where('startDateTime', '>=', Timestamp.fromMillis(startMs)).orderBy('startDateTime', 'asc').get();
+  return snap.docs.filter((d) => {
+    const e = d.data();
+    return e.approvalStatus === 'Approved' && e.status !== 'Cancelled'
+      && (millis(e.startDateTime) ?? 0) < endMs && (millis(e.endDateTime) ?? Infinity) < Date.now();
+  });
+}
+
+// For the club's officers (and admins): standing this semester, and each member's attendance at
+// the club's events. Names only of the club's own members.
+export const getClubStanding = fn.https.onCall(reported('getClubStanding', async (data, context) => {
+  const projectId = requireDocId(data?.projectId, 'projectId', 128);
+  const uid = await requireLeaderOrAdmin(projectId, context);
+  await enforceRateLimit(uid, 'insights');
+  const [rules, membersSnap] = await Promise.all([standingRules(), db.collection(`projects/${projectId}/members`).get()]);
+  const sem = semesterOf(rules);
+  const events = await heldEvents(projectId, sem.startMs, sem.endMs);
+  const attended = new Map<string, { count: number; lastMs: number }>();
+  await Promise.all(events.map(async (e) => {
+    const ins = await e.ref.collection('attendees').where('status', '==', 'CheckedIn').get();
+    ins.docs.forEach((a) => {
+      const prev = attended.get(a.id) || { count: 0, lastMs: 0 };
+      attended.set(a.id, { count: prev.count + 1, lastMs: Math.max(prev.lastMs, millis(e.data().startDateTime) ?? 0) });
+    });
+  }));
+  const counted = events.filter((e) => Number(e.data().checkedInCount || 0) >= rules.minCheckIns);
+  const profiles = membersSnap.size ? await db.getAll(...membersSnap.docs.map((m) => db.collection('users').doc(m.id))) : [];
+  const president = presidentOf(membersSnap.docs.filter((m) => m.data().role === 'Leader'));
+  return {
+    semester: { season: sem.season, year: sem.year, startMs: sem.startMs, endMs: sem.endMs }, rules,
+    counted: counted.length, status: standingStatus(counted.length, rules),
+    events: events.map((e) => ({
+      eventId: e.id, title: String(e.data().title || ''), startMs: millis(e.data().startDateTime) ?? 0,
+      checkedIn: Number(e.data().checkedInCount || 0), counts: Number(e.data().checkedInCount || 0) >= rules.minCheckIns,
+    })),
+    members: membersSnap.docs.map((m, i) => {
+      const p = profiles[i]?.data() || {};
+      const a = attended.get(m.id);
+      return {
+        uid: m.id, name: String(p.fullName || p.username || ''), role: m.data().role === 'Leader' ? 'Leader' : 'Member',
+        officerTitle: m.data().role !== 'Leader' ? null : m.id === president ? 'President' : (m.data().officerTitle || 'Officer'), grade: p.grade || null, branch: p.branch || null,
+        attended: a?.count || 0, lastMs: a?.lastMs || null,
+      };
+    }).sort((x, y) => y.attended - x.attended),
+  };
+}));
+
+// Admin → Clubs: every live club's standing this semester, from the events' check-in counts.
+export const adminClubTracker = fn.https.onCall(reported('adminClubTracker', async (_data, context) => {
+  requireSuperAdmin(context);
+  const rules = await standingRules();
+  const sem = semesterOf(rules);
+  const [clubs, events] = await Promise.all([
+    db.collection('projects').where('approvalStatus', '==', 'Approved').get(),
+    db.collection('events').where('approvalStatus', '==', 'Approved')
+      .where('startDateTime', '>=', Timestamp.fromMillis(sem.startMs)).orderBy('startDateTime', 'asc').get(),
+  ]);
+  const byClub = new Map<string, { held: number; counted: number; checkIns: number; lastMs: number }>();
+  events.docs.forEach((d) => {
+    const e = d.data();
+    if (e.status === 'Cancelled' || (millis(e.startDateTime) ?? 0) >= sem.endMs || (millis(e.endDateTime) ?? Infinity) >= Date.now()) return;
+    const row = byClub.get(e.projectId) || { held: 0, counted: 0, checkIns: 0, lastMs: 0 };
+    const n = Number(e.checkedInCount || 0);
+    row.held++; row.checkIns += n; if (n >= rules.minCheckIns) row.counted++;
+    row.lastMs = Math.max(row.lastMs, millis(e.startDateTime) ?? 0);
+    byClub.set(e.projectId, row);
+  });
+  return {
+    semester: { season: sem.season, year: sem.year, startMs: sem.startMs, endMs: sem.endMs }, rules,
+    clubs: clubs.docs.map((c) => {
+      const row = byClub.get(c.id) || { held: 0, counted: 0, checkIns: 0, lastMs: 0 };
+      return {
+        projectId: c.id, name: String(c.data().name || ''), clubType: c.data().clubType === 'group' ? 'group' : 'official',
+        branch: c.data().branch || null, members: Number(c.data().memberCount || 0), ...row,
+        status: standingStatus(row.counted, rules),
+      };
+    }).sort((a, b) => a.counted - b.counted || a.name.localeCompare(b.name)),
+  };
+}));
+
 // ---- Clubs: join settings, officers, becoming official ----
 const JOIN_POLICIES = ['open', 'approve', 'invite'];
 const JOIN_QUESTIONS_MAX = 2;
@@ -5643,6 +5764,29 @@ export const adminSetConfig = fn.https.onCall(reported('adminSetConfig', async (
   } else if (key === 'moderation') {
     doc = { blocklist: requireStringArray(value.blocklist, 'blocklist', 5000, 100).map((w) => w.toLowerCase()) };
     blocklistCache = null;
+  } else if (key === 'standing') {
+    // Club standing rules live on settings/global (readable by everyone signed in), not /config.
+    const n = (v: unknown, lo: number, hi: number) => {
+      const x = Number(v);
+      if (!Number.isInteger(x) || x < lo || x > hi) throw new functions.https.HttpsError('invalid-argument', 'Invalid standing rules.');
+      return x;
+    };
+    const day = (v: unknown) => {
+      const m = /^(\d\d)-(\d\d)$/.exec(String(v || ''));
+      if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31) throw new functions.https.HttpsError('invalid-argument', 'Invalid semester date.');
+      return m[0];
+    };
+    const rules = {
+      minCheckIns: n(value.minCheckIns, 1, 500), minimum: n(value.minimum, 0, 50), good: n(value.good, 1, 50),
+      fallStart: day(value.fallStart), springStart: day(value.springStart), springEnd: day(value.springEnd),
+    };
+    if (rules.good < rules.minimum) throw new functions.https.HttpsError('invalid-argument', 'Good standing must be at least the minimum.');
+    if (!(rules.springStart < rules.springEnd && rules.springEnd < rules.fallStart)) {
+      throw new functions.https.HttpsError('invalid-argument', 'Spring must start before it ends, and fall must start after spring ends.');
+    }
+    await db.doc('settings/global').set({ clubStanding: rules }, { merge: true });
+    await writeAudit(adminId, 'setConfig', 'config', 'standing');
+    return { success: true };
   } else {
     throw new functions.https.HttpsError('invalid-argument', 'Unknown setting.');
   }

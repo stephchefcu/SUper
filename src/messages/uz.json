@@ -1772,5 +1772,37 @@
     },
     "nextUp": "Navbatdagi",
     "noEvents": "Hozircha tadbirlar yo‘q."
+  },
+  "standing": {
+    "tab": "Holat",
+    "title": "Klub holati",
+    "rule": "SU tadbirni {checkIns} kishi ro‘yxatdan o‘tganda hisobga oladi. Klubga semestrda {minimum} ta hisoblangan tadbir kerak; {good} ta — yaxshi holat.",
+    "summary": "Shu semestr",
+    "season": {
+      "fall": "Kuz {year}",
+      "spring": "Bahor {year}"
+    },
+    "daysLeft": "{n} kun qoldi",
+    "semesterOver": "Semestr tugadi",
+    "countedOf": "{good} tadan {counted} ta tadbir",
+    "toGood": "Yaxshi holat uchun yana {n} ta hisoblangan tadbir kerak.",
+    "reachedGood": "Bu semestr klubingiz yaxshi holatda.",
+    "status": {
+      "good": "Yaxshi holat",
+      "minimum": "Minimumga yetdi",
+      "below": "Minimumdan past"
+    },
+    "eventsTitle": "Shu semestrdagi tadbirlar",
+    "noEvents": "Bu semestr hali tadbir o‘tkazilmagan.",
+    "checkedIn": "{n} kishi keldi · hisoblandi",
+    "didntCount": "{need} tadan {n} kishi keldi · hisoblanmadi",
+    "attendanceTitle": "A’zolar qatnashuvi",
+    "attendanceHint": "Klub tadbirlaridagi qatnashuv (shu semestr {events} ta o‘tkazildi).",
+    "neverCame": "{n} kishi hali birortasiga kelmagan.",
+    "member": "A’zo",
+    "attended": "Qatnashgan",
+    "attendedOf": "{total} tadan {n}",
+    "lastCheckIn": "Oxirgi kelishi",
+    "never": "Hali yo‘q"
   }
 }

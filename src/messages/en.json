@@ -1772,5 +1772,37 @@
     },
     "nextUp": "Next up",
     "noEvents": "No events yet."
+  },
+  "standing": {
+    "tab": "Standing",
+    "title": "Club standing",
+    "rule": "SU counts an event once {checkIns} people check in. Clubs need {minimum} counted events a semester; {good} is good standing.",
+    "summary": "This semester",
+    "season": {
+      "fall": "Fall {year}",
+      "spring": "Spring {year}"
+    },
+    "daysLeft": "{n} days left",
+    "semesterOver": "Semester over",
+    "countedOf": "{counted} of {good} events",
+    "toGood": "{n} more counted events for good standing.",
+    "reachedGood": "You're in good standing this semester.",
+    "status": {
+      "good": "Good standing",
+      "minimum": "Meets the minimum",
+      "below": "Below the minimum"
+    },
+    "eventsTitle": "Events this semester",
+    "noEvents": "No events held yet this semester.",
+    "checkedIn": "{n} checked in · counts",
+    "didntCount": "{n} of {need} checked in · didn't count",
+    "attendanceTitle": "Member attendance",
+    "attendanceHint": "Check-ins at the club's events this semester ({events} held).",
+    "neverCame": "{n} haven't come to any yet.",
+    "member": "Member",
+    "attended": "Attended",
+    "attendedOf": "{n} of {total}",
+    "lastCheckIn": "Last check-in",
+    "never": "Not yet"
   }
 }

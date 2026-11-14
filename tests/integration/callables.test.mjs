@@ -2569,3 +2569,55 @@ describe("clubs: groups and official clubs, joining, officers", () => {
     assert.equal(c.officialRequest.status, "Approved");
   });
 });
+
+// ---------------------------------------------------------------------------------------
+describe("club standing: counted events and member attendance", () => {
+  test("an event counts at the check-in threshold; officers see attendance; admins see every club", async () => {
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    // Rules are validated and stored on settings/global.
+    const bad = await call("adminSetConfig", { key: "standing", value: { minCheckIns: 3, minimum: 3, good: 2, fallStart: "09-01", springStart: "02-01", springEnd: "06-30" } }, { token: adminToken });
+    assert.equal(bad.error?.status, "INVALID_ARGUMENT", "good standing below the minimum is rejected");
+    const badDates = await call("adminSetConfig", { key: "standing", value: { minCheckIns: 3, minimum: 1, good: 2, fallStart: "05-01", springStart: "02-01", springEnd: "06-30" } }, { token: adminToken });
+    assert.equal(badDates.error?.status, "INVALID_ARGUMENT", "fall can't start before spring ends");
+    const ok = await call("adminSetConfig", { key: "standing", value: { minCheckIns: 3, minimum: 1, good: 2, fallStart: "09-01", springStart: "02-01", springEnd: "06-30" } }, { token: adminToken });
+    assert.ok(ok.data, JSON.stringify(ok.error));
+
+    const leader = id("leader"); const leaderToken = await createTestUser(leader);
+    const [a, b, c, outsider] = [id("m"), id("m"), id("m"), id("x")];
+    const outsiderToken = await createTestUser(outsider);
+    const projectId = await makeProject(leader, { memberCount: 4 });
+    for (const m of [a, b, c]) await db.doc(`projects/${projectId}/members/${m}`).set({ userId: m, projectId, role: "Member" });
+    const held = { status: "Completed", startDateTime: Timestamp.fromMillis(Date.now() - 3 * HOUR), endDateTime: Timestamp.fromMillis(Date.now() - HOUR) };
+    const big = await makeEvent(projectId, { ...held, checkedInCount: 3 });
+    const small = await makeEvent(projectId, { ...held, checkedInCount: 1 });
+    await makeEvent(projectId, { checkedInCount: 9 }); // not held yet: ignored
+    for (const m of [a, b, leader]) await db.doc(`events/${big}/attendees/${m}`).set({ userId: m, status: "CheckedIn" });
+    await db.doc(`events/${small}/attendees/${a}`).set({ userId: a, status: "CheckedIn" });
+    await db.doc(`events/${small}/attendees/${c}`).set({ userId: c, status: "Registered" });
+
+    const denied = await call("getClubStanding", { projectId }, { token: outsiderToken });
+    assert.equal(denied.error?.status, "PERMISSION_DENIED");
+
+    const res = await call("getClubStanding", { projectId }, { token: leaderToken });
+    assert.ok(res.data, JSON.stringify(res.error));
+    assert.equal(res.data.events.length, 2);
+    assert.equal(res.data.counted, 1);
+    assert.equal(res.data.status, "minimum");
+    assert.deepEqual(res.data.events.map((e) => e.counts).sort(), [false, true]);
+    const byUid = Object.fromEntries(res.data.members.map((m) => [m.uid, m]));
+    assert.equal(byUid[a].attended, 2);
+    assert.equal(byUid[b].attended, 1);
+    assert.equal(byUid[c].attended, 0, "registered but not checked in doesn't count");
+    assert.equal(byUid[c].lastMs, null);
+    assert.equal(byUid[leader].officerTitle, "President");
+
+    const tracker = await call("adminClubTracker", {}, { token: adminToken });
+    assert.ok(tracker.data, JSON.stringify(tracker.error));
+    const row = tracker.data.clubs.find((x) => x.projectId === projectId);
+    assert.equal(row.held, 2);
+    assert.equal(row.counted, 1);
+    assert.equal(row.checkIns, 4);
+    const notAdmin = await call("adminClubTracker", {}, { token: leaderToken });
+    assert.equal(notAdmin.error?.status, "PERMISSION_DENIED");
+  });
+});
