@@ -323,7 +323,9 @@
     "reportDueTitle": "“{title}” tugadi. Qanday o‘tganini ulashing.",
     "reportDueBody": "Rasmlar va bir necha qator qo‘shing. Hisobot tadbir sahifasida chiqadi, rasmlar esa Hamjamiyatda joylanadi.",
     "writeReport": "Hisobot yozish",
-    "seeAll": "Hammasi"
+    "seeAll": "Hammasi",
+    "atBranch": "{branch} filialida",
+    "atBranchEmpty": "{branch} filialida hozircha tadbir yo‘q."
   },
   "eventsPage": {
     "title": "Tadbirlar",
@@ -357,7 +359,8 @@
     "showEverywhere": "Hamma joydagi tadbirlarni ko‘rsatish",
     "savedTab": "Saqlanganlar",
     "noSaved": "Saqlangan tadbirlar yo‘q",
-    "noSavedHint": "Tadbirni keyinroq ko‘rish uchun undagi “Saqlash”ni bosing."
+    "noSavedHint": "Tadbirni keyinroq ko‘rish uchun undagi “Saqlash”ni bosing.",
+    "myBranch": "Mening filialim: {branch}"
   },
   "eventPage": {
     "missing": "Bu tadbir mavjud emas yoki o‘chirilgan.",
@@ -454,7 +457,8 @@
     "sharePlaceholder": "“{title}” yoqdimi? Taassurotlaringizni ulashing…",
     "skip": "O‘tkazib yuborish",
     "posting": "Joylanmoqda…",
-    "shareInCommunity": "Hamjamiyatda ulashish"
+    "shareInCommunity": "Hamjamiyatda ulashish",
+    "branchName": "{branch} filiali"
   },
   "eventForm": {
     "signIn": "Avval hisobingizga kiring.",
@@ -1207,7 +1211,9 @@
       "photosLimit": "Bitta tadbirga ko‘pi bilan {n} ta rasm qo‘shish mumkin.",
       "photoMissing": "Bu rasm endi mavjud emas.",
       "photoNotYours": "Bu rasmni faqat uni qo‘shgan kishi, tashkilotchilar yoki administrator olib tashlay oladi.",
-      "satMonthInvalid": "Keyingi SAT oyingizni tanlang (keyingi ikki yil ichida)."
+      "satMonthInvalid": "Keyingi SAT oyingizni tanlang (keyingi ikki yil ichida).",
+      "branchInvalid": "SATashkent filiallaridan birini tanlang.",
+      "gradeInvalid": "Sinfingizni tanlang: 9, 10, 11, gap year yoki bitiruvchi."
     },
     "notifications": {
       "waitlistPromoted": "Joy bo‘shadi: siz “{title}” tadbiriga ro‘yxatdan o‘tdingiz!",
@@ -1409,7 +1415,8 @@
       "everyone": "Sizni kuzatadigan hamma ko‘radi, rasmingiz tadbir sahifalarida chiqishi mumkin."
     },
     "sameSat": "Bir xil SAT: {month}",
-    "satOn": "SAT: {month}"
+    "satOn": "SAT: {month}",
+    "any": "Istalgan"
   },
   "eventExtras": {
     "oneFriendGoing": "{name} boradi",
@@ -1549,8 +1556,8 @@
     "readGuide": "SUper qanday ishlashini o‘qing",
     "steps": {
       "about": {
-        "title": "O‘zingiz haqingizda yozing",
-        "hint": "Nima o‘qiysiz va nimani yaxshi bilasiz"
+        "title": "Filial, sinf va o‘qish",
+        "hint": "Filialingizdagi tadbirlar va odamlar birinchi chiqishi uchun"
       },
       "photo": {
         "title": "Rasm qo‘shing",
@@ -1655,5 +1662,31 @@
     },
     "more": "Profilingizni qaytadan sozlamoqchimisiz?",
     "setup": "Tezkor sozlashni boshlash"
+  },
+  "grades": {
+    "9": "9-sinf",
+    "10": "10-sinf",
+    "11": "11-sinf",
+    "gap": "Gap year",
+    "alumni": "Bitiruvchi",
+    "staff": "Xodim",
+    "mentor": "Murabbiy"
+  },
+  "branch": {
+    "label": "Filial",
+    "grade": "Sinf",
+    "pick": "Filialingizni tanlang",
+    "pickGrade": "Sinfingizni tanlang",
+    "none": "Tanlanmagan",
+    "hint": "Filialingizdagi tadbirlar birinchi ko‘rinadi, filialingizdagilar sizni topa oladi.",
+    "gradeHint": "Xodim va Murabbiy maqomini SU administratorlari belgilaydi.",
+    "myBranch": "Mening filialim: {branch}",
+    "atBranch": "Filialingizda",
+    "atBranchEmpty": "Bu hafta {branch} filialida hozircha tadbir yo‘q.",
+    "eventBranch": "Filial (ixtiyoriy)",
+    "eventBranchHint": "Bu filial talabalari uni birinchi ko‘radi.",
+    "people": "{branch} filialidagilar",
+    "adminGrade": "Sinf yoki rol",
+    "adminGradeSaved": "Saqlandi."
   }
 }

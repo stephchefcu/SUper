@@ -28,6 +28,9 @@ import { LINK_LABELS, profileLinkHref } from "@/lib/links";
 import { GOALS, peopleApi, satMonthLabel, type ContactsList, type PeopleFilters, type PersonCard, type Relation } from "@/lib/people";
 import { t } from "@/i18n/translate";
 import { useAuth } from "@/components/auth-provider";
+import { branchGradeLine, gradeLabel } from "@/components/branch-grade";
+import { STUDENT_GRADES } from "@/lib/useSettings";
+import { FilterSelect } from "@/components/filter-select";
 
 const LANGUAGES = ["Uzbek", "Russian", "English", "Karakalpak", "Tajik", "Kazakh", "Turkish", "Korean", "German", "French", "Chinese", "Arabic", "Spanish", "Japanese"];
 type Tab = "find" | "contacts";
@@ -72,6 +75,7 @@ function FindPeople() {
   // Study partners: your own SAT month (Profile → Settings), offered as a one-tap filter.
   const { user } = useAuth();
   const mySatMonth: string = typeof user?.userData?.satMonth === "string" ? user.userData.satMonth : "";
+  const myBranch: string = typeof user?.userData?.branch === "string" ? user.userData.branch : "";
   const [q, setQ] = useState("");
   const [filters, setFilters] = useState<PeopleFilters>({});
   const [showFilters, setShowFilters] = useState(false);
@@ -135,6 +139,12 @@ function FindPeople() {
             </button>
           );
         })}
+        {myBranch && (
+          <button type="button" aria-pressed={filters.branch === myBranch} onClick={() => set({ branch: filters.branch === myBranch ? undefined : myBranch })}
+            className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${filters.branch === myBranch ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+            {t("branch.people", { branch: myBranch })}
+          </button>
+        )}
         {mySatMonth && (
           <button type="button" aria-pressed={filters.satMonth === mySatMonth} onClick={() => set({ satMonth: filters.satMonth ? undefined : mySatMonth })}
             className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${filters.satMonth ? "border-gold bg-gold text-gold-foreground" : "border-border hover:bg-secondary"}`}>
@@ -146,6 +156,10 @@ function FindPeople() {
       {showFilters && (
         <section className="space-y-4 rounded-2xl border border-border p-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <FilterSelect label={t("branch.label")} value={filters.branch || ""} onChange={(v) => set({ branch: v || undefined })}
+              options={[{ value: "", label: t("people.any") }, ...settings.branches.map((b) => ({ value: b, label: b }))]} />
+            <FilterSelect label={t("branch.grade")} value={filters.grade || ""} onChange={(v) => set({ grade: v || undefined })}
+              options={[{ value: "", label: t("people.any") }, ...[...STUDENT_GRADES, "staff", "mentor"].map((g) => ({ value: g, label: gradeLabel(g) }))]} />
             <Field id="people-skill" label={t("profile.skills")}>
               <SearchSelect id="people-skill" value={filters.skill || ""} onChange={(v) => set({ skill: v || undefined })}
                 options={settings.skills} placeholder={t("people.anySkill")} />
@@ -239,6 +253,7 @@ function PersonTile({ person: p, onRequest, onAccepted }: {
           {p.available && <span className="mt-1 inline-block rounded-full bg-success/10 px-2 py-0.5 text-xs font-semibold text-success">{t("profile.open")}</span>}
         </div>
       </div>
+      {branchGradeLine(p) && <p className="text-sm font-semibold text-heading">{branchGradeLine(p)}</p>}
       {(p.intendedMajor || p.place) && (
         <p className="text-sm text-muted-foreground">
           {[p.intendedMajor, p.place ? [p.place.city, countryName(p.place.country)].filter(Boolean).join(", ") : ""].filter(Boolean).join(" · ")}

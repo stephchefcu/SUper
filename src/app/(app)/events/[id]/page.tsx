@@ -482,7 +482,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             <Fact
               icon={event.locationType === "Virtual" ? <Video /> : <MapPin />}
               title={event.locationType === "Virtual" ? t("events.online") : event.location || t("events.locationTba")}
-              detail={event.locationType === "Virtual" ? t("eventPage.linkOnTicket") : eventCityCountry(event) || t("eventPage.inPerson")}
+              detail={event.locationType === "Virtual" ? t("eventPage.linkOnTicket") : [event.branch ? t("eventPage.branchName", { branch: event.branch }) : "", eventCityCountry(event)].filter(Boolean).join(" · ") || t("eventPage.inPerson")}
             />
             <Fact
               icon={<Users />}

@@ -9,6 +9,7 @@ import { ProfileHeader, ProfileDetails, HEADER_BUTTON, HEADER_BUTTON_MAIN } from
 import { SectionTitle } from "@/components/section-title";
 import { DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
 import { Input } from "@/components/ui/input";
+import { BranchGradeFields } from "@/components/branch-grade";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSettings } from "@/lib/useSettings";
@@ -69,6 +70,8 @@ export default function ProfilePage() {
   // What the student is looking for (people finder), and who sees what (updatePrivacy).
   const [goals, setGoals] = useState<string[]>([]);
   const [satMonth, setSatMonth] = useState("");
+  const [branch, setBranch] = useState("");
+  const [grade, setGrade] = useState("");
   const [privacy, setPrivacy] = useState<PrivacySettings>(privacyFrom(undefined));
   const blockedPeople = useBlockedPeople();
   const [unblocking, setUnblocking] = useState<string | null>(null);
@@ -142,6 +145,8 @@ export default function ProfilePage() {
       });
       setGoals(Array.isArray(userData.goals) ? userData.goals : []);
       setSatMonth(typeof userData.satMonth === "string" ? userData.satMonth : "");
+      setBranch(typeof userData.branch === "string" ? userData.branch : "");
+      setGrade(typeof userData.grade === "string" ? userData.grade : "");
       setPrivacy(privacyFrom(userData));
     }
   }, [user, userData]);
@@ -229,6 +234,8 @@ export default function ProfilePage() {
         externalLinks: links,
         goals,
         satMonth,
+        branch,
+        ...(["staff", "mentor"].includes(grade) ? {} : { grade }),
         country,
         city: country ? city : "",
       });
@@ -459,6 +466,11 @@ export default function ProfilePage() {
                 );
               })}
             </div>
+          </section>
+
+          <section className="space-y-3">
+            <SectionTitle title={t("branch.label")} className="mb-0" />
+            <BranchGradeFields branch={branch} grade={grade} onBranch={setBranch} onGrade={setGrade} />
           </section>
 
           <section className="space-y-2">

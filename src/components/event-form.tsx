@@ -4,6 +4,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { FilterSelect } from "@/components/filter-select";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SearchSelect } from "@/components/search-select";
@@ -58,6 +59,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const [capacity, setCapacity] = useState("");
   // Registration options: +1 guests, a deadline, and team sign-up (teams replace seats).
   const [allowGuests, setAllowGuests] = useState(false);
+  const [branch, setBranch] = useState("");
   const [closesStr, setClosesStr] = useState("");
   const [teamsOn, setTeamsOn] = useState(false);
   const [team, setTeam] = useState({ min: "3", max: "6", maxTeams: "12" });
@@ -104,6 +106,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
       setTags(e.tags || []);
       setCountry(e.country || "");
       setCity(e.city || "");
+      setBranch(e.branch || "");
     }).catch(console.error);
   }, [editEventId]);
 
@@ -151,6 +154,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
         location,
         country: locationType === "physical" ? country : "",
         city: locationType === "physical" ? city : "",
+        branch: locationType === "physical" ? branch : "",
         description,
         capacity: capacity && !teamsOn ? parseInt(capacity) : null,
         tags,
@@ -290,6 +294,11 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                   <datalist id="event-cities">
                     {knownCities.map(c => <option key={c} value={c} />)}
                   </datalist>
+                </div>
+                <div className="md:col-span-2">
+                  <FilterSelect label={t("branch.eventBranch")} value={branch} onChange={setBranch} className="sm:w-full"
+                    options={[{ value: "", label: t("branch.none") }, ...settings.branches.map((b) => ({ value: b, label: b }))]} />
+                  <p className="mt-1.5 text-xs text-muted-foreground">{t("branch.eventBranchHint")}</p>
                 </div>
               </div>
             )}

@@ -4305,6 +4305,7 @@ interface EventInput {
   locationType: string; location: string; country: string | null; city: string | null;
   tags: string[]; startMs: number; endMs: number; capacity: number | null;
   allowGuests: boolean; registrationClosesMs: number | null; team: TeamSettings | null;
+  branch: string | null;
 }
 
 // A country (ISO 3166 alpha-2, e.g. "UZ") and city: where an in-person event happens, and where a
@@ -4325,7 +4326,7 @@ function parsePlace(data: Record<string, unknown>) {
 }
 
 // Shared by submitEvent and editEvent. The event must start in the future and end after it starts.
-function parseEventInput(data: Record<string, unknown>): EventInput {
+async function parseEventInput(data: Record<string, unknown>): Promise<EventInput> {
   const locationType = requireString(data?.locationType, 'locationType', 20);
   if (!['Physical', 'Virtual'].includes(locationType)) {
     throw new functions.https.HttpsError('invalid-argument', 'Invalid locationType.');
@@ -4349,6 +4350,8 @@ function parseEventInput(data: Record<string, unknown>): EventInput {
     throw userError('invalid-argument', 'registrationClosesInvalid');
   }
   return {
+    // The branch it happens at (in person only); "My branch" filters and branch pages use it.
+    branch: locationType === 'Physical' ? await parseBranch(data?.branch) : null,
     // Team events count teams, not seats, and have no +1s.
     allowGuests: !team && data?.allowGuests === true,
     registrationClosesMs,
@@ -4394,6 +4397,7 @@ function eventFields(f: EventInput) {
     allowGuests: f.allowGuests,
     registrationClosesAt: f.registrationClosesMs === null ? null : Timestamp.fromMillis(f.registrationClosesMs),
     team: f.team,
+    branch: f.branch,
   };
 }
 
@@ -4403,7 +4407,7 @@ export const submitEvent = fn.https.onCall(reported('submitEvent', async (data, 
   await enforceRateLimit(uid, 'submitEvent');
 
   const projectId = requireDocId(data?.projectId, 'projectId', 128);
-  const input = parseEventInput(data);
+  const input = await parseEventInput(data);
 
   await requireLeader(projectId, uid);
   const project = (await db.collection('projects').doc(projectId).get()).data();
@@ -4452,7 +4456,7 @@ export const editEvent = fn.https.onCall(reported('editEvent', async (data, cont
   if (event.status !== 'Upcoming' || (event.startDateTime?.toMillis?.() ?? 0) <= Date.now()) {
     throw userError('failed-precondition', 'editUpcomingOnly');
   }
-  const input = parseEventInput(data);
+  const input = await parseEventInput(data);
   if (JSON.stringify(input.team) !== JSON.stringify(event.team ?? null)
     && !(await eventRef.collection('teams').limit(1).get()).empty) {
     throw userError('failed-precondition', 'teamSettingsLocked');
@@ -4656,6 +4660,42 @@ function connectionWrites(a: string, b: string, via: 'request' | 'collab' | 'pro
 const isActiveProfile = (p: FirebaseFirestore.DocumentData | undefined) =>
   !!p && !p.isSuspended && !p.isPendingDeletion && !p.isDeleted && !!p.username;
 
+// ---- Branches and grade ----
+// Branch: one of SATashkent's branches (settings/global.branches, edited in Admin → Settings; these
+// six until then). Grade: students pick 9, 10, 11, gap year or alumni themselves; Staff and Mentor
+// are set only by an admin (adminSetGrade), so nobody can claim them.
+const DEFAULT_BRANCHES = ['Drujba', 'Shahriston', 'Chilanzar', 'Andijan', 'Bukhara', 'Fergana'];
+const STUDENT_GRADES = ['9', '10', '11', 'gap', 'alumni'];
+const ADMIN_GRADES = ['staff', 'mentor'];
+let branchCache: { list: string[]; at: number } | null = null;
+
+async function branchList(): Promise<string[]> {
+  if (branchCache && Date.now() - branchCache.at < 5 * MINUTE) return branchCache.list;
+  const list = (await db.doc('settings/global').get()).data()?.branches;
+  branchCache = { list: Array.isArray(list) && list.length ? list : DEFAULT_BRANCHES, at: Date.now() };
+  return branchCache.list;
+}
+
+// '' clears it; otherwise one of the active branches.
+async function parseBranch(value: unknown): Promise<string | null> {
+  const branch = requireString(value, 'branch', 60, false).trim();
+  if (!branch) return null;
+  if (!(await branchList()).includes(branch)) throw userError('invalid-argument', 'branchInvalid');
+  return branch;
+}
+
+export const adminSetGrade = fn.https.onCall(reported('adminSetGrade', async (data, context) => {
+  const adminId = requireSuperAdmin(context);
+  const uid = requireDocId(data?.uid, 'uid');
+  const grade = requireString(data?.grade, 'grade', 10, false);
+  if (grade && ![...STUDENT_GRADES, ...ADMIN_GRADES].includes(grade)) throw new functions.https.HttpsError('invalid-argument', 'Invalid grade.');
+  const ref = db.collection('users').doc(uid);
+  if (!(await ref.get()).exists) throw userError('not-found', 'notFound');
+  await ref.update({ grade: grade || null });
+  await writeAudit(adminId, 'setGrade', 'user', uid, { grade: grade || null });
+  return { grade: grade || null };
+}));
+
 function personCard(id: string, p: FirebaseFirestore.DocumentData) {
   return {
     uid: id,
@@ -4670,6 +4710,8 @@ function personCard(id: string, p: FirebaseFirestore.DocumentData) {
     available: p.isAvailableForProjects !== false,
     place: p.place || null,
     satMonth: typeof p.satMonth === 'string' ? p.satMonth : null,
+    branch: typeof p.branch === 'string' ? p.branch : null,
+    grade: typeof p.grade === 'string' ? p.grade : null,
   };
 }
 
@@ -4959,6 +5001,8 @@ export const findPeople = fn.https.onCall(reported('findPeople', async (data, co
   const goal = requireString(data?.goal, 'goal', 30, false);
   if (goal && !GOALS.includes(goal)) throw new functions.https.HttpsError('invalid-argument', 'Invalid goal.');
   const satMonth = requireString(data?.satMonth, 'satMonth', 7, false);
+  const branch = requireString(data?.branch, 'branch', 60, false);
+  const grade = requireString(data?.grade, 'grade', 10, false);
   const country = requireString(data?.country, 'country', 2, false).toUpperCase();
   const city = requireString(data?.city, 'city', 80, false).toLowerCase();
   const availableOnly = data?.available === true;
@@ -4990,6 +5034,8 @@ export const findPeople = fn.https.onCall(reported('findPeople', async (data, co
     if (skill && !has(p.skills, skill)) return false;
     if (goal && !has(p.goals, goal)) return false;
     if (satMonth && p.satMonth !== satMonth) return false;
+    if (branch && p.branch !== branch) return false;
+    if (grade && p.grade !== grade) return false;
     if (major && p.intendedMajor !== major) return false;
     if (university && p.dreamUniversity !== university) return false;
     if (language && !has(p.languages, language)) return false;
@@ -5032,6 +5078,10 @@ export const updateProfile = fn.https.onCall(reported('updateProfile', async (da
   const goals = data?.goals === undefined ? undefined : requireGoals(data.goals);
   // Optional, so older app versions keep the month they don't know about.
   const satMonth = data?.satMonth === undefined ? undefined : parseSatMonth(data.satMonth);
+  // Branch and grade: optional too. A grade an admin set (Staff, Mentor) can't be changed here.
+  const branch = data?.branch === undefined ? undefined : await parseBranch(data.branch);
+  let grade = data?.grade === undefined ? undefined : requireString(data.grade, 'grade', 10, false) || null;
+  if (grade && !STUDENT_GRADES.includes(grade)) throw userError('invalid-argument', 'gradeInvalid');
 
   const externalLinks: Record<string, string> = {};
   const rawLinks = data?.externalLinks || {};
@@ -5048,7 +5098,9 @@ export const updateProfile = fn.https.onCall(reported('updateProfile', async (da
   // (host, bucket and path), never as text inside it. A stored avatar that no longer passes (an older
   // link to another site) is dropped when the profile is saved, instead of blocking the save.
   // (An unchanged older upload outside uploads/{uid}/, from before uploads were scoped, is kept.)
-  const currentAvatar = String((await db.collection('users').doc(uid).get()).data()?.avatarUrl || '');
+  const currentProfile = (await db.collection('users').doc(uid).get()).data() || {};
+  const currentAvatar = String(currentProfile.avatarUrl || '');
+  if (ADMIN_GRADES.includes(currentProfile.grade)) grade = undefined; // Staff / Mentor stay as the admin set them
   let avatar = avatarUrl;
   const avatarKind = avatarSource(avatar, uid);
   if (avatar !== currentAvatar && (avatarKind === null || avatarKind === 'otherUpload')) {
@@ -5077,6 +5129,8 @@ export const updateProfile = fn.https.onCall(reported('updateProfile', async (da
     fullName, bio, intendedMajor, dreamUniversity, skills, languages, avatarUrl: avatar, isAvailableForProjects,
     ...(goals !== undefined ? { goals } : {}),
     ...(satMonth !== undefined ? { satMonth } : {}),
+    ...(branch !== undefined ? { branch } : {}),
+    ...(grade !== undefined ? { grade } : {}),
     ...publicMirror(privacyOf(account), externalLinks, nextAccount),
   });
   batch.set(accountRef(uid), { externalLinks, ...(place || {}) }, { merge: true });
@@ -5423,7 +5477,7 @@ export const adminHandleFeedback = fn.https.onCall(reported('adminHandleFeedback
 // Taxonomy lists stay in settings/global as the ACTIVE arrays every dropdown reads, plus
 // settings/global.retired.{list}. Retiring hides a value from new input; existing data keeps it.
 // Items are never hard-deleted, so old data never points at a missing value.
-const TAXONOMY_LISTS = ['projectCategories', 'eventTags', 'majors', 'skills', 'universities'];
+const TAXONOMY_LISTS = ['projectCategories', 'eventTags', 'majors', 'skills', 'universities', 'branches'];
 
 export const adminUpdateTaxonomy = fn.https.onCall(reported('adminUpdateTaxonomy', async (data, context) => {
   const adminId = requireSuperAdmin(context);
@@ -5453,6 +5507,7 @@ export const adminUpdateTaxonomy = fn.https.onCall(reported('adminUpdateTaxonomy
     }
     t.set(ref, { [list]: active, retired: { ...(current.retired || {}), [list]: retired } }, { merge: true });
   });
+  if (list === 'branches') branchCache = null;
   await writeAudit(adminId, `${action}Taxonomy`, 'taxonomy', list, { value });
   return { success: true };
 }));

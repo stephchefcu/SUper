@@ -2437,3 +2437,55 @@ describe("perks: activity record, event albums, SAT study partners, bot /events"
     assert.equal(status, 200);
   });
 });
+
+// ---------------------------------------------------------------------------------------
+describe("branches and grade", () => {
+  const profile = (name) => ({ fullName: name, bio: "", skills: [], languages: [] });
+
+  test("students set a branch and a student grade; Staff and Mentor only come from an admin", async () => {
+    const u = id("br");
+    const token = await createTestUser(u, { profile: { isDiscoverable: true } });
+    assert.equal((await call("updateProfile", { ...profile(u), branch: "Nowhere" }, { token })).error?.details?.messageKey, "branchInvalid");
+    assert.equal((await call("updateProfile", { ...profile(u), grade: "staff" }, { token })).error?.details?.messageKey, "gradeInvalid");
+    const ok = await withCleanClassifier(() => call("updateProfile", { ...profile(u), branch: "Drujba", grade: "11" }, { token }));
+    assert.ok(ok.data, JSON.stringify(ok.error));
+    let p = (await db.doc(`users/${u}`).get()).data();
+    assert.equal(p.branch, "Drujba");
+    assert.equal(p.grade, "11");
+
+    assert.equal((await call("adminSetGrade", { uid: u, grade: "staff" }, { token })).error?.status, "PERMISSION_DENIED");
+    const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    assert.ok((await call("adminSetGrade", { uid: u, grade: "staff" }, { token: admin })).data);
+    await withCleanClassifier(() => call("updateProfile", { ...profile(u), grade: "10" }, { token }));
+    p = (await db.doc(`users/${u}`).get()).data();
+    assert.equal(p.grade, "staff", "an admin-set grade stays");
+  });
+
+  test("the people finder filters by branch and grade", async () => {
+    const [a, b, c] = [id("pf"), id("pf"), id("pf")];
+    const ta = await createTestUser(a, { profile: { isDiscoverable: true } });
+    await createTestUser(b, { profile: { isDiscoverable: true, branch: "Andijan", grade: "10" } });
+    await createTestUser(c, { profile: { isDiscoverable: true, branch: "Andijan", grade: "11" } });
+    const res = await call("findPeople", { branch: "Andijan", grade: "10" }, { token: ta });
+    assert.ok(res.data, JSON.stringify(res.error));
+    const ids = res.data.people.map((p) => p.uid);
+    assert.ok(ids.includes(b));
+    assert.equal(ids.includes(c), false);
+    assert.equal(res.data.people.find((p) => p.uid === b).branch, "Andijan");
+  });
+
+  test("events can be tied to a branch (in person only)", async () => {
+    const leader = id("lead");
+    const token = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const form = {
+      projectId, title: "Branch night", category: "Tech", description: "At Drujba.", coverImageUrl: "",
+      locationType: "Physical", location: "Room 3", country: "UZ", city: "Tashkent", tags: [], capacity: 20,
+      startDateTime: Date.now() + 48 * HOUR, endDateTime: Date.now() + 50 * HOUR,
+    };
+    assert.equal((await withCleanClassifier(() => call("submitEvent", { ...form, branch: "Nowhere" }, { token }))).error?.details?.messageKey, "branchInvalid");
+    const res = await withCleanClassifier(() => call("submitEvent", { ...form, branch: "Drujba" }, { token }));
+    assert.ok(res.data?.eventId, JSON.stringify(res.error));
+    assert.equal((await db.doc(`events/${res.data.eventId}`).get()).data().branch, "Drujba");
+  });
+});

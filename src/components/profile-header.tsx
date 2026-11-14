@@ -5,6 +5,7 @@ import { PersonAvatar } from "@/components/person-avatar";
 import { t, tRich } from "@/i18n/translate";
 import { countryName } from "@/lib/countries";
 import { satMonthLabel } from "@/lib/people";
+import { branchGradeLine } from "@/components/branch-grade";
 
 // The top of a profile (yours or someone else's), on a navy block with the pinwheel. The main actions (Edit and Share, or
 // Follow) sit on the right; profile links are a row of small pills under the bio.
@@ -74,6 +75,7 @@ export function ProfileDetails({ profile }: { profile: { [key: string]: any } })
     ? [profile.place.city, countryName(profile.place.country)].filter(Boolean).join(", ")
     : "";
   const rows = ([
+    [t("branch.label"), [branchGradeLine(profile)].filter(Boolean)],
     [t("people.lookingFor"), (Array.isArray(profile.goals) ? profile.goals : []).map((g: string) => t(`people.goals.${g}`))],
     [t("people.livesIn"), place ? [place] : []],
     [t("profile.wantsToStudy"), profile.intendedMajor ? [profile.intendedMajor] : []],

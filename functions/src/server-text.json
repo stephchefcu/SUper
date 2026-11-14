@@ -144,7 +144,9 @@
     "photosLimit": "You can add up to {n} photos to an event.",
     "photoMissing": "This photo is no longer there.",
     "photoNotYours": "Only the person who added this photo, the organizers or an admin can remove it.",
-    "satMonthInvalid": "Pick the month of your next SAT (within the next two years)."
+    "satMonthInvalid": "Pick the month of your next SAT (within the next two years).",
+    "branchInvalid": "Pick one of SATashkent's branches.",
+    "gradeInvalid": "Pick your grade: 9, 10, 11, gap year or alumni."
   },
   "notifications": {
     "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",

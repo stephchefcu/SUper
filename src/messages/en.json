@@ -323,7 +323,9 @@
     "reportDueTitle": "“{title}” has ended. Share how it went.",
     "reportDueBody": "Add photos and a few lines. The report shows on the event page and the photos are posted to Community.",
     "writeReport": "Write the report",
-    "seeAll": "See all"
+    "seeAll": "See all",
+    "atBranch": "At {branch}",
+    "atBranchEmpty": "Nothing coming up at {branch} yet."
   },
   "eventsPage": {
     "title": "Events",
@@ -357,7 +359,8 @@
     "showEverywhere": "Show events everywhere",
     "savedTab": "Saved",
     "noSaved": "No saved events",
-    "noSavedHint": "Tap Save on an event to keep it here for later."
+    "noSavedHint": "Tap Save on an event to keep it here for later.",
+    "myBranch": "My branch: {branch}"
   },
   "eventPage": {
     "missing": "This event doesn't exist or was removed.",
@@ -454,7 +457,8 @@
     "sharePlaceholder": "Had a great time at {title}? Share your thoughts…",
     "skip": "Skip",
     "posting": "Posting…",
-    "shareInCommunity": "Share in Community"
+    "shareInCommunity": "Share in Community",
+    "branchName": "{branch} branch"
   },
   "eventForm": {
     "signIn": "Sign in first.",
@@ -1207,7 +1211,9 @@
       "photosLimit": "You can add up to {n} photos to an event.",
       "photoMissing": "This photo is no longer there.",
       "photoNotYours": "Only the person who added this photo, the organizers or an admin can remove it.",
-      "satMonthInvalid": "Pick the month of your next SAT (within the next two years)."
+      "satMonthInvalid": "Pick the month of your next SAT (within the next two years).",
+      "branchInvalid": "Pick one of SATashkent's branches.",
+      "gradeInvalid": "Pick your grade: 9, 10, 11, gap year or alumni."
     },
     "notifications": {
       "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
@@ -1409,7 +1415,8 @@
       "everyone": "Everyone who follows you sees it, and your photo can appear on event pages."
     },
     "sameSat": "Same SAT: {month}",
-    "satOn": "SAT in {month}"
+    "satOn": "SAT in {month}",
+    "any": "Any"
   },
   "eventExtras": {
     "oneFriendGoing": "{name} is going",
@@ -1549,8 +1556,8 @@
     "readGuide": "Read how SUper works",
     "steps": {
       "about": {
-        "title": "Tell us about you",
-        "hint": "What you study and what you're good at"
+        "title": "Branch, grade and studies",
+        "hint": "So events and people at your branch come first"
       },
       "photo": {
         "title": "Add a photo",
@@ -1655,5 +1662,31 @@
     },
     "more": "Want to set up your profile again?",
     "setup": "Run the quick setup"
+  },
+  "grades": {
+    "9": "Grade 9",
+    "10": "Grade 10",
+    "11": "Grade 11",
+    "gap": "Gap year",
+    "alumni": "Alumni",
+    "staff": "Staff",
+    "mentor": "Mentor"
+  },
+  "branch": {
+    "label": "Branch",
+    "grade": "Grade",
+    "pick": "Pick your branch",
+    "pickGrade": "Pick your grade",
+    "none": "Not set",
+    "hint": "Events at your branch show first, and people at your branch can find you.",
+    "gradeHint": "Staff and Mentor are set by SU admins.",
+    "myBranch": "My branch: {branch}",
+    "atBranch": "At your branch",
+    "atBranchEmpty": "Nothing at {branch} yet this week.",
+    "eventBranch": "Branch (optional)",
+    "eventBranchHint": "Students at this branch see it first.",
+    "people": "People from {branch}",
+    "adminGrade": "Grade or role",
+    "adminGradeSaved": "Saved."
   }
 }

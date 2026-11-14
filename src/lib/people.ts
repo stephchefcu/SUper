@@ -42,6 +42,8 @@ export interface PersonCard {
   available: boolean;
   place: { country: string; city: string | null } | null;
   satMonth: string | null;
+  branch: string | null;
+  grade: string | null;
 }
 
 export type Relation = "contact" | "sent" | "received" | "none";
@@ -65,7 +67,7 @@ export interface ContactsList {
 }
 
 export interface PeopleFilters {
-  q?: string; skill?: string; major?: string; university?: string; language?: string; goal?: string; satMonth?: string;
+  q?: string; skill?: string; major?: string; university?: string; language?: string; goal?: string; satMonth?: string; branch?: string; grade?: string;
   country?: string; city?: string; available?: boolean; page?: number;
 }
 

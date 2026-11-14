@@ -54,6 +54,8 @@ export default function EventsPage() {
   // them: picking first and correcting later made the big ruby card jump to another event.
   const [ticketsKnown, setTicketsKnown] = useState(false);
   const [category, setCategory] = useState("");
+  // "My branch": only events at the student's branch (and online ones stay out).
+  const [branchOnly, setBranchOnly] = useState(false);
   const [tab, setTab] = useState("all");
   const { settings } = useSettings();
   // Location filter: "" everywhere, "online", or a country code (then optionally a city).
@@ -145,7 +147,9 @@ export default function EventsPage() {
     }
   };
 
-  const ofCategory = (list: EventDoc[]) => list.filter(e => !category || String(e.category || "").toLowerCase() === category.toLowerCase());
+  const myBranch: string = typeof user?.userData?.branch === "string" ? user.userData.branch : "";
+  const ofCategory = (list: EventDoc[]) => list.filter(e => (!category || String(e.category || "").toLowerCase() === category.toLowerCase())
+    && (!branchOnly || !myBranch || e.branch === myBranch));
   // Events saved before events had a country can't be found by country, so they're shown under every
   // country (but not once a city is picked); online ones are already in onlineEvents.
   const unplaced = (events || []).filter(e => e.locationType !== "Virtual" && !e.country);
@@ -220,6 +224,12 @@ export default function EventsPage() {
             </Popover>
           )}
         </div>
+        {myBranch && (
+          <button type="button" aria-pressed={branchOnly} onClick={() => setBranchOnly((v) => !v)}
+            className={`self-start rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors ${branchOnly ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+            {t("myBranch", { branch: myBranch })}
+          </button>
+        )}
         <CategoryFilter categories={settings.projectCategories} value={category} onChange={setCategory} />
       </div>
 
