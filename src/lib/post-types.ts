@@ -2,14 +2,14 @@ import { t } from "@/i18n/translate";
 
 // What students read for each post type. The STORED postType values never change (posts, security
 // rules, Cloud Functions, trending and For You all use them), only the names shown:
-//   SUgram  -> "Thread"       Reddit-like threads in a topic, with upvotes and nested replies (/sugram)
+//   SUgram  -> "Thread"       threads from the former SUgram forum (no new ones; old ones still show)
 //   Moment  -> "Post"         text and photos (Community)
 //   Collab  -> "Looking for"  requests for teammates, with applications (Community)
 const POST_TYPES = ["SUgram", "Moment", "Collab"];
 
 export const postTypeName = (postType: string) => (POST_TYPES.includes(postType) ? t(`postTypes.${postType}`) : postType);
 
-// Community holds posts and "Looking for"; threads live in SUgram.
+// Community holds posts and "Looking for".
 export const COMMUNITY_TYPES = ["Moment", "Collab"];
 
 // Community sections, as they appear in the address (/community?section=...) and the menu; the
@@ -21,6 +21,5 @@ export const COMMUNITY_SECTIONS = [
   { slug: "looking-for", tab: "Collab" },
 ] as const;
 
-// Where a post opens: threads have their own page in SUgram, the rest open in Community.
-export const postHref = (post: { id: string; postType?: string }) =>
-  post.postType === "SUgram" ? `/sugram/thread/${post.id}` : `/community?post=${post.id}`;
+// Where a post opens: every post (old SUgram threads too) opens in Community.
+export const postHref = (post: { id: string }) => `/community?post=${post.id}`;

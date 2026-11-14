@@ -12,7 +12,7 @@ need the project owner (billing, accounts, secrets); the rest can be done by who
 3. **Storage:** create the default bucket in the same area (e.g. `europe-west3`).
 4. **Authentication:** turn on Email/Password and Google.
 5. **Web app:** Project settings > Your apps > Add app > Web (no Firebase Hosting needed).
-6. **Vertex AI:** enable the Vertex AI API (MindSpark uses Gemini through it).
+6. **Vertex AI:** enable the Vertex AI API (content and image screening use Gemini through it).
 
 ## 2. Domain and sign-in (you)
 

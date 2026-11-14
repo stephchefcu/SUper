@@ -61,7 +61,7 @@ for (const p of people) {
     uid: p.uid, fullName: p.fullName, username: p.username, profileUrl: `super.satashkent.uz/@${p.username}`,
     avatarUrl: "", bio: "", intendedMajor: "", dreamUniversity: "", languages: [], skills: [], externalLinks: {},
     isAvailableForProjects: true, profileCompletion: 0, followingCount: 0, followersCount: 0,
-    isSuspended: false, isPendingDeletion: false, isDeleted: false, gameScores: {}, createdAt: ts(now - 30 * 24 * HOUR),
+    isSuspended: false, isPendingDeletion: false, isDeleted: false, createdAt: ts(now - 30 * 24 * HOUR),
     ...(p.profile || {}),
     profileCompletion: completion(p.profile || {}),
   });
@@ -140,31 +140,19 @@ for (const e of events) {
   });
 }
 
-// SUgram topics (threads below sit in them)
-const topic = (id, name, description, color) => db.doc(`topics/${id}`).set({
-  name, nameKey: name.toLowerCase(), description, color, approvalStatus: "Approved", archived: false, createdBy: "admin",
-  threadCount: 0, lastThreadAt: null, createdAt: ts(now - 7 * 24 * HOUR),
-});
-await topic("general", "General", "Anything that doesn't fit another topic.", "#44474F");
-await topic("exams", "SAT & exams", "SAT, IELTS, TOEFL, AP: prep, scores and tips.", "#34489E"); // onThreadWrite counts the thread
-await db.doc("topics/robotics-club-talk").set({
-  name: "Robotics club talk", nameKey: "robotics club talk", description: "A topic a student asked for (waiting in Approvals).", color: "#1B6468",
-  approvalStatus: "Pending", archived: false, createdBy: "bob", threadCount: 0, lastThreadAt: null, createdAt: ts(now - HOUR),
-});
-
 // Posts
 const post = (id, fields) => db.doc(`posts/${id}`).set({
-  authorType: "User", authorLeaderOf: null, linkedProjectId: null, linkedReportId: null, title: "", tags: [], media: [],
+  authorType: "User", authorLeaderOf: null, linkedProjectId: null, title: "", tags: [], media: [],
   upvotes: 0, downvotes: 0, flagCount: 0, commentCount: 0, trendingScore: 0, isDeleted: false, isQuarantined: false,
   quarantineReason: null, moderationScores: null, collabStatus: null, applicantCount: null, expiresAt: null, ...fields,
   score: (fields.upvotes || 0) - (fields.downvotes || 0),
 });
-await post("welcome", { postType: "SUgram", topicId: "exams", topicName: "SAT & exams", authorId: "alice", authorName: "Alice Karimova", authorLeaderOf: "Robotics Club",
-  title: "IELTS this spring?", content: "Who else is preparing for the IELTS this spring? Tips welcome! @bob.t", tags: ["IELTS"], upvotes: 4, trendingScore: 1.2, createdAt: ts(now - 3 * HOUR) });
+await post("welcome", { postType: "Moment", authorId: "alice", authorName: "Alice Karimova", authorLeaderOf: "Robotics Club",
+  content: "Who else is preparing for the IELTS this spring? Tips welcome! @bob.t", tags: ["IELTS"], upvotes: 4, trendingScore: 1.2, createdAt: ts(now - 3 * HOUR) });
 await post("collab-designer", { postType: "Collab", authorId: "alice", authorName: "Alice Karimova", title: "Looking for a UI designer",
   content: "Our robot needs a control app. Need someone who knows Figma.", tags: ["UI/UX", "Figma"], collabStatus: "Open", applicantCount: 0,
   expiresAt: ts(now + 40 * HOUR), trendingScore: 0.8, createdAt: ts(now - 5 * HOUR) });
 await post("moment-1", { postType: "Moment", authorId: "bob", authorName: "Bob Tursunov", content: "First debate of the year!", upvotes: 2, trendingScore: 0.4, createdAt: ts(now - 8 * HOUR) });
 
-console.log(`Seeded ${people.length} accounts, ${projects.length} projects, ${events.length} events, 3 SUgram topics and 3 posts into ${PROJECT_ID}.`);
+console.log(`Seeded ${people.length} accounts, ${projects.length} projects, ${events.length} events and 3 posts into ${PROJECT_ID}.`);
 console.log("Sign in with alice@super.test, bob@super.test, carol@super.test or admin@super.test (password: see scripts/emulator-seed.mjs).");

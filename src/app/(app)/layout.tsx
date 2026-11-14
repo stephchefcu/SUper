@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Home, CalendarDays, Folder, Users, Gamepad2, Sparkles, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronDown, FileText, MessagesSquare, UserSearch, Sun, Moon, Monitor } from "lucide-react";
+import { Home, CalendarDays, Folder, Users, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronDown, FileText, UserSearch, Sun, Moon, Monitor } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { FeedbackModal } from "@/components/feedback-modal";
@@ -173,26 +173,23 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const role = user.role || "Student";
   const isActive = (href: string) => pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
-  // The top bar's tabs (laptop). Phones get Home, Events, Community, SUgram and Projects in the bottom
-  // bar, the rest under More.
+  // The top bar's tabs (laptop). Phones get Home, Events, Community, People and Projects in the
+  // bottom bar, the rest under More.
   const MAIN = [
     { href: "/dashboard", icon: Home, label: t("nav.home") },
     { href: "/people", icon: UserSearch, label: t("nav.people") },
     { href: "/events", icon: CalendarDays, label: t("nav.events") },
     { href: "/projects", icon: Folder, label: t("nav.projects") },
     { href: "/community", icon: Users, label: t("nav.community") },
-    { href: "/sugram", icon: MessagesSquare, label: t("nav.sugram") },
   ];
-  const ACCOUNT_PATHS = ["/profile", "/minigames", "/mindspark", "/admin"];
+  const ACCOUNT_PATHS = ["/profile", "/admin"];
   const accountActive = ACCOUNT_PATHS.some((p) => pathname.startsWith(p));
 
-  // You: profile, games, MindSpark, admin, appearance, language, feedback, legal and log out, in the
+  // You: profile, admin, appearance, language, feedback, legal and log out, in the
   // account menu (laptop) and the More sheet (phones).
   const accountMenu = (close: () => void) => (
     <>
       <AccountMenuItem href="/profile" icon={<User />} onClick={close}>{t("nav.myProfile")}</AccountMenuItem>
-      <AccountMenuItem href="/minigames" icon={<Gamepad2 />} onClick={close}>{t("nav.games")}</AccountMenuItem>
-      <AccountMenuItem href="/mindspark" icon={<Sparkles />} onClick={close}>{t("nav.mindspark")}</AccountMenuItem>
       {role === "SuperAdmin" && <AccountMenuItem href="/admin" icon={<ShieldAlert />} onClick={close}>{t("nav.adminPortal")}</AccountMenuItem>}
       <div className="my-1 h-px bg-border" />
       <AppearancePicker />
@@ -280,7 +277,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <X className="h-5 w-5 text-muted-foreground" />
               </Button>
             </div>
-            <AccountMenuItem href="/people" icon={<UserSearch />} onClick={() => setMobileMenuOpen(false)}>{t("nav.people")}</AccountMenuItem>
             {accountMenu(() => setMobileMenuOpen(false))}
           </div>
         </div>
@@ -291,10 +287,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <MobileNavItem href="/dashboard" icon={<Home size={24} />} label={t("nav.home")} active={isActive("/dashboard")} />
         <MobileNavItem href="/events" icon={<CalendarDays size={24} />} label={t("nav.events")} active={isActive("/events")} />
         <MobileNavItem href="/community" icon={<Users size={24} />} label={t("nav.community")} active={isActive("/community")} />
-        <MobileNavItem href="/sugram" icon={<MessagesSquare size={24} />} label={t("nav.sugram")} active={isActive("/sugram")} />
+        <MobileNavItem href="/people" icon={<UserSearch size={24} />} label={t("nav.people")} active={isActive("/people")} />
         <MobileNavItem href="/projects" icon={<Folder size={24} />} label={t("nav.projects")} active={isActive("/projects")} />
         <button type="button" onClick={() => setMobileMenuOpen(true)}
-          className={`flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] leading-none btn-spring ${[...ACCOUNT_PATHS, "/people"].some((p) => pathname.startsWith(p)) ? "font-bold text-heading" : "font-semibold text-muted-foreground"}`}>
+          className={`flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] leading-none btn-spring ${ACCOUNT_PATHS.some((p) => pathname.startsWith(p)) ? "font-bold text-heading" : "font-semibold text-muted-foreground"}`}>
           <Menu size={24} />
           {t("nav.more")}
         </button>
