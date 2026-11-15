@@ -24,7 +24,7 @@ import { errorText } from "@/lib/errors";
 import { countryName, countryOptions } from "@/lib/countries";
 import { gradeLabel } from "@/components/branch-grade";
 import {
-  ChipGroup, ClashWarning, EventPreview, FaqEditor, ListEditor, ShareKit, StepBar, WIZARD_STEPS, useClashes, whenLine,
+  ChipGroup, ClashWarning, EventPreview, FaqEditor, ListEditor, MoreOptions, ShareKit, StepBar, WIZARD_STEPS, useClashes, whenLine,
   type RegistrationChoice,
 } from "@/components/event-form-parts";
 import { t } from "@/i18n/translate";
@@ -332,6 +332,11 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                 </div>
               </div>
               <div>
+                <label className={field}>{t("eventForm.cover")}</label>
+                <ImageUpload value={coverImageUrl} onChange={setCoverImageUrl} aspectRatio="16:9" maxSizeMB={5} />
+              </div>
+              <MoreOptions summary={t("wizard.coHosts")} used={coHostIds.length > 0}>
+              <div>
                 <label htmlFor="event-cohost" className={field}>{t("wizard.coHosts")}</label>
                 {coHostIds.length > 0 && (
                   <div className="mb-2 flex flex-wrap gap-2">
@@ -349,10 +354,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                 )}
                 <p className="mt-1.5 text-xs text-muted-foreground">{t("wizard.coHostsHint")}</p>
               </div>
-              <div>
-                <label className={field}>{t("eventForm.cover")}</label>
-                <ImageUpload value={coverImageUrl} onChange={setCoverImageUrl} aspectRatio="16:9" maxSizeMB={5} />
-              </div>
+              </MoreOptions>
             </section>
           )}
 
@@ -438,6 +440,22 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                 <RichTextEditor value={description} onChange={setDescription} placeholder={t("eventForm.descriptionPlaceholder")} />
               </div>
               <div>
+                <p className={field}>{t("eventForm.tags")}</p>
+                <div className="flex flex-wrap gap-2">
+                  {[...settings.eventTags, ...tags.filter(x => !settings.eventTags.includes(x))].map(tag => {
+                    const on = tags.includes(tag);
+                    return (
+                      <button key={tag} type="button" aria-pressed={on}
+                        onClick={() => setTags(prev => on ? prev.filter(x => x !== tag) : prev.length < 10 ? [...prev, tag] : prev)}
+                        className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"}`}>
+                        {tag}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <MoreOptions summary={t("wizard.moreDetails")} used={perks.some(Boolean) || faq.length > 0 || languages.length > 0 || audience.length > 0}>
+              <div>
                 <p className={field}>{t("wizard.perks")}</p>
                 <p className="mb-2 text-xs text-muted-foreground">{t("wizard.perksHint")}</p>
                 <ListEditor items={perks} onChange={setPerks} max={5} maxLength={80} placeholder={t("wizard.perkPlaceholder")} addLabel={t("wizard.addPerk")} label={t("wizard.perks")} />
@@ -456,25 +474,11 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                 </div>
               </div>
               <div>
-                <p className={field}>{t("eventForm.tags")}</p>
-                <div className="flex flex-wrap gap-2">
-                  {[...settings.eventTags, ...tags.filter(x => !settings.eventTags.includes(x))].map(tag => {
-                    const on = tags.includes(tag);
-                    return (
-                      <button key={tag} type="button" aria-pressed={on}
-                        onClick={() => setTags(prev => on ? prev.filter(x => x !== tag) : prev.length < 10 ? [...prev, tag] : prev)}
-                        className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"}`}>
-                        {tag}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <div>
                 <p className={field}>{t("wizard.faq")}</p>
                 <p className="mb-2 text-xs text-muted-foreground">{t("wizard.faqHint")}</p>
                 <FaqEditor items={faq} onChange={setFaq} />
               </div>
+              </MoreOptions>
             </section>
           )}
 
@@ -523,6 +527,10 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                 </div>
               )}
 
+
+              {isDropIn && <p className="text-sm text-muted-foreground">{t("wizard.dropInDoor")}</p>}
+              <MoreOptions summary={isDropIn ? t("wizard.moreRegistrationDropIn") : t("wizard.moreRegistration")}
+                used={questions.some(Boolean) || priceOn || membersOnly || doorOn || allowGuests}>
               {!isDropIn && (
                 <div>
                   <p className={field}>{t("wizard.questions")}</p>
@@ -530,7 +538,6 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                   <ListEditor items={questions} onChange={setQuestions} max={3} maxLength={150} placeholder={t("wizard.questionPlaceholder")} addLabel={t("wizard.addQuestion")} label={t("wizard.questions")} />
                 </div>
               )}
-
               <div className="divide-y divide-border rounded-2xl border border-border px-4">
                 {!isTeam && !isDropIn && (
                   <ToggleRow title={t("eventForm.allowGuests")} hint={t("eventForm.allowGuestsHint")} checked={allowGuests} onChange={setAllowGuests} />
@@ -559,8 +566,8 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                     {doorOn && <ToggleRow bare title={t("wizard.doorFans")} hint={t("wizard.doorFansHint")} checked={doorFans} onChange={setDoorFans} />}
                   </div>
                 )}
-                {isDropIn && <p className="py-3 text-sm text-muted-foreground">{t("wizard.dropInDoor")}</p>}
               </div>
+              </MoreOptions>
             </section>
           )}
 

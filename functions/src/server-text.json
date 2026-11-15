@@ -168,7 +168,8 @@
     "receiptRequired": "Add a photo of the receipt.",
     "budgetLineGone": "This budget line no longer exists.",
     "budgetLineDecided": "SU Finance has already decided on this line.",
-    "budgetReasonRequired": "Say why it's declined."
+    "budgetReasonRequired": "Say why it's declined.",
+    "budgetsOff": "Club budgets aren't open yet. SU will announce when they are."
   },
   "notifications": {
     "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",

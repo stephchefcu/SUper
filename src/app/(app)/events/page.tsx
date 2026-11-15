@@ -56,6 +56,8 @@ export default function EventsPage() {
   const [category, setCategory] = useState("");
   // "My branch": only events at the student's branch (and online ones stay out).
   const [branchOnly, setBranchOnly] = useState(false);
+  // Quick filters, as in the design: this week, this weekend, free, drop-in.
+  const [quick, setQuick] = useState<"" | "week" | "weekend" | "free" | "dropin">("");
   const [tab, setTab] = useState("all");
   const { settings } = useSettings();
   // Location filter: "" everywhere, "online", or a country code (then optionally a city).
@@ -148,8 +150,17 @@ export default function EventsPage() {
   };
 
   const myBranch: string = typeof user?.userData?.branch === "string" ? user.userData.branch : "";
+  const quickMatch = (e: EventDoc) => {
+    const s = eventStart(e);
+    const ms = s?.getTime() ?? 0;
+    if (quick === "week") return ms < Date.now() + 7 * DAY;
+    if (quick === "weekend") return ms < Date.now() + 7 * DAY && !!s && (s.getDay() === 6 || s.getDay() === 0);
+    if (quick === "free") return !e.price?.amount;
+    if (quick === "dropin") return e.registrationType === "dropin";
+    return true;
+  };
   const ofCategory = (list: EventDoc[]) => list.filter(e => (!category || String(e.category || "").toLowerCase() === category.toLowerCase())
-    && (!branchOnly || !myBranch || e.branch === myBranch));
+    && (!branchOnly || !myBranch || e.branch === myBranch) && quickMatch(e));
   // Events saved before events had a country can't be found by country, so they're shown under every
   // country (but not once a city is picked); online ones are already in onlineEvents.
   const unplaced = (events || []).filter(e => e.locationType !== "Virtual" && !e.country);
@@ -224,12 +235,20 @@ export default function EventsPage() {
             </Popover>
           )}
         </div>
-        {myBranch && (
-          <button type="button" aria-pressed={branchOnly} onClick={() => setBranchOnly((v) => !v)}
-            className={`self-start rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors ${branchOnly ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
-            {t("myBranch", { branch: myBranch })}
-          </button>
-        )}
+        <div className="flex flex-wrap gap-2" role="group" aria-label={t("quickFilters")}>
+          {myBranch && (
+            <button type="button" aria-pressed={branchOnly} onClick={() => setBranchOnly((v) => !v)}
+              className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors ${branchOnly ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+              {t("myBranch", { branch: myBranch })}
+            </button>
+          )}
+          {(["week", "weekend", "free", "dropin"] as const).map((q) => (
+            <button key={q} type="button" aria-pressed={quick === q} onClick={() => setQuick((v) => (v === q ? "" : q))}
+              className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors ${quick === q ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+              {t(`quick.${q}`)}
+            </button>
+          ))}
+        </div>
         <CategoryFilter categories={settings.projectCategories} value={category} onChange={setCategory} />
       </div>
 

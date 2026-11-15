@@ -116,7 +116,8 @@
     "waitlistPosition": "Waitlist #{n}",
     "waitlisted": "Waitlisted",
     "checkedIn": "Checked in",
-    "ticketReady": "Ticket ready"
+    "ticketReady": "Ticket ready",
+    "dropIn": "drop-in"
   },
   "notifications": {
     "title": "Notifications",
@@ -362,7 +363,14 @@
     "savedTab": "Saved",
     "noSaved": "No saved events",
     "noSavedHint": "Tap Save on an event to keep it here for later.",
-    "myBranch": "My branch: {branch}"
+    "myBranch": "My branch: {branch}",
+    "quickFilters": "Quick filters",
+    "quick": {
+      "week": "This week",
+      "weekend": "This weekend",
+      "free": "Free",
+      "dropin": "Drop-in"
+    }
   },
   "eventPage": {
     "missing": "This event doesn't exist or was removed.",
@@ -1258,7 +1266,8 @@
       "receiptRequired": "Add a photo of the receipt.",
       "budgetLineGone": "This budget line no longer exists.",
       "budgetLineDecided": "SU Finance has already decided on this line.",
-      "budgetReasonRequired": "Say why it's declined."
+      "budgetReasonRequired": "Say why it's declined.",
+      "budgetsOff": "Club budgets aren't open yet. SU will announce when they are."
     },
     "notifications": {
       "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
@@ -1815,7 +1824,8 @@
       "members": "Members"
     },
     "nextUp": "Next up",
-    "noEvents": "No events yet."
+    "noEvents": "No events yet.",
+    "yours": "Your clubs"
   },
   "standing": {
     "tab": "Standing",
@@ -1968,7 +1978,11 @@
     "telegramPost": "Telegram post",
     "copyPost": "Copy post",
     "shareTelegram": "Share in Telegram",
-    "captionRegister": "Register:"
+    "captionRegister": "Register:",
+    "moreOptions": "More options",
+    "moreDetails": "What people get, language, who it's for, FAQ",
+    "moreRegistration": "Questions, +1, fee, members only, door QR",
+    "moreRegistrationDropIn": "Fee"
   },
   "door": {
     "scanToCheckIn": "Scan with your phone camera to check in",
@@ -2126,7 +2140,8 @@
     "open": "Open",
     "review": "Review",
     "markRead": "Mark read",
-    "more": "Show older"
+    "more": "Show older",
+    "markUnread": "Mark unread"
   },
   "settingsPage": {
     "title": "Settings",
@@ -2145,7 +2160,7 @@
     "inSuper": "In SUper",
     "offMeansOff": "Turned off in SUper means it's not sent anywhere. Telegram needs a linked account.",
     "quietHours": "Quiet hours",
-    "quietHoursHint": "No Telegram messages at night. You'll still see everything in SUper.",
+    "quietHoursHint": "No Telegram messages at night: they arrive when quiet hours end. SUper itself shows everything right away.",
     "from": "From",
     "to": "to",
     "digest": "Weekly digest",
@@ -2160,5 +2175,27 @@
       "accountHint": "Your profile details, terms you accepted, deleting your account."
     },
     "chooseNotifications": "Choose which notifications you get in Settings"
+  },
+  "home": {
+    "myProfile": "My profile",
+    "myTickets": "My tickets",
+    "clubs": "Clubs",
+    "clubsCount": "Clubs",
+    "ticketsCount": "Upcoming",
+    "shortcuts": "Shortcuts",
+    "fromCommunity": "New in Community",
+    "openCommunity": "Open Community",
+    "photoPost": "Shared photos",
+    "peopleYouMayKnow": "People you may know",
+    "findPeople": "Find people"
+  },
+  "createMenu": {
+    "create": "Create",
+    "event": "Event",
+    "eventHint": "For a club you're an officer of",
+    "club": "Club",
+    "clubHint": "A student group, or ask to be an official club",
+    "post": "Post",
+    "postHint": "Share something in Community"
   }
 }

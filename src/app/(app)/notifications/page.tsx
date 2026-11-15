@@ -53,8 +53,7 @@ export default function NotificationsPage() {
     tab === "all" ? true : tab === "unread" ? !n.isRead : noteGroup(String(n.type || "")) === tab), [notes, tab]);
   const unread = (notes || []).filter((n) => !n.isRead).length;
 
-  // Notifications can be marked read, not unread again (Firestore rules).
-  const setRead = (n: Note) => updateDoc(doc(db, "notifications", n.id), { isRead: true }).catch(() => {});
+  const setRead = (n: Note, isRead = true) => updateDoc(doc(db, "notifications", n.id), { isRead }).catch(() => {});
   const open = async (n: Note) => {
     if (!n.isRead) await setRead(n);
     if (n.linkUrl) router.push(n.linkUrl);
@@ -127,9 +126,9 @@ export default function NotificationsPage() {
                     {n.linkUrl && n.type !== "ContactRequest" && (
                       <Button size="sm" variant="outline" onClick={() => open(n)}>{t(n.type === "JoinRequest" || n.type === "RoleApplication" ? "notificationsPage.review" : "notificationsPage.open")}</Button>
                     )}
-                    {!n.isRead && (
-                      <Button size="sm" variant="ghost" onClick={() => setRead(n)} className="text-muted-foreground">{t("notificationsPage.markRead")}</Button>
-                    )}
+                    <Button size="sm" variant="ghost" onClick={() => setRead(n, !n.isRead)} className="text-muted-foreground">
+                      {n.isRead ? t("notificationsPage.markUnread") : t("notificationsPage.markRead")}
+                    </Button>
                   </div>
                 </div>
               </li>

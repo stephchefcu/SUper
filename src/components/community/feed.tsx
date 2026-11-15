@@ -58,6 +58,10 @@ export function CommunityFeed() {
   // The composer, opened from the share bar (with a type picked) or the phone button.
   const defaultType = activeTab === "Collab" ? "Collab" : "Moment";
   const [composer, setComposer] = useState<{ open: boolean; type: string }>({ open: false, type: defaultType });
+  // /community?compose=1 (the top bar's Create → Post) opens the composer straight away.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("compose") === "1") setComposer((c) => ({ ...c, open: true }));
+  }, []);
 
   const observerTarget = useRef<HTMLDivElement>(null);
   const forYouPool = useRef<PostData[] | null>(null);

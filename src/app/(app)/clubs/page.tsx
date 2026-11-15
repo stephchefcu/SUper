@@ -117,7 +117,24 @@ export default function ProjectsPage() {
           <CategoryFilter categories={settings.projectCategories} value={category} onChange={setCategory} />
         </div>
 
-        <TabsContent value="discover">
+        <TabsContent value="discover" className="space-y-8">
+          {/* Your clubs first, as in the design (when not searching) */}
+          {myProjects.length > 0 && !search && !category && kind === "all" && (
+            <section aria-labelledby="your-clubs">
+              <h2 id="your-clubs" className="mb-3 font-brand text-[22px] leading-tight font-semibold text-heading">{t("clubs.yours")}</h2>
+              <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 no-scrollbar sm:mx-0 sm:px-0">
+                {myProjects.map((p) => (
+                  <Link key={p.id} href={`/clubs/${p.id}`} className="flex w-56 shrink-0 snap-start items-center gap-3 rounded-2xl border border-border bg-card p-3 transition-colors hover:bg-muted">
+                    <ProjectLogo project={p} size={44} />
+                    <span className="min-w-0 leading-tight">
+                      <span className="block truncate font-semibold">{p.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{t("projects.members", { count: p.memberCount || 1 })}</span>
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
           {filteredProjects.length === 0 ? (
             <EmptyState
               title={search || category ? t("projects.noMatch") : t("projects.none")}

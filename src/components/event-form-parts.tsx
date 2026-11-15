@@ -2,11 +2,11 @@
 
 // Pieces of the create-event wizard: the step bar, small list editors (perks, questions, FAQ), the
 // live preview card, the "something else is on then" check and the share kit shown after publishing.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { collection, getDocs, limit, query, Timestamp, where } from "firebase/firestore";
 import { QRCodeCanvas } from "qrcode.react";
-import { AlertTriangle, Check, Copy, Download, Plus, Send, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Copy, Download, Plus, Send, Trash2 } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -248,6 +248,25 @@ export function ShareKit({ eventId, title, startMs, endMs, place, price }: {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Options most events don't need, folded away so a first event takes a minute (open when already used). */
+export function MoreOptions({ summary, used, children }: { summary: string; used: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(used);
+  useEffect(() => { if (used) setOpen(true); }, [used]);
+  return (
+    <div className="rounded-2xl border border-border">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left">
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold">{t("wizard.moreOptions")}</span>
+          <span className="block truncate text-xs text-muted-foreground">{summary}</span>
+        </span>
+        <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && <div className="space-y-6 border-t border-border p-4">{children}</div>}
     </div>
   );
 }

@@ -1827,6 +1827,54 @@ function inQuietHours(q: { enabled?: boolean; from?: string; to?: string } | und
   return from === to ? false : from < to ? now >= from && now < to : now >= from || now < to;
 }
 
+/** When the current quiet hours end (the next `to` time, Tashkent). */
+function quietHoursEnd(q: { to?: string } | undefined, ms = Date.now()) {
+  const to = /^\d\d:\d\d$/.test(q?.to || '') ? q!.to! : '08:00';
+  const local = new Date(ms + 5 * HOUR);
+  let end = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), +to.slice(0, 2), +to.slice(3)) - 5 * HOUR;
+  if (end <= ms) end += DAY;
+  return end;
+}
+
+// Every 15 minutes: Telegram messages held during someone's quiet hours. Ones already read in SUper
+// are dropped; more than three for one person become a single "you have N new notifications".
+export const sendQueuedTelegram = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }).pubsub.schedule('every 15 minutes')
+  .onRun(reported('sendQueuedTelegram', async () => {
+    const due = await db.collection('telegramQueue').where('sendAfter', '<=', Timestamp.now()).limit(500).get();
+    const byUser = new Map<string, FirebaseFirestore.QueryDocumentSnapshot[]>();
+    due.docs.forEach((d) => byUser.set(d.data().uid, [...(byUser.get(d.data().uid) || []), d]));
+    for (const [uid, items] of byUser) {
+      try {
+        const account = (await accountRef(uid).get()).data();
+        const chatId = account?.telegram?.chatId as number | undefined;
+        const notes = (await db.getAll(...items.map((i) => db.collection('notifications').doc(String(i.data().notifId)))))
+          .filter((n) => n.exists && n.data()?.isRead !== true);
+        if (chatId && !account?.deletionScheduledFor && notes.length && !inQuietHours(account?.quietHours)) {
+          const language = botLanguage(account?.language);
+          const res = notes.length > 3
+            ? await sendBotMessage(chatId, botText(language, 'heldSummary').replace('{n}', String(notes.length)), { text: botText(language, 'open'), url: `${SITE_URL}/notifications` })
+            : null;
+          if (!res) {
+            for (const n of notes) {
+              const d = n.data()!;
+              await sendBotMessage(chatId, notificationTextIn(language, d),
+                { text: botText(language, 'open'), url: `${SITE_URL}${typeof d.linkUrl === 'string' && d.linkUrl.startsWith('/') ? d.linkUrl : ''}` });
+            }
+          }
+        } else if (chatId && inQuietHours(account?.quietHours)) {
+          // Quiet hours changed since: wait for the new end.
+          const later = Timestamp.fromMillis(quietHoursEnd(account?.quietHours));
+          await Promise.all(items.map((i) => i.ref.update({ sendAfter: later })));
+          continue;
+        }
+        await Promise.all(items.map((i) => i.ref.delete()));
+      } catch (e) {
+        console.warn('Queued Telegram not sent', uid, e);
+      }
+    }
+    return null;
+  }));
+
 const NOTIFICATION_PREFS: NotificationPref[] = ['eventReminders', 'applicationUpdates', 'collabRequests', 'mentions', 'comments', 'contacts'];
 
 // Settings → Notifications: per kind in SUper and in Telegram, quiet hours and the weekly digest.
@@ -1919,7 +1967,11 @@ export const onNotificationCreated = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }
     // Settings: this kind turned off for Telegram, or quiet hours (it still shows in SUper).
     const pref = notificationPrefOf(String(n.type || ''));
     if (pref && account?.telegramPrefs?.[pref] === false) return null;
-    if (inQuietHours(account?.quietHours)) return null;
+    // Quiet hours: held, then sent when they end (sendQueuedTelegram), unless read in SUper by then.
+    if (inQuietHours(account?.quietHours)) {
+      await db.collection('telegramQueue').add({ uid: n.receiverId, notifId: snap.id, sendAfter: Timestamp.fromMillis(quietHoursEnd(account?.quietHours)) });
+      return null;
+    }
     const language = botLanguage(account?.language);
     const res = await sendBotMessage(chatId, notificationTextIn(language, n),
       { text: botText(language, 'open'), url: `${SITE_URL}${typeof n.linkUrl === 'string' && n.linkUrl.startsWith('/') ? n.linkUrl : ''}` });
@@ -3354,6 +3406,45 @@ export const submitFeedback = fn.https.onCall(reported('submitFeedback', async (
 }));
 
 // ---- Projects: submission, join, leave ----
+// ---- Feature switches (Admin → Settings → Features), on settings/global.features ----
+// groupsNeedReview: new student groups wait for SU like official clubs (when nobody can handle reports
+// within a day yet). budgets / standing: shown to clubs only once SU Finance and the standing rules are
+// ready. All off by default.
+const FEATURE_KEYS = ['groupsNeedReview', 'budgets', 'standing'] as const;
+type Features = Record<(typeof FEATURE_KEYS)[number], boolean>;
+async function features(): Promise<Features> {
+  const f = (await db.doc('settings/global').get()).data()?.features || {};
+  return Object.fromEntries(FEATURE_KEYS.map((k) => [k, f[k] === true])) as Features;
+}
+
+// Admin → Clubs: set a club's kind (official club or student group) and its President, e.g. when
+// sorting out clubs made before kinds and titles existed. Marks the club as checked.
+export const adminUpdateClub = fn.https.onCall(reported('adminUpdateClub', async (data, context) => {
+  const adminId = requireSuperAdmin(context);
+  const projectId = requireDocId(data?.projectId, 'projectId', 128);
+  const projectRef = db.collection('projects').doc(projectId);
+  if (!(await projectRef.get()).exists) throw userError('not-found', 'projectNotFound');
+  const update: Record<string, unknown> = { adminCheckedAt: FieldValue.serverTimestamp() };
+  if (data?.clubType !== undefined) {
+    if (!['group', 'official'].includes(data.clubType)) throw new functions.https.HttpsError('invalid-argument', 'Invalid clubType.');
+    update.clubType = data.clubType;
+  }
+  const batch = db.batch();
+  if (data?.presidentId !== undefined) {
+    const presidentId = requireDocId(data.presidentId, 'presidentId', 128);
+    const leaders = await projectRef.collection('members').where('role', '==', 'Leader').get();
+    if (!leaders.docs.some((m) => m.id === presidentId)) throw userError('failed-precondition', 'officerTitleOfficersOnly');
+    leaders.docs.forEach((m) => {
+      if (m.id === presidentId) batch.update(m.ref, { officerTitle: 'President' });
+      else if (m.data().officerTitle === 'President' || !m.data().officerTitle) batch.update(m.ref, { officerTitle: 'Officer' });
+    });
+  }
+  batch.update(projectRef, update);
+  await batch.commit();
+  await writeAudit(adminId, 'updateClub', 'project', projectId, { clubType: data?.clubType ?? null, presidentId: data?.presidentId ?? null });
+  return { success: true };
+}));
+
 // ---- Club standing (SU rule: events per semester) ----
 // An event counts for its club once STANDING.minCheckIns people check in; a club needs
 // STANDING.minimum counted events a semester, STANDING.good for good standing. Admins can change the
@@ -3469,6 +3560,7 @@ export const adminClubTracker = fn.https.onCall(reported('adminClubTracker', asy
       return {
         projectId: c.id, name: String(c.data().name || ''), clubType: c.data().clubType === 'group' ? 'group' : 'official',
         branch: c.data().branch || null, members: Number(c.data().memberCount || 0), ...row,
+        checked: !!c.data().adminCheckedAt,
         status: standingStatus(row.counted, rules),
       };
     }).sort((a, b) => a.counted - b.counted || a.name.localeCompare(b.name)),
@@ -3659,6 +3751,7 @@ async function budgetRows(snap: FirebaseFirestore.QuerySnapshot) {
 export const addBudgetLine = fn.https.onCall(reported('addBudgetLine', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'projectEdits');
+  if (!(await features()).budgets) throw userError('failed-precondition', 'budgetsOff');
   const projectId = requireDocId(data?.projectId, 'projectId', 128);
   await requireLeader(projectId, uid);
   const kind = requireString(data?.kind, 'kind', 20);
@@ -3799,6 +3892,8 @@ export const submitProject = fn.https.onCall(reported('submitProject', async (da
   // Clubs (stored as projects): a student group goes live right away (screened, no badge); an
   // official club waits for SU approval. Older app versions send neither, so they ask for official.
   const clubType = data?.clubType === 'group' ? 'group' : 'official';
+  // Student groups go live at once, unless SU has turned on review for them (Admin → Settings → Features).
+  const groupLive = clubType === 'group' && !(await features()).groupsNeedReview;
   const adminPitch = requireString(data?.adminPitch, 'adminPitch', 5000, clubType === 'official');
   const branch = await parseBranch(data?.branch);
   const { joinPolicy, joinQuestions } = parseJoinSettings(data);
@@ -3830,8 +3925,8 @@ export const submitProject = fn.https.onCall(reported('submitProject', async (da
     branch,
     joinPolicy,
     joinQuestions,
-    approvalStatus: clubType === 'group' ? 'Approved' : 'Pending',
-    ...(clubType === 'group' ? { approvedAt: FieldValue.serverTimestamp() } : {}),
+    approvalStatus: groupLive ? 'Approved' : 'Pending',
+    ...(groupLive ? { approvedAt: FieldValue.serverTimestamp() } : {}),
     createdBy: uid,
     createdAt: FieldValue.serverTimestamp(),
   });
@@ -3847,7 +3942,7 @@ export const submitProject = fn.https.onCall(reported('submitProject', async (da
     joinedAt: FieldValue.serverTimestamp(),
   });
   await batch.commit();
-  return { projectId: projectRef.id, clubType, live: clubType === 'group' };
+  return { projectId: projectRef.id, clubType, live: groupLive };
 }));
 
 // Joining is a request the project's Leaders approve: an application (type 'Join', no role) decided
@@ -6277,6 +6372,11 @@ export const adminSetConfig = fn.https.onCall(reported('adminSetConfig', async (
   } else if (key === 'moderation') {
     doc = { blocklist: requireStringArray(value.blocklist, 'blocklist', 5000, 100).map((w) => w.toLowerCase()) };
     blocklistCache = null;
+  } else if (key === 'features') {
+    const next = Object.fromEntries(FEATURE_KEYS.map((k) => [k, value[k] === true]));
+    await db.doc('settings/global').set({ features: next }, { merge: true });
+    await writeAudit(adminId, 'setConfig', 'config', 'features', next);
+    return { success: true };
   } else if (key === 'standing') {
     // Club standing rules live on settings/global (readable by everyone signed in), not /config.
     const n = (v: unknown, lo: number, hi: number) => {
