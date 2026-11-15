@@ -12,7 +12,7 @@ const SECTIONS: { key: string; icon: LucideIcon; href: string; points: number }[
   { key: "events", icon: CalendarDays, href: "/events", points: 4 },
   { key: "checkin", icon: Award, href: "/profile/record", points: 3 },
   { key: "people", icon: UserSearch, href: "/people", points: 3 },
-  { key: "projects", icon: Folder, href: "/projects", points: 3 },
+  { key: "projects", icon: Folder, href: "/clubs", points: 3 },
   { key: "community", icon: MessagesSquare, href: "/community", points: 3 },
   { key: "telegram", icon: Send, href: "/profile", points: 3 },
   { key: "safety", icon: ShieldCheck, href: "/profile", points: 3 },

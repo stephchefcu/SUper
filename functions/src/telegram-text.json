@@ -11,7 +11,11 @@
       "confirmCode": "Your SUper confirmation code: {code}\n\nType it in SUper (Profile → Settings → Notifications) to finish connecting. It works for 15 minutes. If you didn't ask for this, ignore this message.",
       "eventsHeader": "SU events in the next 7 days:",
       "eventsNone": "No SU events in the next 7 days yet. Check SUper for later ones.",
-      "allEvents": "All events"
+      "allEvents": "All events",
+      "digestTitle": "🗓 Your week on SUper",
+      "digestYours": "You're going:",
+      "digestClubs": "Coming up from clubs you follow:",
+      "digestFooter": "Turn this off in SUper → Settings."
     }
   },
   "uz": {
@@ -26,7 +30,11 @@
       "confirmCode": "SUper tasdiqlash kodingiz: {code}\n\nUlanishni yakunlash uchun uni SUper’da kiriting (Profil → Sozlamalar → Bildirishnomalar). Kod 15 daqiqa amal qiladi. Agar buni so‘ramagan bo‘lsangiz, bu xabarga e’tibor bermang.",
       "eventsHeader": "Keyingi 7 kundagi SU tadbirlari:",
       "eventsNone": "Keyingi 7 kunda hozircha SU tadbirlari yo‘q. Keyingilarini SUperda ko‘ring.",
-      "allEvents": "Barcha tadbirlar"
+      "allEvents": "Barcha tadbirlar",
+      "digestTitle": "🗓 SUper’dagi haftangiz",
+      "digestYours": "Siz boradigan tadbirlar:",
+      "digestClubs": "Kuzatayotgan klublaringizdan:",
+      "digestFooter": "Buni SUper → Sozlamalar’da o‘chirishingiz mumkin."
     },
     "notifications": {
       "waitlistPromoted": "Joy bo‘shadi: siz “{title}” tadbiriga ro‘yxatdan o‘tdingiz!",
@@ -45,11 +53,11 @@
       "mentionComment": "@{username} sizni izohda eslatdi",
       "commentReply": "@{username} izohingizga javob berdi",
       "commentOnPost": "@{username} postingizga izoh yozdi",
-      "eventWithdrawnArchived": "Loyiha arxivlangani uchun “{title}” olib tashlandi.",
-      "eventCancelledArchived": "Tashkilotchi loyiha arxivlangani uchun “{title}” bekor qilindi.",
-      "applicationClosedArchived": "Loyiha arxivlandi, shuning uchun arizangiz yopildi.",
-      "joinRequest": "{who} {project} loyihasiga qo‘shilishni so‘radi.",
-      "roleApplication": "{who} {project} loyihasiga “{role}” roli uchun ariza berdi.",
+      "eventWithdrawnArchived": "Klub arxivlangani uchun “{title}” olib tashlandi.",
+      "eventCancelledArchived": "Tashkilotchi klub arxivlangani uchun “{title}” bekor qilindi.",
+      "applicationClosedArchived": "Klub arxivlandi, shuning uchun arizangiz yopildi.",
+      "joinRequest": "{who} {project} klubiga qo‘shilishni so‘radi.",
+      "roleApplication": "{who} {project} klubiga “{role}” roli uchun ariza berdi.",
       "roleAccepted": "{project} “{role}” roli uchun arizangizni qabul qildi!",
       "roleDeclined": "{project} boshqa nomzodlarni tanladi.",
       "joinAccepted": "Siz jamoadasiz! {project} qo‘shilish so‘rovingizni qabul qildi.",
@@ -66,7 +74,14 @@
       "teamInvite": "Sizni \"{title}\" uchun \"{team}\" jamoasiga taklif qilishdi.",
       "teamJoined": "{name} \"{team}\" jamoangizga qo‘shildi.",
       "teamRegistered": "\"{team}\" jamoangiz \"{title}\" uchun ro‘yxatdan o‘tdi. Chiptangiz tayyor.",
-      "teamDisbanded": "\"{title}\" uchun \"{team}\" jamoasi tarqatildi."
+      "teamDisbanded": "\"{title}\" uchun \"{team}\" jamoasi tarqatildi.",
+      "officialApproved": "\"{name}\" endi rasmiy SU klubi!",
+      "officialDeclined": "\"{name}\" hozircha talabalar guruhi bo‘lib qoladi. SU javobi: {note}",
+      "coHostAdded": "{club} \"{title}\" tadbiriga {coHost} klubini hamkor tashkilotchi sifatida qo‘shdi. Rahbarlaringiz ro‘yxatni ko‘rishi va odamlarni belgilashi mumkin.",
+      "eventApplicationAccepted": "Qabul qilindingiz! \"{title}\" tadbiriga so‘rovingiz qabul qilindi. Chiptangiz tayyor.",
+      "eventApplicationDeclined": "\"{title}\" tadbiriga so‘rovingiz bu safar qabul qilinmadi.",
+      "budgetApproved": "SU moliya bo‘limi \"{title}\" ni tasdiqladi. {note}",
+      "budgetDeclined": "SU moliya bo‘limi \"{title}\" ni rad etdi: {note}"
     }
   },
   "ru": {
@@ -81,7 +96,11 @@
       "confirmCode": "Ваш код подтверждения SUper: {code}\n\nВведите его в SUper (Профиль → Настройки → Уведомления), чтобы завершить подключение. Код действует 15 минут. Если вы этого не запрашивали, просто проигнорируйте сообщение.",
       "eventsHeader": "Мероприятия SU на ближайшие 7 дней:",
       "eventsNone": "В ближайшие 7 дней мероприятий SU пока нет. Смотрите следующие в SUper.",
-      "allEvents": "Все мероприятия"
+      "allEvents": "Все мероприятия",
+      "digestTitle": "🗓 Ваша неделя в SUper",
+      "digestYours": "Вы идёте:",
+      "digestClubs": "От клубов, на которые вы подписаны:",
+      "digestFooter": "Отключить можно в SUper → Настройки."
     },
     "notifications": {
       "waitlistPromoted": "Освободилось место: вы зарегистрированы на «{title}»!",
@@ -100,9 +119,9 @@
       "mentionComment": "@{username} упомянул(а) вас в комментарии",
       "commentReply": "@{username} ответил(а) на ваш комментарий",
       "commentOnPost": "@{username} прокомментировал(а) ваш пост",
-      "eventWithdrawnArchived": "«{title}» снято, потому что проект архивирован.",
-      "eventCancelledArchived": "«{title}» отменено, потому что проект-организатор архивирован.",
-      "applicationClosedArchived": "Проект архивирован, поэтому ваша заявка закрыта.",
+      "eventWithdrawnArchived": "«{title}» снято, потому что клуб архивирован.",
+      "eventCancelledArchived": "«{title}» отменено, потому что клуб-организатор архивирован.",
+      "applicationClosedArchived": "Клуб архивирован, поэтому ваша заявка закрыта.",
       "joinRequest": "{who} хочет вступить в {project}.",
       "roleApplication": "{who} подаёт заявку в {project} на роль «{role}».",
       "roleAccepted": "{project} принял вашу заявку на роль «{role}»!",
@@ -121,7 +140,14 @@
       "teamInvite": "Вас пригласили в команду «{team}» на «{title}».",
       "teamJoined": "{name} вступил(а) в вашу команду «{team}».",
       "teamRegistered": "Ваша команда «{team}» зарегистрирована на «{title}». Билет готов.",
-      "teamDisbanded": "Команда «{team}» на «{title}» распущена."
+      "teamDisbanded": "Команда «{team}» на «{title}» распущена.",
+      "officialApproved": "«{name}» теперь официальный клуб SU!",
+      "officialDeclined": "«{name}» пока остаётся студенческой группой. Ответ SU: {note}",
+      "coHostAdded": "{club} добавил {coHost} соорганизатором «{title}». Ваши руководители видят регистрации и могут отмечать гостей.",
+      "eventApplicationAccepted": "Вы в списке! Заявку на «{title}» приняли. Ваш билет готов.",
+      "eventApplicationDeclined": "Заявку на «{title}» в этот раз не приняли.",
+      "budgetApproved": "SU Finance одобрили «{title}». {note}",
+      "budgetDeclined": "SU Finance отклонили «{title}»: {note}"
     }
   }
 }

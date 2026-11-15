@@ -122,6 +122,10 @@ export function NotificationsDropdown({ asTab = false }: { asTab?: boolean }) {
             ))
           )}
         </div>
+        <button type="button" onClick={() => { setOpen(false); router.push("/notifications"); }}
+          className="block w-full border-t border-border px-4 py-2.5 text-center text-sm font-semibold text-primary hover:bg-muted">
+          {t("notificationsPage.seeAll")}
+        </button>
         <TelegramBellLink />
       </PopoverContent>
     </Popover>

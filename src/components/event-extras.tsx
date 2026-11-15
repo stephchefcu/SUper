@@ -11,6 +11,8 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { formatUzs } from "@/lib/money";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -126,22 +128,29 @@ function GuestFields({ guest, onChange }: { guest: Guest; onChange: (g: Guest) =
 }
 
 /** The register sheet for events that allow a +1: you, optionally a guest, then Confirm. */
-export function RegisterDialog({ open, onOpenChange, eventId, title, when, spotsLeft }: {
+export function RegisterDialog({ open, onOpenChange, eventId, title, when, spotsLeft, allowGuests = true, questions = [], apply = false, price = null, onDone }: {
   open: boolean; onOpenChange: (open: boolean) => void; eventId: string; title: string; when: string; spotsLeft: number | null;
+  /** +1 allowed; registration questions; apply-to-join (organizers accept); a fee paid in person. */
+  allowGuests?: boolean; questions?: string[]; apply?: boolean; price?: { amount: number; note: string } | null;
+  onDone?: (status: "registered" | "waitlisted" | "applied") => void;
 }) {
   const { user } = useAuth();
   const [bring, setBring] = useState(false);
   const [guest, setGuest] = useState<Guest>({ name: "", from: "" });
+  const [answers, setAnswers] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const roomForGuest = spotsLeft === null || spotsLeft >= 2;
-  const withGuest = bring && roomForGuest;
+  const withGuest = allowGuests && bring && roomForGuest;
 
   const confirm = async () => {
     if (withGuest && !guest.name.trim()) return toast.error(t("server.errors.guestNameMissing"));
+    if (questions.some((_, i) => !(answers[i] || "").trim())) return toast.error(t("server.errors.answersRequired"));
     setBusy(true);
     try {
-      const res = await joinEventWithGuest(eventId, withGuest ? { name: guest.name.trim(), from: guest.from.trim() } : null);
-      toast.success(res.status === "waitlisted" ? t("eventPage.waitlistedToast") : t("eventPage.registeredToast"));
+      const res = await joinEventWithGuest(eventId, withGuest ? { name: guest.name.trim(), from: guest.from.trim() } : null,
+        questions.map((_, i) => (answers[i] || "").trim()));
+      if (res.status !== "registered" || !onDone) toast.success(res.status === "applied" ? t("eventPage.appliedToast") : res.status === "waitlisted" ? t("eventPage.waitlistedToast") : t("eventPage.registeredToast"));
+      onDone?.(res.status);
       onOpenChange(false);
     } catch (e) {
       toast.error(errorText(e, t("eventPage.registerFailed")));
@@ -167,20 +176,34 @@ export function RegisterDialog({ open, onOpenChange, eventId, title, when, spots
             </div>
           </div>
         )}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-semibold">{t("eventExtras.bringGuest")}</p>
-              <p className="text-sm text-muted-foreground">{roomForGuest ? t("eventExtras.guestNote") : t("eventExtras.noRoomForGuest")}</p>
-            </div>
-            <Switch checked={withGuest} disabled={!roomForGuest} onCheckedChange={(v) => setBring(!!v)} />
+        {questions.length > 0 && (
+          <div className="space-y-3">
+            {questions.map((q, i) => (
+              <label key={i} className="block text-sm font-semibold">{q}
+                <Textarea rows={2} maxLength={300} value={answers[i] || ""} className="mt-1.5 font-normal"
+                  onChange={(e) => setAnswers((a) => { const next = [...a]; next[i] = e.target.value; return next; })} />
+              </label>
+            ))}
+            <p className="text-xs text-muted-foreground">{t("eventPage.answersPrivate")}</p>
           </div>
-          {withGuest && <GuestFields guest={guest} onChange={setGuest} />}
-        </div>
+        )}
+        {allowGuests && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-semibold">{t("eventExtras.bringGuest")}</p>
+                <p className="text-sm text-muted-foreground">{roomForGuest ? t("eventExtras.guestNote") : t("eventExtras.noRoomForGuest")}</p>
+              </div>
+              <Switch checked={withGuest} disabled={!roomForGuest} onCheckedChange={(v) => setBring(!!v)} />
+            </div>
+            {withGuest && <GuestFields guest={guest} onChange={setGuest} />}
+          </div>
+        )}
+        {price && <p className="rounded-2xl bg-secondary p-3 text-sm">{t("eventPage.feeToPay", { amount: formatUzs(price.amount) })}{price.note ? ` · ${price.note}` : ""}</p>}
         <Button size="lg" className="w-full" onClick={confirm} loading={busy}>
-          {withGuest ? t("eventExtras.confirmSpots", { count: 2 }) : t("eventExtras.confirm")}
+          {apply ? t("eventPage.sendRequest") : withGuest ? t("eventExtras.confirmSpots", { count: 2 }) : t("eventExtras.confirm")}
         </Button>
-        <p className="text-center text-xs text-muted-foreground">{t("eventExtras.cancelNote")}</p>
+        <p className="text-center text-xs text-muted-foreground">{apply ? t("eventPage.applyNote") : t("eventExtras.cancelNote")}</p>
       </DialogContent>
     </Dialog>
   );

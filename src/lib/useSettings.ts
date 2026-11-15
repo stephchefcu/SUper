@@ -10,7 +10,13 @@ export interface AppSettings {
   majors: string[];
   skills: string[];
   universities: string[];
+  branches: string[];
 }
+
+// SATashkent's branches until an admin edits the list (Admin → Settings → Branches).
+export const DEFAULT_BRANCHES = ["Drujba", "Shahriston", "Chilanzar", "Andijan", "Bukhara", "Fergana"];
+/** Grades students pick themselves; Staff and Mentor are set by admins. */
+export const STUDENT_GRADES = ["9", "10", "11", "gap", "alumni"] as const;
 
 const defaultSettings: AppSettings = {
   projectCategories: [],
@@ -18,6 +24,7 @@ const defaultSettings: AppSettings = {
   majors: [],
   skills: [],
   universities: [],
+  branches: DEFAULT_BRANCHES,
 };
 
 let cachedSettings: AppSettings | null = null;
@@ -40,6 +47,7 @@ export function useSettings(): { settings: AppSettings; loading: boolean } {
             majors: data.majors || [],
             skills: data.skills || [],
             universities: data.universities || [],
+            branches: data.branches?.length ? data.branches : DEFAULT_BRANCHES,
           };
           cachedSettings = merged;
           setSettings(merged);

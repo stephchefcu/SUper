@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Home, CalendarDays, Folder, Users, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronDown, FileText, UserSearch, BookOpen, Sun, Moon, Monitor } from "lucide-react";
+import { Home, CalendarDays, Folder, Users, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronDown, FileText, UserSearch, BookOpen, Sun, Moon, Monitor, Settings as SettingsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { FeedbackModal } from "@/components/feedback-modal";
@@ -23,6 +23,7 @@ import { useTheme } from "@/lib/theme";
 import { useTranslations } from "next-intl";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { useUsageTracking } from "@/lib/usage";
+import { PublicEventView } from "@/components/public-event";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, gateState, logOut, reloadUser } = useAuth();
@@ -62,15 +63,21 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
 
+  // Anyone with an event's link sees its public page signed out (poster, time, place, description).
+  const eventPath = /^\/events\/([A-Za-z0-9_-]+)$/.exec(pathname)?.[1];
+  const publicEventId = gateState === "unauthenticated" && eventPath && eventPath !== "create" ? eventPath : undefined;
+
   useEffect(() => {
     if (!loading) {
-      if (gateState === "unauthenticated") {
-        router.push("/");
+      if (gateState === "unauthenticated" && !publicEventId) {
+        // Back here after signing in (e.g. a scanned door QR or a shared link).
+        const here = pathname + window.location.search;
+        router.push(here && here !== "/" ? `/?next=${encodeURIComponent(here)}` : "/");
       } else if (gateState === "needs_username") {
         router.push("/claim");
       }
     }
-  }, [gateState, loading, router]);
+  }, [gateState, loading, router, pathname, publicEventId]);
 
   // Close mobile menu on route change
   useEffect(() => {
@@ -81,6 +88,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (loading || gateState === "loading") {
     return <FullScreenLoader />;
   }
+  if (publicEventId) return <PublicEventView id={publicEventId} />;
 
   // V2 Auth Routing Gate - Step 1: Suspended
   if (gateState === "suspended") {
@@ -179,7 +187,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     { href: "/dashboard", icon: Home, label: t("nav.home") },
     { href: "/people", icon: UserSearch, label: t("nav.people") },
     { href: "/events", icon: CalendarDays, label: t("nav.events") },
-    { href: "/projects", icon: Folder, label: t("nav.projects") },
+    { href: "/clubs", icon: Folder, label: t("nav.projects") },
     { href: "/community", icon: Users, label: t("nav.community") },
   ];
   const ACCOUNT_PATHS = ["/profile", "/admin"];
@@ -190,6 +198,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const accountMenu = (close: () => void) => (
     <>
       <AccountMenuItem href="/profile" icon={<User />} onClick={close}>{t("nav.myProfile")}</AccountMenuItem>
+      <AccountMenuItem href="/settings" icon={<SettingsIcon />} onClick={close}>{t("nav.settings")}</AccountMenuItem>
       {role === "SuperAdmin" && <AccountMenuItem href="/admin" icon={<ShieldAlert />} onClick={close}>{t("nav.adminPortal")}</AccountMenuItem>}
       <div className="my-1 h-px bg-border" />
       <AppearancePicker />
@@ -291,7 +300,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <MobileNavItem href="/events" icon={<CalendarDays size={24} />} label={t("nav.events")} active={isActive("/events")} />
         <MobileNavItem href="/community" icon={<Users size={24} />} label={t("nav.community")} active={isActive("/community")} />
         <MobileNavItem href="/people" icon={<UserSearch size={24} />} label={t("nav.people")} active={isActive("/people")} />
-        <MobileNavItem href="/projects" icon={<Folder size={24} />} label={t("nav.projects")} active={isActive("/projects")} />
+        <MobileNavItem href="/clubs" icon={<Folder size={24} />} label={t("nav.projects")} active={isActive("/clubs")} />
         <button type="button" onClick={() => setMobileMenuOpen(true)}
           className={`flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] leading-none btn-spring ${ACCOUNT_PATHS.some((p) => pathname.startsWith(p)) ? "font-bold text-heading" : "font-semibold text-muted-foreground"}`}>
           <Menu size={24} />

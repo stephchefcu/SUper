@@ -34,6 +34,16 @@ export default function DashboardPage() {
   const [reportsDue, setReportsDue] = useState<Doc[]>([]);
   // Ever registered for an event (any ticket, past too): the "Register for an event" step.
   const [everRegistered, setEverRegistered] = useState<boolean | null>(null);
+  // "At your branch": the next events at the student's branch.
+  const myBranch: string = typeof user?.userData?.branch === "string" ? user.userData.branch : "";
+  const [branchEvents, setBranchEvents] = useState<Doc[] | null>(null);
+  useEffect(() => {
+    if (!myBranch) return setBranchEvents(null);
+    getDocs(query(collection(db, "events"), where("approvalStatus", "==", "Approved"), where("branch", "==", myBranch),
+      where("startDateTime", ">=", Timestamp.now()), orderBy("startDateTime", "asc"), limit(4)))
+      .then((snap) => setBranchEvents(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((e) => (e as Doc).status !== "Cancelled")))
+      .catch(() => setBranchEvents([]));
+  }, [myBranch]);
 
   const uid = user?.uid;
   useEffect(() => {
@@ -147,6 +157,18 @@ export default function DashboardPage() {
         </div>
 
         <aside className="min-w-0 space-y-10">
+          {myBranch && branchEvents && (
+            <section>
+              <SectionTitle title={t("atBranch", { branch: myBranch })} href="/events" link={t("allEvents")} />
+              {branchEvents.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("atBranchEmpty", { branch: myBranch })}</p>
+              ) : (
+                <div className="divide-y divide-border">
+                  {branchEvents.map((e) => <EventRow key={e.id} event={e} hosting={false} />)}
+                </div>
+              )}
+            </section>
+          )}
           <section>
             <SectionTitle title={t("yourProjects")} />
             {projects === null ? (
@@ -156,7 +178,7 @@ export default function DashboardPage() {
             ) : (
               <div className="space-y-1">
                 {projects.map((p) => (
-                  <Link key={p.id} href={`/projects/${p.id}`} className="group -mx-2 flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-muted">
+                  <Link key={p.id} href={`/clubs/${p.id}`} className="group -mx-2 flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-muted">
                     <ProjectLogo project={p} size={40} />
                     <span className="min-w-0 flex-1 leading-tight">
                       <span className="block truncate font-semibold">{p.name}</span>
@@ -168,7 +190,7 @@ export default function DashboardPage() {
                 ))}
               </div>
             )}
-            <Link href="/projects" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">{t("findProjects")}</Link>
+            <Link href="/clubs" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">{t("findProjects")}</Link>
           </section>
 
           <ProfileCompletionCard score={completion} href="/profile" />

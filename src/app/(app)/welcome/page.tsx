@@ -22,6 +22,7 @@ import { PlaceFields } from "@/components/place-fields";
 import { errorText } from "@/lib/errors";
 import { useTranslations } from "next-intl";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { BranchGradeFields } from "@/components/branch-grade";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
@@ -51,6 +52,8 @@ export default function WelcomePage() {
   const [skills, setSkills] = useState<string[]>(Array.isArray(data.skills) ? data.skills : []);
   const [country, setCountry] = useState<string>(data.country || "");
   const [city, setCity] = useState<string>(data.city || "");
+  const [branch, setBranch] = useState<string>(data.branch || "");
+  const [grade, setGrade] = useState<string>(data.grade || "");
   const [saving, setSaving] = useState(false);
 
   // Step 2
@@ -81,7 +84,8 @@ export default function WelcomePage() {
   // updateProfile replaces the whole public profile, so everything else is sent back as it is.
   const saveAboutYou = async () => {
     const unchanged = major === (data.intendedMajor || "") && JSON.stringify(skills) === JSON.stringify(data.skills || [])
-      && country === (data.country || "") && city.trim() === (data.city || "");
+      && country === (data.country || "") && city.trim() === (data.city || "")
+      && branch === (data.branch || "") && grade === (data.grade || "");
     if (unchanged) return setStep(1);
     setSaving(true);
     try {
@@ -97,6 +101,8 @@ export default function WelcomePage() {
         isAvailableForProjects: data.isAvailableForProjects !== false,
         country,
         city: country ? city : "",
+        branch,
+        ...(["staff", "mentor"].includes(grade) ? {} : { grade }),
       });
       await reloadUser();
       setStep(1);
@@ -149,6 +155,7 @@ export default function WelcomePage() {
             </h1>
             <p className="mt-2 max-w-prose text-muted-foreground">{t("intro")}</p>
           </div>
+          <BranchGradeFields branch={branch} grade={grade} onBranch={setBranch} onGrade={setGrade} />
           <div className="space-y-2">
             <p className="text-sm font-semibold">{t("whereLive")}</p>
             <PlaceFields idPrefix="welcome" country={country} city={city} onCountry={setCountry} onCity={setCity} />
@@ -179,7 +186,7 @@ export default function WelcomePage() {
           {suggested === null ? (
             <div className="space-y-3">{[1, 2, 3].map((i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-secondary" />)}</div>
           ) : suggested.length === 0 ? (
-            <p className="rounded-2xl bg-secondary p-5 text-sm text-muted-foreground">{t.rich("noProjects", { link: (chunks) => <Link href="/projects/create" className="font-semibold text-primary hover:underline">{chunks}</Link> })}</p>
+            <p className="rounded-2xl bg-secondary p-5 text-sm text-muted-foreground">{t.rich("noProjects", { link: (chunks) => <Link href="/clubs/create" className="font-semibold text-primary hover:underline">{chunks}</Link> })}</p>
           ) : (
             <ul className="divide-y divide-border">
               {suggested.map((p) => {

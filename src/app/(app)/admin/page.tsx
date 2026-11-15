@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { PageHeader, PageMessage } from "@/components/page-header";
@@ -8,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Activity, BarChart3, ShieldCheck, Users, MessageSquare, Settings as SettingsIcon, Megaphone, Check, Ban, Search, MessageCircle, AlertCircle, X, Plus, RotateCcw, Archive } from "lucide-react";
+import { Activity, BarChart3, ShieldCheck, Users, MessageSquare, Settings as SettingsIcon, Megaphone, Check, Ban, Search, MessageCircle, AlertCircle, X, Plus, RotateCcw, Archive, Award, Wallet } from "lucide-react";
 import { db, functions } from "@/lib/firebase";
 import {
   collection, collectionGroup, query, where, getDocs, doc, orderBy, getDoc, startAfter, limit as dbLimit,
@@ -26,6 +27,8 @@ import { RowsSkeleton } from "@/components/skeletons";
 import { errorText } from "@/lib/errors";
 import { AdminInsightsView } from "@/components/admin-insights";
 import { AdminUsageView } from "@/components/admin-usage";
+import { AdminClubTracker, StandingRulesEditor } from "@/components/admin-clubs";
+import { AdminFinanceView } from "@/components/club-budget";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDoc = { id: string; [key: string]: any };
@@ -124,6 +127,8 @@ export default function AdminDashboardPage() {
     { id: "approvals", label: "Approvals", icon: ShieldCheck, badge: counts.projects + counts.events },
     { id: "insights", label: "Insights", icon: BarChart3, badge: 0 },
     { id: "usage", label: "Usage", icon: Activity, badge: 0 },
+    { id: "clubs", label: "Clubs", icon: Award, badge: 0 },
+    { id: "finance", label: "Finance", icon: Wallet, badge: 0 },
     { id: "users", label: "Users & safety", icon: Users, badge: counts.reported + counts.quarantine },
     { id: "feedback", label: "Feedback", icon: MessageSquare, badge: counts.feedback },
     { id: "settings", label: "Settings", icon: SettingsIcon, badge: 0 },
@@ -148,9 +153,11 @@ export default function AdminDashboardPage() {
         {/* Content. overflow-clip (not hidden) keeps the rounded corners without becoming a scroll
             container, so the Approvals action bar can stick to the bottom of the window. */}
         <div className="min-h-[70vh] min-w-0 overflow-clip rounded-2xl border border-border bg-card">
-          {activeTab === "approvals" && <ApprovalsView counts={counts} onChange={refreshBadges} />}
+          {activeTab === "approvals" && <ApprovalsPanel counts={counts} onChange={refreshBadges} />}
           {activeTab === "insights" && <AdminInsightsView />}
           {activeTab === "usage" && <AdminUsageView />}
+          {activeTab === "clubs" && <AdminClubTracker />}
+          {activeTab === "finance" && <AdminFinanceView />}
           {activeTab === "users" && <UsersAndModerationView counts={counts} onChange={refreshBadges} />}
           {activeTab === "feedback" && <FeedbackInboxView onChange={refreshBadges} />}
           {activeTab === "settings" && <SystemSettingsView />}
@@ -166,6 +173,63 @@ export default function AdminDashboardPage() {
 // ---------------------------------------------------------
 type QueueItem = AnyDoc & { kind: "project" | "event" | "projectEdit" | "eventEdit" };
 const isEdit = (i: { kind: string }) => i.kind === "projectEdit" || i.kind === "eventEdit";
+
+// Approvals: new submissions and edits, and student groups asking to become official clubs.
+function ApprovalsPanel({ counts, onChange }: { counts: AttentionCounts; onChange: () => void }) {
+  const [view, setView] = useState<"submissions" | "official">("submissions");
+  return (
+    <div className="flex h-full flex-col">
+      <div className="border-b border-border p-3">
+        <Segmented value={view} onChange={setView} className="max-w-sm" options={[
+          { value: "submissions", label: "Submissions" },
+          { value: "official", label: "Official club requests" },
+        ]} />
+      </div>
+      {view === "submissions" ? <ApprovalsView counts={counts} onChange={onChange} /> : <OfficialRequests />}
+    </div>
+  );
+}
+
+function OfficialRequests() {
+  const [items, setItems] = useState<AnyDoc[] | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const load = useCallback(async () => {
+    const snap = await getDocs(query(collection(db, "projects"), where("officialRequest.status", "==", "Pending"), dbLimit(50)));
+    const rows = await Promise.all(snap.docs.map(async (d) => {
+      const pitch = await getDoc(doc(db, "projects", d.id, "private", "pitch")).catch(() => null);
+      return { id: d.id, ...d.data(), pitch: pitch?.data()?.pitch || "" } as AnyDoc;
+    }));
+    setItems(rows);
+  }, []);
+  useEffect(() => { load().catch((e) => { console.error(e); setItems([]); }); }, [load]);
+  const decide = async (id: string, approve: boolean) => {
+    if (!approve && !notes[id]?.trim()) return toast.error("Please write a reason.");
+    if (await callAdmin("adminDecideOfficialClub", { projectId: id, approve, note: notes[id]?.trim() || "" })) {
+      toast.success(approve ? "Now an official club." : "Request declined.");
+      setItems((list) => (list || []).filter((x) => x.id !== id));
+    }
+  };
+  if (items === null) return <RowsSkeleton count={3} className="p-6" />;
+  if (items.length === 0) return <p className="p-8 text-center text-sm text-muted-foreground">No student groups are asking to become official.</p>;
+  return (
+    <div className="space-y-4 p-6">
+      {items.map((c) => (
+        <div key={c.id} className="space-y-3 rounded-2xl border border-border p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <Link href={`/clubs/${c.id}`} className="font-bold hover:underline">{c.name}</Link>
+            <span className="text-xs text-muted-foreground">{c.memberCount || 0} members · {c.category}{c.branch ? ` · ${c.branch}` : ""}</span>
+          </div>
+          <p className="whitespace-pre-wrap text-sm">{c.pitch || "No pitch."}</p>
+          <Input value={notes[c.id] || ""} onChange={(e) => setNotes((n) => ({ ...n, [c.id]: e.target.value }))} placeholder="Note to the club (needed to decline)" aria-label="Note" />
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => decide(c.id, true)}>Make official</Button>
+            <Button size="sm" variant="ghost" onClick={() => decide(c.id, false)}>Decline</Button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange: () => void }) {
   const [tab, setTab] = useState<"projects" | "events">("projects");
@@ -732,6 +796,23 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
           </div>
         )}
 
+        {/* Grade or role on the profile: Staff and Mentor can only be set here. */}
+        <div className="space-y-1.5 border-t border-border pt-3">
+          <label htmlFor="admin-grade" className="text-sm font-semibold">Grade or role</label>
+          <select id="admin-grade" defaultValue={user.grade || ""} disabled={busy}
+            onChange={async (e) => {
+              setBusy(true);
+              const res = await callAdmin("adminSetGrade", { uid: user.id, grade: e.target.value });
+              setBusy(false);
+              if (res) { toast.success("Saved."); onChanged(user.id, { grade: e.target.value || null }); }
+            }}
+            className="h-10 w-full rounded-xl border border-input bg-card px-3 text-sm">
+            <option value="">Not set</option>
+            {[["9", "Grade 9"], ["10", "Grade 10"], ["11", "Grade 11"], ["gap", "Gap year"], ["alumni", "Alumni"], ["staff", "Staff"], ["mentor", "Mentor"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+          <p className="text-xs text-muted-foreground">Staff and Mentor can only be set here; students choose the rest themselves.</p>
+        </div>
+
         <div className="pt-2 border-t border-border">
           {role === "SuperAdmin" ? (
             <Button onClick={() => setRole("Student")} disabled={busy} variant="outline" className="w-full">Remove SuperAdmin</Button>
@@ -950,11 +1031,12 @@ const TAXONOMY_TABS = [
   { id: "majors", label: "Intended majors" },
   { id: "skills", label: "Skills" },
   { id: "universities", label: "Dream universities" },
+  { id: "branches", label: "Branches" },
 ];
 
 function SystemSettingsView() {
   const [tab, setTab] = useState("projectCategories");
-  const tabs = [...TAXONOMY_TABS, { id: "ai", label: "AI model" }, { id: "moderation", label: "Blocklist" }, { id: "legal", label: "Legal" }];
+  const tabs = [...TAXONOMY_TABS, { id: "standing", label: "Club standing" }, { id: "ai", label: "AI model" }, { id: "moderation", label: "Blocklist" }, { id: "legal", label: "Legal" }];
   return (
     <div className="p-6 space-y-6">
       <div>
@@ -970,6 +1052,7 @@ function SystemSettingsView() {
         ))}
       </div>
       {TAXONOMY_TABS.some(t => t.id === tab) && <TaxonomyEditor list={tab} />}
+      {tab === "standing" && <StandingRulesEditor callAdmin={callAdmin} />}
       {tab === "ai" && <AiModelsEditor />}
       {tab === "moderation" && <BlocklistEditor />}
       {tab === "legal" && <LegalEditor />}

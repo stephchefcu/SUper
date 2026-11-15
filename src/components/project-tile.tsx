@@ -21,7 +21,7 @@ export function ProjectLogo({ project, size = 40, className = "" }: { project: P
 // A project in a list: logo, name and category, and the person's role on the right (Leader in ruby).
 export function ProjectRow({ project, role, roleTitle }: { project: ProjectLike & { id: string }; role?: string; roleTitle?: string }) {
   return (
-    <Link href={`/projects/${project.id}`} className="group flex items-center gap-3.5 py-3 first:pt-0">
+    <Link href={`/clubs/${project.id}`} className="group flex items-center gap-3.5 py-3 first:pt-0">
       <ProjectLogo project={project} size={44} />
       <span className="min-w-0 flex-1 leading-tight">
         <span className="block truncate font-semibold transition-colors group-hover:text-primary">{project.name}</span>
@@ -41,7 +41,7 @@ export function ProjectRow({ project, role, roleTitle }: { project: ProjectLike 
 // Compact project row (logo, name, role or category) for profile pages.
 export function ProjectTile({ project, subtitle }: { project: ProjectLike & { id: string }; subtitle?: string }) {
   return (
-    <Link href={`/projects/${project.id}`} className="group flex h-full items-center gap-3.5 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-foreground/20 hover:shadow-sm">
+    <Link href={`/clubs/${project.id}`} className="group flex h-full items-center gap-3.5 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-foreground/20 hover:shadow-sm">
       <ProjectLogo project={project} size={44} />
       <div className="min-w-0">
         <h3 className="truncate font-semibold transition-colors group-hover:text-primary">{project.name}</h3>

@@ -18,6 +18,7 @@ import { BackLink, PageHeader } from "@/components/page-header";
 import { toPlainText } from "@/components/rich-text";
 import { errorText } from "@/lib/errors";
 import { t } from "@/i18n/translate";
+import { ClubTypePicker, JoinSettings, type ClubType, type JoinPolicy } from "@/components/club-settings";
 
 export default function CreateProjectPage() {
   const { user } = useAuth();
@@ -29,6 +30,10 @@ export default function CreateProjectPage() {
   const [category, setCategory] = useState("");
   const [description, setDescription] = useState("");
   const [adminPitch, setAdminPitch] = useState("");
+  const [clubType, setClubType] = useState<ClubType>("group");
+  const [joinPolicy, setJoinPolicy] = useState<JoinPolicy>("approve");
+  const [joinQuestions, setJoinQuestions] = useState<string[]>([]);
+  const [branch, setBranch] = useState<string>(user?.userData?.branch || "");
   const [loading, setLoading] = useState(false);
   const { settings } = useSettings();
 
@@ -63,16 +68,18 @@ export default function CreateProjectPage() {
 
     setLoading(true);
     try {
-      await startProject(user.uid, {
+      const res = await startProject(user.uid, {
         name,
         category,
         description,
-        adminPitch,
+        adminPitch: clubType === "official" ? adminPitch : "",
         logoUrl,
-        socialLinks: socialLinks.filter(l => l.trim() !== "")
+        socialLinks: socialLinks.filter(l => l.trim() !== ""),
+        clubType, branch, joinPolicy,
+        joinQuestions: joinQuestions.map((q) => q.trim()).filter(Boolean),
       });
-      toast.success(t("projectForm.submitted"));
-      router.push("/projects");
+      toast.success(res.live ? t("clubs.groupLive") : t("projectForm.submitted"));
+      router.push(res.live ? `/clubs/${res.projectId}` : "/clubs");
     } catch (error) {
       console.error(error);
       toast.error(errorText(error, t("projectForm.failed")));
@@ -83,10 +90,15 @@ export default function CreateProjectPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <BackLink href="/projects" label={t("nav.projects")} />
+      <BackLink href="/clubs" label={t("nav.projects")} />
       <PageHeader title={t("projects.start")} description={t("projectForm.intro")} />
 
       <form onSubmit={handleSubmit} className="space-y-8">
+        <section className="space-y-3">
+          <h2 className="text-lg font-bold tracking-tight">{t("clubs.typeLabel")}</h2>
+          <ClubTypePicker value={clubType} onChange={setClubType} />
+        </section>
+
         {/* Section 1: Basic Info */}
         <section className="space-y-5 border-t border-border pt-8 first:border-t-0 first:pt-0">
           <h2 className="text-lg font-bold tracking-tight">{t("eventForm.basics")}</h2>
@@ -171,8 +183,14 @@ export default function CreateProjectPage() {
           </div>
         </section>
 
-        {/* Section 3: Admin Pitch */}
         <section className="space-y-5 border-t border-border pt-8">
+          <h2 className="text-lg font-bold tracking-tight">{t("clubs.joining")}</h2>
+          <JoinSettings policy={joinPolicy} questions={joinQuestions} branch={branch}
+            onPolicy={setJoinPolicy} onQuestions={setJoinQuestions} onBranch={setBranch} />
+        </section>
+
+        {/* Section 3: Admin Pitch (official clubs only) */}
+        {clubType === "official" && <section className="space-y-5 border-t border-border pt-8">
           <div>
             <h2 className="text-lg font-bold tracking-tight">{t("projectForm.pitch")} *</h2>
             <p className="mt-1 mb-4 text-sm text-muted-foreground">
@@ -186,13 +204,13 @@ export default function CreateProjectPage() {
               className="min-h-[120px] resize-none"
             />
           </div>
-        </section>
+        </section>}
 
         {/* Actions: stick to the bottom of the content column, above the mobile tab bar */}
         <div className="sticky bottom-20 z-20 flex justify-end gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
-          <Link href="/projects" className={buttonVariants({ variant: "ghost" })}>{t("common.cancel")}</Link>
+          <Link href="/clubs" className={buttonVariants({ variant: "ghost" })}>{t("common.cancel")}</Link>
           <Button disabled={loading} loading={loading} type="submit">
-            {loading ? t("projectForm.submitting") : t("eventForm.submit")}
+            {loading ? t("projectForm.submitting") : clubType === "group" ? t("clubs.createGroup") : t("eventForm.submit")}
           </Button>
         </div>
       </form>

@@ -139,6 +139,8 @@ const RATE_LIMITS = {
   teamAction: { max: 60, windowMs: HOUR }, // eventTeam: create, invite, answer, leave, register
   activityRecord: { max: 30, windowMs: HOUR }, // getActivityRecord reads a student's whole history
   eventPhotos: { max: 30, windowMs: HOUR }, // addEventPhoto, deleteEventPhoto
+  doorCheckIn: { max: 10, windowMs: MINUTE }, // a student scanning the door QR (retries included)
+  attendeeList: { max: 300, windowMs: HOUR }, // getEventAttendees: reloaded after each action at the door
 };
 type RateLimitAction = keyof typeof RATE_LIMITS;
 
@@ -169,6 +171,14 @@ async function enforceRateLimit(uid: string, action: RateLimitAction) {
   });
 }
 
+// Answers to an event's registration questions: one per question, each required, up to 300 characters.
+function parseAnswers(value: unknown, questions: string[]): string[] {
+  if (!questions.length) return [];
+  const answers = requireStringArray(value ?? [], 'answers', questions.length, 300);
+  if (answers.length !== questions.length) throw userError('invalid-argument', 'answersRequired');
+  return answers;
+}
+
 export const joinEvent = fn.https.onCall(reported('joinEvent', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'eventRegistration');
@@ -193,13 +203,28 @@ export const joinEvent = fn.https.onCall(reported('joinEvent', async (data, cont
     }
     requireRegistrationOpen(event);
     if (event.team) throw userError('failed-precondition', 'teamEventUseTeams');
+    if (event.registrationType === 'dropin') throw userError('failed-precondition', 'dropInNoRegistration');
     if (guest && !event.allowGuests) throw userError('failed-precondition', 'guestsNotAllowed');
+    const answers = parseAnswers(data?.answers, event.questions || []);
+    if (event.membersOnly) {
+      const clubs = [event.projectId, ...(event.coHostIds || [])].filter(Boolean) as string[];
+      const memberships = await Promise.all(clubs.map((c) => t.get(db.doc(`projects/${c}/members/${uid}`))));
+      if (!memberships.some((m) => m.exists)) throw userError('permission-denied', 'membersOnlyEvent');
+    }
 
     const attendeeDoc = await t.get(attendeeRef);
     if (attendeeDoc.exists) {
       const status = attendeeDoc.data()?.status;
       if (status === 'Waitlisted') throw userError('already-exists', 'alreadyWaitlisted');
+      if (status === 'Applied') throw userError('already-exists', 'alreadyAppliedEvent');
       throw userError('already-exists', 'alreadyRegistered');
+    }
+
+    // Apply-to-join: the request waits for the organizers (decideEventApplication); no seat yet.
+    if (event.registrationType === 'apply') {
+      t.update(eventRef, { appliedCount: FieldValue.increment(1) });
+      t.set(attendeeRef, { userId: uid, status: 'Applied', guest, spots: guest ? 2 : 1, answers, joinedAt: FieldValue.serverTimestamp() });
+      return { status: 'applied' };
     }
 
     const eventData = eventDoc.data() || {};
@@ -219,6 +244,7 @@ export const joinEvent = fn.https.onCall(reported('joinEvent', async (data, cont
       t.set(attendeeRef, {
         userId: uid,
         status: 'Waitlisted',
+        answers,
         joinedAt: FieldValue.serverTimestamp()
       });
       return { status: 'waitlisted' };
@@ -235,6 +261,7 @@ export const joinEvent = fn.https.onCall(reported('joinEvent', async (data, cont
       ticketId,
       spots,
       guest,
+      answers,
       joinedAt: FieldValue.serverTimestamp(),
       ticketIssuedAt: FieldValue.serverTimestamp()
     });
@@ -257,6 +284,11 @@ export const leaveEvent = fn.https.onCall(reported('leaveEvent', async (data, co
   }
   const mine = (await db.doc(`events/${eventId}/attendees/${uid}`).get()).data();
   if (mine?.teamId) throw userError('failed-precondition', 'leaveViaTeam');
+  if (mine?.status === 'Applied') {
+    await db.doc(`events/${eventId}/attendees/${uid}`).delete();
+    await db.collection('events').doc(eventId).update({ appliedCount: FieldValue.increment(-1) });
+    return { success: true };
+  }
 
   await removeAttendee(eventId, uid);
   return { success: true };
@@ -1770,6 +1802,110 @@ export const telegramWebhook = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }).http
   res.status(200).send('ok');
 });
 
+// Which setting a notification type belongs to (Settings → Notifications). Types not listed (feedback
+// replies, announcements) always come.
+const PREF_OF_TYPE: [RegExp, NotificationPref][] = [
+  [/^(EventReminder|EventUpdate|EventCancelled|WaitlistPromoted|RateEvent|EventReportDue)$/, 'eventReminders'],
+  [/^(Application|EventApplication|Join|Role|Project|Official|Budget|EventRejected|CoHostAdded)/, 'applicationUpdates'],
+  [/^Collab/, 'collabRequests'],
+  [/^Mention$/, 'mentions'],
+  [/^Comment$/, 'comments'],
+  [/^Contact/, 'contacts'],
+];
+function notificationPrefOf(type: string): NotificationPref | null {
+  return PREF_OF_TYPE.find(([re]) => re.test(type))?.[1] ?? null;
+}
+
+// Quiet hours, in Tashkent time: { enabled, from: '22:00', to: '08:00' } (may wrap past midnight).
+function inQuietHours(q: { enabled?: boolean; from?: string; to?: string } | undefined, ms = Date.now()) {
+  if (!q?.enabled || !/^\d\d:\d\d$/.test(q.from || '') || !/^\d\d:\d\d$/.test(q.to || '')) return false;
+  const local = new Date(ms + 5 * HOUR);
+  const now = local.getUTCHours() * 60 + local.getUTCMinutes();
+  const mins = (v: string) => +v.slice(0, 2) * 60 + +v.slice(3);
+  const from = mins(q.from!);
+  const to = mins(q.to!);
+  return from === to ? false : from < to ? now >= from && now < to : now >= from || now < to;
+}
+
+const NOTIFICATION_PREFS: NotificationPref[] = ['eventReminders', 'applicationUpdates', 'collabRequests', 'mentions', 'comments', 'contacts'];
+
+// Settings → Notifications: per kind in SUper and in Telegram, quiet hours and the weekly digest.
+export const updateNotificationSettings = fn.https.onCall(reported('updateNotificationSettings', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'updateProfile');
+  const flags = (v: unknown, field: string) => {
+    const o = (v || {}) as Record<string, unknown>;
+    if (typeof o !== 'object' || Object.keys(o).some((k) => !NOTIFICATION_PREFS.includes(k as NotificationPref) || typeof o[k] !== 'boolean')) {
+      throw new functions.https.HttpsError('invalid-argument', `Invalid ${field}.`);
+    }
+    return Object.fromEntries(NOTIFICATION_PREFS.map((k) => [k, o[k] !== false]));
+  };
+  const time = (v: unknown) => {
+    const t = String(v || '');
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw new functions.https.HttpsError('invalid-argument', 'Invalid time.');
+    return t;
+  };
+  const q = (data?.quietHours || {}) as { enabled?: unknown; from?: unknown; to?: unknown };
+  await accountRef(uid).set({
+    notificationPrefs: flags(data?.inApp, 'inApp'),
+    telegramPrefs: flags(data?.telegram, 'telegram'),
+    quietHours: { enabled: q.enabled === true, from: time(q.from ?? '22:00'), to: time(q.to ?? '08:00') },
+    weeklyDigest: data?.weeklyDigest !== false,
+  }, { merge: true });
+  return { success: true };
+}));
+
+// Saturday 20:00 in Tashkent: a short Telegram note to everyone with Telegram linked (unless they
+// turned it off) with their events next week and what the clubs they follow have coming up.
+export const sendWeeklyDigest = fn.runWith({ secrets: TELEGRAM_BOT_SECRET, timeoutSeconds: 540 }).pubsub
+  .schedule('0 20 * * 6').timeZone('Asia/Tashkent')
+  .onRun(reported('sendWeeklyDigest', async () => {
+    const now = Date.now();
+    const [chats, upcoming] = await Promise.all([
+      db.collection('telegramChats').get(),
+      db.collection('events').where('approvalStatus', '==', 'Approved')
+        .where('startDateTime', '>=', Timestamp.fromMillis(now)).where('startDateTime', '<', Timestamp.fromMillis(now + 7 * DAY)).get(),
+    ]);
+    const events = upcoming.docs.filter((d) => d.data().status !== 'Cancelled');
+    for (const chat of chats.docs) {
+      const uid = chat.data().uid as string | undefined;
+      if (!uid) continue;
+      try {
+        await sendDigestTo(uid, Number(chat.id), events);
+      } catch (e) {
+        console.warn('Weekly digest not sent', uid, e);
+      }
+    }
+    return null;
+  }));
+
+async function sendDigestTo(uid: string, chatId: number, events: FirebaseFirestore.QueryDocumentSnapshot[]) {
+  const account = (await accountRef(uid).get()).data();
+  if (!account || account.weeklyDigest === false || account.deletionScheduledFor || account.telegram?.chatId !== chatId) return;
+  const [mine, following] = await Promise.all([
+    db.collectionGroup('attendees').where('userId', '==', uid).get(),
+    db.collection(`users/${uid}/following`).get(),
+  ]);
+  const going = new Set(mine.docs.filter((a) => ['Registered', 'Waitlisted'].includes(a.data().status)).map((a) => a.ref.parent.parent?.id));
+  const followed = new Set(following.docs.map((f) => f.id.replace(/^project_/, '')));
+  const yours = events.filter((e) => going.has(e.id));
+  const fromClubs = events.filter((e) => !going.has(e.id) && followed.has(e.data().projectId)).slice(0, 5);
+  if (!yours.length && !fromClubs.length) return;
+  const language = botLanguage(account.language);
+  const locale = ({ en: 'en-GB', uz: 'uz-UZ', ru: 'ru-RU' } as Record<string, string>)[language] || 'en-GB';
+  const line = (e: FirebaseFirestore.QueryDocumentSnapshot) => `• ${new Date(millis(e.data().startDateTime) ?? 0).toLocaleString(locale, {
+    timeZone: 'Asia/Tashkent', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  })} · ${e.data().title}`;
+  const text = [
+    botText(language, 'digestTitle'),
+    ...(yours.length ? ['', botText(language, 'digestYours'), ...yours.map(line)] : []),
+    ...(fromClubs.length ? ['', botText(language, 'digestClubs'), ...fromClubs.map(line)] : []),
+    '', botText(language, 'digestFooter'),
+  ].join('\n');
+  const res = await sendBotMessage(chatId, text, { text: botText(language, 'allEvents'), url: `${SITE_URL}/events` });
+  if (!res.ok && res.error_code === 403) await unlinkTelegramChat(uid, chatId);
+}
+
 // Every new notification also goes to the receiver's linked Telegram chat. A chat that blocked the
 // bot (403) is unlinked, so it isn't tried again.
 export const onNotificationCreated = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }).firestore
@@ -1780,6 +1916,10 @@ export const onNotificationCreated = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }
     const account = (await accountRef(n.receiverId).get()).data();
     const chatId = account?.telegram?.chatId as number | undefined;
     if (!chatId || account?.deletionScheduledFor) return null;
+    // Settings: this kind turned off for Telegram, or quiet hours (it still shows in SUper).
+    const pref = notificationPrefOf(String(n.type || ''));
+    if (pref && account?.telegramPrefs?.[pref] === false) return null;
+    if (inQuietHours(account?.quietHours)) return null;
     const language = botLanguage(account?.language);
     const res = await sendBotMessage(chatId, notificationTextIn(language, n),
       { text: botText(language, 'open'), url: `${SITE_URL}${typeof n.linkUrl === 'string' && n.linkUrl.startsWith('/') ? n.linkUrl : ''}` });
@@ -3136,11 +3276,8 @@ export const checkInTicket = fn.https.onCall(reported('checkInTicket', async (da
   }
   const event = eventSnap.data() || {};
 
-  // 1. Caller must be a Leader of the host project
-  const memberSnap = await db.doc(`projects/${event.projectId}/members/${uid}`).get();
-  if (!memberSnap.exists || memberSnap.data()?.role !== 'Leader') {
-    throw userError('permission-denied', 'checkInLeadersOnly');
-  }
+  // 1. Caller must be an officer of the host club or a co-host club
+  await requireEventOrganizer(eventId, uid);
 
   // Phase is derived from timestamps, never from the stored status
   if (event.approvalStatus !== 'Approved' || event.status === 'Cancelled') {
@@ -3217,6 +3354,440 @@ export const submitFeedback = fn.https.onCall(reported('submitFeedback', async (
 }));
 
 // ---- Projects: submission, join, leave ----
+// ---- Club standing (SU rule: events per semester) ----
+// An event counts for its club once STANDING.minCheckIns people check in; a club needs
+// STANDING.minimum counted events a semester, STANDING.good for good standing. Admins can change the
+// numbers and the semester dates (Admin → Settings → Club standing). By default fall runs Sep 1 –
+// Jan 31 and spring Feb 1 – Jun 30, in Tashkent time; fall ends the day before spring starts.
+const DEFAULT_STANDING = { minCheckIns: 5, minimum: 2, good: 4, fallStart: '09-01', springStart: '02-01', springEnd: '06-30' };
+type StandingRules = typeof DEFAULT_STANDING;
+
+async function standingRules(): Promise<StandingRules> {
+  const r = (await db.doc('settings/global').get()).data()?.clubStanding || {};
+  const int = (k: 'minCheckIns' | 'minimum' | 'good') => (Number.isInteger(r[k]) ? r[k] : DEFAULT_STANDING[k]);
+  const day = (k: 'fallStart' | 'springStart' | 'springEnd') => (/^\d\d-\d\d$/.test(r[k] || '') ? r[k] : DEFAULT_STANDING[k]);
+  return {
+    minCheckIns: int('minCheckIns'), minimum: int('minimum'), good: int('good'),
+    fallStart: day('fallStart'), springStart: day('springStart'), springEnd: day('springEnd'),
+  };
+}
+
+/**
+ * The semester a moment falls in, or the one that just ended during the summer break:
+ * { season: 'fall', year: 2026, startMs, endMs } (Tashkent time, UTC+5; endMs is exclusive).
+ */
+function semesterOf(rules: StandingRules, ms = Date.now()) {
+  const local = new Date(ms + 5 * HOUR);
+  const y = local.getUTCFullYear();
+  const at = (year: number, mmdd: string, plusDays = 0) =>
+    Date.UTC(year, +mmdd.slice(0, 2) - 1, +mmdd.slice(3) + plusDays) - 5 * HOUR;
+  const fall = (year: number) => ({ season: 'fall', year, startMs: at(year, rules.fallStart), endMs: at(year + 1, rules.springStart) });
+  const spring = { season: 'spring', year: y, startMs: at(y, rules.springStart), endMs: at(y, rules.springEnd, 1) };
+  if (ms < spring.startMs) return fall(y - 1);
+  if (ms < at(y, rules.fallStart)) return spring;
+  return fall(y);
+}
+
+function standingStatus(counted: number, rules: { minimum: number; good: number }) {
+  return counted >= rules.good ? 'good' : counted >= rules.minimum ? 'minimum' : 'below';
+}
+
+// Held events of one club this semester (approved, not cancelled, already ended).
+async function heldEvents(projectId: string, startMs: number, endMs: number) {
+  const snap = await db.collection('events').where('projectId', '==', projectId)
+    .where('startDateTime', '>=', Timestamp.fromMillis(startMs)).orderBy('startDateTime', 'asc').get();
+  return snap.docs.filter((d) => {
+    const e = d.data();
+    return e.approvalStatus === 'Approved' && e.status !== 'Cancelled'
+      && (millis(e.startDateTime) ?? 0) < endMs && (millis(e.endDateTime) ?? Infinity) < Date.now();
+  });
+}
+
+// For the club's officers (and admins): standing this semester, and each member's attendance at
+// the club's events. Names only of the club's own members.
+export const getClubStanding = fn.https.onCall(reported('getClubStanding', async (data, context) => {
+  const projectId = requireDocId(data?.projectId, 'projectId', 128);
+  const uid = await requireLeaderOrAdmin(projectId, context);
+  await enforceRateLimit(uid, 'insights');
+  const [rules, membersSnap] = await Promise.all([standingRules(), db.collection(`projects/${projectId}/members`).get()]);
+  const sem = semesterOf(rules);
+  const events = await heldEvents(projectId, sem.startMs, sem.endMs);
+  const attended = new Map<string, { count: number; lastMs: number }>();
+  await Promise.all(events.map(async (e) => {
+    const ins = await e.ref.collection('attendees').where('status', '==', 'CheckedIn').get();
+    ins.docs.forEach((a) => {
+      const prev = attended.get(a.id) || { count: 0, lastMs: 0 };
+      attended.set(a.id, { count: prev.count + 1, lastMs: Math.max(prev.lastMs, millis(e.data().startDateTime) ?? 0) });
+    });
+  }));
+  const counted = events.filter((e) => Number(e.data().checkedInCount || 0) >= rules.minCheckIns);
+  const profiles = membersSnap.size ? await db.getAll(...membersSnap.docs.map((m) => db.collection('users').doc(m.id))) : [];
+  const president = presidentOf(membersSnap.docs.filter((m) => m.data().role === 'Leader'));
+  return {
+    semester: { season: sem.season, year: sem.year, startMs: sem.startMs, endMs: sem.endMs }, rules,
+    counted: counted.length, status: standingStatus(counted.length, rules),
+    events: events.map((e) => ({
+      eventId: e.id, title: String(e.data().title || ''), startMs: millis(e.data().startDateTime) ?? 0,
+      checkedIn: Number(e.data().checkedInCount || 0), counts: Number(e.data().checkedInCount || 0) >= rules.minCheckIns,
+    })),
+    members: membersSnap.docs.map((m, i) => {
+      const p = profiles[i]?.data() || {};
+      const a = attended.get(m.id);
+      return {
+        uid: m.id, name: String(p.fullName || p.username || ''), role: m.data().role === 'Leader' ? 'Leader' : 'Member',
+        officerTitle: m.data().role !== 'Leader' ? null : m.id === president ? 'President' : (m.data().officerTitle || 'Officer'), grade: p.grade || null, branch: p.branch || null,
+        attended: a?.count || 0, lastMs: a?.lastMs || null,
+      };
+    }).sort((x, y) => y.attended - x.attended),
+  };
+}));
+
+// Admin → Clubs: every live club's standing this semester, from the events' check-in counts.
+export const adminClubTracker = fn.https.onCall(reported('adminClubTracker', async (_data, context) => {
+  requireSuperAdmin(context);
+  const rules = await standingRules();
+  const sem = semesterOf(rules);
+  const [clubs, events] = await Promise.all([
+    db.collection('projects').where('approvalStatus', '==', 'Approved').get(),
+    db.collection('events').where('approvalStatus', '==', 'Approved')
+      .where('startDateTime', '>=', Timestamp.fromMillis(sem.startMs)).orderBy('startDateTime', 'asc').get(),
+  ]);
+  const byClub = new Map<string, { held: number; counted: number; checkIns: number; lastMs: number }>();
+  events.docs.forEach((d) => {
+    const e = d.data();
+    if (e.status === 'Cancelled' || (millis(e.startDateTime) ?? 0) >= sem.endMs || (millis(e.endDateTime) ?? Infinity) >= Date.now()) return;
+    const row = byClub.get(e.projectId) || { held: 0, counted: 0, checkIns: 0, lastMs: 0 };
+    const n = Number(e.checkedInCount || 0);
+    row.held++; row.checkIns += n; if (n >= rules.minCheckIns) row.counted++;
+    row.lastMs = Math.max(row.lastMs, millis(e.startDateTime) ?? 0);
+    byClub.set(e.projectId, row);
+  });
+  return {
+    semester: { season: sem.season, year: sem.year, startMs: sem.startMs, endMs: sem.endMs }, rules,
+    clubs: clubs.docs.map((c) => {
+      const row = byClub.get(c.id) || { held: 0, counted: 0, checkIns: 0, lastMs: 0 };
+      return {
+        projectId: c.id, name: String(c.data().name || ''), clubType: c.data().clubType === 'group' ? 'group' : 'official',
+        branch: c.data().branch || null, members: Number(c.data().memberCount || 0), ...row,
+        status: standingStatus(row.counted, rules),
+      };
+    }).sort((a, b) => a.counted - b.counted || a.name.localeCompare(b.name)),
+  };
+}));
+
+// ---- Event organizers: attendee list, applications, fees, door QR ----
+// Organizers are the host club's officers and the co-host clubs' officers (requireEventOrganizer).
+
+export const getEventAttendees = fn.https.onCall(reported('getEventAttendees', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'attendeeList');
+  const eventId = requireDocId(data?.eventId, 'eventId', 128);
+  const event = await requireEventOrganizer(eventId, uid, context);
+  const snap = await db.collection(`events/${eventId}/attendees`).orderBy('joinedAt', 'asc').limit(2000).get()
+    .catch(() => db.collection(`events/${eventId}/attendees`).limit(2000).get());
+  const docs = snap.docs;
+  const profiles = docs.length ? await db.getAll(...docs.map((d) => db.collection('users').doc(d.id))) : [];
+  return {
+    questions: event.questions || [],
+    price: event.price || null,
+    attendees: docs.map((d, i) => {
+      const a = d.data();
+      const p = profiles[i]?.data() || {};
+      return {
+        uid: d.id, name: String(p.fullName || p.username || ''), username: p.username || null, avatarUrl: p.avatarUrl || null,
+        grade: p.grade || null, branch: p.branch || null,
+        status: a.status, spots: a.spots || 1, guest: a.guest?.name || null, answers: a.answers || [],
+        paid: a.paid === true, fan: a.fan === true, teamId: a.teamId || null,
+        joinedAtMs: millis(a.joinedAt), checkedInAtMs: millis(a.checkedInAt),
+      };
+    }),
+  };
+}));
+
+// Apply-to-join events: accepting issues a ticket (or a waitlist place when full); declining removes the request.
+export const decideEventApplication = fn.https.onCall(reported('decideEventApplication', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  const eventId = requireDocId(data?.eventId, 'eventId', 128);
+  const userId = requireDocId(data?.userId, 'userId', 128);
+  const accept = requireBoolean(data?.accept, 'accept');
+  await requireEventOrganizer(eventId, uid, context);
+  const eventRef = db.collection('events').doc(eventId);
+  const attendeeRef = eventRef.collection('attendees').doc(userId);
+  const result = await db.runTransaction(async (t) => {
+    const [eventSnap, attendeeSnap] = await Promise.all([t.get(eventRef), t.get(attendeeRef)]);
+    const event = eventSnap.data() || {};
+    if (attendeeSnap.data()?.status !== 'Applied') throw userError('failed-precondition', 'applicationGone');
+    t.update(eventRef, { appliedCount: FieldValue.increment(-1) });
+    if (!accept) {
+      t.delete(attendeeRef);
+      return 'declined';
+    }
+    const spots = attendeeSnap.data()?.spots === 2 ? 2 : 1;
+    const capacity = event.capacity || 0;
+    if (capacity > 0 && (event.registeredCount || 0) + spots > capacity) {
+      t.update(eventRef, { waitlistCount: FieldValue.increment(1) });
+      t.update(attendeeRef, { status: 'Waitlisted', spots: 1, guest: null, acceptedAt: FieldValue.serverTimestamp() });
+      return 'waitlisted';
+    }
+    t.update(eventRef, { registeredCount: FieldValue.increment(spots) });
+    t.update(attendeeRef, {
+      status: 'Registered', ticketId: crypto.randomUUID(), ticketIssuedAt: FieldValue.serverTimestamp(), acceptedAt: FieldValue.serverTimestamp(),
+    });
+    return 'registered';
+  });
+  const event = (await eventRef.get()).data() || {};
+  await db.collection('notifications').add(notificationDoc({
+    receiverId: userId, senderId: event.projectId || 'system',
+    type: accept ? 'EventApplicationAccepted' : 'EventApplicationDeclined',
+    ...noteText(accept ? 'eventApplicationAccepted' : 'eventApplicationDeclined', { title: String(event.title || '') }),
+    linkUrl: `/events/${eventId}`,
+  }));
+  return { result };
+}));
+
+// Fees are paid to the organizers in person (no online payments); they tick who has paid. Organizers
+// can also check someone in by hand when their phone is dead.
+export const markAttendee = fn.https.onCall(reported('markAttendee', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'checkIn');
+  const eventId = requireDocId(data?.eventId, 'eventId', 128);
+  const userId = requireDocId(data?.userId, 'userId', 128);
+  const action = requireString(data?.action, 'action', 20);
+  if (!['paid', 'unpaid', 'checkIn'].includes(action)) throw new functions.https.HttpsError('invalid-argument', 'Invalid action.');
+  await requireEventOrganizer(eventId, uid, context);
+  const eventRef = db.collection('events').doc(eventId);
+  const attendeeRef = eventRef.collection('attendees').doc(userId);
+  return await db.runTransaction(async (t) => {
+    const a = (await t.get(attendeeRef)).data();
+    if (!a) throw userError('not-found', 'notRegistered');
+    if (action !== 'checkIn') {
+      t.update(attendeeRef, { paid: action === 'paid', paidMarkedBy: uid, paidMarkedAt: FieldValue.serverTimestamp() });
+      return { result: action };
+    }
+    if (a.status === 'CheckedIn') return { result: 'duplicate' };
+    if (a.status !== 'Registered') throw userError('failed-precondition', 'doorNotRegistered');
+    t.update(attendeeRef, { status: 'CheckedIn', checkedInAt: FieldValue.serverTimestamp(), checkedInBy: uid });
+    t.update(eventRef, { checkedInCount: FieldValue.increment(1) });
+    return { result: 'checkedIn' };
+  });
+}));
+
+// Door QR: the organizer's screen shows a code that changes every 15 seconds (HMAC of the window
+// number with the event's door secret); students scan it with their phone to check themselves in.
+const DOOR_WINDOW_MS = 15_000;
+const doorCode = (secret: string, eventId: string, w: number) =>
+  crypto.createHmac('sha256', secret).update(`${eventId}:${w}`).digest('base64url').slice(0, 12);
+
+export const getDoorSecret = fn.https.onCall(reported('getDoorSecret', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  const eventId = requireDocId(data?.eventId, 'eventId', 128);
+  const event = await requireEventOrganizer(eventId, uid, context);
+  if (!event.doorCheckIn?.enabled) throw userError('failed-precondition', 'doorOff');
+  const ref = db.doc(`events/${eventId}/private/door`);
+  const secret = await db.runTransaction(async (t) => {
+    const existing = (await t.get(ref)).data()?.secret;
+    if (existing) return existing as string;
+    const fresh = crypto.randomBytes(24).toString('base64url');
+    t.set(ref, { secret: fresh, createdAt: FieldValue.serverTimestamp() });
+    return fresh;
+  });
+  return { secret, windowMs: DOOR_WINDOW_MS };
+}));
+
+export const doorCheckIn = fn.https.onCall(reported('doorCheckIn', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'doorCheckIn');
+  const eventId = requireDocId(data?.eventId, 'eventId', 128);
+  const code = requireString(data?.code, 'code', 20);
+  const w = Number(data?.w);
+  const eventRef = db.collection('events').doc(eventId);
+  const event = (await eventRef.get()).data();
+  if (!event) throw userError('not-found', 'eventMissing');
+  if (event.approvalStatus !== 'Approved' || event.status === 'Cancelled') throw userError('failed-precondition', 'checkInNotOpen');
+  if (!event.doorCheckIn?.enabled) throw userError('failed-precondition', 'doorOff');
+  const now = Date.now();
+  const startMs = millis(event.startDateTime) ?? 0;
+  const endMs = millis(event.endDateTime) ?? startMs;
+  if (now < startMs - 2 * HOUR || now > endMs) throw userError('failed-precondition', 'checkInWindow');
+  // The code shown up to ~45 seconds ago still works (slow scans, clocks a little off).
+  const current = Math.floor(now / DOOR_WINDOW_MS);
+  const secret = (await db.doc(`events/${eventId}/private/door`).get()).data()?.secret;
+  if (!secret || !Number.isInteger(w) || w < current - 3 || w > current + 1 || doorCode(secret, eventId, w) !== code) {
+    throw userError('failed-precondition', 'doorCodeExpired');
+  }
+  const attendeeRef = eventRef.collection('attendees').doc(uid);
+  const result = await db.runTransaction(async (t) => {
+    const a = (await t.get(attendeeRef)).data();
+    if (a?.status === 'CheckedIn') return 'duplicate';
+    if (a?.status === 'Registered') {
+      t.update(attendeeRef, { status: 'CheckedIn', checkedInAt: FieldValue.serverTimestamp(), checkedInBy: 'door' });
+      t.update(eventRef, { checkedInCount: FieldValue.increment(1) });
+      return 'checkedIn';
+    }
+    // Not registered: only when the organizers let fans (anyone who comes) check in.
+    if (!event.doorCheckIn?.fans) throw userError('failed-precondition', 'doorNotRegistered');
+    t.set(attendeeRef, {
+      userId: uid, status: 'CheckedIn', fan: true, spots: 1, guest: null,
+      joinedAt: a?.joinedAt || FieldValue.serverTimestamp(), checkedInAt: FieldValue.serverTimestamp(), checkedInBy: 'door',
+    });
+    t.update(eventRef, {
+      checkedInCount: FieldValue.increment(1),
+      ...(a?.status === 'Waitlisted' ? { waitlistCount: FieldValue.increment(-1) } : {}),
+      ...(a?.status === 'Applied' ? { appliedCount: FieldValue.increment(-1) } : {}),
+    });
+    return 'checkedIn';
+  });
+  return { result, title: String(event.title || '') };
+}));
+
+// ---- Club budgets (record-only: SU Finance approves by hand; no online payments) ----
+// Officers ask for money (a request) or log what they spent with a receipt photo (an expense); SU
+// admins approve or decline each line in Admin → Finance. Lines live in /budget, read via callables.
+const BUDGET_KINDS = ['request', 'expense'];
+
+async function budgetRows(snap: FirebaseFirestore.QuerySnapshot) {
+  return snap.docs.map((d) => {
+    const b = d.data();
+    return {
+      id: d.id, projectId: b.projectId, clubName: b.clubName, kind: b.kind, title: b.title, amount: b.amount,
+      note: b.note || '', receiptUrl: b.receiptUrl || null, eventId: b.eventId || null, status: b.status,
+      createdBy: b.createdBy, createdAtMs: millis(b.createdAt), decisionNote: b.decisionNote || '', decidedAtMs: millis(b.decidedAt),
+    };
+  }).sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+}
+
+export const addBudgetLine = fn.https.onCall(reported('addBudgetLine', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'projectEdits');
+  const projectId = requireDocId(data?.projectId, 'projectId', 128);
+  await requireLeader(projectId, uid);
+  const kind = requireString(data?.kind, 'kind', 20);
+  if (!BUDGET_KINDS.includes(kind)) throw new functions.https.HttpsError('invalid-argument', 'Invalid kind.');
+  const title = requireString(data?.title, 'title', 120).trim();
+  const note = requireString(data?.note, 'note', 500, false).trim();
+  const amount = Number(data?.amount);
+  if (!Number.isInteger(amount) || amount < 1 || amount > 1_000_000_000) throw userError('invalid-argument', 'priceInvalid');
+  const receiptUrl = requireUploadUrl(data?.receiptUrl, 'receiptUrl') || null;
+  if (kind === 'expense' && !receiptUrl) throw userError('invalid-argument', 'receiptRequired');
+  const eventId = data?.eventId ? requireDocId(data.eventId, 'eventId', 128) : null;
+  await screenText([title, note]);
+  const project = (await db.collection('projects').doc(projectId).get()).data() || {};
+  const ref = await db.collection('budget').add({
+    projectId, clubName: project.name || '', kind, title, amount, note, receiptUrl, eventId, currency: 'UZS',
+    status: 'Pending', createdBy: uid, createdAt: FieldValue.serverTimestamp(),
+  });
+  return { lineId: ref.id };
+}));
+
+export const withdrawBudgetLine = fn.https.onCall(reported('withdrawBudgetLine', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  const lineId = requireDocId(data?.lineId, 'lineId', 128);
+  const ref = db.collection('budget').doc(lineId);
+  const line = (await ref.get()).data();
+  if (!line) throw userError('not-found', 'budgetLineGone');
+  await requireLeader(line.projectId, uid);
+  if (line.status !== 'Pending') throw userError('failed-precondition', 'budgetLineDecided');
+  await ref.delete();
+  return { success: true };
+}));
+
+export const listClubBudget = fn.https.onCall(reported('listClubBudget', async (data, context) => {
+  const projectId = requireDocId(data?.projectId, 'projectId', 128);
+  await requireLeaderOrAdmin(projectId, context);
+  return { lines: await budgetRows(await db.collection('budget').where('projectId', '==', projectId).limit(500).get()) };
+}));
+
+export const adminBudgetQueue = fn.https.onCall(reported('adminBudgetQueue', async (data, context) => {
+  requireSuperAdmin(context);
+  const status = data?.status === 'Decided' ? 'Decided' : 'Pending';
+  const snap = status === 'Pending'
+    ? await db.collection('budget').where('status', '==', 'Pending').limit(500).get()
+    : await db.collection('budget').where('status', 'in', ['Approved', 'Declined']).limit(500).get();
+  return { lines: await budgetRows(snap) };
+}));
+
+export const adminDecideBudgetLine = fn.https.onCall(reported('adminDecideBudgetLine', async (data, context) => {
+  const adminId = requireSuperAdmin(context);
+  const lineId = requireDocId(data?.lineId, 'lineId', 128);
+  const approve = requireBoolean(data?.approve, 'approve');
+  const note = requireString(data?.note, 'note', 500, false).trim();
+  if (!approve && !note) throw userError('invalid-argument', 'budgetReasonRequired');
+  const ref = db.collection('budget').doc(lineId);
+  const line = (await ref.get()).data();
+  if (!line) throw userError('not-found', 'budgetLineGone');
+  if (line.status !== 'Pending') throw userError('failed-precondition', 'budgetLineDecided');
+  await ref.update({ status: approve ? 'Approved' : 'Declined', decisionNote: note, decidedBy: adminId, decidedAt: FieldValue.serverTimestamp() });
+  await db.collection('notifications').add(notificationDoc({
+    receiverId: line.createdBy, senderId: 'system', type: approve ? 'BudgetApproved' : 'BudgetDeclined',
+    ...noteText(approve ? 'budgetApproved' : 'budgetDeclined', { title: line.title, note }),
+    linkUrl: `/clubs/${line.projectId}/manage`,
+  }));
+  await writeAudit(adminId, approve ? 'approveBudget' : 'declineBudget', 'budget', lineId);
+  return { success: true };
+}));
+
+// ---- Clubs: join settings, officers, becoming official ----
+const JOIN_POLICIES = ['open', 'approve', 'invite'];
+const JOIN_QUESTIONS_MAX = 2;
+const OFFICER_TITLES = ['Vice president', 'Treasurer', 'Officer'];
+
+function parseJoinSettings(data: Record<string, unknown>) {
+  const joinPolicy = requireString(data?.joinPolicy ?? 'approve', 'joinPolicy', 10);
+  if (!JOIN_POLICIES.includes(joinPolicy)) throw new functions.https.HttpsError('invalid-argument', 'Invalid joinPolicy.');
+  const joinQuestions = requireStringArray(data?.joinQuestions ?? [], 'joinQuestions', JOIN_QUESTIONS_MAX, 150)
+    .map((q) => q.trim()).filter(Boolean);
+  return { joinPolicy, joinQuestions: joinPolicy === 'approve' ? joinQuestions : [] };
+}
+
+// The President: the officer titled President, or (clubs from before titles) the officer who joined
+// first, which is the one who created it.
+function presidentOf(leaders: FirebaseFirestore.QueryDocumentSnapshot[]): string | null {
+  const titled = leaders.find((l) => l.data().officerTitle === 'President');
+  if (titled) return titled.id;
+  const byJoin = [...leaders].sort((a, b) => (millis(a.data().joinedAt) ?? 0) - (millis(b.data().joinedAt) ?? 0));
+  return byJoin[0]?.id ?? null;
+}
+
+// A student group asks to become an official club; SU admins decide in Approvals.
+export const requestOfficialClub = fn.https.onCall(reported('requestOfficialClub', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await requireVerifiedEmail(context);
+  await enforceRateLimit(uid, 'submitProject');
+  const projectId = requireDocId(data?.projectId, 'projectId', 128);
+  const pitch = requireString(data?.pitch, 'pitch', 5000);
+  const projectRef = db.collection('projects').doc(projectId);
+  const [project, leaders] = await Promise.all([projectRef.get(), projectRef.collection('members').where('role', '==', 'Leader').get()]);
+  const p = project.data();
+  if (!p || p.approvalStatus !== 'Approved') throw userError('not-found', 'notFound');
+  if (p.clubType !== 'group') throw userError('failed-precondition', 'alreadyOfficial');
+  if (presidentOf(leaders.docs) !== uid) throw userError('permission-denied', 'presidentOnly');
+  if (p.officialRequest?.status === 'Pending') throw userError('already-exists', 'officialRequestPending');
+  await screenText([pitch]);
+  await projectRef.update({ officialRequest: { status: 'Pending', by: uid, at: FieldValue.serverTimestamp() } });
+  await projectRef.collection('private').doc('pitch').set({ pitch, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  return { status: 'Pending' };
+}));
+
+export const adminDecideOfficialClub = fn.https.onCall(reported('adminDecideOfficialClub', async (data, context) => {
+  const adminId = requireSuperAdmin(context);
+  const projectId = requireDocId(data?.projectId, 'projectId', 128);
+  const approve = requireBoolean(data?.approve, 'approve');
+  const note = requireString(data?.note, 'note', 2000, !approve);
+  const projectRef = db.collection('projects').doc(projectId);
+  const p = (await projectRef.get()).data();
+  if (!p || p.officialRequest?.status !== 'Pending') throw new functions.https.HttpsError('failed-precondition', 'No open request.');
+  await projectRef.update(approve
+    ? { clubType: 'official', officialRequest: { ...p.officialRequest, status: 'Approved', decidedAt: FieldValue.serverTimestamp() } }
+    : { officialRequest: { ...p.officialRequest, status: 'Declined', note, decidedAt: FieldValue.serverTimestamp() } });
+  await notifyMany(await projectLeaderIds(projectId), {
+    senderId: 'system', type: approve ? 'ProjectApproved' : 'ProjectRejected',
+    ...(approve ? noteText('officialApproved', { name: p.name }) : noteText('officialDeclined', { name: p.name, note })),
+    linkUrl: `/clubs/${projectId}`,
+  });
+  await writeAudit(adminId, approve ? 'approveOfficialClub' : 'declineOfficialClub', 'project', projectId, note ? { note } : {});
+  return { approved: approve };
+}));
+
 export const submitProject = fn.https.onCall(reported('submitProject', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await requireVerifiedEmail(context);
@@ -3225,7 +3796,13 @@ export const submitProject = fn.https.onCall(reported('submitProject', async (da
   const name = requireString(data?.name, 'name', 100);
   const category = requireString(data?.category, 'category', 100);
   const description = requireString(data?.description, 'description', 20000);
-  const adminPitch = requireString(data?.adminPitch, 'adminPitch', 5000);
+  // Clubs (stored as projects): a student group goes live right away (screened, no badge); an
+  // official club waits for SU approval. Older app versions send neither, so they ask for official.
+  const clubType = data?.clubType === 'group' ? 'group' : 'official';
+  const adminPitch = requireString(data?.adminPitch, 'adminPitch', 5000, clubType === 'official');
+  const branch = await parseBranch(data?.branch);
+  const { joinPolicy, joinQuestions } = parseJoinSettings(data);
+  if (clubType === 'group') await screenText([name, description, ...joinQuestions]);
   const logoUrl = requireUploadUrl(data?.logoUrl, 'logoUrl');
   const socialLinks: string[] = Array.isArray(data?.socialLinks) ? data.socialLinks : [];
   if (socialLinks.length > 10 || socialLinks.some((l) => typeof l !== 'string' || l.length > 500)) {
@@ -3249,7 +3826,13 @@ export const submitProject = fn.https.onCall(reported('submitProject', async (da
     followerCount: 0,
     archivedAt: null,
     archivedBy: null,
-    approvalStatus: 'Pending',
+    clubType,
+    branch,
+    joinPolicy,
+    joinQuestions,
+    approvalStatus: clubType === 'group' ? 'Approved' : 'Pending',
+    ...(clubType === 'group' ? { approvedAt: FieldValue.serverTimestamp() } : {}),
+    createdBy: uid,
     createdAt: FieldValue.serverTimestamp(),
   });
   batch.set(projectRef.collection('private').doc('pitch'), {
@@ -3260,10 +3843,11 @@ export const submitProject = fn.https.onCall(reported('submitProject', async (da
     userId: uid,
     projectId: projectRef.id,
     role: 'Leader',
+    officerTitle: 'President',
     joinedAt: FieldValue.serverTimestamp(),
   });
   await batch.commit();
-  return { projectId: projectRef.id };
+  return { projectId: projectRef.id, clubType, live: clubType === 'group' };
 }));
 
 // Joining is a request the project's Leaders approve: an application (type 'Join', no role) decided
@@ -3276,11 +3860,13 @@ export const joinProject = fn.https.onCall(reported('joinProject', async (data, 
 
   const projectId = requireDocId(data?.projectId, 'projectId', 128);
   const message = requireString(data?.message, 'message', 300, false) || '';
-  if (message) await screenText([message]);
+  const answers = requireStringArray(data?.answers ?? [], 'answers', JOIN_QUESTIONS_MAX, 300);
+  if (message || answers.length) await screenText([message, ...answers]);
   const projectRef = db.collection('projects').doc(projectId);
   const memberRef = projectRef.collection('members').doc(uid);
   const requestRef = projectRef.collection('applicants').doc(uid);
 
+  let joinedNow = false;
   const projectName = await db.runTransaction(async (t) => {
     const [projectSnap, memberSnap, requestSnap] = await Promise.all([t.get(projectRef), t.get(memberRef), t.get(requestRef)]);
     if (!projectSnap.exists || projectSnap.data()?.approvalStatus !== 'Approved') {
@@ -3288,6 +3874,15 @@ export const joinProject = fn.https.onCall(reported('joinProject', async (data, 
     }
     if (memberSnap.exists) {
       throw userError('already-exists', 'alreadyMember');
+    }
+    // Join settings: open clubs take members at once, invite-only clubs take no requests.
+    const policy = projectSnap.data()?.joinPolicy || 'approve';
+    if (policy === 'invite') throw userError('failed-precondition', 'clubInviteOnly');
+    if (policy === 'open') {
+      t.set(memberRef, { userId: uid, projectId, role: 'Member', joinedAt: FieldValue.serverTimestamp() });
+      if (requestSnap.exists) t.delete(requestRef);
+      joinedNow = true;
+      return String(projectSnap.data()?.name || '');
     }
     const existing = requestSnap.data();
     if (existing?.status === 'Pending') {
@@ -3303,6 +3898,7 @@ export const joinProject = fn.https.onCall(reported('joinProject', async (data, 
       type: 'Join',
       targetRole: null,
       pitch: message,
+      answers,
       status: 'Pending',
       createdAt: FieldValue.serverTimestamp(),
       decidedAt: null,
@@ -3310,6 +3906,7 @@ export const joinProject = fn.https.onCall(reported('joinProject', async (data, 
     return String(projectSnap.data()?.name || 'your project');
   });
 
+  if (joinedNow) return { success: true, status: 'Joined' };
   await notifyLeadersOfRequest(projectId, projectName, uid, null);
   return { success: true, status: 'Pending' };
 }));
@@ -3322,7 +3919,7 @@ async function notifyLeadersOfRequest(projectId: string, projectName: string, ui
     senderId: uid,
     type: targetRole ? 'RoleApplication' : 'JoinRequest',
     ...(targetRole ? noteText('roleApplication', { who, project: projectName, role: targetRole }) : noteText('joinRequest', { who, project: projectName })),
-    linkUrl: `/projects/${projectId}/manage#applications`,
+    linkUrl: `/clubs/${projectId}/manage#applications`,
   });
 }
 
@@ -4163,14 +4760,14 @@ export const decideRoleApplication = fn.https.onCall(reported('decideRoleApplica
       ...(role
         ? noteText(accepted ? 'roleAccepted' : 'roleDeclined', { project: projectName, role })
         : noteText(accepted ? 'joinAccepted' : 'joinDeclined', { project: projectName })),
-      linkUrl: `/projects/${projectId}`,
+      linkUrl: `/clubs/${projectId}`,
     }));
   });
   return { success: true };
 }));
 
 // ---- Projects: roster (Leadership & Archive Cascade, 1. Last Leader protection) ----
-const MEMBER_ACTIONS = ['promote', 'remove', 'stepDown', 'transferLeadership', 'setRoleTitle'];
+const MEMBER_ACTIONS = ['setOfficerTitle', 'demote', 'promote', 'remove', 'stepDown', 'transferLeadership', 'setRoleTitle'];
 
 export const updateMember = fn.https.onCall(reported('updateMember', async (data, context) => {
   const uid = await requireActiveCaller(context);
@@ -4198,11 +4795,28 @@ export const updateMember = fn.https.onCall(reported('updateMember', async (data
     }
     if (!targetSnap.exists) throw userError('not-found', 'memberNotFound');
     const targetIsLeader = targetSnap.data()?.role === 'Leader';
+    // Officers (role Leader) carry a title; the President alone adds, retitles or removes officers
+    // and hands the presidency on.
+    const president = presidentOf(leadersSnap.docs);
+    const callerIsPresident = president === uid;
+    const presidentOnly = () => { if (!callerIsPresident) throw userError('permission-denied', 'presidentOnly'); };
 
     switch (action) {
       case 'promote':
+        presidentOnly();
         if (targetIsLeader) throw userError('failed-precondition', 'alreadyLeader');
-        t.update(targetRef, { role: 'Leader' });
+        t.update(targetRef, { role: 'Leader', officerTitle: OFFICER_TITLES.includes(roleTitle) ? roleTitle : 'Officer', roleTitle: FieldValue.delete() });
+        break;
+      case 'setOfficerTitle':
+        presidentOnly();
+        if (!targetIsLeader || memberId === uid) throw userError('failed-precondition', 'officerTitleOfficersOnly');
+        if (!OFFICER_TITLES.includes(roleTitle)) throw new functions.https.HttpsError('invalid-argument', 'Invalid title.');
+        t.update(targetRef, { officerTitle: roleTitle });
+        break;
+      case 'demote':
+        presidentOnly();
+        if (!targetIsLeader || memberId === uid) throw userError('failed-precondition', 'officerTitleOfficersOnly');
+        t.update(targetRef, { role: 'Member', officerTitle: FieldValue.delete() });
         break;
       case 'remove':
         if (memberId === uid) throw userError('failed-precondition', 'useLeave');
@@ -4213,14 +4827,15 @@ export const updateMember = fn.https.onCall(reported('updateMember', async (data
         if (leadersSnap.size <= 1) {
           throw userError('failed-precondition', 'onlyLeaderTransfer');
         }
-        t.update(callerRef, { role: 'Member' });
+        if (callerIsPresident) throw userError('failed-precondition', 'presidentTransferFirst');
+        t.update(callerRef, { role: 'Member', officerTitle: FieldValue.delete() });
         break;
       case 'transferLeadership':
-        if (memberId === uid || targetIsLeader) {
-          throw userError('failed-precondition', 'pickNonLeader');
-        }
-        t.update(targetRef, { role: 'Leader' });
-        t.update(callerRef, { role: 'Member' });
+        // Hands the presidency to another member; the old President stays on as an officer.
+        presidentOnly();
+        if (memberId === uid) throw userError('failed-precondition', 'pickNonLeader');
+        t.update(targetRef, { role: 'Leader', officerTitle: 'President', roleTitle: FieldValue.delete() });
+        t.update(callerRef, { officerTitle: 'Officer' });
         break;
       case 'setRoleTitle':
         if (targetIsLeader) throw userError('failed-precondition', 'leadersNoTitle');
@@ -4246,7 +4861,15 @@ export const updateProjectSettings = fn.https.onCall(reported('updateProjectSett
   if ((await projectRef.get()).data()?.approvalStatus === 'Archived') {
     throw userError('failed-precondition', 'archivedReadOnly');
   }
-  await projectRef.update({ isRecruiting, openRoles });
+  // Join settings and branch: only when sent (older app versions don't).
+  const extra: Record<string, unknown> = {};
+  if (data?.joinPolicy !== undefined) {
+    const { joinPolicy, joinQuestions } = parseJoinSettings(data);
+    await screenText(joinQuestions);
+    Object.assign(extra, { joinPolicy, joinQuestions });
+  }
+  if (data?.branch !== undefined) extra.branch = await parseBranch(data.branch);
+  await projectRef.update({ isRecruiting, openRoles, ...extra });
   return { success: true };
 }));
 
@@ -4305,6 +4928,60 @@ interface EventInput {
   locationType: string; location: string; country: string | null; city: string | null;
   tags: string[]; startMs: number; endMs: number; capacity: number | null;
   allowGuests: boolean; registrationClosesMs: number | null; team: TeamSettings | null;
+  branch: string | null;
+  // Create wizard (details, registration, check-in):
+  perks: string[]; faq: { q: string; a: string }[]; languages: string[]; audience: string[];
+  registrationType: RegistrationType; questions: string[]; price: { amount: number; note: string } | null;
+  membersOnly: boolean; coHostIds: string[]; doorCheckIn: { enabled: boolean; fans: boolean };
+}
+
+// rsvp: register, get a ticket. apply: organizers accept each request first (then a ticket).
+// dropin: no registration, everyone checks in at the door QR. Team events are rsvp with team settings.
+type RegistrationType = 'rsvp' | 'apply' | 'dropin';
+const REGISTRATION_TYPES: RegistrationType[] = ['rsvp', 'apply', 'dropin'];
+const EVENT_LANGUAGES = ['uz', 'ru', 'en'];
+const CO_HOSTS_MAX = 2;
+
+function parseEventExtras(data: Record<string, unknown>, hasTeam: boolean) {
+  const faqRaw = data?.faq ?? [];
+  if (!Array.isArray(faqRaw) || faqRaw.length > 6) throw new functions.https.HttpsError('invalid-argument', 'Invalid faq.');
+  const faq = faqRaw.map((x) => ({
+    q: requireString((x as { q?: unknown })?.q, 'faq', 150, false).trim(),
+    a: requireString((x as { a?: unknown })?.a, 'faq', 500, false).trim(),
+  })).filter((x) => x.q && x.a);
+  const pick = (v: unknown, allowed: string[], field: string) => {
+    const list = requireStringArray(v, field, allowed.length, 20);
+    if (!list.every((x) => allowed.includes(x))) throw new functions.https.HttpsError('invalid-argument', `Invalid ${field}.`);
+    return [...new Set(list)];
+  };
+  const type = (data?.registrationType ?? 'rsvp') as RegistrationType;
+  if (!REGISTRATION_TYPES.includes(type) || (hasTeam && type !== 'rsvp')) {
+    throw new functions.https.HttpsError('invalid-argument', 'Invalid registrationType.');
+  }
+  let price: { amount: number; note: string } | null = null;
+  const p = data?.price as { amount?: unknown; note?: unknown } | null | undefined;
+  if (p && p.amount !== undefined && p.amount !== null && p.amount !== '' && Number(p.amount) !== 0) {
+    const amount = Number(p.amount);
+    if (!Number.isInteger(amount) || amount < 0 || amount > 100_000_000) throw userError('invalid-argument', 'priceInvalid');
+    price = { amount, note: requireString(p.note, 'price', 150, false).trim() };
+  }
+  const coHostIds = [...new Set(requireStringArray(data?.coHostIds, 'coHostIds', CO_HOSTS_MAX, 128))];
+  if (!coHostIds.every(isDocId)) throw new functions.https.HttpsError('invalid-argument', 'Invalid coHostIds.');
+  const door = data?.doorCheckIn as { enabled?: unknown; fans?: unknown } | undefined;
+  return {
+    perks: requireStringArray(data?.perks, 'perks', 5, 80),
+    faq,
+    languages: pick(data?.languages, EVENT_LANGUAGES, 'languages'),
+    audience: pick(data?.audience, STUDENT_GRADES, 'audience'),
+    registrationType: type,
+    // Drop-in events have no registration, so nothing to ask.
+    questions: type === 'dropin' ? [] : requireStringArray(data?.questions, 'questions', 3, 150),
+    price,
+    membersOnly: type !== 'dropin' && data?.membersOnly === true,
+    coHostIds,
+    // Drop-in events are checked in at the door, by anyone who comes.
+    doorCheckIn: type === 'dropin' ? { enabled: true, fans: true } : { enabled: door?.enabled === true, fans: door?.enabled === true && door?.fans === true },
+  };
 }
 
 // A country (ISO 3166 alpha-2, e.g. "UZ") and city: where an in-person event happens, and where a
@@ -4325,7 +5002,7 @@ function parsePlace(data: Record<string, unknown>) {
 }
 
 // Shared by submitEvent and editEvent. The event must start in the future and end after it starts.
-function parseEventInput(data: Record<string, unknown>): EventInput {
+async function parseEventInput(data: Record<string, unknown>): Promise<EventInput> {
   const locationType = requireString(data?.locationType, 'locationType', 20);
   if (!['Physical', 'Virtual'].includes(locationType)) {
     throw new functions.https.HttpsError('invalid-argument', 'Invalid locationType.');
@@ -4349,6 +5026,8 @@ function parseEventInput(data: Record<string, unknown>): EventInput {
     throw userError('invalid-argument', 'registrationClosesInvalid');
   }
   return {
+    // The branch it happens at (in person only); "My branch" filters and branch pages use it.
+    branch: locationType === 'Physical' ? await parseBranch(data?.branch) : null,
     // Team events count teams, not seats, and have no +1s.
     allowGuests: !team && data?.allowGuests === true,
     registrationClosesMs,
@@ -4364,13 +5043,15 @@ function parseEventInput(data: Record<string, unknown>): EventInput {
     startMs,
     endMs,
     capacity: team ? null : capacity,
+    ...parseEventExtras(data, !!team),
   };
 }
 
 // currentCover: the cover already saved (an edit), which isn't checked again.
 async function screenEventInput(f: EventInput, uid: string, currentCover: string | null = null) {
   await Promise.all([
-    screenText([f.title, f.description, ...f.tags, ...(f.city ? [f.city] : [])]),
+    screenText([f.title, f.description, ...f.tags, ...(f.city ? [f.city] : []),
+      ...f.perks, ...f.faq.flatMap((x) => [x.q, x.a]), ...f.questions, ...(f.price?.note ? [f.price.note] : [])]),
     f.coverImageUrl && f.coverImageUrl !== currentCover ? screenMedia([f.coverImageUrl], 'reviewed', uid) : null,
   ]);
   // Virtual links are structured, so invite links are allowed in `location` only.
@@ -4394,7 +5075,50 @@ function eventFields(f: EventInput) {
     allowGuests: f.allowGuests,
     registrationClosesAt: f.registrationClosesMs === null ? null : Timestamp.fromMillis(f.registrationClosesMs),
     team: f.team,
+    branch: f.branch,
+    perks: f.perks,
+    faq: f.faq,
+    languages: f.languages,
+    audience: f.audience,
+    registrationType: f.registrationType,
+    questions: f.questions,
+    price: f.price,
+    membersOnly: f.membersOnly,
+    coHostIds: f.coHostIds,
+    doorCheckIn: f.doorCheckIn,
   };
+}
+
+// Co-hosts: up to two other live clubs whose officers can also see registrations and check people in.
+async function checkCoHosts(coHostIds: string[], hostId: string) {
+  if (coHostIds.includes(hostId)) throw userError('invalid-argument', 'coHostSelf');
+  const docs = coHostIds.length ? await db.getAll(...coHostIds.map((id) => db.collection('projects').doc(id))) : [];
+  if (docs.some((d) => d.data()?.approvalStatus !== 'Approved')) throw userError('invalid-argument', 'coHostNotFound');
+  return docs;
+}
+
+async function notifyCoHosts(coHosts: FirebaseFirestore.DocumentSnapshot[], hostName: string, eventId: string, title: string, already: string[] = []) {
+  const fresh = coHosts.filter((c) => !already.includes(c.id));
+  if (!fresh.length) return;
+  const leaders = await Promise.all(fresh.map((c) => c.ref.collection('members').where('role', '==', 'Leader').get()));
+  const batch = db.batch();
+  leaders.forEach((snap, i) => snap.docs.forEach((m) => batch.set(db.collection('notifications').doc(), notificationDoc({
+    receiverId: m.id, senderId: fresh[i].id, type: 'CoHostAdded',
+    ...noteText('coHostAdded', { club: hostName, title, coHost: String(fresh[i].data()?.name || '') }),
+    linkUrl: `/events/${eventId}`,
+  }))));
+  await batch.commit();
+}
+
+/** The host club's officers, or a co-host club's officers. Returns the event. */
+async function requireEventOrganizer(eventId: string, uid: string, context?: functions.https.CallableContext) {
+  const event = (await db.collection('events').doc(eventId).get()).data();
+  if (!event) throw userError('not-found', 'eventMissing');
+  if (context?.auth?.token.role === 'SuperAdmin') return event;
+  const clubs = [event.projectId, ...(event.coHostIds || [])].filter(Boolean) as string[];
+  const memberships = await db.getAll(...clubs.map((c) => db.doc(`projects/${c}/members/${uid}`)));
+  if (!memberships.some((m) => m.data()?.role === 'Leader')) throw userError('permission-denied', 'checkInLeadersOnly');
+  return event;
 }
 
 export const submitEvent = fn.https.onCall(reported('submitEvent', async (data, context) => {
@@ -4403,20 +5127,35 @@ export const submitEvent = fn.https.onCall(reported('submitEvent', async (data, 
   await enforceRateLimit(uid, 'submitEvent');
 
   const projectId = requireDocId(data?.projectId, 'projectId', 128);
-  const input = parseEventInput(data);
+  const input = await parseEventInput(data);
 
   await requireLeader(projectId, uid);
   const project = (await db.collection('projects').doc(projectId).get()).data();
   if (project?.approvalStatus !== 'Approved') {
     throw userError('failed-precondition', 'hostApprovedOnly');
   }
+  const coHosts = await checkCoHosts(input.coHostIds, projectId);
+  // A weekly series: the same event every week, `repeatWeeks` times in all (1 = a one-time event).
+  const repeatWeeks = data?.repeatWeeks === undefined || data?.repeatWeeks === null ? 1 : Number(data.repeatWeeks);
+  if (!Number.isInteger(repeatWeeks) || repeatWeeks < 1 || repeatWeeks > 12) {
+    throw new functions.https.HttpsError('invalid-argument', 'Invalid repeatWeeks.');
+  }
   await screenEventInput(input, uid);
 
-  const eventRef = db.collection('events').doc();
-  await eventRef.set({
+  const refs = Array.from({ length: repeatWeeks }, () => db.collection('events').doc());
+  const seriesId = repeatWeeks > 1 ? refs[0].id : null;
+  const WEEK = 7 * DAY;
+  const batch = db.batch();
+  refs.forEach((eventRef, i) => batch.set(eventRef, {
     projectId,
     organizerName: project.name,
     ...eventFields(input),
+    ...(seriesId ? {
+      seriesId, seriesIndex: i + 1, seriesCount: repeatWeeks,
+      startDateTime: Timestamp.fromMillis(input.startMs + i * WEEK),
+      endDateTime: Timestamp.fromMillis(input.endMs + i * WEEK),
+      registrationClosesAt: input.registrationClosesMs === null ? null : Timestamp.fromMillis(input.registrationClosesMs + i * WEEK),
+    } : {}),
     registeredCount: 0,
     waitlistCount: 0,
     checkedInCount: 0,
@@ -4425,11 +5164,15 @@ export const submitEvent = fn.https.onCall(reported('submitEvent', async (data, 
     reminder24hSentAt: null,
     reminder1hSentAt: null,
     status: 'Upcoming',
-    approvalStatus: 'Pending',
+    // Official clubs' events go live right away (still screened); student groups' events wait for SU.
+    approvalStatus: project.clubType === 'group' ? 'Pending' : 'Approved',
+    ...(project.clubType === 'group' ? {} : { approvedAt: FieldValue.serverTimestamp(), approvedBy: 'official-club' }),
     createdBy: uid,
     createdAt: FieldValue.serverTimestamp(),
-  });
-  return { eventId: eventRef.id };
+  }));
+  await batch.commit();
+  await notifyCoHosts(coHosts, String(project.name || ''), refs[0].id, input.title);
+  return { eventId: refs[0].id, eventIds: refs.map((r) => r.id), live: project.clubType !== 'group' };
 }));
 
 // Flow: Edit Event & Re-approval.
@@ -4437,7 +5180,7 @@ export const submitEvent = fn.https.onCall(reported('submitEvent', async (data, 
 // - Approved: time, tags, capacity and a physical address change instantly (attendees get EventUpdate
 //   from onEventUpdate); title, category, description, cover and virtual links go to admin review
 //   through /events/{id}/private/pendingEdit while the live version stays public.
-const EVENT_REVIEWED_FIELDS = ['title', 'category', 'description', 'coverImageUrl'];
+const EVENT_REVIEWED_FIELDS = ['title', 'category', 'description', 'coverImageUrl', 'perks', 'faq', 'questions'];
 
 export const editEvent = fn.https.onCall(reported('editEvent', async (data, context) => {
   const uid = await requireActiveCaller(context);
@@ -4452,7 +5195,7 @@ export const editEvent = fn.https.onCall(reported('editEvent', async (data, cont
   if (event.status !== 'Upcoming' || (event.startDateTime?.toMillis?.() ?? 0) <= Date.now()) {
     throw userError('failed-precondition', 'editUpcomingOnly');
   }
-  const input = parseEventInput(data);
+  const input = await parseEventInput(data);
   if (JSON.stringify(input.team) !== JSON.stringify(event.team ?? null)
     && !(await eventRef.collection('teams').limit(1).get()).empty) {
     throw userError('failed-precondition', 'teamSettingsLocked');
@@ -4461,8 +5204,14 @@ export const editEvent = fn.https.onCall(reported('editEvent', async (data, cont
     && !(await eventRef.collection('attendees').where('spots', '==', 2).limit(1).get()).empty) {
     throw userError('failed-precondition', 'guestsAlreadyComing');
   }
+  const coHosts = await checkCoHosts(input.coHostIds, event.projectId);
+  if (input.registrationType !== (event.registrationType || 'rsvp') && (event.registeredCount || 0) + (event.waitlistCount || 0) > 0) {
+    throw userError('failed-precondition', 'registrationTypeLocked');
+  }
   await screenEventInput(input, uid, event.coverImageUrl || null);
   const fields = eventFields(input);
+  // Series: an edit changes this one event; the series fields stay.
+  await notifyCoHosts(coHosts, String(event.organizerName || ''), eventId, input.title, event.coHostIds || []);
 
   if (event.approvalStatus === 'Pending') {
     await eventRef.update({ ...fields, updatedAt: FieldValue.serverTimestamp() });
@@ -4480,8 +5229,13 @@ export const editEvent = fn.https.onCall(reported('editEvent', async (data, cont
   }
 
   const virtual = input.locationType === 'Virtual';
-  const reviewedKeys = [...EVENT_REVIEWED_FIELDS, ...(virtual ? ['locationType', 'location', 'country', 'city'] : [])];
-  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  // Official clubs' events go live without review, and so do their edits (still screened above).
+  const host = (await db.collection('projects').doc(event.projectId).get()).data();
+  const reviewedKeys = host?.clubType !== 'group' ? []
+    : [...EVENT_REVIEWED_FIELDS, ...(virtual ? ['locationType', 'location', 'country', 'city'] : [])];
+  // An empty list is the same as none (events made before perks, FAQ and questions existed).
+  const norm = (v: unknown) => (v === undefined || (Array.isArray(v) && v.length === 0) ? null : v);
+  const same = (a: unknown, b: unknown) => JSON.stringify(norm(a)) === JSON.stringify(norm(b));
   // The rich-text editor re-wraps unchanged text (e.g. in <p>), so descriptions compare by their text.
   const unchanged = (k: string, v: unknown) => k === 'description'
     ? searchText(v, 1e6) === searchText(event[k], 1e6)
@@ -4656,6 +5410,42 @@ function connectionWrites(a: string, b: string, via: 'request' | 'collab' | 'pro
 const isActiveProfile = (p: FirebaseFirestore.DocumentData | undefined) =>
   !!p && !p.isSuspended && !p.isPendingDeletion && !p.isDeleted && !!p.username;
 
+// ---- Branches and grade ----
+// Branch: one of SATashkent's branches (settings/global.branches, edited in Admin → Settings; these
+// six until then). Grade: students pick 9, 10, 11, gap year or alumni themselves; Staff and Mentor
+// are set only by an admin (adminSetGrade), so nobody can claim them.
+const DEFAULT_BRANCHES = ['Drujba', 'Shahriston', 'Chilanzar', 'Andijan', 'Bukhara', 'Fergana'];
+const STUDENT_GRADES = ['9', '10', '11', 'gap', 'alumni'];
+const ADMIN_GRADES = ['staff', 'mentor'];
+let branchCache: { list: string[]; at: number } | null = null;
+
+async function branchList(): Promise<string[]> {
+  if (branchCache && Date.now() - branchCache.at < 5 * MINUTE) return branchCache.list;
+  const list = (await db.doc('settings/global').get()).data()?.branches;
+  branchCache = { list: Array.isArray(list) && list.length ? list : DEFAULT_BRANCHES, at: Date.now() };
+  return branchCache.list;
+}
+
+// '' clears it; otherwise one of the active branches.
+async function parseBranch(value: unknown): Promise<string | null> {
+  const branch = requireString(value, 'branch', 60, false).trim();
+  if (!branch) return null;
+  if (!(await branchList()).includes(branch)) throw userError('invalid-argument', 'branchInvalid');
+  return branch;
+}
+
+export const adminSetGrade = fn.https.onCall(reported('adminSetGrade', async (data, context) => {
+  const adminId = requireSuperAdmin(context);
+  const uid = requireDocId(data?.uid, 'uid');
+  const grade = requireString(data?.grade, 'grade', 10, false);
+  if (grade && ![...STUDENT_GRADES, ...ADMIN_GRADES].includes(grade)) throw new functions.https.HttpsError('invalid-argument', 'Invalid grade.');
+  const ref = db.collection('users').doc(uid);
+  if (!(await ref.get()).exists) throw userError('not-found', 'notFound');
+  await ref.update({ grade: grade || null });
+  await writeAudit(adminId, 'setGrade', 'user', uid, { grade: grade || null });
+  return { grade: grade || null };
+}));
+
 function personCard(id: string, p: FirebaseFirestore.DocumentData) {
   return {
     uid: id,
@@ -4670,6 +5460,8 @@ function personCard(id: string, p: FirebaseFirestore.DocumentData) {
     available: p.isAvailableForProjects !== false,
     place: p.place || null,
     satMonth: typeof p.satMonth === 'string' ? p.satMonth : null,
+    branch: typeof p.branch === 'string' ? p.branch : null,
+    grade: typeof p.grade === 'string' ? p.grade : null,
   };
 }
 
@@ -4959,6 +5751,8 @@ export const findPeople = fn.https.onCall(reported('findPeople', async (data, co
   const goal = requireString(data?.goal, 'goal', 30, false);
   if (goal && !GOALS.includes(goal)) throw new functions.https.HttpsError('invalid-argument', 'Invalid goal.');
   const satMonth = requireString(data?.satMonth, 'satMonth', 7, false);
+  const branch = requireString(data?.branch, 'branch', 60, false);
+  const grade = requireString(data?.grade, 'grade', 10, false);
   const country = requireString(data?.country, 'country', 2, false).toUpperCase();
   const city = requireString(data?.city, 'city', 80, false).toLowerCase();
   const availableOnly = data?.available === true;
@@ -4990,6 +5784,8 @@ export const findPeople = fn.https.onCall(reported('findPeople', async (data, co
     if (skill && !has(p.skills, skill)) return false;
     if (goal && !has(p.goals, goal)) return false;
     if (satMonth && p.satMonth !== satMonth) return false;
+    if (branch && p.branch !== branch) return false;
+    if (grade && p.grade !== grade) return false;
     if (major && p.intendedMajor !== major) return false;
     if (university && p.dreamUniversity !== university) return false;
     if (language && !has(p.languages, language)) return false;
@@ -5032,6 +5828,10 @@ export const updateProfile = fn.https.onCall(reported('updateProfile', async (da
   const goals = data?.goals === undefined ? undefined : requireGoals(data.goals);
   // Optional, so older app versions keep the month they don't know about.
   const satMonth = data?.satMonth === undefined ? undefined : parseSatMonth(data.satMonth);
+  // Branch and grade: optional too. A grade an admin set (Staff, Mentor) can't be changed here.
+  const branch = data?.branch === undefined ? undefined : await parseBranch(data.branch);
+  let grade = data?.grade === undefined ? undefined : requireString(data.grade, 'grade', 10, false) || null;
+  if (grade && !STUDENT_GRADES.includes(grade)) throw userError('invalid-argument', 'gradeInvalid');
 
   const externalLinks: Record<string, string> = {};
   const rawLinks = data?.externalLinks || {};
@@ -5048,7 +5848,9 @@ export const updateProfile = fn.https.onCall(reported('updateProfile', async (da
   // (host, bucket and path), never as text inside it. A stored avatar that no longer passes (an older
   // link to another site) is dropped when the profile is saved, instead of blocking the save.
   // (An unchanged older upload outside uploads/{uid}/, from before uploads were scoped, is kept.)
-  const currentAvatar = String((await db.collection('users').doc(uid).get()).data()?.avatarUrl || '');
+  const currentProfile = (await db.collection('users').doc(uid).get()).data() || {};
+  const currentAvatar = String(currentProfile.avatarUrl || '');
+  if (ADMIN_GRADES.includes(currentProfile.grade)) grade = undefined; // Staff / Mentor stay as the admin set them
   let avatar = avatarUrl;
   const avatarKind = avatarSource(avatar, uid);
   if (avatar !== currentAvatar && (avatarKind === null || avatarKind === 'otherUpload')) {
@@ -5077,6 +5879,8 @@ export const updateProfile = fn.https.onCall(reported('updateProfile', async (da
     fullName, bio, intendedMajor, dreamUniversity, skills, languages, avatarUrl: avatar, isAvailableForProjects,
     ...(goals !== undefined ? { goals } : {}),
     ...(satMonth !== undefined ? { satMonth } : {}),
+    ...(branch !== undefined ? { branch } : {}),
+    ...(grade !== undefined ? { grade } : {}),
     ...publicMirror(privacyOf(account), externalLinks, nextAccount),
   });
   batch.set(accountRef(uid), { externalLinks, ...(place || {}) }, { merge: true });
@@ -5126,6 +5930,7 @@ const SUBMISSION_NOTIFICATIONS: Record<string, Record<string, string>> = {
   event: { approve: 'EventApproved', reject: 'EventRejected', requestChanges: 'EventChangesRequested' },
 };
 const SUBMISSION_COLLECTIONS: Record<string, string> = { project: 'projects', event: 'events' };
+const SUBMISSION_PATHS: Record<string, string> = { project: 'clubs', event: 'events' };
 
 export const adminDecideSubmission = fn.https.onCall(reported('adminDecideSubmission', async (data, context) => {
   const adminId = requireSuperAdmin(context);
@@ -5220,7 +6025,7 @@ export const adminDecideSubmission = fn.https.onCall(reported('adminDecideSubmis
     senderId: 'system',
     type: SUBMISSION_NOTIFICATIONS[kind][decision],
     ...messages[decision],
-    linkUrl: `/${SUBMISSION_COLLECTIONS[kind]}/${id}`,
+    linkUrl: `/${SUBMISSION_PATHS[kind]}/${id}`,
   });
   await writeAudit(adminId, `${decision}${kind.charAt(0).toUpperCase()}${kind.slice(1)}`, kind, id, note ? { note } : {});
   return { success: true };
@@ -5423,7 +6228,7 @@ export const adminHandleFeedback = fn.https.onCall(reported('adminHandleFeedback
 // Taxonomy lists stay in settings/global as the ACTIVE arrays every dropdown reads, plus
 // settings/global.retired.{list}. Retiring hides a value from new input; existing data keeps it.
 // Items are never hard-deleted, so old data never points at a missing value.
-const TAXONOMY_LISTS = ['projectCategories', 'eventTags', 'majors', 'skills', 'universities'];
+const TAXONOMY_LISTS = ['projectCategories', 'eventTags', 'majors', 'skills', 'universities', 'branches'];
 
 export const adminUpdateTaxonomy = fn.https.onCall(reported('adminUpdateTaxonomy', async (data, context) => {
   const adminId = requireSuperAdmin(context);
@@ -5453,6 +6258,7 @@ export const adminUpdateTaxonomy = fn.https.onCall(reported('adminUpdateTaxonomy
     }
     t.set(ref, { [list]: active, retired: { ...(current.retired || {}), [list]: retired } }, { merge: true });
   });
+  if (list === 'branches') branchCache = null;
   await writeAudit(adminId, `${action}Taxonomy`, 'taxonomy', list, { value });
   return { success: true };
 }));
@@ -5471,6 +6277,29 @@ export const adminSetConfig = fn.https.onCall(reported('adminSetConfig', async (
   } else if (key === 'moderation') {
     doc = { blocklist: requireStringArray(value.blocklist, 'blocklist', 5000, 100).map((w) => w.toLowerCase()) };
     blocklistCache = null;
+  } else if (key === 'standing') {
+    // Club standing rules live on settings/global (readable by everyone signed in), not /config.
+    const n = (v: unknown, lo: number, hi: number) => {
+      const x = Number(v);
+      if (!Number.isInteger(x) || x < lo || x > hi) throw new functions.https.HttpsError('invalid-argument', 'Invalid standing rules.');
+      return x;
+    };
+    const day = (v: unknown) => {
+      const m = /^(\d\d)-(\d\d)$/.exec(String(v || ''));
+      if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31) throw new functions.https.HttpsError('invalid-argument', 'Invalid semester date.');
+      return m[0];
+    };
+    const rules = {
+      minCheckIns: n(value.minCheckIns, 1, 500), minimum: n(value.minimum, 0, 50), good: n(value.good, 1, 50),
+      fallStart: day(value.fallStart), springStart: day(value.springStart), springEnd: day(value.springEnd),
+    };
+    if (rules.good < rules.minimum) throw new functions.https.HttpsError('invalid-argument', 'Good standing must be at least the minimum.');
+    if (!(rules.springStart < rules.springEnd && rules.springEnd < rules.fallStart)) {
+      throw new functions.https.HttpsError('invalid-argument', 'Spring must start before it ends, and fall must start after spring ends.');
+    }
+    await db.doc('settings/global').set({ clubStanding: rules }, { merge: true });
+    await writeAudit(adminId, 'setConfig', 'config', 'standing');
+    return { success: true };
   } else {
     throw new functions.https.HttpsError('invalid-argument', 'Unknown setting.');
   }

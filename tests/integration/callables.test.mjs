@@ -1338,7 +1338,7 @@ describe("editEvent (Flow: Edit Event & Re-approval)", () => {
   test("approved event: time and capacity change now (waitlist promoted), the title waits for review", async () => {
     const leader = id("leader");
     const leaderToken = await createTestUser(leader);
-    const eventId = await makeEvent(await makeProject(leader), {
+    const eventId = await makeEvent(await makeProject(leader, { clubType: "group" }), {
       title: "Robotics Night", category: "workshop", description: "Build a robot.", locationType: "Physical", location: "Room 204",
       tags: ["tech"], capacity: 1, startDateTime: Timestamp.fromMillis(hours(48)), endDateTime: Timestamp.fromMillis(hours(50)),
     });
@@ -2435,5 +2435,360 @@ describe("perks: activity record, event albums, SAT study partners, bot /events"
     const secret = createHmac("sha256", "emulator-placeholder").update("super-telegram-webhook").digest("hex");
     const status = await postTelegramUpdate({ update_id: 991, message: { message_id: 1, chat: { id: 991, type: "private" }, from: { language_code: "uz" }, text: "/events" } }, secret);
     assert.equal(status, 200);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("branches and grade", () => {
+  const profile = (name) => ({ fullName: name, bio: "", skills: [], languages: [] });
+
+  test("students set a branch and a student grade; Staff and Mentor only come from an admin", async () => {
+    const u = id("br");
+    const token = await createTestUser(u, { profile: { isDiscoverable: true } });
+    assert.equal((await call("updateProfile", { ...profile(u), branch: "Nowhere" }, { token })).error?.details?.messageKey, "branchInvalid");
+    assert.equal((await call("updateProfile", { ...profile(u), grade: "staff" }, { token })).error?.details?.messageKey, "gradeInvalid");
+    const ok = await withCleanClassifier(() => call("updateProfile", { ...profile(u), branch: "Drujba", grade: "11" }, { token }));
+    assert.ok(ok.data, JSON.stringify(ok.error));
+    let p = (await db.doc(`users/${u}`).get()).data();
+    assert.equal(p.branch, "Drujba");
+    assert.equal(p.grade, "11");
+
+    assert.equal((await call("adminSetGrade", { uid: u, grade: "staff" }, { token })).error?.status, "PERMISSION_DENIED");
+    const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    assert.ok((await call("adminSetGrade", { uid: u, grade: "staff" }, { token: admin })).data);
+    await withCleanClassifier(() => call("updateProfile", { ...profile(u), grade: "10" }, { token }));
+    p = (await db.doc(`users/${u}`).get()).data();
+    assert.equal(p.grade, "staff", "an admin-set grade stays");
+  });
+
+  test("the people finder filters by branch and grade", async () => {
+    const [a, b, c] = [id("pf"), id("pf"), id("pf")];
+    const ta = await createTestUser(a, { profile: { isDiscoverable: true } });
+    await createTestUser(b, { profile: { isDiscoverable: true, branch: "Andijan", grade: "10" } });
+    await createTestUser(c, { profile: { isDiscoverable: true, branch: "Andijan", grade: "11" } });
+    const res = await call("findPeople", { branch: "Andijan", grade: "10" }, { token: ta });
+    assert.ok(res.data, JSON.stringify(res.error));
+    const ids = res.data.people.map((p) => p.uid);
+    assert.ok(ids.includes(b));
+    assert.equal(ids.includes(c), false);
+    assert.equal(res.data.people.find((p) => p.uid === b).branch, "Andijan");
+  });
+
+  test("events can be tied to a branch (in person only)", async () => {
+    const leader = id("lead");
+    const token = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const form = {
+      projectId, title: "Branch night", category: "Tech", description: "At Drujba.", coverImageUrl: "",
+      locationType: "Physical", location: "Room 3", country: "UZ", city: "Tashkent", tags: [], capacity: 20,
+      startDateTime: Date.now() + 48 * HOUR, endDateTime: Date.now() + 50 * HOUR,
+    };
+    assert.equal((await withCleanClassifier(() => call("submitEvent", { ...form, branch: "Nowhere" }, { token }))).error?.details?.messageKey, "branchInvalid");
+    const res = await withCleanClassifier(() => call("submitEvent", { ...form, branch: "Drujba" }, { token }));
+    assert.ok(res.data?.eventId, JSON.stringify(res.error));
+    assert.equal((await db.doc(`events/${res.data.eventId}`).get()).data().branch, "Drujba");
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("clubs: groups and official clubs, joining, officers", () => {
+  const club = (over = {}) => ({ name: `Club ${id("c")}`, category: "Tech", description: "We build things.", logoUrl: "", socialLinks: [], ...over });
+  const eventForm = (projectId) => ({
+    projectId, title: "Club night", category: "Tech", description: "Come along.", coverImageUrl: "",
+    locationType: "Physical", location: "Room 3", country: "UZ", city: "Tashkent", tags: [], capacity: 20,
+    startDateTime: Date.now() + 48 * HOUR, endDateTime: Date.now() + 50 * HOUR,
+  });
+
+  test("a student group is live at once and its events wait for SU; an official club's events go live", async () => {
+    const u = id("pres");
+    const token = await createTestUser(u);
+    const group = await withCleanClassifier(() => call("submitProject", club({ clubType: "group", adminPitch: "" }), { token }));
+    assert.ok(group.data?.live, JSON.stringify(group.error));
+    const g = (await db.doc(`projects/${group.data.projectId}`).get()).data();
+    assert.equal(g.approvalStatus, "Approved");
+    assert.equal(g.clubType, "group");
+    assert.equal((await db.doc(`projects/${group.data.projectId}/members/${u}`).get()).data().officerTitle, "President");
+    const groupEvent = await withCleanClassifier(() => call("submitEvent", eventForm(group.data.projectId), { token }));
+    assert.equal((await db.doc(`events/${groupEvent.data.eventId}`).get()).data().approvalStatus, "Pending");
+
+    const official = await withCleanClassifier(() => call("submitProject", club({ clubType: "official", adminPitch: "We meet weekly." }), { token }));
+    assert.equal((await db.doc(`projects/${official.data.projectId}`).get()).data().approvalStatus, "Pending");
+    const live = await makeProject(u, { clubType: "official" });
+    const officialEvent = await withCleanClassifier(() => call("submitEvent", eventForm(live), { token }));
+    assert.equal((await db.doc(`events/${officialEvent.data.eventId}`).get()).data().approvalStatus, "Approved");
+  });
+
+  test("join settings: open joins at once, invite only refuses, approve asks the club's questions", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const open = await makeProject(leader, { joinPolicy: "open" });
+    const invite = await makeProject(leader, { joinPolicy: "invite" });
+    const approve = await makeProject(leader, { joinPolicy: "approve", joinQuestions: ["Why join?"] });
+    const s = id("st");
+    const token = await createTestUser(s);
+    assert.equal((await call("joinProject", { projectId: open }, { token })).data?.status, "Joined");
+    assert.equal((await db.doc(`projects/${open}/members/${s}`).get()).data().role, "Member");
+    assert.equal((await call("joinProject", { projectId: invite }, { token })).error?.details?.messageKey, "clubInviteOnly");
+    const asked = await withCleanClassifier(() => call("joinProject", { projectId: approve, answers: ["I love robots"] }, { token }));
+    assert.equal(asked.data?.status, "Pending");
+    assert.deepEqual((await db.doc(`projects/${approve}/applicants/${s}`).get()).data().answers, ["I love robots"]);
+  });
+
+  test("only the President adds, retitles and removes officers, and hands the presidency on", async () => {
+    const [p, o, m] = [id("p"), id("o"), id("m")];
+    const [tp, to] = await Promise.all([createTestUser(p), createTestUser(o), createTestUser(m)]);
+    const projectId = await makeProject(p);
+    await db.doc(`projects/${projectId}/members/${p}`).update({ officerTitle: "President" });
+    await db.doc(`projects/${projectId}/members/${o}`).set({ userId: o, projectId, role: "Leader", officerTitle: "Officer" });
+    await db.doc(`projects/${projectId}/members/${m}`).set({ userId: m, projectId, role: "Member" });
+
+    assert.equal((await call("updateMember", { projectId, memberId: m, action: "promote" }, { token: to })).error?.details?.messageKey, "presidentOnly");
+    assert.ok((await call("updateMember", { projectId, memberId: o, action: "setOfficerTitle", roleTitle: "Treasurer" }, { token: tp })).data);
+    assert.equal((await db.doc(`projects/${projectId}/members/${o}`).get()).data().officerTitle, "Treasurer");
+    assert.ok((await call("updateMember", { projectId, memberId: m, action: "promote" }, { token: tp })).data);
+    assert.equal((await db.doc(`projects/${projectId}/members/${m}`).get()).data().role, "Leader");
+    assert.ok((await call("updateMember", { projectId, memberId: m, action: "demote" }, { token: tp })).data);
+    assert.equal((await db.doc(`projects/${projectId}/members/${m}`).get()).data().role, "Member");
+    assert.equal((await call("updateMember", { projectId, action: "stepDown" }, { token: tp })).error?.details?.messageKey, "presidentTransferFirst");
+    assert.ok((await call("updateMember", { projectId, memberId: o, action: "transferLeadership" }, { token: tp })).data);
+    assert.equal((await db.doc(`projects/${projectId}/members/${o}`).get()).data().officerTitle, "President");
+    assert.equal((await db.doc(`projects/${projectId}/members/${p}`).get()).data().officerTitle, "Officer");
+  });
+
+  test("a student group asks to become official; an admin decides", async () => {
+    const p = id("p");
+    const tp = await createTestUser(p);
+    const projectId = await makeProject(p, { clubType: "group" });
+    const sent = await withCleanClassifier(() => call("requestOfficialClub", { projectId, pitch: "40 members, weekly meetings." }, { token: tp }));
+    assert.equal(sent.data?.status, "Pending", JSON.stringify(sent.error));
+    assert.equal((await call("requestOfficialClub", { projectId, pitch: "again" }, { token: tp })).error?.details?.messageKey, "officialRequestPending");
+    const admin = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    assert.ok((await call("adminDecideOfficialClub", { projectId, approve: true }, { token: admin })).data);
+    const c = (await db.doc(`projects/${projectId}`).get()).data();
+    assert.equal(c.clubType, "official");
+    assert.equal(c.officialRequest.status, "Approved");
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("club standing: counted events and member attendance", () => {
+  test("an event counts at the check-in threshold; officers see attendance; admins see every club", async () => {
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    // Rules are validated and stored on settings/global.
+    const bad = await call("adminSetConfig", { key: "standing", value: { minCheckIns: 3, minimum: 3, good: 2, fallStart: "09-01", springStart: "02-01", springEnd: "06-30" } }, { token: adminToken });
+    assert.equal(bad.error?.status, "INVALID_ARGUMENT", "good standing below the minimum is rejected");
+    const badDates = await call("adminSetConfig", { key: "standing", value: { minCheckIns: 3, minimum: 1, good: 2, fallStart: "05-01", springStart: "02-01", springEnd: "06-30" } }, { token: adminToken });
+    assert.equal(badDates.error?.status, "INVALID_ARGUMENT", "fall can't start before spring ends");
+    const ok = await call("adminSetConfig", { key: "standing", value: { minCheckIns: 3, minimum: 1, good: 2, fallStart: "09-01", springStart: "02-01", springEnd: "06-30" } }, { token: adminToken });
+    assert.ok(ok.data, JSON.stringify(ok.error));
+
+    const leader = id("leader"); const leaderToken = await createTestUser(leader);
+    const [a, b, c, outsider] = [id("m"), id("m"), id("m"), id("x")];
+    const outsiderToken = await createTestUser(outsider);
+    const projectId = await makeProject(leader, { memberCount: 4 });
+    for (const m of [a, b, c]) await db.doc(`projects/${projectId}/members/${m}`).set({ userId: m, projectId, role: "Member" });
+    const held = { status: "Completed", startDateTime: Timestamp.fromMillis(Date.now() - 3 * HOUR), endDateTime: Timestamp.fromMillis(Date.now() - HOUR) };
+    const big = await makeEvent(projectId, { ...held, checkedInCount: 3 });
+    const small = await makeEvent(projectId, { ...held, checkedInCount: 1 });
+    await makeEvent(projectId, { checkedInCount: 9 }); // not held yet: ignored
+    for (const m of [a, b, leader]) await db.doc(`events/${big}/attendees/${m}`).set({ userId: m, status: "CheckedIn" });
+    await db.doc(`events/${small}/attendees/${a}`).set({ userId: a, status: "CheckedIn" });
+    await db.doc(`events/${small}/attendees/${c}`).set({ userId: c, status: "Registered" });
+
+    const denied = await call("getClubStanding", { projectId }, { token: outsiderToken });
+    assert.equal(denied.error?.status, "PERMISSION_DENIED");
+
+    const res = await call("getClubStanding", { projectId }, { token: leaderToken });
+    assert.ok(res.data, JSON.stringify(res.error));
+    assert.equal(res.data.events.length, 2);
+    assert.equal(res.data.counted, 1);
+    assert.equal(res.data.status, "minimum");
+    assert.deepEqual(res.data.events.map((e) => e.counts).sort(), [false, true]);
+    const byUid = Object.fromEntries(res.data.members.map((m) => [m.uid, m]));
+    assert.equal(byUid[a].attended, 2);
+    assert.equal(byUid[b].attended, 1);
+    assert.equal(byUid[c].attended, 0, "registered but not checked in doesn't count");
+    assert.equal(byUid[c].lastMs, null);
+    assert.equal(byUid[leader].officerTitle, "President");
+
+    const tracker = await call("adminClubTracker", {}, { token: adminToken });
+    assert.ok(tracker.data, JSON.stringify(tracker.error));
+    const row = tracker.data.clubs.find((x) => x.projectId === projectId);
+    assert.equal(row.held, 2);
+    assert.equal(row.counted, 1);
+    assert.equal(row.checkIns, 4);
+    const notAdmin = await call("adminClubTracker", {}, { token: leaderToken });
+    assert.equal(notAdmin.error?.status, "PERMISSION_DENIED");
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("event wizard: series, co-hosts, registration types, door QR, fees, budgets", () => {
+  const form = (projectId, extra = {}) => ({
+    projectId, title: "Chess night", category: "Tech", description: "Weekly chess.", coverImageUrl: "",
+    locationType: "Physical", location: "Room 3", country: "UZ", city: "Tashkent", tags: [], capacity: 20,
+    startDateTime: Date.now() + 48 * HOUR, endDateTime: Date.now() + 50 * HOUR, ...extra,
+  });
+
+  test("a weekly series creates one event per week; co-hosts are notified and can see attendees", async () => {
+    const leader = id("lead"); const token = await createTestUser(leader);
+    const coLead = id("colead"); const coToken = await createTestUser(coLead);
+    const outsiderToken = await createTestUser(id("x"));
+    const projectId = await makeProject(leader, { name: "Chess Club" });
+    const coHost = await makeProject(coLead, { name: "Math Club" });
+
+    const self = await withCleanClassifier(() => call("submitEvent", form(projectId, { coHostIds: [projectId] }), { token }));
+    assert.equal(self.error?.details?.messageKey, "coHostSelf");
+
+    const res = await withCleanClassifier(() => call("submitEvent", form(projectId, {
+      repeatWeeks: 3, coHostIds: [coHost], perks: ["Certificate", " "], faq: [{ q: "Beginners?", a: "Yes" }], languages: ["uz", "en"],
+      audience: ["10", "11"], price: { amount: 20000, note: "pay at the door" },
+    }), { token }));
+    assert.ok(res.data?.eventIds, JSON.stringify(res.error));
+    assert.equal(res.data.eventIds.length, 3);
+    const events = await Promise.all(res.data.eventIds.map((e) => eventDoc(e)));
+    assert.deepEqual(events.map((e) => e.seriesIndex), [1, 2, 3]);
+    assert.ok(events.every((e) => e.seriesId === res.data.eventIds[0]));
+    assert.equal(events[1].startDateTime.toMillis() - events[0].startDateTime.toMillis(), 7 * 24 * HOUR);
+    assert.deepEqual(events[0].perks, ["Certificate"]);
+    assert.deepEqual(events[0].price, { amount: 20000, note: "pay at the door" });
+    const coNotes = await db.collection("notifications").where("receiverId", "==", coLead).where("type", "==", "CoHostAdded").get();
+    assert.equal(coNotes.size, 1);
+
+    const eventId = res.data.eventId;
+    const student = id("s"); const studentToken = await createTestUser(student);
+    assert.ok((await call("joinEvent", { eventId }, { token: studentToken })).data);
+    const coView = await call("getEventAttendees", { eventId }, { token: coToken });
+    assert.ok(coView.data, JSON.stringify(coView.error));
+    assert.equal(coView.data.attendees.length, 1);
+    assert.equal((await call("getEventAttendees", { eventId }, { token: outsiderToken })).error?.status, "PERMISSION_DENIED");
+
+    const paid = await call("markAttendee", { eventId, userId: student, action: "paid" }, { token: coToken });
+    assert.ok(paid.data, JSON.stringify(paid.error));
+    assert.equal((await attendee(eventId, student)).paid, true);
+  });
+
+  test("drop-in, members-only, questions and apply-to-join", async () => {
+    const leader = id("lead"); const token = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const member = id("m"); const memberToken = await createTestUser(member);
+    await db.doc(`projects/${projectId}/members/${member}`).set({ userId: member, projectId, role: "Member" });
+    const other = id("o"); const otherToken = await createTestUser(other);
+
+    const dropIn = await withCleanClassifier(() => call("submitEvent", form(projectId, { registrationType: "dropin", questions: ["Ignored?"] }), { token }));
+    const dropInEvent = await eventDoc(dropIn.data.eventId);
+    assert.deepEqual(dropInEvent.doorCheckIn, { enabled: true, fans: true });
+    assert.deepEqual(dropInEvent.questions, []);
+    assert.equal((await call("joinEvent", { eventId: dropIn.data.eventId }, { token: otherToken })).error?.details?.messageKey, "dropInNoRegistration");
+
+    const members = await withCleanClassifier(() => call("submitEvent", form(projectId, { membersOnly: true, questions: ["Your level?"] }), { token }));
+    const mid = members.data.eventId;
+    assert.equal((await call("joinEvent", { eventId: mid, answers: ["Pro"] }, { token: otherToken })).error?.details?.messageKey, "membersOnlyEvent");
+    assert.equal((await call("joinEvent", { eventId: mid }, { token: memberToken })).error?.details?.messageKey, "answersRequired");
+    assert.equal((await call("joinEvent", { eventId: mid, answers: ["Beginner"] }, { token: memberToken })).data?.status, "registered");
+    assert.deepEqual((await attendee(mid, member)).answers, ["Beginner"]);
+
+    const apply = await withCleanClassifier(() => call("submitEvent", form(projectId, { registrationType: "apply", capacity: 1 }), { token }));
+    const aid = apply.data.eventId;
+    assert.equal((await call("joinEvent", { eventId: aid }, { token: otherToken })).data?.status, "applied");
+    assert.equal((await eventDoc(aid)).registeredCount, 0);
+    assert.equal((await eventDoc(aid)).appliedCount, 1);
+    const accept = await call("decideEventApplication", { eventId: aid, userId: other, accept: true }, { token });
+    assert.equal(accept.data?.result, "registered", JSON.stringify(accept.error));
+    const a = await attendee(aid, other);
+    assert.equal(a.status, "Registered");
+    assert.ok(a.ticketId);
+    assert.equal((await eventDoc(aid)).registeredCount, 1);
+    // Full now: the next accepted request goes on the waitlist.
+    assert.equal((await call("joinEvent", { eventId: aid }, { token: memberToken })).data?.status, "applied");
+    assert.equal((await call("decideEventApplication", { eventId: aid, userId: member, accept: true }, { token })).data?.result, "waitlisted");
+  });
+
+  test("door QR: rotating code checks in registered students, fans only when allowed", async () => {
+    const leader = id("lead"); const token = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const now = Date.now();
+    const live = { status: "Upcoming", startDateTime: Timestamp.fromMillis(now - 30 * 60_000), endDateTime: Timestamp.fromMillis(now + HOUR) };
+    const eventId = await makeEvent(projectId, { ...live, capacity: 10, doorCheckIn: { enabled: true, fans: false } });
+    const off = await makeEvent(projectId, { ...live });
+    const [reg, walkIn] = [id("r"), id("w")];
+    const [regToken, walkInToken] = await Promise.all([createTestUser(reg), createTestUser(walkIn)]);
+    await db.doc(`events/${eventId}/attendees/${reg}`).set({ userId: reg, status: "Registered", ticketId: "t1" });
+
+    assert.equal((await call("getDoorSecret", { eventId: off }, { token })).error?.details?.messageKey, "doorOff");
+    assert.equal((await call("getDoorSecret", { eventId }, { token: regToken })).error?.status, "PERMISSION_DENIED");
+    const { data } = await call("getDoorSecret", { eventId }, { token });
+    const w = Math.floor(Date.now() / data.windowMs);
+    const code = createHmac("sha256", data.secret).update(`${eventId}:${w}`).digest("base64url").slice(0, 12);
+
+    assert.equal((await call("doorCheckIn", { eventId, code: "wrongwrong12", w }, { token: regToken })).error?.details?.messageKey, "doorCodeExpired");
+    const old = createHmac("sha256", data.secret).update(`${eventId}:${w - 10}`).digest("base64url").slice(0, 12);
+    assert.equal((await call("doorCheckIn", { eventId, code: old, w: w - 10 }, { token: regToken })).error?.details?.messageKey, "doorCodeExpired");
+    assert.equal((await call("doorCheckIn", { eventId, code, w }, { token: regToken })).data?.result, "checkedIn");
+    assert.equal((await call("doorCheckIn", { eventId, code, w }, { token: regToken })).data?.result, "duplicate");
+    assert.equal((await call("doorCheckIn", { eventId, code, w }, { token: walkInToken })).error?.details?.messageKey, "doorNotRegistered");
+
+    await db.doc(`events/${eventId}`).update({ doorCheckIn: { enabled: true, fans: true } });
+    assert.equal((await call("doorCheckIn", { eventId, code, w }, { token: walkInToken })).data?.result, "checkedIn");
+    assert.equal((await attendee(eventId, walkIn)).fan, true);
+    assert.equal((await eventDoc(eventId)).checkedInCount, 2);
+  });
+
+  test("an official club's edit goes live right away", async () => {
+    const leader = id("lead"); const token = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const res = await withCleanClassifier(() => call("submitEvent", form(projectId), { token }));
+    const edit = await withCleanClassifier(() => call("editEvent", { eventId: res.data.eventId, ...form(projectId), title: "Chess night: blitz" }, { token }));
+    assert.equal(edit.data?.result, "updated", JSON.stringify(edit.error));
+    assert.equal((await eventDoc(res.data.eventId)).title, "Chess night: blitz");
+  });
+
+  test("club budget lines go to SU Finance; decisions notify the officer", async () => {
+    const leader = id("lead"); const token = await createTestUser(leader);
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    const memberToken = await createTestUser(id("m"));
+    const projectId = await makeProject(leader, { name: "Volleyball" });
+    const receipt = `https://firebasestorage.googleapis.com/v0/b/demo-super.appspot.com/o/uploads%2F${leader}%2Freceipt.jpg?alt=media`;
+
+    const noReceipt = await withCleanClassifier(() => call("addBudgetLine", { projectId, kind: "expense", title: "Water", amount: 50000 }, { token }));
+    assert.equal(noReceipt.error?.details?.messageKey, "receiptRequired");
+    assert.equal((await call("addBudgetLine", { projectId, kind: "request", title: "Prizes", amount: 300000 }, { token: memberToken })).error?.status, "PERMISSION_DENIED");
+    const req = await withCleanClassifier(() => call("addBudgetLine", { projectId, kind: "request", title: "Prizes", amount: 300000 }, { token }));
+    assert.ok(req.data?.lineId, JSON.stringify(req.error));
+    const exp = await withCleanClassifier(() => call("addBudgetLine", { projectId, kind: "expense", title: "Water", amount: 50000, receiptUrl: receipt }, { token }));
+    assert.ok(exp.data?.lineId, JSON.stringify(exp.error));
+
+    const queue = await call("adminBudgetQueue", {}, { token: adminToken });
+    assert.ok(queue.data.lines.some((l) => l.id === req.data.lineId));
+    assert.equal((await call("adminDecideBudgetLine", { lineId: exp.data.lineId, approve: false }, { token: adminToken })).error?.details?.messageKey, "budgetReasonRequired");
+    assert.ok((await call("adminDecideBudgetLine", { lineId: req.data.lineId, approve: true, note: "Pick up on Friday" }, { token: adminToken })).data);
+    assert.equal((await call("withdrawBudgetLine", { lineId: req.data.lineId }, { token })).error?.details?.messageKey, "budgetLineDecided");
+    assert.ok((await call("withdrawBudgetLine", { lineId: exp.data.lineId }, { token })).data);
+
+    const mine = await call("listClubBudget", { projectId }, { token });
+    assert.deepEqual(mine.data.lines.map((l) => [l.title, l.status]), [["Prizes", "Approved"]]);
+    const notes = await db.collection("notifications").where("receiverId", "==", leader).where("type", "==", "BudgetApproved").get();
+    assert.equal(notes.size, 1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("settings: notifications in SUper and Telegram, quiet hours, weekly digest", () => {
+  test("saves each kind per channel and checks the values", async () => {
+    const uid = id("u"); const token = await createTestUser(uid);
+    const bad = await call("updateNotificationSettings", { inApp: { nonsense: true }, telegram: {} }, { token });
+    assert.equal(bad.error?.status, "INVALID_ARGUMENT");
+    const badTime = await call("updateNotificationSettings", { inApp: {}, telegram: {}, quietHours: { enabled: true, from: "25:00", to: "08:00" } }, { token });
+    assert.equal(badTime.error?.status, "INVALID_ARGUMENT");
+    const ok = await call("updateNotificationSettings", {
+      inApp: { comments: false }, telegram: { eventReminders: false }, quietHours: { enabled: true, from: "22:30", to: "07:00" }, weeklyDigest: false,
+    }, { token });
+    assert.ok(ok.data, JSON.stringify(ok.error));
+    const a = (await db.doc(`users/${uid}/private/account`).get()).data();
+    assert.equal(a.notificationPrefs.comments, false);
+    assert.equal(a.notificationPrefs.mentions, true);
+    assert.equal(a.telegramPrefs.eventReminders, false);
+    assert.deepEqual(a.quietHours, { enabled: true, from: "22:30", to: "07:00" });
+    assert.equal(a.weeklyDigest, false);
   });
 });

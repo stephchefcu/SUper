@@ -43,6 +43,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { AnyDoc } from "@/lib/types";
 import { errorText } from "@/lib/errors";
 import { t } from "@/i18n/translate";
+import { ClubBadge } from "@/components/club-settings";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { officerTitleKey, officerTitleOf, presidentIdOf } from "@/lib/projects";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -68,6 +71,10 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
   const [myRequest, setMyRequest] = useState<GenericDoc | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
   const [joinNote, setJoinNote] = useState("");
+  const [joinAnswers, setJoinAnswers] = useState<string[]>([]);
+  const [officialOpen, setOfficialOpen] = useState(false);
+  const [clubTab, setClubTab] = useState("overview");
+  const [officialPitch, setOfficialPitch] = useState("");
   const [joining, setJoining] = useState(false);
 
   useEffect(() => {
@@ -140,16 +147,25 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
     }
   };
 
-  // Joining is a request: the project's Leaders accept or decline it, and the student is notified.
-  const handleJoin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Joining follows the club's setting: open clubs take you at once; otherwise it's a request the
+  // officers accept or decline (with the club's questions), and the student is notified.
+  const handleJoin = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!user) return toast.error(t("eventForm.signIn"));
     setJoining(true);
     try {
-      await httpsCallable(functions, "joinProject")({ projectId: params.id, message: joinNote.trim() });
+      const res = await httpsCallable<object, { status: string }>(functions, "joinProject")({
+        projectId: params.id, message: joinNote.trim(), answers: joinAnswers.map((a) => a.trim()),
+      });
+      if (res.data.status === "Joined") {
+        setUserRole("Member");
+        toast.success(t("clubs.joined", { name: project?.name || "" }));
+        return;
+      }
       setMyRequest({ id: user.uid, type: "Join", status: "Pending" });
       setJoinOpen(false);
       setJoinNote("");
+      setJoinAnswers([]);
       toast.success(t("project.requestSent"));
     } catch (err) {
       toast.error(errorText(err));
@@ -210,15 +226,35 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
   const memberCount: number = project.memberCount || 1;
   const followerCount: number = project.followerCount || 0;
   // A titled role (roleTitle) is what distinguishes applying from a plain Join
+  // Officers first, then members with a role title, then everyone else.
+  const teamList = (
+    <>
+      {leaders.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("project.noMembers")}</p>
+          ) : (
+            <div className="space-y-1">
+              {leaders.map((m) => (
+                <Link key={m.id} href={`/profile/${m.id}`} className="group -mx-2 flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-muted">
+                  <PersonAvatar name={m.fullName || m.username} src={m.avatarUrl} size={40} />
+                  <span className="min-w-0 leading-tight">
+                    <span className="block truncate font-semibold">{m.fullName || m.username || t("project.student")}</span>
+                    <span className="block truncate text-sm text-muted-foreground">{m.role === "Leader" ? t(`clubs.titles.${officerTitleKey(officerTitleOf(m, leaders))}`) : m.roleTitle || t("projects.member")}</span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+    </>
+  );
   const canApply = userRole !== "Leader" && !myRoleTitle && !myRequest && project.approvalStatus === "Approved";
 
   return (
     <div className="mx-auto max-w-5xl space-y-8 pb-16">
-      <BackLink href="/projects" label={t("nav.projects")} />
+      <BackLink href="/clubs" label={t("nav.projects")} />
 
       {userRole === "Leader" && (
         <ReviewStatus status={project.approvalStatus} rejectionReason={project.rejectionReason}
-          changesNote={project.changesRequested?.note} editHref={`/projects/${params.id}/manage`} />
+          changesNote={project.changesRequested?.note} editHref={`/clubs/${params.id}/manage`} />
       )}
 
       {/* 1. Banner, logo and name */}
@@ -231,7 +267,9 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
           <div className="min-w-0 flex-1 space-y-2 sm:pb-1">
             <h1 className={`text-3xl leading-tight md:text-4xl ${TITLE_CLASS}`}>{project.name}</h1>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
+              <ClubBadge clubType={project.clubType} />
               {project.category && <CategoryTag category={project.category} />}
+              {project.branch && <span>{t("eventPage.branchName", { branch: project.branch })}</span>}
               <span>{t("projects.members", { count: memberCount })}</span>
               {followerCount > 0 && <span>{t("projectInsights.followers", { count: followerCount })}</span>}
             </div>
@@ -248,7 +286,13 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
               <Button variant="ghost" size="sm" onClick={withdrawRequest}>{t("project.withdraw")}</Button>
             </>
           )}
-          {userRole === "none" && !myRequest && project.approvalStatus === "Approved" && (
+          {userRole === "none" && !myRequest && project.approvalStatus === "Approved" && project.joinPolicy === "invite" && (
+            <Badge variant="secondary" className="h-9 px-3 text-sm">{t("clubs.inviteOnly")}</Badge>
+          )}
+          {userRole === "none" && !myRequest && project.approvalStatus === "Approved" && project.joinPolicy === "open" && (
+            <Button onClick={() => handleJoin()} loading={joining}>{t("clubs.join")}</Button>
+          )}
+          {userRole === "none" && !myRequest && project.approvalStatus === "Approved" && (project.joinPolicy || "approve") === "approve" && (
             <Dialog open={joinOpen} onOpenChange={setJoinOpen}>
               <DialogTrigger render={<Button>{t("project.askToJoin")}</Button>} />
               <DialogContent className="gap-0 p-6 sm:max-w-md">
@@ -257,6 +301,13 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
                 </DialogHeader>
                 <form onSubmit={handleJoin} className="grid gap-4 py-4">
                   <p className="text-sm text-muted-foreground">{t("project.joinHint")}</p>
+                  {(project.joinQuestions || []).map((q: string, i: number) => (
+                    <div key={i} className="space-y-2">
+                      <label htmlFor={`join-q${i}`} className="text-sm font-semibold">{q}</label>
+                      <Textarea id={`join-q${i}`} value={joinAnswers[i] || ""} maxLength={300} className="min-h-16 resize-none"
+                        onChange={e => setJoinAnswers((list) => { const next = [...list]; next[i] = e.target.value; return next; })} />
+                    </div>
+                  ))}
                   <div className="space-y-2">
                     <label htmlFor="join-note" className="text-sm font-semibold">{t("project.joinMessage")}</label>
                     <Textarea id="join-note" value={joinNote} onChange={e => setJoinNote(e.target.value)} maxLength={300}
@@ -279,20 +330,46 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
             <Button onClick={handleLeave} variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">{t("project.leave")}</Button>
           )}
           {(userRole === "Leader" || user?.role === "SuperAdmin") && project.approvalStatus === "Approved" && (
-            <Link href={`/projects/${params.id}/insights`} className={buttonVariants({ variant: "outline" })}>
+            <Link href={`/clubs/${params.id}/insights`} className={buttonVariants({ variant: "outline" })}>
               <BarChart3 data-icon="inline-start" /> {t("eventInsights.title")}
             </Link>
           )}
+          {project.clubType === "group" && userRole === "Leader" && presidentIdOf(leaders) === user?.uid && project.approvalStatus === "Approved" && (
+            project.officialRequest?.status === "Pending" ? (
+              <Badge variant="secondary" className="h-9 px-3 text-sm">{t("clubs.officialPending")}</Badge>
+            ) : (
+              <Dialog open={officialOpen} onOpenChange={setOfficialOpen}>
+                <DialogTrigger render={<Button variant="outline">{t("clubs.goOfficial")}</Button>} />
+                <DialogContent className="sm:max-w-md">
+                  <DialogHeader><DialogTitle className="text-lg font-bold">{t("clubs.goOfficial")}</DialogTitle></DialogHeader>
+                  <p className="text-sm text-muted-foreground">{t("clubs.goOfficialHint")}</p>
+                  <Textarea value={officialPitch} onChange={e => setOfficialPitch(e.target.value)} maxLength={5000} className="min-h-32"
+                    placeholder={t("projectForm.pitchPlaceholder")} aria-label={t("projectForm.pitch")} />
+                  <div className="flex justify-end gap-2">
+                    <Button variant="ghost" onClick={() => setOfficialOpen(false)}>{t("common.cancel")}</Button>
+                    <Button disabled={!officialPitch.trim()} onClick={async () => {
+                      try {
+                        await httpsCallable(functions, "requestOfficialClub")({ projectId: params.id, pitch: officialPitch.trim() });
+                        setProject((p) => p && { ...p, officialRequest: { status: "Pending" } });
+                        setOfficialOpen(false);
+                        toast.success(t("clubs.officialSent"));
+                      } catch (err) { toast.error(errorText(err)); }
+                    }}>{t("clubs.sendToSu")}</Button>
+                  </div>
+                </DialogContent>
+              </Dialog>
+            )
+          )}
           {userRole === "Leader" && (
             <>
-              <Link href={`/projects/${params.id}/manage`} className={buttonVariants()}>{t("project.manage")}</Link>
+              <Link href={`/clubs/${params.id}/manage`} className={buttonVariants()}>{t("project.manage")}</Link>
               {(project?.leaderCount || 0) > 1 ? (
                 <Button onClick={handleLeave} variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">{t("project.leave")}</Button>
               ) : (
                 // The only Leader can't leave: hand over or archive instead.
                 <>
-                  <Link href={`/projects/${params.id}/manage#roster`} className={buttonVariants({ variant: "outline" })}>{t("project.transfer")}</Link>
-                  <Link href={`/projects/${params.id}/manage#danger`} className={buttonVariants({ variant: "ghost", className: "text-destructive hover:bg-destructive/10 hover:text-destructive" })}>{t("project.archive")}</Link>
+                  <Link href={`/clubs/${params.id}/manage#roster`} className={buttonVariants({ variant: "outline" })}>{t("project.transfer")}</Link>
+                  <Link href={`/clubs/${params.id}/manage#danger`} className={buttonVariants({ variant: "ghost", className: "text-destructive hover:bg-destructive/10 hover:text-destructive" })}>{t("project.archive")}</Link>
                 </>
               )}
             </>
@@ -301,7 +378,20 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
       </div>
 
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-12">
-        <div className="min-w-0 space-y-10">
+        {/* Overview (about, open roles, next event) · Events · Members, like the design's club page */}
+        <Tabs value={clubTab} onValueChange={(v) => setClubTab(String(v))} className="min-w-0 gap-6">
+          <TabsList>
+            <TabsTrigger value="overview">{t("clubs.tabs.overview")}</TabsTrigger>
+            <TabsTrigger value="events">{t("clubs.tabs.events")}{upcomingEvents.length ? ` (${upcomingEvents.length})` : ""}</TabsTrigger>
+            <TabsTrigger value="members" className="lg:hidden">{t("clubs.tabs.members")}</TabsTrigger>
+          </TabsList>
+        <TabsContent value="overview" className="min-w-0 space-y-10 outline-hidden">
+          {upcomingEvents[0] && (
+            <section>
+              <h2 className="mb-3 font-brand text-[22px] font-semibold text-heading">{t("clubs.nextUp")}</h2>
+              <ProjectEventRow ev={upcomingEvents[0]} highlight />
+            </section>
+          )}
           <section>
             <h2 className="mb-3 text-lg font-bold tracking-tight">{t("project.about")}</h2>
             <RichText html={project.description} className="max-w-prose text-foreground/80" />
@@ -342,6 +432,9 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
             </section>
           )}
 
+        </TabsContent>
+        <TabsContent value="events" className="min-w-0 space-y-10 outline-hidden">
+          {upcomingEvents.length === 0 && pastEvents.length === 0 && <p className="text-sm text-muted-foreground">{t("clubs.noEvents")}</p>}
           {upcomingEvents.length > 0 && (
             <section>
               <h2 className="mb-4 text-lg font-bold tracking-tight">{t("projectInsights.comingUp")}</h2>
@@ -359,25 +452,13 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
               </div>
             </section>
           )}
-        </div>
+        </TabsContent>
+        <TabsContent value="members" className="min-w-0 outline-hidden lg:hidden">{teamList}</TabsContent>
+        </Tabs>
 
-        <aside className="min-w-0">
+        <aside className="hidden min-w-0 lg:block">
           <h2 className="mb-4 text-lg font-bold tracking-tight">{t("project.team")}</h2>
-          {leaders.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("project.noMembers")}</p>
-          ) : (
-            <div className="space-y-1">
-              {leaders.map((m) => (
-                <Link key={m.id} href={`/profile/${m.id}`} className="group -mx-2 flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-muted">
-                  <PersonAvatar name={m.fullName || m.username} src={m.avatarUrl} size={40} />
-                  <span className="min-w-0 leading-tight">
-                    <span className="block truncate font-semibold">{m.fullName || m.username || t("project.student")}</span>
-                    <span className="block truncate text-sm text-muted-foreground">{m.role === "Leader" ? t("projects.leader") : m.roleTitle || t("projects.member")}</span>
-                  </span>
-                </Link>
-              ))}
-            </div>
-          )}
+          {teamList}
         </aside>
       </div>
 

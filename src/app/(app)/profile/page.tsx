@@ -9,6 +9,7 @@ import { ProfileHeader, ProfileDetails, HEADER_BUTTON, HEADER_BUTTON_MAIN } from
 import { SectionTitle } from "@/components/section-title";
 import { DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
 import { Input } from "@/components/ui/input";
+import { BranchGradeFields } from "@/components/branch-grade";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSettings } from "@/lib/useSettings";
@@ -16,7 +17,7 @@ import { Award, Shield, Share2, Settings, QrCode, Pencil } from "lucide-react";
 import Link from "next/link";
 import { db, auth } from "@/lib/firebase";
 import { updatePassword, updateProfile, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider, GoogleAuthProvider } from "firebase/auth";
-import { collection, query, where, getDocs, doc, updateDoc, orderBy, limit as dbLimit, collectionGroup, getDoc } from "firebase/firestore";
+import { collection, query, where, getDocs, orderBy, limit as dbLimit, collectionGroup, getDoc } from "firebase/firestore";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { httpsCallable } from "firebase/functions";
@@ -64,11 +65,15 @@ export default function ProfilePage() {
   const [links, setLinks] = useState({ linkedin: "", github: "", instagram: "", telegram: "" });
   const [avatarUrl, setAvatarUrl] = useState("");
   const [tab, setTab] = useState("overview");
-  // notificationPrefs in /private/account; the server skips a notification type that is turned off
-  const [notificationPrefs, setNotificationPrefs] = useState({ eventReminders: true, applicationUpdates: true, collabRequests: true, mentions: true, comments: true, contacts: true });
+  // /profile?tab=settings (from Settings → Privacy / Account) opens the settings tab.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "settings") setTab("settings");
+  }, []);
   // What the student is looking for (people finder), and who sees what (updatePrivacy).
   const [goals, setGoals] = useState<string[]>([]);
   const [satMonth, setSatMonth] = useState("");
+  const [branch, setBranch] = useState("");
+  const [grade, setGrade] = useState("");
   const [privacy, setPrivacy] = useState<PrivacySettings>(privacyFrom(undefined));
   const blockedPeople = useBlockedPeople();
   const [unblocking, setUnblocking] = useState<string | null>(null);
@@ -132,16 +137,10 @@ export default function ProfilePage() {
         telegram: userData.externalLinks?.telegram || "",
       });
       setAvatarUrl(user.photoURL || "");
-      setNotificationPrefs({
-        eventReminders: userData.notificationPrefs?.eventReminders ?? true,
-        applicationUpdates: userData.notificationPrefs?.applicationUpdates ?? true,
-        collabRequests: userData.notificationPrefs?.collabRequests ?? true,
-        mentions: userData.notificationPrefs?.mentions ?? true,
-        comments: userData.notificationPrefs?.comments ?? true,
-        contacts: userData.notificationPrefs?.contacts ?? true,
-      });
       setGoals(Array.isArray(userData.goals) ? userData.goals : []);
       setSatMonth(typeof userData.satMonth === "string" ? userData.satMonth : "");
+      setBranch(typeof userData.branch === "string" ? userData.branch : "");
+      setGrade(typeof userData.grade === "string" ? userData.grade : "");
       setPrivacy(privacyFrom(userData));
     }
   }, [user, userData]);
@@ -229,6 +228,8 @@ export default function ProfilePage() {
         externalLinks: links,
         goals,
         satMonth,
+        branch,
+        ...(["staff", "mentor"].includes(grade) ? {} : { grade }),
         country,
         city: country ? city : "",
       });
@@ -237,12 +238,6 @@ export default function ProfilePage() {
       if ((Object.keys(privacy) as (keyof PrivacySettings)[]).some((k) => privacy[k] !== saved[k])) {
         await peopleApi.privacy(privacy);
       }
-      // Notification preferences live on the owner-only private doc
-      await updateDoc(doc(db, `users/${user.uid}/private/account`), {
-        notificationPrefs: {
-          ...notificationPrefs,
-        }
-      });
       await reloadUser();
       toast.success(t("profile.saved"));
     } catch (e) {
@@ -319,7 +314,7 @@ export default function ProfilePage() {
           <section>
             <SectionTitle title={t("nav.projects")} />
             {loading ? <ListSkeleton /> : projects.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("profile.noProjects")} <Link href="/projects" className="font-semibold text-primary hover:underline">{t("profile.findOne")}</Link></p>
+              <p className="text-sm text-muted-foreground">{t("profile.noProjects")} <Link href="/clubs" className="font-semibold text-primary hover:underline">{t("profile.findOne")}</Link></p>
             ) : (
               <div className="divide-y divide-border">
                 {projects.map(p => <ProjectRow key={p.id} project={p} role={p.role} />)}
@@ -461,6 +456,11 @@ export default function ProfilePage() {
             </div>
           </section>
 
+          <section className="space-y-3">
+            <SectionTitle title={t("branch.label")} className="mb-0" />
+            <BranchGradeFields branch={branch} grade={grade} onBranch={setBranch} onGrade={setGrade} />
+          </section>
+
           <section className="space-y-2">
             <label htmlFor="profile-sat" className="block text-sm font-semibold">{t("profile.satMonth")}</label>
             <div className="flex max-w-sm gap-2">
@@ -530,19 +530,9 @@ export default function ProfilePage() {
           <section className="space-y-4">
             <SectionTitle title={t("profile.notifications")} className="mb-0" />
             <TelegramConnect />
-            <div className="divide-y divide-border">
-              {([
-                "eventReminders", "applicationUpdates", "collabRequests", "contacts", "mentions", "comments",
-              ] as const).map((key) => (
-                <div key={key} className="flex items-center justify-between gap-4 py-3 first:pt-0">
-                  <div>
-                    <p className="text-sm font-semibold">{t(`profile.prefs.${key}`)}</p>
-                    <p className="text-sm text-muted-foreground">{t(`profile.prefsHint.${key}`)}</p>
-                  </div>
-                  <Switch checked={notificationPrefs[key]} onCheckedChange={(v) => setNotificationPrefs(p => ({ ...p, [key]: !!v }))} />
-                </div>
-              ))}
-            </div>
+            <Link href="/settings#notifications" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+              {t("settingsPage.chooseNotifications")} →
+            </Link>
           </section>
 
           <section className="space-y-4">
@@ -630,7 +620,7 @@ export default function ProfilePage() {
                   <div className="space-y-2 rounded-2xl bg-destructive/10 p-4 text-sm">
                     <p className="font-semibold">{t("profile.onlyLeader")}</p>
                     {blockingProjects.map(p => (
-                      <Link key={p.id} href={`/projects/${p.id}/manage`} className="block font-semibold text-primary hover:underline">{p.name}</Link>
+                      <Link key={p.id} href={`/clubs/${p.id}/manage`} className="block font-semibold text-primary hover:underline">{p.name}</Link>
                     ))}
                   </div>
                 )}

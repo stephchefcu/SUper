@@ -6,7 +6,7 @@ import { DetailSkeleton } from "@/components/skeletons";
 import { CategoryTag, CoverArt, eventCityCountry, eventPlace, formatTime } from "@/components/event-card";
 import { toast } from "sonner";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon, BarChart3, MoreHorizontal, NotebookPen, X } from "lucide-react";
+import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon, BarChart3, MoreHorizontal, NotebookPen, X, DoorOpen, ListChecks, Share2, Wallet, Hourglass } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import Link from "next/link";
 import { use, useState, useEffect, useRef, useCallback, type ReactElement } from "react";
@@ -28,6 +28,9 @@ import { AddToCalendar, CertificateLink, EventAlbum } from "@/components/event-p
 import type { Guest } from "@/lib/events";
 import { intlLocale, t } from "@/i18n/translate";
 import { serverText } from "@/lib/server-text";
+import { ShareKit } from "@/components/event-form-parts";
+import { formatUzs } from "@/lib/money";
+import { EventFaq, HostCard, MapLinks, PerksAndAudience, SeriesStrip, ShareButtons, SimilarEvents } from "@/components/event-more";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -48,12 +51,16 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   const [menuOpen, setMenuOpen] = useState(false);
   const [scanResult, setScanResult] = useState<{ success: boolean; message: string; at: number } | null>(null);
   const [isOrganizer, setIsOrganizer] = useState(false);
+  // An officer of a co-host club: sees registrations and checks people in, but doesn't edit or cancel.
+  const [isCoHost, setIsCoHost] = useState(false);
   const [hasPendingEdit, setHasPendingEdit] = useState(false);
   const [waitlistPosition, setWaitlistPosition] = useState<number | null>(null);
   // Your ticket's +1 and team (attendee doc), and the register sheet for events that allow a +1.
   const [myGuest, setMyGuest] = useState<Guest | null>(null);
   const [myTeamId, setMyTeamId] = useState<string | null>(null);
   const [registerOpen, setRegisterOpen] = useState(false);
+  // "You're in!" right after registering: the ticket, the calendar and sharing in one place.
+  const [justRegistered, setJustRegistered] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onSnapshot(doc(db, "events", params.id), (docSnapshot) => {
@@ -80,7 +87,11 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         setMyTeamId(snap.data()?.teamId || null);
         if (snap.exists()) {
           const s = snap.data().status;
-          if (s === 'Waitlisted') {
+          if (s === 'Applied') {
+            setWaitlistStatus(false);
+            setTicketStatus('Applied');
+            setTicketId(null);
+          } else if (s === 'Waitlisted') {
             setWaitlistStatus(true);
             setTicketStatus(null);
             setTicketId(null);
@@ -120,6 +131,13 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
       .then((snap) => setIsOrganizer(snap.exists() && snap.data().role === "Leader"))
       .catch(() => setIsOrganizer(false));
   }, [user, hostProjectId]);
+  const coHostKey = ((event?.coHostIds as string[] | undefined) || []).join(",");
+  useEffect(() => {
+    if (!user || !coHostKey) { setIsCoHost(false); return; }
+    Promise.all(coHostKey.split(",").map((id) => getDoc(doc(db, `projects/${id}/members`, user.uid))))
+      .then((snaps) => setIsCoHost(snaps.some((m) => m.exists() && m.data().role === "Leader")))
+      .catch(() => setIsCoHost(false));
+  }, [user, coHostKey]);
 
   // "You're #N on the waitlist" (the server counts; other attendee docs are private)
   useEffect(() => {
@@ -152,7 +170,11 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
 
   // Determine context
   let userContext = "standard";
-  if (isOrganizer) {
+  const canOrganize = isOrganizer || isCoHost;
+  const registrationType: string = event.registrationType || "rsvp";
+  const questions: string[] = event.questions || [];
+  const price: { amount: number; note: string } | null = event.price || null;
+  if (canOrganize) {
     userContext = "organizer";
   } else if (ticketStatus !== null || waitlistStatus) {
     userContext = "attendee";
@@ -163,18 +185,20 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
       toast.error(t("eventPage.logInFirst"));
       return;
     }
-    // Events that allow a +1 open the register sheet; the rest register in one tap.
-    if (event.allowGuests && !isSoldOut) {
+    // Events with a +1, questions or apply-to-join open the register sheet; the rest register in one tap.
+    if ((event.allowGuests && !isSoldOut) || questions.length > 0 || registrationType === "apply") {
       setRegisterOpen(true);
       return;
     }
     setLoading(true);
     try {
       const res = await joinEvent(user.uid, event.id);
-      if (res.status === 'waitlisted') {
+      if (res.status === 'applied') {
+        toast.success(t("eventPage.appliedToast"));
+      } else if (res.status === 'waitlisted') {
         toast.success(t("eventPage.waitlistedToast"));
       } else {
-        toast.success(t("eventPage.registeredToast"));
+        setJustRegistered(true);
       }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
@@ -186,14 +210,16 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
 
   const handleLeaveEvent = async () => {
     if (!user) return;
-    const ok = await confirmAction(waitlistStatus
+    const ok = await confirmAction(ticketStatus === "Applied"
+      ? { title: t("eventPage.withdrawTitle"), description: t("eventPage.withdrawBody"), confirmLabel: t("eventPage.withdrawRequest"), cancelLabel: t("eventPage.keepRequest"), destructive: true }
+      : waitlistStatus
       ? { title: t("eventPage.leaveWaitlistTitle"), description: t("eventPage.leaveWaitlistBody"), confirmLabel: t("eventPage.leaveWaitlist"), cancelLabel: t("eventPage.stayWaitlist"), destructive: true }
       : { title: t("eventPage.cancelRegTitle"), description: t("eventPage.cancelRegBody"), confirmLabel: t("eventPage.cancelReg"), cancelLabel: t("eventPage.keepSpot"), destructive: true });
     if (!ok) return;
     setLoading(true);
     try {
       await leaveEvent(user.uid, event.id);
-      toast.success(waitlistStatus ? t("eventPage.leftWaitlist") : t("eventPage.regCancelled"));
+      toast.success(ticketStatus === "Applied" ? t("eventPage.requestWithdrawn") : waitlistStatus ? t("eventPage.leftWaitlist") : t("eventPage.regCancelled"));
     } catch (e) {
       toast.error(errorText(e, t("eventPage.cancelRegFailed")));
     } finally {
@@ -319,11 +345,31 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         </a>
       );
     }
+    if (userContext === "standard" && registrationType === "dropin") {
+      return (
+        <p className={`flex items-center gap-2 rounded-xl bg-secondary text-sm font-semibold ${compact ? "shrink-0 px-3 py-2" : "w-full p-3"}`}>
+          <DoorOpen className="size-4 shrink-0" /> {compact ? t("eventPage.dropInShort") : t("eventPage.dropIn")}
+        </p>
+      );
+    }
     if (userContext === "standard") {
       return (
-        <Button size="lg" disabled={isSoldOut || loading || registrationClosed} onClick={handleRegister} className={compact ? "shrink-0 px-6" : "w-full"}>
-          {loading ? t("eventPage.registering") : registrationClosed ? t("eventPage.closed") : isSoldOut ? t("eventPage.full") : t("eventPage.register")}
+        <Button size="lg" disabled={(isSoldOut && registrationType !== "apply") || loading || registrationClosed} onClick={handleRegister} className={compact ? "shrink-0 px-6" : "w-full"}>
+          {loading ? t("eventPage.registering") : registrationClosed ? t("eventPage.closed") : registrationType === "apply" ? t("eventPage.askToJoin") : isSoldOut ? t("eventPage.full") : t("eventPage.register")}
         </Button>
+      );
+    }
+    if (ticketStatus === "Applied") {
+      return (
+        <div className={compact ? "flex shrink-0 items-center gap-2" : "space-y-2"}>
+          {!compact && <p className="flex items-center justify-center gap-2 text-center text-sm font-semibold"><Hourglass className="size-4" /> {t("eventPage.requestSent")}</p>}
+          {!started && (
+            <Button size={compact ? "lg" : "default"} disabled={loading} variant={compact ? "outline" : "ghost"} onClick={handleLeaveEvent}
+              className={compact ? "text-destructive" : "w-full text-destructive hover:bg-destructive/10 hover:text-destructive"}>
+              {t("eventPage.withdrawRequest")}
+            </Button>
+          )}
+        </div>
       );
     }
     return (
@@ -331,7 +377,10 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         {!compact && waitlistStatus && (
           <p className="text-center text-sm font-semibold">{waitlistPosition ? t("eventPage.youreOnWaitlistN", { n: waitlistPosition }) : t("eventPage.youreOnWaitlist")}</p>
         )}
-        {!waitlistStatus && ticketDialog(
+        {!compact && !ticketId && ticketStatus === "CheckedIn" && (
+          <p className="flex items-center justify-center gap-2 text-sm font-semibold text-success"><CheckCircle2 className="size-4" /> {t("eventPage.youreCheckedIn")}</p>
+        )}
+        {!waitlistStatus && ticketId && ticketDialog(
           <Button size="lg" className={compact ? "" : "w-full"}><QrCode data-icon="inline-start" /> {t("eventPage.viewTicket")}</Button>
         )}
         {!compact && !waitlistStatus && ticketStatus === "Registered" && event.allowGuests && !started && (
@@ -398,19 +447,20 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             {event.category && <CategoryTag category={event.category} />}
             <h1 className={`text-3xl leading-tight md:text-4xl ${TITLE_CLASS}`}>{event.title}</h1>
             <p className="text-muted-foreground">
-              {t("eventPage.hostedBy")} <Link href={`/projects/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>
+              {t("eventPage.hostedBy")} <Link href={`/clubs/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>
             </p>
             {/* Phones: Save sits under the title (the side panel has it on wide screens) */}
             {showActions && (
               <div className="flex flex-wrap gap-2 lg:hidden">
                 <SaveEventButton eventId={event.id} />
                 {!ended && <AddToCalendar event={calendarEvent} />}
+                {event.approvalStatus === "Approved" && <ShareButtons eventId={event.id} title={event.title} />}
               </div>
             )}
             {/* Organizer tools: check-in first, then edit and insights; cancelling sits in the menu. */}
-            {(isOrganizer || user?.role === "SuperAdmin") && (
+            {(canOrganize || user?.role === "SuperAdmin") && (
               <div className="flex flex-wrap items-center gap-2">
-                {isOrganizer && event.status !== "Cancelled" && (
+                {canOrganize && event.status !== "Cancelled" && (
                   <Dialog open={scannerOpen} onOpenChange={setScannerOpen}>
                     <DialogTrigger render={<Button size="sm">
                         <Scan data-icon="inline-start" /> {t("eventPage.checkInGuests")}
@@ -438,6 +488,27 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                           <p className="text-base leading-snug font-semibold">{scanResult.message}</p>
                         </div>
                       )}
+                    </DialogContent>
+                  </Dialog>
+                )}
+                {canOrganize && event.status !== "Cancelled" && event.doorCheckIn?.enabled && event.approvalStatus === "Approved" && (
+                  <Link href={`/events/${event.id}/door`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    <DoorOpen data-icon="inline-start" /> {t("eventPage.doorQr")}
+                  </Link>
+                )}
+                {(canOrganize || user?.role === "SuperAdmin") && (
+                  <Link href={`/events/${event.id}/attendees`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    <ListChecks data-icon="inline-start" /> {t("eventPage.attendees")}
+                    {(event.appliedCount || 0) > 0 && <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{event.appliedCount}</span>}
+                  </Link>
+                )}
+                {canOrganize && event.approvalStatus === "Approved" && event.status !== "Cancelled" && (
+                  <Dialog>
+                    <DialogTrigger render={<Button variant="outline" size="sm"><Share2 data-icon="inline-start" /> {t("eventPage.share")}</Button>} />
+                    <DialogContent className="sm:max-w-2xl">
+                      <DialogHeader><DialogTitle>{t("wizard.shareKit")}</DialogTitle></DialogHeader>
+                      <ShareKit eventId={event.id} title={event.title} startMs={dateObj.getTime()} endMs={endObj?.getTime() ?? null}
+                        place={calendarEvent.place} price={price?.amount ?? null} />
                     </DialogContent>
                   </Dialog>
                 )}
@@ -482,14 +553,21 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             <Fact
               icon={event.locationType === "Virtual" ? <Video /> : <MapPin />}
               title={event.locationType === "Virtual" ? t("events.online") : event.location || t("events.locationTba")}
-              detail={event.locationType === "Virtual" ? t("eventPage.linkOnTicket") : eventCityCountry(event) || t("eventPage.inPerson")}
-            />
+              detail={event.locationType === "Virtual" ? t("eventPage.linkOnTicket") : [event.branch ? t("eventPage.branchName", { branch: event.branch }) : "", eventCityCountry(event)].filter(Boolean).join(" · ") || t("eventPage.inPerson")}
+            >
+              {event.locationType !== "Virtual" && event.location && <MapLinks address={event.location} city={event.city} />}
+            </Fact>
             <Fact
               icon={<Users />}
               title={spotsLeft !== null ? (spotsLeft > 0 ? t("eventPage.spotsLeft", { count: spotsLeft }) : t("eventPage.full")) : registeredAttendees > 0 ? t("events.going", { count: registeredAttendees }) : t("eventPage.openToAll")}
               detail={capacity > 0 ? t("eventPage.registeredOf", { n: registeredAttendees, total: capacity }) : registeredAttendees > 0 ? t("eventPage.openToAll") : t("eventPage.beFirst")}
             />
+
+            {price && <Fact icon={<Wallet />} title={formatUzs(price.amount)} detail={[price.note, t("eventPage.feeInPerson")].filter(Boolean).join(" · ")} />}
+            {event.membersOnly && <Fact icon={<Users />} title={t("eventPage.membersOnly")} detail={t("eventPage.membersOnlyHint")} />}
           </div>
+
+          <PerksAndAudience event={event} />
 
           {canCertificate && <div className="max-w-xs"><CertificateLink eventId={event.id} /></div>}
 
@@ -515,6 +593,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             <RichText html={event.description} className="max-w-prose text-foreground/80" />
           </section>
 
+          <EventFaq faq={event.faq} />
+
           <section>
             <h2 className="mb-4 font-brand text-[22px] leading-tight font-semibold text-heading">{t("eventPage.whosComing")}</h2>
             <div className="flex items-center gap-4">
@@ -534,6 +614,10 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             {event.approvalStatus === "Approved" && <div className="mt-4"><GoingFriends eventId={event.id} list /></div>}
           </section>
 
+          {event.approvalStatus === "Approved" && <SeriesStrip event={event} />}
+
+          <HostCard projectId={event.projectId} coHostIds={event.coHostIds || []} />
+
           {started && event.approvalStatus === "Approved" && (
             <EventAlbum eventId={event.id} canAdd={canAddPhotos} canModerate={isOrganizer || user?.role === "SuperAdmin"} />
           )}
@@ -542,6 +626,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             <TeamSection eventId={event.id} settings={teamSettings} teamCount={teamCount}
               open={!started && event.status !== "Cancelled"} signUpOpen={!deadlinePassed} />
           )}
+
+          {event.approvalStatus === "Approved" && <SimilarEvents event={event} />}
         </div>
 
         {/* 3. Registering: one panel that stays in view on wide screens */}
@@ -549,7 +635,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           <aside className="hidden lg:block">
             <div className="sticky top-6 space-y-4 rounded-3xl border border-border bg-card p-6 shadow-xl shadow-black/5">
               <div className="flex items-baseline justify-between gap-3">
-                <span className="font-brand text-2xl font-bold tracking-tight text-primary">{t("eventPage.free")}</span>
+                <span className="font-brand text-2xl font-bold tracking-tight text-primary">{price ? formatUzs(price.amount) : t("eventPage.free")}</span>
                 <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
                   {registeredAttendees > 0 ? t("events.going", { count: registeredAttendees }) : t("eventPage.open")}
                 </span>
@@ -560,6 +646,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
               {renderActions(false)}
               <SaveEventButton eventId={event.id} className="w-full" />
               {!ended && <AddToCalendar event={calendarEvent} className="w-full" />}
+              {event.approvalStatus === "Approved" && <div className="flex justify-center"><ShareButtons eventId={event.id} title={event.title} /></div>}
               {userContext === "standard" && !isSoldOut && !teamSettings && <p className="text-center text-xs text-muted-foreground">{t("eventPage.qrHint")}</p>}
               {closesLabel && <p className="text-center text-xs font-semibold text-muted-foreground">{t("eventExtras.closesAt", { when: closesLabel })}</p>}
             </div>
@@ -573,17 +660,35 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-sm font-semibold">{shortDate} · {timeStr}</p>
             <p className="truncate text-xs text-muted-foreground">
-              {waitlistStatus ? (waitlistPosition ? t("eventPage.waitlistN", { n: waitlistPosition }) : t("eventPage.onWaitlist")) : registeredAttendees > 0 ? `${t("eventPage.free")} · ${t("events.going", { count: registeredAttendees })}` : t("eventPage.free")}
+              {waitlistStatus ? (waitlistPosition ? t("eventPage.waitlistN", { n: waitlistPosition }) : t("eventPage.onWaitlist")) : registeredAttendees > 0 ? `${price ? formatUzs(price.amount) : t("eventPage.free")} · ${t("events.going", { count: registeredAttendees })}` : price ? formatUzs(price.amount) : t("eventPage.free")}
             </p>
           </div>
           {renderActions(true)}
         </div>
       )}
 
-      {event.allowGuests && (
+      {(event.allowGuests || questions.length > 0 || registrationType === "apply") && (
         <RegisterDialog open={registerOpen} onOpenChange={setRegisterOpen} eventId={event.id} title={event.title}
-          when={`${shortDate} · ${timeStr}`} spotsLeft={spotsLeft} />
+          when={`${shortDate} · ${timeStr}`} spotsLeft={spotsLeft} allowGuests={!!event.allowGuests}
+          questions={questions} apply={registrationType === "apply"} price={price}
+          onDone={(status) => { if (status === "registered") setJustRegistered(true); }} />
       )}
+
+      <Dialog open={justRegistered} onOpenChange={setJustRegistered}>
+        <DialogContent className="space-y-1 p-8 text-center sm:max-w-md">
+          <div className="mx-auto mb-2 flex size-16 items-center justify-center rounded-full bg-success/10 text-success">
+            <CheckCircle2 className="size-8" />
+          </div>
+          <DialogTitle className="font-brand text-2xl font-semibold text-heading">{t("eventMore.youreIn")}</DialogTitle>
+          <p className="text-muted-foreground">{t("eventMore.youreInBody", { title: event.title, when: `${shortDate} · ${timeStr}` })}</p>
+          {price && <p className="rounded-2xl bg-secondary p-3 text-sm">{t("eventPage.feeToPay", { amount: formatUzs(price.amount) })}</p>}
+          <div className="flex flex-col gap-2 pt-3">
+            {ticketId && ticketDialog(<Button size="lg" className="w-full"><QrCode data-icon="inline-start" /> {t("eventPage.viewTicket")}</Button>)}
+            <AddToCalendar event={calendarEvent} className="w-full" />
+            <div className="flex justify-center pt-1"><ShareButtons eventId={event.id} title={event.title} /></div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Moment trigger modal on checkin */}
       <Dialog open={showMomentModal} onOpenChange={setShowMomentModal}>
@@ -772,13 +877,14 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
   );
 }
 
-function Fact({ icon, title, detail }: { icon: React.ReactNode; title: string; detail: string }) {
+function Fact({ icon, title, detail, children }: { icon: React.ReactNode; title: string; detail: string; children?: React.ReactNode }) {
   return (
     <div className="flex items-start gap-3.5">
       <span className="mt-0.5 shrink-0 text-primary [&_svg]:size-5">{icon}</span>
-      <div className="min-w-0">
+      <div className="min-w-0 space-y-1">
         <p className="line-clamp-2 font-semibold" title={title}>{title}</p>
         <p className="text-sm text-muted-foreground">{detail}</p>
+        {children}
       </div>
     </div>
   );

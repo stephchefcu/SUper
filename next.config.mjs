@@ -10,6 +10,13 @@ const nextConfig = {
   poweredByHeader: false,
   // Security headers on every page. Framing is allowed only from the site itself (Firebase sign-in
   // uses a same-origin helper iframe); the camera is used by the check-in scanner.
+  // Projects became Clubs: old links (shared posts, notifications) keep working.
+  async redirects() {
+    return [
+      { source: '/projects', destination: '/clubs', permanent: true },
+      { source: '/projects/:path*', destination: '/clubs/:path*', permanent: true },
+    ];
+  },
   async headers() {
     return [{
       source: '/:path*',

@@ -52,7 +52,7 @@ export function AdminInsightsView() {
               <ul className="-mx-3">
                 {data.topProjects.map((p) => (
                   <li key={p.projectId}>
-                    <Link href={`/projects/${p.projectId}/insights`} className="flex items-center gap-4 rounded-xl px-3 py-3 transition-colors hover:bg-muted">
+                    <Link href={`/clubs/${p.projectId}/insights`} className="flex items-center gap-4 rounded-xl px-3 py-3 transition-colors hover:bg-muted">
                       <span className="min-w-0 flex-1 truncate font-semibold">{p.name || "Project"}</span>
                       <span className="text-sm text-muted-foreground tabular-nums">{p.events} event{p.events === 1 ? "" : "s"}</span>
                       <span className="w-28 text-right text-sm font-semibold tabular-nums">{p.checkIns} check-ins</span>

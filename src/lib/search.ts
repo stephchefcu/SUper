@@ -3,6 +3,7 @@
 // "Robotics Club"; people by full name or username). Never throws.
 import { collection, getDocs, limit, query, where, type DocumentData, type QueryDocumentSnapshot } from "firebase/firestore";
 import { db } from "./firebase";
+import { spellings } from "./translit";
 
 export interface SearchResult {
   id: string;
@@ -26,15 +27,20 @@ export function searchWords(text: string): string[] {
     .split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => w.slice(0, 15));
 }
 
-export async function searchAll(q: string): Promise<SearchResult[]> {
-  const words = searchWords(q);
-  if (!words.length) return [];
-  return firestoreSearch(q.trim(), words).catch(() => []);
+/** Results for what was typed and its Latin/Cyrillic spelling, up to `perType` of each kind. */
+export async function searchAll(q: string, perType = PER_TYPE): Promise<SearchResult[]> {
+  const variants = spellings(q.trim()).filter((v) => searchWords(v).length);
+  const lists = await Promise.all(variants.map((v) => firestoreSearch(v, searchWords(v), perType).catch(() => [] as SearchResult[])));
+  const seen = new Set<string>();
+  const merged = lists.flat().filter((r) => !seen.has(r.type + r.id) && seen.add(r.type + r.id));
+  // Keep the kinds together (clubs, events, people), each capped.
+  return (["project", "event", "user"] as const).flatMap((type) => merged.filter((r) => r.type === type).slice(0, perType));
 }
 
 type Doc = QueryDocumentSnapshot<DocumentData>;
 
-async function firestoreSearch(text: string, words: string[]): Promise<SearchResult[]> {
+async function firestoreSearch(text: string, words: string[], perType: number): Promise<SearchResult[]> {
+  const fetchN = Math.max(FETCH, perType * 2);
   // The longest word narrows the query most; every word must start one of the doc's words.
   const key = words.reduce((a, b) => (b.length > a.length ? b : a));
   const matches = (d: Doc) => {
@@ -50,8 +56,8 @@ async function firestoreSearch(text: string, words: string[]): Promise<SearchRes
     const col = collection(db, name);
     const scope = approvedOnly ? [where("approvalStatus", "==", "Approved")] : [];
     const [byTerm, legacy] = await Promise.all([
-      getDocs(query(col, ...scope, where("searchTerms", "array-contains", key), limit(FETCH))).catch(() => null),
-      getDocs(query(col, ...scope, ...prefix(field, legacyPrefix), limit(PER_TYPE))).catch(() => null),
+      getDocs(query(col, ...scope, where("searchTerms", "array-contains", key), limit(fetchN))).catch(() => null),
+      getDocs(query(col, ...scope, ...prefix(field, legacyPrefix), limit(perType))).catch(() => null),
     ]);
     const seen = new Set<string>();
     const docs = [...(byTerm?.docs.filter(matches) || []), ...(legacy?.docs || [])].filter((d) => !seen.has(d.id) && seen.add(d.id));
@@ -66,13 +72,13 @@ async function firestoreSearch(text: string, words: string[]): Promise<SearchRes
     search("users", "username", text.toLowerCase().replace(/^@/, ""), false),
   ]);
   return [
-    ...projects.slice(0, PER_TYPE).map((d) => ({ id: d.id, type: "project" as const, title: d.data().name, subtitle: d.data().category,
+    ...projects.slice(0, perType).map((d) => ({ id: d.id, type: "project" as const, title: d.data().name, subtitle: d.data().category,
       image: d.data().logoUrl || null, category: d.data().category })),
-    ...events.filter((d) => d.data().status !== "Cancelled").slice(0, PER_TYPE)
+    ...events.filter((d) => d.data().status !== "Cancelled").slice(0, perType)
       .map((d) => ({ id: d.id, type: "event" as const, title: d.data().title, subtitle: d.data().locationType === "Virtual" ? "Online" : d.data().location,
         image: d.data().coverImageUrl || null, category: d.data().category, startMs: d.data().startDateTime?.toMillis?.() })),
     // Students who turned off "Appear in search" (Privacy settings) are left out.
-    ...users.filter((d) => !d.data().isSuspended && !d.data().isPendingDeletion && !d.data().isDeleted && d.data().isDiscoverable !== false).slice(0, PER_TYPE)
+    ...users.filter((d) => !d.data().isSuspended && !d.data().isPendingDeletion && !d.data().isDeleted && d.data().isDiscoverable !== false).slice(0, perType)
       .map((d) => ({ id: d.id, type: "user" as const, title: d.data().fullName || d.data().username, subtitle: `@${d.data().username}`,
         image: d.data().avatarUrl || null })),
   ];

@@ -18,7 +18,7 @@ const GROUPS: { type: SearchResult["type"]; label: string }[] = [
   { type: "event", label: "search.events" },
 ];
 
-const hrefFor = (r: SearchResult) => r.type === "project" ? `/projects/${r.id}` : r.type === "event" ? `/events/${r.id}` : `/profile/${r.id}`;
+export const hrefFor = (r: SearchResult) => r.type === "project" ? `/clubs/${r.id}` : r.type === "event" ? `/events/${r.id}` : `/profile/${r.id}`;
 
 // Search everything (Ctrl/Cmd+K or the top bar): results grouped into People, Projects and Events,
 // each with its picture; arrow keys move, Enter opens.
@@ -169,12 +169,18 @@ export function GlobalSearchModal() {
         ) : !queryText.trim() ? (
           <p className="px-6 py-8 text-center text-sm text-muted-foreground">{t("search.hint")}</p>
         ) : null}
+        {queryText.trim() && (
+          <button type="button" onClick={() => { setOpen(false); router.push(`/search?q=${encodeURIComponent(queryText.trim())}`); }}
+            className="flex w-full items-center justify-center gap-2 border-t border-border px-4 py-3 text-sm font-semibold text-primary hover:bg-muted">
+            {t("search.seeAll", { query: queryText.trim() })}
+          </button>
+        )}
       </DialogContent>
     </Dialog>
   );
 }
 
-function subtitle(r: SearchResult) {
+export function subtitle(r: SearchResult) {
   if (r.type !== "event") return r.subtitle;
   if (r.subtitle === "Online") r = { ...r, subtitle: t("events.online") };
   const when = r.startMs ? new Date(r.startMs).toLocaleDateString(intlLocale(), { weekday: "short", day: "numeric", month: "short" }) : "";
@@ -182,7 +188,7 @@ function subtitle(r: SearchResult) {
 }
 
 // A person's avatar, a project's logo, or an event's cover as a small square.
-function ResultPicture({ r }: { r: SearchResult }) {
+export function ResultPicture({ r }: { r: SearchResult }) {
   if (r.type === "user") return <PersonAvatar name={r.title} src={r.image} size={40} />;
   if (r.type === "project") return <ProjectLogo project={{ name: r.title, logoUrl: r.image, category: r.category }} size={40} />;
   return (

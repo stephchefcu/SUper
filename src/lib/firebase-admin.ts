@@ -13,6 +13,13 @@ export function adminDb(): Firestore | null {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
   // On Firebase App Hosting / Cloud Run (K_SERVICE is set) the runtime service account is used.
   const onGoogleRuntime = !!process.env.K_SERVICE;
+  // Local development against the emulators (npm run emulators): no credentials needed.
+  if (!raw && !onGoogleRuntime && process.env.NEXT_PUBLIC_USE_EMULATORS === "true") {
+    process.env.FIRESTORE_EMULATOR_HOST ||= "127.0.0.1:8080";
+    const app = getApps().find((a) => a.name === "server")
+      ?? initializeApp({ projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "demo-super" }, "server");
+    return (cached = getFirestore(app));
+  }
   if (!raw && !onGoogleRuntime) return (cached = null);
   try {
     const app: App = getApps().find((a) => a.name === "server")

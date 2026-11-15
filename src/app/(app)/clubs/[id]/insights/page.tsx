@@ -26,7 +26,7 @@ export default function ProjectInsightsPage(props: { params: Promise<{ id: strin
 
   return (
     <div className="mx-auto max-w-5xl space-y-8">
-      <BackLink href={`/projects/${data.project.id}`} label={data.project.name || t("projectInsights.project")} />
+      <BackLink href={`/clubs/${data.project.id}`} label={data.project.name || t("projectInsights.project")} />
       <PageHeader title={t("eventInsights.title")} description={t("projectInsights.intro", { name: data.project.name })} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

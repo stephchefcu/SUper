@@ -14,6 +14,13 @@ import { useEffect } from "react";
 import { errorText } from "@/lib/errors";
 import { useTranslations } from "next-intl";
 
+/** ?next=/events/abc: a path inside SUper only (never another site). */
+function safeNext() {
+  if (typeof window === "undefined") return "";
+  const next = new URLSearchParams(window.location.search).get("next") || "";
+  return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "";
+}
+
 export default function LoginPage() {
   const { signInWithGoogle, googleError, signInWithEmail, user, loading } = useAuth();
   const router = useRouter();
@@ -30,7 +37,8 @@ export default function LoginPage() {
       if (!user.username) {
         router.push("/claim");
       } else {
-        router.push("/dashboard");
+        // Back to the page that sent them here (an event link, the door QR), else Home.
+        router.push(safeNext() || "/dashboard");
       }
     }
   }, [user, loading, router]);
