@@ -1802,6 +1802,110 @@ export const telegramWebhook = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }).http
   res.status(200).send('ok');
 });
 
+// Which setting a notification type belongs to (Settings → Notifications). Types not listed (feedback
+// replies, announcements) always come.
+const PREF_OF_TYPE: [RegExp, NotificationPref][] = [
+  [/^(EventReminder|EventUpdate|EventCancelled|WaitlistPromoted|RateEvent|EventReportDue)$/, 'eventReminders'],
+  [/^(Application|EventApplication|Join|Role|Project|Official|Budget|EventRejected|CoHostAdded)/, 'applicationUpdates'],
+  [/^Collab/, 'collabRequests'],
+  [/^Mention$/, 'mentions'],
+  [/^Comment$/, 'comments'],
+  [/^Contact/, 'contacts'],
+];
+function notificationPrefOf(type: string): NotificationPref | null {
+  return PREF_OF_TYPE.find(([re]) => re.test(type))?.[1] ?? null;
+}
+
+// Quiet hours, in Tashkent time: { enabled, from: '22:00', to: '08:00' } (may wrap past midnight).
+function inQuietHours(q: { enabled?: boolean; from?: string; to?: string } | undefined, ms = Date.now()) {
+  if (!q?.enabled || !/^\d\d:\d\d$/.test(q.from || '') || !/^\d\d:\d\d$/.test(q.to || '')) return false;
+  const local = new Date(ms + 5 * HOUR);
+  const now = local.getUTCHours() * 60 + local.getUTCMinutes();
+  const mins = (v: string) => +v.slice(0, 2) * 60 + +v.slice(3);
+  const from = mins(q.from!);
+  const to = mins(q.to!);
+  return from === to ? false : from < to ? now >= from && now < to : now >= from || now < to;
+}
+
+const NOTIFICATION_PREFS: NotificationPref[] = ['eventReminders', 'applicationUpdates', 'collabRequests', 'mentions', 'comments', 'contacts'];
+
+// Settings → Notifications: per kind in SUper and in Telegram, quiet hours and the weekly digest.
+export const updateNotificationSettings = fn.https.onCall(reported('updateNotificationSettings', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'updateProfile');
+  const flags = (v: unknown, field: string) => {
+    const o = (v || {}) as Record<string, unknown>;
+    if (typeof o !== 'object' || Object.keys(o).some((k) => !NOTIFICATION_PREFS.includes(k as NotificationPref) || typeof o[k] !== 'boolean')) {
+      throw new functions.https.HttpsError('invalid-argument', `Invalid ${field}.`);
+    }
+    return Object.fromEntries(NOTIFICATION_PREFS.map((k) => [k, o[k] !== false]));
+  };
+  const time = (v: unknown) => {
+    const t = String(v || '');
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw new functions.https.HttpsError('invalid-argument', 'Invalid time.');
+    return t;
+  };
+  const q = (data?.quietHours || {}) as { enabled?: unknown; from?: unknown; to?: unknown };
+  await accountRef(uid).set({
+    notificationPrefs: flags(data?.inApp, 'inApp'),
+    telegramPrefs: flags(data?.telegram, 'telegram'),
+    quietHours: { enabled: q.enabled === true, from: time(q.from ?? '22:00'), to: time(q.to ?? '08:00') },
+    weeklyDigest: data?.weeklyDigest !== false,
+  }, { merge: true });
+  return { success: true };
+}));
+
+// Saturday 20:00 in Tashkent: a short Telegram note to everyone with Telegram linked (unless they
+// turned it off) with their events next week and what the clubs they follow have coming up.
+export const sendWeeklyDigest = fn.runWith({ secrets: TELEGRAM_BOT_SECRET, timeoutSeconds: 540 }).pubsub
+  .schedule('0 20 * * 6').timeZone('Asia/Tashkent')
+  .onRun(reported('sendWeeklyDigest', async () => {
+    const now = Date.now();
+    const [chats, upcoming] = await Promise.all([
+      db.collection('telegramChats').get(),
+      db.collection('events').where('approvalStatus', '==', 'Approved')
+        .where('startDateTime', '>=', Timestamp.fromMillis(now)).where('startDateTime', '<', Timestamp.fromMillis(now + 7 * DAY)).get(),
+    ]);
+    const events = upcoming.docs.filter((d) => d.data().status !== 'Cancelled');
+    for (const chat of chats.docs) {
+      const uid = chat.data().uid as string | undefined;
+      if (!uid) continue;
+      try {
+        await sendDigestTo(uid, Number(chat.id), events);
+      } catch (e) {
+        console.warn('Weekly digest not sent', uid, e);
+      }
+    }
+    return null;
+  }));
+
+async function sendDigestTo(uid: string, chatId: number, events: FirebaseFirestore.QueryDocumentSnapshot[]) {
+  const account = (await accountRef(uid).get()).data();
+  if (!account || account.weeklyDigest === false || account.deletionScheduledFor || account.telegram?.chatId !== chatId) return;
+  const [mine, following] = await Promise.all([
+    db.collectionGroup('attendees').where('userId', '==', uid).get(),
+    db.collection(`users/${uid}/following`).get(),
+  ]);
+  const going = new Set(mine.docs.filter((a) => ['Registered', 'Waitlisted'].includes(a.data().status)).map((a) => a.ref.parent.parent?.id));
+  const followed = new Set(following.docs.map((f) => f.id.replace(/^project_/, '')));
+  const yours = events.filter((e) => going.has(e.id));
+  const fromClubs = events.filter((e) => !going.has(e.id) && followed.has(e.data().projectId)).slice(0, 5);
+  if (!yours.length && !fromClubs.length) return;
+  const language = botLanguage(account.language);
+  const locale = ({ en: 'en-GB', uz: 'uz-UZ', ru: 'ru-RU' } as Record<string, string>)[language] || 'en-GB';
+  const line = (e: FirebaseFirestore.QueryDocumentSnapshot) => `• ${new Date(millis(e.data().startDateTime) ?? 0).toLocaleString(locale, {
+    timeZone: 'Asia/Tashkent', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  })} · ${e.data().title}`;
+  const text = [
+    botText(language, 'digestTitle'),
+    ...(yours.length ? ['', botText(language, 'digestYours'), ...yours.map(line)] : []),
+    ...(fromClubs.length ? ['', botText(language, 'digestClubs'), ...fromClubs.map(line)] : []),
+    '', botText(language, 'digestFooter'),
+  ].join('\n');
+  const res = await sendBotMessage(chatId, text, { text: botText(language, 'allEvents'), url: `${SITE_URL}/events` });
+  if (!res.ok && res.error_code === 403) await unlinkTelegramChat(uid, chatId);
+}
+
 // Every new notification also goes to the receiver's linked Telegram chat. A chat that blocked the
 // bot (403) is unlinked, so it isn't tried again.
 export const onNotificationCreated = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }).firestore
@@ -1812,6 +1916,10 @@ export const onNotificationCreated = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }
     const account = (await accountRef(n.receiverId).get()).data();
     const chatId = account?.telegram?.chatId as number | undefined;
     if (!chatId || account?.deletionScheduledFor) return null;
+    // Settings: this kind turned off for Telegram, or quiet hours (it still shows in SUper).
+    const pref = notificationPrefOf(String(n.type || ''));
+    if (pref && account?.telegramPrefs?.[pref] === false) return null;
+    if (inQuietHours(account?.quietHours)) return null;
     const language = botLanguage(account?.language);
     const res = await sendBotMessage(chatId, notificationTextIn(language, n),
       { text: botText(language, 'open'), url: `${SITE_URL}${typeof n.linkUrl === 'string' && n.linkUrl.startsWith('/') ? n.linkUrl : ''}` });
@@ -5125,7 +5233,9 @@ export const editEvent = fn.https.onCall(reported('editEvent', async (data, cont
   const host = (await db.collection('projects').doc(event.projectId).get()).data();
   const reviewedKeys = host?.clubType !== 'group' ? []
     : [...EVENT_REVIEWED_FIELDS, ...(virtual ? ['locationType', 'location', 'country', 'city'] : [])];
-  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  // An empty list is the same as none (events made before perks, FAQ and questions existed).
+  const norm = (v: unknown) => (v === undefined || (Array.isArray(v) && v.length === 0) ? null : v);
+  const same = (a: unknown, b: unknown) => JSON.stringify(norm(a)) === JSON.stringify(norm(b));
   // The rich-text editor re-wraps unchanged text (e.g. in <p>), so descriptions compare by their text.
   const unchanged = (k: string, v: unknown) => k === 'description'
     ? searchText(v, 1e6) === searchText(event[k], 1e6)

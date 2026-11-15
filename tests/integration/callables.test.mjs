@@ -2771,3 +2771,24 @@ describe("event wizard: series, co-hosts, registration types, door QR, fees, bud
     assert.equal(notes.size, 1);
   });
 });
+
+// ---------------------------------------------------------------------------------------
+describe("settings: notifications in SUper and Telegram, quiet hours, weekly digest", () => {
+  test("saves each kind per channel and checks the values", async () => {
+    const uid = id("u"); const token = await createTestUser(uid);
+    const bad = await call("updateNotificationSettings", { inApp: { nonsense: true }, telegram: {} }, { token });
+    assert.equal(bad.error?.status, "INVALID_ARGUMENT");
+    const badTime = await call("updateNotificationSettings", { inApp: {}, telegram: {}, quietHours: { enabled: true, from: "25:00", to: "08:00" } }, { token });
+    assert.equal(badTime.error?.status, "INVALID_ARGUMENT");
+    const ok = await call("updateNotificationSettings", {
+      inApp: { comments: false }, telegram: { eventReminders: false }, quietHours: { enabled: true, from: "22:30", to: "07:00" }, weeklyDigest: false,
+    }, { token });
+    assert.ok(ok.data, JSON.stringify(ok.error));
+    const a = (await db.doc(`users/${uid}/private/account`).get()).data();
+    assert.equal(a.notificationPrefs.comments, false);
+    assert.equal(a.notificationPrefs.mentions, true);
+    assert.equal(a.telegramPrefs.eventReminders, false);
+    assert.deepEqual(a.quietHours, { enabled: true, from: "22:30", to: "07:00" });
+    assert.equal(a.weeklyDigest, false);
+  });
+});

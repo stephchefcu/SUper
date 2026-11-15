@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Home, CalendarDays, Folder, Users, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronDown, FileText, UserSearch, BookOpen, Sun, Moon, Monitor } from "lucide-react";
+import { Home, CalendarDays, Folder, Users, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronDown, FileText, UserSearch, BookOpen, Sun, Moon, Monitor, Settings as SettingsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { FeedbackModal } from "@/components/feedback-modal";
@@ -198,6 +198,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const accountMenu = (close: () => void) => (
     <>
       <AccountMenuItem href="/profile" icon={<User />} onClick={close}>{t("nav.myProfile")}</AccountMenuItem>
+      <AccountMenuItem href="/settings" icon={<SettingsIcon />} onClick={close}>{t("nav.settings")}</AccountMenuItem>
       {role === "SuperAdmin" && <AccountMenuItem href="/admin" icon={<ShieldAlert />} onClick={close}>{t("nav.adminPortal")}</AccountMenuItem>}
       <div className="my-1 h-px bg-border" />
       <AppearancePicker />

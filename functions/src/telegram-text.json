@@ -11,7 +11,11 @@
       "confirmCode": "Your SUper confirmation code: {code}\n\nType it in SUper (Profile → Settings → Notifications) to finish connecting. It works for 15 minutes. If you didn't ask for this, ignore this message.",
       "eventsHeader": "SU events in the next 7 days:",
       "eventsNone": "No SU events in the next 7 days yet. Check SUper for later ones.",
-      "allEvents": "All events"
+      "allEvents": "All events",
+      "digestTitle": "🗓 Your week on SUper",
+      "digestYours": "You're going:",
+      "digestClubs": "Coming up from clubs you follow:",
+      "digestFooter": "Turn this off in SUper → Settings."
     }
   },
   "uz": {
@@ -26,7 +30,11 @@
       "confirmCode": "SUper tasdiqlash kodingiz: {code}\n\nUlanishni yakunlash uchun uni SUper’da kiriting (Profil → Sozlamalar → Bildirishnomalar). Kod 15 daqiqa amal qiladi. Agar buni so‘ramagan bo‘lsangiz, bu xabarga e’tibor bermang.",
       "eventsHeader": "Keyingi 7 kundagi SU tadbirlari:",
       "eventsNone": "Keyingi 7 kunda hozircha SU tadbirlari yo‘q. Keyingilarini SUperda ko‘ring.",
-      "allEvents": "Barcha tadbirlar"
+      "allEvents": "Barcha tadbirlar",
+      "digestTitle": "🗓 SUper’dagi haftangiz",
+      "digestYours": "Siz boradigan tadbirlar:",
+      "digestClubs": "Kuzatayotgan klublaringizdan:",
+      "digestFooter": "Buni SUper → Sozlamalar’da o‘chirishingiz mumkin."
     },
     "notifications": {
       "waitlistPromoted": "Joy bo‘shadi: siz “{title}” tadbiriga ro‘yxatdan o‘tdingiz!",
@@ -88,7 +96,11 @@
       "confirmCode": "Ваш код подтверждения SUper: {code}\n\nВведите его в SUper (Профиль → Настройки → Уведомления), чтобы завершить подключение. Код действует 15 минут. Если вы этого не запрашивали, просто проигнорируйте сообщение.",
       "eventsHeader": "Мероприятия SU на ближайшие 7 дней:",
       "eventsNone": "В ближайшие 7 дней мероприятий SU пока нет. Смотрите следующие в SUper.",
-      "allEvents": "Все мероприятия"
+      "allEvents": "Все мероприятия",
+      "digestTitle": "🗓 Ваша неделя в SUper",
+      "digestYours": "Вы идёте:",
+      "digestClubs": "От клубов, на которые вы подписаны:",
+      "digestFooter": "Отключить можно в SUper → Настройки."
     },
     "notifications": {
       "waitlistPromoted": "Освободилось место: вы зарегистрированы на «{title}»!",

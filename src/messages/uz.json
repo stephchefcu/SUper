@@ -40,7 +40,8 @@
     "themeLight": "Yorug‘",
     "themeDark": "Qorong‘i",
     "themeAuto": "Avto",
-    "guide": "SUper qanday ishlaydi"
+    "guide": "SUper qanday ishlaydi",
+    "settings": "Sozlamalar"
   },
   "gate": {
     "suspendedTitle": "Hisobingiz to‘xtatildi",
@@ -130,7 +131,8 @@
     "events": "Tadbirlar",
     "noMatch": "“{query}” bo‘yicha klub, tadbir yoki odam topilmadi",
     "noMatchHint": "Boshqa so‘z yoki foydalanuvchi nomini sinab ko‘ring.",
-    "hint": "Ism, foydalanuvchi nomi, klub yoki tadbirni yozing."
+    "hint": "Ism, foydalanuvchi nomi, klub yoki tadbirni yozing.",
+    "seeAll": "“{query}” bo‘yicha barcha natijalar"
   },
   "feedback": {
     "thanks": "Fikringiz uchun rahmat!",
@@ -2087,5 +2089,76 @@
     "signInAndRegister": "Ro‘yxatdan o‘tish uchun kiring",
     "newHere": "Yangimisiz? Hisob yarating",
     "whoNeedsAccount": "Kim kelishi va izohlar faqat tizimga kirgan talabalar uchun."
+  },
+  "searchPage": {
+    "title": "Qidiruv",
+    "intro": "Klublar, tadbirlar va odamlar. Lotin yoki kirill — ikkalasi ham ishlaydi.",
+    "tabs": {
+      "all": "Hammasi",
+      "project": "Klublar",
+      "event": "Tadbirlar",
+      "user": "Odamlar"
+    },
+    "kind": {
+      "project": "Klub",
+      "event": "Tadbir",
+      "user": "Inson"
+    },
+    "upcomingOnly": "Faqat bo‘lajak tadbirlar"
+  },
+  "notificationsPage": {
+    "intro": "SUper yuborgan barcha xabarlar, eng yangisi birinchi.",
+    "settings": "Sozlamalar",
+    "seeAll": "Barcha bildirishnomalar",
+    "tabs": {
+      "all": "Hammasi",
+      "unread": "O‘qilmagan",
+      "events": "Tadbirlar",
+      "clubs": "Klublar",
+      "people": "Odamlar"
+    },
+    "allRead": "Hammasi o‘qilgan.",
+    "unread": "O‘qilmagan",
+    "accept": "Qabul qilish",
+    "decline": "Rad etish",
+    "accepted": "Qabul qilindi",
+    "declined": "Rad etildi",
+    "open": "Ochish",
+    "review": "Ko‘rib chiqish",
+    "markRead": "O‘qildi deb belgilash",
+    "more": "Eskilarini ko‘rsatish"
+  },
+  "settingsPage": {
+    "title": "Sozlamalar",
+    "intro": "SUper ko‘rinishi va sizga nimalar haqida xabar berishi.",
+    "appearance": "Ko‘rinish",
+    "theme": {
+      "light": "Yorug‘",
+      "dark": "Qorong‘i",
+      "auto": "Avto"
+    },
+    "thisDevice": "Shu qurilmada saqlanadi. Avto telefon yoki kompyuteringizga moslashadi.",
+    "language": "Til",
+    "notifications": "Bildirishnomalar",
+    "notificationsHint": "SUper’da va Telegram’da nimalar haqida xabar olishni tanlang.",
+    "kind": "Nima haqida",
+    "inSuper": "SUper’da",
+    "offMeansOff": "SUper’da o‘chirilsa, hech qayerga yuborilmaydi. Telegram uchun hisob ulangan bo‘lishi kerak.",
+    "quietHours": "Sokin soatlar",
+    "quietHoursHint": "Tunda Telegram xabarlari yuborilmaydi. SUper’da hammasini ko‘rasiz.",
+    "from": "Dan",
+    "to": "gacha",
+    "digest": "Haftalik xulosa",
+    "digestHint": "Har shanba 20:00 da Telegram’da: keyingi haftadagi tadbirlaringiz va kuzatayotgan klublaringiz rejalari.",
+    "save": "Bildirishnoma sozlamalarini saqlash",
+    "saved": "Saqlandi.",
+    "more": "Maxfiylik va hisob",
+    "links": {
+      "privacy": "Maxfiylik",
+      "privacyHint": "Havolalar, shahar va tadbirlaringizni kim ko‘radi; aloqa so‘rovlari; bloklanganlar.",
+      "account": "Hisob",
+      "accountHint": "Profil ma’lumotlari, qabul qilingan shartlar, hisobni o‘chirish."
+    },
+    "chooseNotifications": "Qaysi bildirishnomalarni olishni Sozlamalar’da tanlang"
   }
 }

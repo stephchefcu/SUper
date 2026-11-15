@@ -17,7 +17,7 @@ import { Award, Shield, Share2, Settings, QrCode, Pencil } from "lucide-react";
 import Link from "next/link";
 import { db, auth } from "@/lib/firebase";
 import { updatePassword, updateProfile, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider, GoogleAuthProvider } from "firebase/auth";
-import { collection, query, where, getDocs, doc, updateDoc, orderBy, limit as dbLimit, collectionGroup, getDoc } from "firebase/firestore";
+import { collection, query, where, getDocs, orderBy, limit as dbLimit, collectionGroup, getDoc } from "firebase/firestore";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { httpsCallable } from "firebase/functions";
@@ -65,8 +65,10 @@ export default function ProfilePage() {
   const [links, setLinks] = useState({ linkedin: "", github: "", instagram: "", telegram: "" });
   const [avatarUrl, setAvatarUrl] = useState("");
   const [tab, setTab] = useState("overview");
-  // notificationPrefs in /private/account; the server skips a notification type that is turned off
-  const [notificationPrefs, setNotificationPrefs] = useState({ eventReminders: true, applicationUpdates: true, collabRequests: true, mentions: true, comments: true, contacts: true });
+  // /profile?tab=settings (from Settings → Privacy / Account) opens the settings tab.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "settings") setTab("settings");
+  }, []);
   // What the student is looking for (people finder), and who sees what (updatePrivacy).
   const [goals, setGoals] = useState<string[]>([]);
   const [satMonth, setSatMonth] = useState("");
@@ -135,14 +137,6 @@ export default function ProfilePage() {
         telegram: userData.externalLinks?.telegram || "",
       });
       setAvatarUrl(user.photoURL || "");
-      setNotificationPrefs({
-        eventReminders: userData.notificationPrefs?.eventReminders ?? true,
-        applicationUpdates: userData.notificationPrefs?.applicationUpdates ?? true,
-        collabRequests: userData.notificationPrefs?.collabRequests ?? true,
-        mentions: userData.notificationPrefs?.mentions ?? true,
-        comments: userData.notificationPrefs?.comments ?? true,
-        contacts: userData.notificationPrefs?.contacts ?? true,
-      });
       setGoals(Array.isArray(userData.goals) ? userData.goals : []);
       setSatMonth(typeof userData.satMonth === "string" ? userData.satMonth : "");
       setBranch(typeof userData.branch === "string" ? userData.branch : "");
@@ -244,12 +238,6 @@ export default function ProfilePage() {
       if ((Object.keys(privacy) as (keyof PrivacySettings)[]).some((k) => privacy[k] !== saved[k])) {
         await peopleApi.privacy(privacy);
       }
-      // Notification preferences live on the owner-only private doc
-      await updateDoc(doc(db, `users/${user.uid}/private/account`), {
-        notificationPrefs: {
-          ...notificationPrefs,
-        }
-      });
       await reloadUser();
       toast.success(t("profile.saved"));
     } catch (e) {
@@ -542,19 +530,9 @@ export default function ProfilePage() {
           <section className="space-y-4">
             <SectionTitle title={t("profile.notifications")} className="mb-0" />
             <TelegramConnect />
-            <div className="divide-y divide-border">
-              {([
-                "eventReminders", "applicationUpdates", "collabRequests", "contacts", "mentions", "comments",
-              ] as const).map((key) => (
-                <div key={key} className="flex items-center justify-between gap-4 py-3 first:pt-0">
-                  <div>
-                    <p className="text-sm font-semibold">{t(`profile.prefs.${key}`)}</p>
-                    <p className="text-sm text-muted-foreground">{t(`profile.prefsHint.${key}`)}</p>
-                  </div>
-                  <Switch checked={notificationPrefs[key]} onCheckedChange={(v) => setNotificationPrefs(p => ({ ...p, [key]: !!v }))} />
-                </div>
-              ))}
-            </div>
+            <Link href="/settings#notifications" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+              {t("settingsPage.chooseNotifications")} →
+            </Link>
           </section>
 
           <section className="space-y-4">

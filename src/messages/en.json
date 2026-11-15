@@ -40,7 +40,8 @@
     "themeLight": "Light",
     "themeDark": "Dark",
     "themeAuto": "Auto",
-    "guide": "How SUper works"
+    "guide": "How SUper works",
+    "settings": "Settings"
   },
   "gate": {
     "suspendedTitle": "Your account has been suspended",
@@ -130,7 +131,8 @@
     "events": "Events",
     "noMatch": "No clubs, events or people match “{query}”",
     "noMatchHint": "Try another word, or a username.",
-    "hint": "Type a name, a username, a club or an event."
+    "hint": "Type a name, a username, a club or an event.",
+    "seeAll": "See all results for “{query}”"
   },
   "feedback": {
     "thanks": "Thanks for your feedback!",
@@ -2087,5 +2089,76 @@
     "signInAndRegister": "Sign in to register",
     "newHere": "New here? Create an account",
     "whoNeedsAccount": "Who's going and comments are for signed-in students."
+  },
+  "searchPage": {
+    "title": "Search",
+    "intro": "Clubs, events and people. Latin or Cyrillic both work.",
+    "tabs": {
+      "all": "All",
+      "project": "Clubs",
+      "event": "Events",
+      "user": "People"
+    },
+    "kind": {
+      "project": "Club",
+      "event": "Event",
+      "user": "Person"
+    },
+    "upcomingOnly": "Upcoming events only"
+  },
+  "notificationsPage": {
+    "intro": "Everything SUper told you, newest first.",
+    "settings": "Settings",
+    "seeAll": "See all notifications",
+    "tabs": {
+      "all": "All",
+      "unread": "Unread",
+      "events": "Events",
+      "clubs": "Clubs",
+      "people": "People"
+    },
+    "allRead": "You're all caught up.",
+    "unread": "Unread",
+    "accept": "Accept",
+    "decline": "Decline",
+    "accepted": "Accepted",
+    "declined": "Declined",
+    "open": "Open",
+    "review": "Review",
+    "markRead": "Mark read",
+    "more": "Show older"
+  },
+  "settingsPage": {
+    "title": "Settings",
+    "intro": "How SUper looks and what it tells you.",
+    "appearance": "Appearance",
+    "theme": {
+      "light": "Light",
+      "dark": "Dark",
+      "auto": "Auto"
+    },
+    "thisDevice": "Saved on this device. Auto follows your phone or computer.",
+    "language": "Language",
+    "notifications": "Notifications",
+    "notificationsHint": "Choose what you hear about, in SUper and in Telegram.",
+    "kind": "What",
+    "inSuper": "In SUper",
+    "offMeansOff": "Turned off in SUper means it's not sent anywhere. Telegram needs a linked account.",
+    "quietHours": "Quiet hours",
+    "quietHoursHint": "No Telegram messages at night. You'll still see everything in SUper.",
+    "from": "From",
+    "to": "to",
+    "digest": "Weekly digest",
+    "digestHint": "Saturdays at 20:00 in Telegram: your events next week and what clubs you follow have planned.",
+    "save": "Save notification settings",
+    "saved": "Saved.",
+    "more": "Privacy and account",
+    "links": {
+      "privacy": "Privacy",
+      "privacyHint": "Who sees your links, city and events; contact requests; blocked people.",
+      "account": "Account",
+      "accountHint": "Your profile details, terms you accepted, deleting your account."
+    },
+    "chooseNotifications": "Choose which notifications you get in Settings"
   }
 }
