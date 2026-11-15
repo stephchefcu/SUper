@@ -10,7 +10,7 @@ import { db } from "@/lib/firebase";
 import { PersonAvatar } from "@/components/person-avatar";
 import { SectionTitle } from "@/components/section-title";
 import { branchGradeLine } from "@/components/branch-grade";
-import { peopleApi, type PersonCard, type Relation } from "@/lib/people";
+import { peopleApi, useBlockedIds, type PersonCard, type Relation } from "@/lib/people";
 import { postHref, COMMUNITY_TYPES } from "@/lib/post-types";
 import { timeAgo } from "@/lib/time";
 import { t } from "@/i18n/translate";
@@ -61,12 +61,14 @@ export function HomeProfileCard({ userData, name, photo, clubs, tickets }: {
 
 /** The three newest community posts, with a link to the full feed. */
 export function CommunityPeek() {
-  const [posts, setPosts] = useState<Doc[] | null>(null);
+  const [all, setAll] = useState<Doc[] | null>(null);
+  const blocked = useBlockedIds(); // like the feed: posts by people you blocked are hidden
+  const posts = all && all.filter((p) => !blocked.has(p.authorId)).slice(0, 3);
   useEffect(() => {
     getDocs(query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", false),
-      where("postType", "in", COMMUNITY_TYPES), orderBy("createdAt", "desc"), limit(3)))
-      .then((snap) => setPosts(snap.docs.map((d) => ({ id: d.id, ...d.data() }))))
-      .catch(() => setPosts([]));
+      where("postType", "in", COMMUNITY_TYPES), orderBy("createdAt", "desc"), limit(6)))
+      .then((snap) => setAll(snap.docs.map((d) => ({ id: d.id, ...d.data() }))))
+      .catch(() => setAll([]));
   }, []);
   if (posts !== null && posts.length === 0) return null;
   return (
@@ -97,15 +99,20 @@ export function PeopleYouMayKnow({ branch, grade }: { branch: string; grade: str
   const [people, setPeople] = useState<(PersonCard & { relation: Relation })[] | null>(null);
   useEffect(() => {
     if (!branch) { setPeople([]); return; }
-    (async () => {
-      const sameGrade = grade ? await peopleApi.find({ branch, grade }).catch(() => null) : null;
-      const sameBranch = (sameGrade?.people.length || 0) < 3 ? await peopleApi.find({ branch }).catch(() => null) : null;
-      const seen = new Set<string>();
-      const list = [...(sameGrade?.people || []), ...(sameBranch?.people || [])]
-        .filter((p) => p.relation === "none" && !seen.has(p.uid) && seen.add(p.uid))
+    // One small lookup a day (40 profiles at most), kept on this device: Home opens often.
+    const key = `pymk:${branch}:${grade}:${new Date().toDateString()}`;
+    try {
+      const cached = sessionStorage.getItem(key);
+      if (cached) { setPeople(JSON.parse(cached)); return; }
+    } catch { /* storage unavailable: just ask */ }
+    peopleApi.find({ branch, suggest: true }).then((res) => {
+      // Same grade first, then the rest of the branch; only people you're not connected with.
+      const list = res.people.filter((p) => p.relation === "none")
+        .sort((a, b) => Number(b.grade === grade) - Number(a.grade === grade))
         .slice(0, 3);
       setPeople(list);
-    })();
+      try { sessionStorage.setItem(key, JSON.stringify(list)); } catch { /* not saved */ }
+    }).catch(() => setPeople([]));
   }, [branch, grade]);
   if (!people?.length) return null;
   return (

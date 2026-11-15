@@ -14,11 +14,21 @@ import { useEffect } from "react";
 import { errorText } from "@/lib/errors";
 import { useTranslations } from "next-intl";
 
-/** ?next=/events/abc: a path inside SUper only (never another site). */
+/**
+ * ?next=/events/abc: a path inside SUper only (never another site). Checked the way the browser will
+ * read it: "/\t/evil.example" looks like a path but resolves to evil.example (tabs and newlines are
+ * dropped), so the resolved address must stay on this site.
+ */
 function safeNext() {
   if (typeof window === "undefined") return "";
   const next = new URLSearchParams(window.location.search).get("next") || "";
-  return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "";
+  if (!next.startsWith("/")) return "";
+  try {
+    const url = new URL(next, window.location.origin);
+    return url.origin === window.location.origin ? url.pathname + url.search + url.hash : "";
+  } catch {
+    return "";
+  }
 }
 
 export default function LoginPage() {

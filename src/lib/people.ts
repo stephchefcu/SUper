@@ -69,6 +69,8 @@ export interface ContactsList {
 export interface PeopleFilters {
   q?: string; skill?: string; major?: string; university?: string; language?: string; goal?: string; satMonth?: string; branch?: string; grade?: string;
   country?: string; city?: string; available?: boolean; page?: number;
+  /** Home's "People you may know": a small read from the branch instead of a full search. */
+  suggest?: boolean;
 }
 
 /** "2027-03" as "March 2027" in the app's language. */
