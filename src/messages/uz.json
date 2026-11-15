@@ -116,7 +116,8 @@
     "waitlistPosition": "Navbatda #{n}",
     "waitlisted": "Navbatda",
     "checkedIn": "Belgilangan",
-    "ticketReady": "Chipta tayyor"
+    "ticketReady": "Chipta tayyor",
+    "dropIn": "erkin kirish"
   },
   "notifications": {
     "title": "Bildirishnomalar",
@@ -362,7 +363,14 @@
     "savedTab": "Saqlanganlar",
     "noSaved": "Saqlangan tadbirlar yo‘q",
     "noSavedHint": "Tadbirni keyinroq ko‘rish uchun undagi “Saqlash”ni bosing.",
-    "myBranch": "Mening filialim: {branch}"
+    "myBranch": "Mening filialim: {branch}",
+    "quickFilters": "Tezkor filtrlar",
+    "quick": {
+      "week": "Shu hafta",
+      "weekend": "Dam olish kunlari",
+      "free": "Bepul",
+      "dropin": "Erkin kirish"
+    }
   },
   "eventPage": {
     "missing": "Bu tadbir mavjud emas yoki o‘chirilgan.",
@@ -1258,7 +1266,8 @@
       "receiptRequired": "Chek rasmini qo‘shing.",
       "budgetLineGone": "Bu byudjet qatori endi mavjud emas.",
       "budgetLineDecided": "SU moliya bo‘limi bu qator bo‘yicha allaqachon qaror qabul qilgan.",
-      "budgetReasonRequired": "Nega rad etilganini yozing."
+      "budgetReasonRequired": "Nega rad etilganini yozing.",
+      "budgetsOff": "Klub byudjetlari hali ochilmagan. SU ochilganini e’lon qiladi."
     },
     "notifications": {
       "waitlistPromoted": "Joy bo‘shadi: siz “{title}” tadbiriga ro‘yxatdan o‘tdingiz!",
@@ -1815,7 +1824,8 @@
       "members": "A’zolar"
     },
     "nextUp": "Navbatdagi",
-    "noEvents": "Hozircha tadbirlar yo‘q."
+    "noEvents": "Hozircha tadbirlar yo‘q.",
+    "yours": "Klublaringiz"
   },
   "standing": {
     "tab": "Holat",
@@ -1968,7 +1978,11 @@
     "telegramPost": "Telegram uchun post",
     "copyPost": "Postni nusxalash",
     "shareTelegram": "Telegramda ulashish",
-    "captionRegister": "Ro‘yxatdan o‘tish:"
+    "captionRegister": "Ro‘yxatdan o‘tish:",
+    "moreOptions": "Qo‘shimcha sozlamalar",
+    "moreDetails": "Imtiyozlar, til, kim uchun, savollar",
+    "moreRegistration": "Savollar, +1, to‘lov, faqat a’zolar, eshik QR",
+    "moreRegistrationDropIn": "To‘lov"
   },
   "door": {
     "scanToCheckIn": "Belgilanish uchun telefon kamerasi bilan skanerlang",
@@ -2126,7 +2140,8 @@
     "open": "Ochish",
     "review": "Ko‘rib chiqish",
     "markRead": "O‘qildi deb belgilash",
-    "more": "Eskilarini ko‘rsatish"
+    "more": "Eskilarini ko‘rsatish",
+    "markUnread": "O‘qilmagan deb belgilash"
   },
   "settingsPage": {
     "title": "Sozlamalar",
@@ -2145,7 +2160,7 @@
     "inSuper": "SUper’da",
     "offMeansOff": "SUper’da o‘chirilsa, hech qayerga yuborilmaydi. Telegram uchun hisob ulangan bo‘lishi kerak.",
     "quietHours": "Sokin soatlar",
-    "quietHoursHint": "Tunda Telegram xabarlari yuborilmaydi. SUper’da hammasini ko‘rasiz.",
+    "quietHoursHint": "Tunda Telegram xabarlari kelmaydi: ular sokin soatlar tugaganda yuboriladi. SUper’da hammasi darhol ko‘rinadi.",
     "from": "Dan",
     "to": "gacha",
     "digest": "Haftalik xulosa",
@@ -2160,5 +2175,27 @@
       "accountHint": "Profil ma’lumotlari, qabul qilingan shartlar, hisobni o‘chirish."
     },
     "chooseNotifications": "Qaysi bildirishnomalarni olishni Sozlamalar’da tanlang"
+  },
+  "home": {
+    "myProfile": "Profilim",
+    "myTickets": "Chiptalarim",
+    "clubs": "Klublar",
+    "clubsCount": "Klublar",
+    "ticketsCount": "Kelgusi",
+    "shortcuts": "Tezkor havolalar",
+    "fromCommunity": "Hamjamiyatda yangi",
+    "openCommunity": "Hamjamiyatni ochish",
+    "photoPost": "Rasmlar ulashdi",
+    "peopleYouMayKnow": "Tanishingiz mumkin bo‘lganlar",
+    "findPeople": "Odamlarni topish"
+  },
+  "createMenu": {
+    "create": "Yaratish",
+    "event": "Tadbir",
+    "eventHint": "Siz rahbar bo‘lgan klub uchun",
+    "club": "Klub",
+    "clubHint": "Talabalar guruhi yoki rasmiy klub",
+    "post": "Post",
+    "postHint": "Hamjamiyatda nimadir ulashing"
   }
 }

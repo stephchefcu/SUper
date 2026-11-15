@@ -15,7 +15,8 @@
       "digestTitle": "🗓 Your week on SUper",
       "digestYours": "You're going:",
       "digestClubs": "Coming up from clubs you follow:",
-      "digestFooter": "Turn this off in SUper → Settings."
+      "digestFooter": "Turn this off in SUper → Settings.",
+      "heldSummary": "🌙 While your quiet hours were on, you got {n} new notifications in SUper."
     }
   },
   "uz": {
@@ -34,7 +35,8 @@
       "digestTitle": "🗓 SUper’dagi haftangiz",
       "digestYours": "Siz boradigan tadbirlar:",
       "digestClubs": "Kuzatayotgan klublaringizdan:",
-      "digestFooter": "Buni SUper → Sozlamalar’da o‘chirishingiz mumkin."
+      "digestFooter": "Buni SUper → Sozlamalar’da o‘chirishingiz mumkin.",
+      "heldSummary": "🌙 Sokin soatlaringizda SUper’da {n} ta yangi bildirishnoma keldi."
     },
     "notifications": {
       "waitlistPromoted": "Joy bo‘shadi: siz “{title}” tadbiriga ro‘yxatdan o‘tdingiz!",
@@ -100,7 +102,8 @@
       "digestTitle": "🗓 Ваша неделя в SUper",
       "digestYours": "Вы идёте:",
       "digestClubs": "От клубов, на которые вы подписаны:",
-      "digestFooter": "Отключить можно в SUper → Настройки."
+      "digestFooter": "Отключить можно в SUper → Настройки.",
+      "heldSummary": "🌙 Пока шли тихие часы, в SUper пришло новых уведомлений: {n}."
     },
     "notifications": {
       "waitlistPromoted": "Освободилось место: вы зарегистрированы на «{title}»!",

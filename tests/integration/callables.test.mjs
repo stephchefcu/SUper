@@ -2750,6 +2750,11 @@ describe("event wizard: series, co-hosts, registration types, door QR, fees, bud
     const projectId = await makeProject(leader, { name: "Volleyball" });
     const receipt = `https://firebasestorage.googleapis.com/v0/b/demo-super.appspot.com/o/uploads%2F${leader}%2Freceipt.jpg?alt=media`;
 
+    // Off until SU turns budgets on (Admin → Settings → Features).
+    await db.doc("settings/global").set({ features: { budgets: false } }, { merge: true });
+    assert.equal((await call("addBudgetLine", { projectId, kind: "request", title: "Prizes", amount: 1 }, { token })).error?.details?.messageKey, "budgetsOff");
+    assert.ok((await call("adminSetConfig", { key: "features", value: { budgets: true } }, { token: adminToken })).data);
+
     const noReceipt = await withCleanClassifier(() => call("addBudgetLine", { projectId, kind: "expense", title: "Water", amount: 50000 }, { token }));
     assert.equal(noReceipt.error?.details?.messageKey, "receiptRequired");
     assert.equal((await call("addBudgetLine", { projectId, kind: "request", title: "Prizes", amount: 300000 }, { token: memberToken })).error?.status, "PERMISSION_DENIED");
@@ -2790,5 +2795,37 @@ describe("settings: notifications in SUper and Telegram, quiet hours, weekly dig
     assert.equal(a.telegramPrefs.eventReminders, false);
     assert.deepEqual(a.quietHours, { enabled: true, from: "22:30", to: "07:00" });
     assert.equal(a.weeklyDigest, false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("launch tools: sorting out clubs, feature switches", () => {
+  test("admins set a club's kind and President; student groups can be made to wait for review", async () => {
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    const [a, b] = [id("a"), id("b")];
+    const aToken = await createTestUser(a);
+    await createTestUser(b);
+    const projectId = await makeProject(a);
+    await db.doc(`projects/${projectId}/members/${b}`).set({ userId: b, projectId, role: "Leader" });
+    const outsider = id("o");
+    await db.doc(`projects/${projectId}/members/${outsider}`).set({ userId: outsider, projectId, role: "Member" });
+
+    assert.equal((await call("adminUpdateClub", { projectId, clubType: "group" }, { token: aToken })).error?.status, "PERMISSION_DENIED");
+    assert.equal((await call("adminUpdateClub", { projectId, presidentId: outsider }, { token: adminToken })).error?.details?.messageKey, "officerTitleOfficersOnly");
+    const ok = await call("adminUpdateClub", { projectId, clubType: "group", presidentId: b }, { token: adminToken });
+    assert.ok(ok.data, JSON.stringify(ok.error));
+    const club = (await db.doc(`projects/${projectId}`).get()).data();
+    assert.equal(club.clubType, "group");
+    assert.ok(club.adminCheckedAt);
+    assert.equal((await db.doc(`projects/${projectId}/members/${b}`).get()).data().officerTitle, "President");
+    assert.equal((await db.doc(`projects/${projectId}/members/${a}`).get()).data().officerTitle, "Officer");
+
+    assert.ok((await call("adminSetConfig", { key: "features", value: { groupsNeedReview: true } }, { token: adminToken })).data);
+    const res = await withCleanClassifier(() => call("submitProject", {
+      name: "Chess Group", category: "Tech", description: "We play chess.", clubType: "group", joinPolicy: "open",
+    }, { token: aToken }));
+    assert.equal(res.data?.live, false, JSON.stringify(res.error));
+    assert.equal((await db.doc(`projects/${res.data.projectId}`).get()).data().approvalStatus, "Pending");
+    await call("adminSetConfig", { key: "features", value: {} }, { token: adminToken });
   });
 });

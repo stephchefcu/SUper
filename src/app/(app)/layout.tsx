@@ -24,6 +24,7 @@ import { useTranslations } from "next-intl";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { useUsageTracking } from "@/lib/usage";
 import { PublicEventView } from "@/components/public-event";
+import { CreateMenu } from "@/components/create-menu";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, gateState, logOut, reloadUser } = useAuth();
@@ -236,6 +237,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
           <NotificationsDropdown asTab />
+          <CreateMenu />
           <Popover open={accountOpen} onOpenChange={setAccountOpen}>
             <PopoverTrigger render={
               <button type="button" aria-label={t("nav.accountMenu")} className={`${TOP_TAB_CLASS} ${accountActive || accountOpen ? TOP_TAB_ON : TOP_TAB_OFF}`}>

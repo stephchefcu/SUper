@@ -302,12 +302,12 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
             <TabsTrigger value="roster" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
               <Users className="mr-3 size-4" /> {t("manage.members")}
             </TabsTrigger>
-            <TabsTrigger value="standing" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+            {settings.features.standing && <TabsTrigger value="standing" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
               <Award className="mr-3 size-4" /> {t("standing.tab")}
-            </TabsTrigger>
-            <TabsTrigger value="budget" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+            </TabsTrigger>}
+            {settings.features.budgets && <TabsTrigger value="budget" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
               <Wallet className="mr-3 size-4" /> {t("budget.tab")}
-            </TabsTrigger>
+            </TabsTrigger>}
             <TabsTrigger value="danger" className="h-10 flex-none justify-start rounded-xl px-3.5 text-destructive hover:bg-destructive/5 hover:text-destructive data-active:bg-destructive/10 data-active:text-destructive data-active:shadow-none">
               <AlertTriangle className="mr-3 size-4" /> {t("manage.danger")}
             </TabsTrigger>

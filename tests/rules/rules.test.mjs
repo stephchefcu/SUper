@@ -327,6 +327,8 @@ describe("notifications", () => {
   test("receiver can read and mark as read", async () => {
     await assertSucceeds(getDoc(doc(as(BOB), "notifications", "n1")));
     await assertSucceeds(updateDoc(doc(as(BOB), "notifications", "n1"), { isRead: true }));
+    await assertSucceeds(updateDoc(doc(as(BOB), "notifications", "n1"), { isRead: false })); // mark unread
+    await assertFails(updateDoc(doc(as(BOB), "notifications", "n1"), { isRead: "yes" }));
   });
   test("receiver cannot change anything else; others cannot read", async () => {
     await assertFails(updateDoc(doc(as(BOB), "notifications", "n1"), { message: "edited" }));

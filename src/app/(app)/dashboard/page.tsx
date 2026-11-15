@@ -16,6 +16,7 @@ import { useTranslations } from "next-intl";
 import { GettingStarted } from "@/components/getting-started";
 import { intlLocale } from "@/i18n/translate";
 import { TelegramPrompt } from "@/components/telegram-connect";
+import { CommunityPeek, HomeProfileCard, PeopleYouMayKnow } from "@/components/home-columns";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
@@ -105,98 +106,108 @@ export default function DashboardPage() {
   const completion: number = user?.userData?.profileCompletion ?? 0;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-10">
-      <div>
-        <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>
-          {t.rich(`greeting.${greetingKey}`, { name: firstName || t("there"), highlight: (chunks) => <span className="text-primary">{chunks}</span> })}
-        </h1>
-        <p className="mt-1.5 text-muted-foreground">
-          {today}{thisWeek > 0 && ` · ${t("eventsThisWeek", { count: thisWeek })}`}
-        </p>
+    <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[240px_minmax(0,1fr)_300px] xl:gap-8">
+      {/* Left (wide screens): who you are and your shortcuts, as in the design */}
+      <aside className="hidden min-w-0 space-y-6 xl:block">
+        <div className="sticky top-24 space-y-6">
+          <HomeProfileCard userData={user?.userData || {}} name={user?.displayName || user?.username || ""} photo={user?.userData?.avatarUrl || user?.photoURL}
+            clubs={projects ? projects.length : null} tickets={tickets ? tickets.length : null} />
+          <ProfileCompletionCard score={completion} href="/profile" />
+        </div>
+      </aside>
+
+      <div className="min-w-0 space-y-10">
+        <div>
+          <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>
+            {t.rich(`greeting.${greetingKey}`, { name: firstName || t("there"), highlight: (chunks) => <span className="text-primary">{chunks}</span> })}
+          </h1>
+          <p className="mt-1.5 text-muted-foreground">
+            {today}{thisWeek > 0 && ` · ${t("eventsThisWeek", { count: thisWeek })}`}
+          </p>
+        </div>
+
+        {/* New here: six first steps that tick themselves off, and the guide */}
+        <GettingStarted userData={user?.userData || {}} hasTickets={everRegistered} />
+
+        {reportsDue.length > 0 && (
+          <div className="space-y-2">
+            {reportsDue.map((e) => <ReportDueBanner key={e.id} event={e} />)}
+          </div>
+        )}
+
+        <TelegramPrompt />
+
+        <section>
+          <SectionTitle title={t("nextEvent")} href="/events?tab=tickets" link={t("myTickets")} />
+          {tickets === null ? (
+            <div className="h-36 animate-pulse rounded-3xl bg-secondary" />
+          ) : next ? (
+            <NextTicket ticket={next} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {t("noTicketsHint")}{" "}
+              <Link href="/events" className="font-semibold text-primary hover:underline">{t("browseEvents")}</Link>
+            </p>
+          )}
+        </section>
+
+        <section>
+          <SectionTitle title={t("comingUp")} href="/events" link={t("allEvents")} />
+          {upcoming === null ? (
+            <RowsSkeleton />
+          ) : upcoming.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("noUpcoming")}</p>
+          ) : (
+            <div className="divide-y divide-border">
+              {upcoming.map((e) => <EventRow key={e.id} event={e} hosting={ledIds.has(e.projectId)} />)}
+            </div>
+          )}
+        </section>
+
+        <CommunityPeek />
       </div>
 
-      {/* New here: six first steps that tick themselves off, and the guide */}
-      <GettingStarted userData={user?.userData || {}} hasTickets={everRegistered} />
-
-      {reportsDue.length > 0 && (
-        <div className="space-y-2">
-          {reportsDue.map((e) => <ReportDueBanner key={e.id} event={e} />)}
-        </div>
-      )}
-
-      <TelegramPrompt />
-
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-12">
-        <div className="min-w-0 space-y-10">
+      <aside className="min-w-0 space-y-10">
+        {myBranch && branchEvents && (
           <section>
-            <SectionTitle title={t("nextEvent")} href="/events?tab=tickets" link={t("myTickets")} />
-            {tickets === null ? (
-              <div className="h-36 animate-pulse rounded-3xl bg-secondary" />
-            ) : next ? (
-              <NextTicket ticket={next} />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {t("noTicketsHint")}{" "}
-                <Link href="/events" className="font-semibold text-primary hover:underline">{t("browseEvents")}</Link>
-              </p>
-            )}
-          </section>
-
-          <section>
-            <SectionTitle title={t("comingUp")} href="/events" link={t("allEvents")} />
-            {upcoming === null ? (
-              <RowsSkeleton />
-            ) : upcoming.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("noUpcoming")}</p>
+            <SectionTitle title={t("atBranch", { branch: myBranch })} href="/events" link={t("allEvents")} />
+            {branchEvents.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("atBranchEmpty", { branch: myBranch })}</p>
             ) : (
               <div className="divide-y divide-border">
-                {upcoming.map((e) => <EventRow key={e.id} event={e} hosting={ledIds.has(e.projectId)} />)}
+                {branchEvents.map((e) => <EventRow key={e.id} event={e} hosting={false} />)}
               </div>
             )}
           </section>
-        </div>
-
-        <aside className="min-w-0 space-y-10">
-          {myBranch && branchEvents && (
-            <section>
-              <SectionTitle title={t("atBranch", { branch: myBranch })} href="/events" link={t("allEvents")} />
-              {branchEvents.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t("atBranchEmpty", { branch: myBranch })}</p>
-              ) : (
-                <div className="divide-y divide-border">
-                  {branchEvents.map((e) => <EventRow key={e.id} event={e} hosting={false} />)}
-                </div>
-              )}
-            </section>
-          )}
-          <section>
-            <SectionTitle title={t("yourProjects")} />
-            {projects === null ? (
-              <RowsSkeleton count={2} />
-            ) : projects.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("noProjects")}</p>
-            ) : (
-              <div className="space-y-1">
-                {projects.map((p) => (
-                  <Link key={p.id} href={`/clubs/${p.id}`} className="group -mx-2 flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-muted">
-                    <ProjectLogo project={p} size={40} />
-                    <span className="min-w-0 flex-1 leading-tight">
-                      <span className="block truncate font-semibold">{p.name}</span>
-                      <span className="block truncate text-sm text-muted-foreground">
-                        {p.role === "Leader" ? t("leader") : p.roleTitle || t("member")}{p.approvalStatus !== "Approved" ? ` · ${p.approvalStatus === "Pending" ? t("inReview") : p.approvalStatus}` : ""}
-                      </span>
+        )}
+        <section>
+          <SectionTitle title={t("yourProjects")} />
+          {projects === null ? (
+            <RowsSkeleton count={2} />
+          ) : projects.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("noProjects")}</p>
+          ) : (
+            <div className="space-y-1">
+              {projects.map((p) => (
+                <Link key={p.id} href={`/clubs/${p.id}`} className="group -mx-2 flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-muted">
+                  <ProjectLogo project={p} size={40} />
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block truncate font-semibold">{p.name}</span>
+                    <span className="block truncate text-sm text-muted-foreground">
+                      {p.role === "Leader" ? t("leader") : p.roleTitle || t("member")}{p.approvalStatus !== "Approved" ? ` · ${p.approvalStatus === "Pending" ? t("inReview") : p.approvalStatus}` : ""}
                     </span>
-                  </Link>
-                ))}
-              </div>
-            )}
-            <Link href="/clubs" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">{t("findProjects")}</Link>
-          </section>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+          <Link href="/clubs" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">{t("findProjects")}</Link>
+        </section>
 
-          <ProfileCompletionCard score={completion} href="/profile" />
+        <PeopleYouMayKnow branch={myBranch} grade={typeof user?.userData?.grade === "string" ? user.userData.grade : ""} />
 
-        </aside>
-      </div>
+        <div className="xl:hidden"><ProfileCompletionCard score={completion} href="/profile" /></div>
+      </aside>
     </div>
   );
 }

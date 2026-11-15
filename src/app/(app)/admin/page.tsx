@@ -27,7 +27,7 @@ import { RowsSkeleton } from "@/components/skeletons";
 import { errorText } from "@/lib/errors";
 import { AdminInsightsView } from "@/components/admin-insights";
 import { AdminUsageView } from "@/components/admin-usage";
-import { AdminClubTracker, StandingRulesEditor } from "@/components/admin-clubs";
+import { AdminClubTracker, FeaturesEditor, StandingRulesEditor } from "@/components/admin-clubs";
 import { AdminFinanceView } from "@/components/club-budget";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1036,7 +1036,7 @@ const TAXONOMY_TABS = [
 
 function SystemSettingsView() {
   const [tab, setTab] = useState("projectCategories");
-  const tabs = [...TAXONOMY_TABS, { id: "standing", label: "Club standing" }, { id: "ai", label: "AI model" }, { id: "moderation", label: "Blocklist" }, { id: "legal", label: "Legal" }];
+  const tabs = [...TAXONOMY_TABS, { id: "features", label: "Features" }, { id: "standing", label: "Club standing" }, { id: "ai", label: "AI model" }, { id: "moderation", label: "Blocklist" }, { id: "legal", label: "Legal" }];
   return (
     <div className="p-6 space-y-6">
       <div>
@@ -1052,6 +1052,7 @@ function SystemSettingsView() {
         ))}
       </div>
       {TAXONOMY_TABS.some(t => t.id === tab) && <TaxonomyEditor list={tab} />}
+      {tab === "features" && <FeaturesEditor callAdmin={callAdmin} />}
       {tab === "standing" && <StandingRulesEditor callAdmin={callAdmin} />}
       {tab === "ai" && <AiModelsEditor />}
       {tab === "moderation" && <BlocklistEditor />}

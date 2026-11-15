@@ -11,6 +11,8 @@ export interface AppSettings {
   skills: string[];
   universities: string[];
   branches: string[];
+  /** Admin → Settings → Features (all off until SU turns them on). */
+  features: { groupsNeedReview: boolean; budgets: boolean; standing: boolean };
 }
 
 // SATashkent's branches until an admin edits the list (Admin → Settings → Branches).
@@ -25,6 +27,7 @@ const defaultSettings: AppSettings = {
   skills: [],
   universities: [],
   branches: DEFAULT_BRANCHES,
+  features: { groupsNeedReview: false, budgets: false, standing: false },
 };
 
 let cachedSettings: AppSettings | null = null;
@@ -48,6 +51,11 @@ export function useSettings(): { settings: AppSettings; loading: boolean } {
             skills: data.skills || [],
             universities: data.universities || [],
             branches: data.branches?.length ? data.branches : DEFAULT_BRANCHES,
+            features: {
+              groupsNeedReview: data.features?.groupsNeedReview === true,
+              budgets: data.features?.budgets === true,
+              standing: data.features?.standing === true,
+            },
           };
           cachedSettings = merged;
           setSettings(merged);

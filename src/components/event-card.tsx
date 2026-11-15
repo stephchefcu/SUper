@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { categoryStyle } from "@/lib/category-style";
 import { countryName } from "@/lib/countries";
 import { intlLocale, t } from "@/i18n/translate";
+import { formatUzs } from "@/lib/money";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type EventLike = { id: string; [key: string]: any };
@@ -142,7 +143,11 @@ export function EventCard({ event, ticketStatus, waitlistPosition, compact = fal
             <span className="truncate">{eventPlace(event)}</span>
           </span>
         </p>
-        {going > 0 && <p className="text-xs text-muted-foreground">{t("events.going", { count: going })}</p>}
+        <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+          <span className="font-semibold text-foreground">{event.price?.amount ? formatUzs(event.price.amount) : t("eventPage.free")}</span>
+          {event.registrationType === "dropin" && <span>· {t("events.dropIn")}</span>}
+          {going > 0 && <span>· {t("events.going", { count: going })}</span>}
+        </p>
         {ticketStatus && (
           <div className="pt-1.5">
             {ticketStatus === "Waitlisted" ? (

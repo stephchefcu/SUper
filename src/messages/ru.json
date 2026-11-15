@@ -116,7 +116,8 @@
     "waitlistPosition": "Лист ожидания, №{n}",
     "waitlisted": "В листе ожидания",
     "checkedIn": "Отмечен",
-    "ticketReady": "Билет готов"
+    "ticketReady": "Билет готов",
+    "dropIn": "свободный вход"
   },
   "notifications": {
     "title": "Уведомления",
@@ -362,7 +363,14 @@
     "savedTab": "Сохранённые",
     "noSaved": "Нет сохранённых мероприятий",
     "noSavedHint": "Нажмите «Сохранить» на странице мероприятия, чтобы вернуться к нему позже.",
-    "myBranch": "Мой филиал: {branch}"
+    "myBranch": "Мой филиал: {branch}",
+    "quickFilters": "Быстрые фильтры",
+    "quick": {
+      "week": "На этой неделе",
+      "weekend": "На выходных",
+      "free": "Бесплатно",
+      "dropin": "Свободный вход"
+    }
   },
   "eventPage": {
     "missing": "Этого события нет, или оно удалено.",
@@ -1258,7 +1266,8 @@
       "receiptRequired": "Добавьте фото чека.",
       "budgetLineGone": "Этой строки бюджета больше нет.",
       "budgetLineDecided": "SU Finance уже приняли решение по этой строке.",
-      "budgetReasonRequired": "Укажите причину отказа."
+      "budgetReasonRequired": "Укажите причину отказа.",
+      "budgetsOff": "Бюджеты клубов пока не открыты. SU сообщит, когда откроет."
     },
     "notifications": {
       "waitlistPromoted": "Освободилось место: вы зарегистрированы на «{title}»!",
@@ -1815,7 +1824,8 @@
       "members": "Участники"
     },
     "nextUp": "Ближайшее",
-    "noEvents": "Мероприятий пока нет."
+    "noEvents": "Мероприятий пока нет.",
+    "yours": "Ваши клубы"
   },
   "standing": {
     "tab": "Статус",
@@ -1968,7 +1978,11 @@
     "telegramPost": "Пост для Telegram",
     "copyPost": "Копировать пост",
     "shareTelegram": "Поделиться в Telegram",
-    "captionRegister": "Регистрация:"
+    "captionRegister": "Регистрация:",
+    "moreOptions": "Дополнительно",
+    "moreDetails": "Что получат, язык, для кого, вопросы",
+    "moreRegistration": "Вопросы, +1, взнос, только участники, QR на входе",
+    "moreRegistrationDropIn": "Взнос"
   },
   "door": {
     "scanToCheckIn": "Отсканируйте камерой телефона, чтобы отметиться",
@@ -2126,7 +2140,8 @@
     "open": "Открыть",
     "review": "Рассмотреть",
     "markRead": "Отметить прочитанным",
-    "more": "Показать старые"
+    "more": "Показать старые",
+    "markUnread": "Отметить непрочитанным"
   },
   "settingsPage": {
     "title": "Настройки",
@@ -2145,7 +2160,7 @@
     "inSuper": "В SUper",
     "offMeansOff": "Выключено в SUper — не отправляется никуда. Для Telegram нужен привязанный аккаунт.",
     "quietHours": "Тихие часы",
-    "quietHoursHint": "Ночью — без сообщений в Telegram. В SUper всё останется.",
+    "quietHoursHint": "Ночью сообщения в Telegram не приходят: они придут, когда закончатся тихие часы. В SUper всё видно сразу.",
     "from": "С",
     "to": "до",
     "digest": "Еженедельная сводка",
@@ -2160,5 +2175,27 @@
       "accountHint": "Данные профиля, принятые условия, удаление аккаунта."
     },
     "chooseNotifications": "Выберите уведомления в Настройках"
+  },
+  "home": {
+    "myProfile": "Мой профиль",
+    "myTickets": "Мои билеты",
+    "clubs": "Клубы",
+    "clubsCount": "Клубы",
+    "ticketsCount": "Предстоящие",
+    "shortcuts": "Быстрые ссылки",
+    "fromCommunity": "Новое в сообществе",
+    "openCommunity": "Открыть сообщество",
+    "photoPost": "Поделился(ась) фото",
+    "peopleYouMayKnow": "Возможно, вы знакомы",
+    "findPeople": "Найти людей"
+  },
+  "createMenu": {
+    "create": "Создать",
+    "event": "Мероприятие",
+    "eventHint": "Для клуба, где вы руководитель",
+    "club": "Клуб",
+    "clubHint": "Студенческая группа или официальный клуб",
+    "post": "Пост",
+    "postHint": "Поделитесь чем-то в сообществе"
   }
 }

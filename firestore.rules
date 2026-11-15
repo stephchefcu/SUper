@@ -293,10 +293,10 @@ service cloud.firestore {
     // ---------- Notifications ----------
     match /notifications/{notifId} {
       allow read: if signedIn() && resource.data.receiverId == request.auth.uid;
-      // The receiver may only mark a notification as read. All creates are server-side.
+      // The receiver may only mark a notification read or unread. All creates are server-side.
       allow update: if signedIn() && resource.data.receiverId == request.auth.uid && isActive()
         && changedOnly(['isRead'])
-        && request.resource.data.isRead == true;
+        && request.resource.data.isRead is bool;
       allow create, delete: if false;
     }
 
