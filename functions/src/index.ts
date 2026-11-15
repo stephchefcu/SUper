@@ -1073,6 +1073,28 @@ export const cleanupZombieProjects = fn.firestore
 
 // Event Lifecycle: status is stored for queries, but callables and the UI always derive the phase
 // from the timestamps, because this job can lag. Cancelled is permanent and never touched here.
+// ---- Keeping the door fast: warm the event functions only around events ----
+// A function that hasn't run for a while takes ~10 s to start, which is the first student's wait at
+// the door. Every 5 minutes, from 2 hours before an event starts until it ends, this pings the
+// functions used there so a copy stays awake. Outside those windows it does nothing, so it costs
+// next to nothing (the pings are refused requests; no always-on instances, see project notes).
+const WARM_FUNCTIONS = ['joinEvent', 'checkInTicket', 'doorCheckIn', 'getEventAttendees', 'markAttendee'];
+
+export const warmEventFunctions = fn.pubsub.schedule('every 5 minutes').onRun(reported('warmEventFunctions', async () => {
+  const now = Date.now();
+  const soon = await db.collection('events').where('approvalStatus', '==', 'Approved')
+    .where('startDateTime', '>=', Timestamp.fromMillis(now - DAY))
+    .where('startDateTime', '<=', Timestamp.fromMillis(now + 2 * HOUR)).limit(50).get();
+  const live = soon.docs.some((d) => d.data().status !== 'Cancelled' && (millis(d.data().endDateTime) ?? 0) >= now);
+  if (!live) return null;
+  const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT;
+  if (!project || process.env.FUNCTIONS_EMULATOR === 'true') return null;
+  await Promise.all(WARM_FUNCTIONS.map((name) => fetch(`https://us-central1-${project}.cloudfunctions.net/${name}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(20_000),
+  }).catch(() => null)));
+  return null;
+}));
+
 export const updateEventStatuses = fn.pubsub.schedule('every 15 minutes').onRun(reported('updateEventStatuses', async () => {
   const now = Timestamp.now();
   const [started, ended] = await Promise.all([
