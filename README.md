@@ -130,6 +130,7 @@ npm run test:integration    # callables and triggers in the emulator
 - `test:integration` runs the Functions emulator with `--inspect-functions 9229`, so every function
   shares one worker. Without it the emulator keeps a Node process per function (~100 of them,
   ~7.5 GB), more than a GitHub runner has: CI was killed mid-run ("The operation was canceled").
+  Each test also has a 2-minute limit, so a stalled test fails with its name instead of hanging.
 - **Windows:** if the Firestore emulator exits with "Unable to establish loopback connection", point
   Java at a socket directory without spaces, and give the Functions emulator more time to load:
 
