@@ -1489,7 +1489,12 @@ export const decideCollabApplicant = fn.https.onCall(reported('decideCollabAppli
     ]);
     const post = postSnap.data();
     if (!post || post.postType !== 'Collab') throw userError('not-found', 'postNotFound');
-    if (post.authorId !== uid) {
+    // A club's "Looking for" post (its way to recruit): any of the club's officers decides.
+    const clubId: string | null = post.linkedProjectId || null;
+    const officer = clubId ? (await t.get(db.doc(`projects/${clubId}/members/${uid}`))).data()?.role === 'Leader' : false;
+    const membership = clubId ? await t.get(db.doc(`projects/${clubId}/members/${applicantId}`)) : null;
+    const club = clubId ? (await t.get(db.collection('projects').doc(clubId))).data() : null;
+    if (post.authorId !== uid && !officer) {
       throw userError('permission-denied', 'authorOnlyDecide');
     }
     if (appSnap.data()?.status !== 'Pending') {
@@ -1502,13 +1507,20 @@ export const decideCollabApplicant = fn.https.onCall(reported('decideCollabAppli
     if (decision === 'Accepted' && !blockA.exists && !blockB.exists) {
       for (const [r, d] of connectionWrites(uid, applicantId, 'collab')) t.set(r, d);
     }
+    // Accepted for a club role: they join the club with the post's title as their role.
+    if (decision === 'Accepted' && clubId && club?.approvalStatus === 'Approved' && !membership?.exists) {
+      t.set(db.doc(`projects/${clubId}/members/${applicantId}`), {
+        userId: applicantId, projectId: clubId, role: 'Member', roleTitle: String(post.title || '').slice(0, 100), joinedAt: FieldValue.serverTimestamp(),
+      });
+    }
     if (prefAllows(applicantAccount, 'applicationUpdates')) t.set(db.collection('notifications').doc(), notificationDoc(decision === 'Accepted'
       ? {
         receiverId: applicantId,
         senderId: uid,
         type: 'CollabAccepted',
-        ...noteText('collabAccepted', { name: author.fullName || 'The author' }),
-        linkUrl: `/profile/${uid}`,
+        ...(clubId && club ? noteText('clubRoleAccepted', { club: String(club.name || ''), role: String(post.title || '') })
+          : noteText('collabAccepted', { name: author.fullName || 'The author' })),
+        linkUrl: clubId ? `/clubs/${clubId}` : `/profile/${uid}`,
       }
       : {
         receiverId: applicantId,
@@ -1837,6 +1849,7 @@ const PREF_OF_TYPE: [RegExp, NotificationPref][] = [
   [/^Mention$/, 'mentions'],
   [/^Comment$/, 'comments'],
   [/^Contact/, 'contacts'],
+  [/^NewClubEvent$/, 'clubNews'],
 ];
 function notificationPrefOf(type: string): NotificationPref | null {
   return PREF_OF_TYPE.find(([re]) => re.test(type))?.[1] ?? null;
@@ -1901,7 +1914,7 @@ export const sendQueuedTelegram = fn.runWith({ secrets: TELEGRAM_BOT_SECRET }).p
     return null;
   }));
 
-const NOTIFICATION_PREFS: NotificationPref[] = ['eventReminders', 'applicationUpdates', 'collabRequests', 'mentions', 'comments', 'contacts'];
+const NOTIFICATION_PREFS: NotificationPref[] = ['eventReminders', 'applicationUpdates', 'collabRequests', 'mentions', 'comments', 'contacts', 'clubNews'];
 
 // Settings → Notifications: per kind in SUper and in Telegram, quiet hours and the weekly digest.
 export const updateNotificationSettings = fn.https.onCall(reported('updateNotificationSettings', async (data, context) => {
@@ -3157,7 +3170,7 @@ function requireBoolean(value: unknown, field: string): boolean {
 }
 
 // Notification preferences (/private/account notificationPrefs): a type that is turned off is not sent.
-type NotificationPref = 'eventReminders' | 'applicationUpdates' | 'collabRequests' | 'mentions' | 'comments' | 'contacts';
+type NotificationPref = 'eventReminders' | 'applicationUpdates' | 'collabRequests' | 'mentions' | 'comments' | 'contacts' | 'clubNews';
 const accountRef = (uid: string) => db.doc(`users/${uid}/private/account`);
 const prefAllows = (account: FirebaseFirestore.DocumentSnapshot | undefined, pref: NotificationPref) =>
   account?.data()?.notificationPrefs?.[pref] !== false;
@@ -3795,6 +3808,9 @@ export const addBudgetLine = fn.https.onCall(reported('addBudgetLine', async (da
   const receiptUrl = requireUploadUrl(data?.receiptUrl, 'receiptUrl') || null;
   if (kind === 'expense' && !receiptUrl) throw userError('invalid-argument', 'receiptRequired');
   const eventId = data?.eventId ? requireDocId(data.eventId, 'eventId', 128) : null;
+  if (eventId && (await db.collection('events').doc(eventId).get()).data()?.projectId !== projectId) {
+    throw new functions.https.HttpsError('invalid-argument', 'Not this club\'s event.');
+  }
   await screenText([title, note]);
   const project = (await db.collection('projects').doc(projectId).get()).data() || {};
   const ref = await db.collection('budget').add({
@@ -3819,7 +3835,22 @@ export const withdrawBudgetLine = fn.https.onCall(reported('withdrawBudgetLine',
 export const listClubBudget = fn.https.onCall(reported('listClubBudget', async (data, context) => {
   const projectId = requireDocId(data?.projectId, 'projectId', 128);
   await requireLeaderOrAdmin(projectId, context);
-  return { lines: await budgetRows(await db.collection('budget').where('projectId', '==', projectId).limit(500).get()) };
+  // Fees collected (marked paid by organizers) for the club's events with a fee, this year.
+  const since = Timestamp.fromMillis(Date.now() - 365 * DAY);
+  const [lines, events] = await Promise.all([
+    db.collection('budget').where('projectId', '==', projectId).limit(500).get(),
+    db.collection('events').where('projectId', '==', projectId).where('startDateTime', '>=', since).orderBy('startDateTime', 'desc').limit(60).get(),
+  ]);
+  const priced = events.docs.filter((e) => e.data().price?.amount && e.data().status !== 'Cancelled');
+  const fees = await Promise.all(priced.map(async (e) => {
+    const paid = (await e.ref.collection('attendees').where('paid', '==', true).count().get()).data().count;
+    return { eventId: e.id, title: String(e.data().title || ''), startMs: millis(e.data().startDateTime), price: Number(e.data().price.amount), paid, total: paid * Number(e.data().price.amount) };
+  }));
+  return {
+    lines: await budgetRows(lines),
+    events: events.docs.filter((e) => e.data().approvalStatus === 'Approved').map((e) => ({ id: e.id, title: String(e.data().title || ''), startMs: millis(e.data().startDateTime) })),
+    fees: fees.filter((f) => f.paid > 0),
+  };
 }));
 
 export const adminBudgetQueue = fn.https.onCall(reported('adminBudgetQueue', async (data, context) => {
@@ -4268,6 +4299,23 @@ function indexSearchTerms(name: string, path: string, fields: string[]) {
   }));
 }
 
+// A club recruits through its "Looking for" posts: the club's openRoles / isRecruiting (the
+// "Recruiting" badge on club cards) mirror its open ones. Runs only when a club post's status,
+// title or deletion changes (not on likes or comments).
+export const onClubPostWrite = fn.firestore.document('posts/{postId}').onWrite(reported('onClubPostWrite', async (change) => {
+  const before = change.before.exists ? change.before.data()! : null;
+  const after = change.after.exists ? change.after.data()! : null;
+  const clubId: string | null = (after || before)?.linkedProjectId || null;
+  if (!clubId || (after || before)?.postType !== 'Collab') return null;
+  const same = before && after && before.collabStatus === after.collabStatus && before.title === after.title && before.isDeleted === after.isDeleted;
+  if (same) return null;
+  const open = await db.collection('posts').where('linkedProjectId', '==', clubId).where('postType', '==', 'Collab')
+    .where('collabStatus', '==', 'Open').where('isDeleted', '==', false).limit(20).get();
+  const roles = [...new Set(open.docs.map((d) => String(d.data().title || '')).filter(Boolean))];
+  await db.collection('projects').doc(clubId).update({ openRoles: roles, isRecruiting: roles.length > 0 }).catch(() => null);
+  return null;
+}));
+
 export const indexProjectSearch = indexSearchTerms('indexProjectSearch', 'projects/{projectId}', ['name']);
 export const indexEventSearch = indexSearchTerms('indexEventSearch', 'events/{eventId}', ['title']);
 export const indexUserSearch = indexSearchTerms('indexUserSearch', 'users/{userId}', ['fullName', 'username']);
@@ -4280,7 +4328,8 @@ export const indexUserSearch = indexSearchTerms('indexUserSearch', 'users/{userI
 // ---- Community: posts ----
 // New posts: Moment (a post) and Collab ("Looking for"). Old SUgram threads stay stored as posts.
 const POST_TYPES = ['Moment', 'Collab'];
-const COLLAB_EXPIRY_MS: Record<string, number> = { '24h': 24 * 3600e3, '48h': 48 * 3600e3, '1w': 7 * 24 * 3600e3 };
+// Clubs recruiting (their "Looking for" posts) often need longer than a week: up to a month.
+const COLLAB_EXPIRY_MS: Record<string, number> = { '24h': 24 * 3600e3, '48h': 48 * 3600e3, '1w': 7 * 24 * 3600e3, '1m': 30 * 24 * 3600e3 };
 
 // Images students attach (post photos, covers, logos) must be files uploaded to this project's
 // Storage under uploads/ (any student's: a teammate may keep a logo another Leader uploaded). A link
@@ -4494,6 +4543,12 @@ export const createPost = fn.runWith(INTERACTIVE_AI).https.onCall(reported('crea
   const tags = requireStringArray(data?.tags, 'tags', 5, 50);
   const media = requireMedia(data?.media, 4);
   const asProjectId = requireDocId(data?.asProjectId, 'asProjectId', 128, false);
+  // A post can carry one event (shown as a card with Register): live and not cancelled.
+  const eventId = requireDocId(data?.eventId, 'eventId', 128, false) || null;
+  if (eventId) {
+    const ev = (await db.collection('events').doc(eventId).get()).data();
+    if (!ev || ev.approvalStatus !== 'Approved' || ev.status === 'Cancelled') throw userError('invalid-argument', 'postEventInvalid');
+  }
 
   let expiresAt: Timestamp | null = null;
   if (postType === 'Collab') {
@@ -4542,6 +4597,7 @@ export const createPost = fn.runWith(INTERACTIVE_AI).https.onCall(reported('crea
     authorAvatar, // denormalized like authorName (shown in the feed header)
     authorLeaderOf: authorType === 'User' ? await ledProjectName(uid) : null,
     linkedProjectId,
+    eventId,
     title,
     content,
     tags,
@@ -4670,7 +4726,9 @@ export const closeCollab = fn.https.onCall(reported('closeCollab', async (data, 
   await db.runTransaction(async (t) => {
     const post = (await t.get(postRef)).data();
     if (!post || post.isDeleted || post.postType !== 'Collab') throw userError('not-found', 'postNotFound');
-    if (post.authorId !== uid) throw userError('permission-denied', 'authorOnlyClose');
+    const officer = post.linkedProjectId
+      ? (await t.get(db.doc(`projects/${post.linkedProjectId}/members/${uid}`))).data()?.role === 'Leader' : false;
+    if (post.authorId !== uid && !officer) throw userError('permission-denied', 'authorOnlyClose');
     if (post.collabStatus !== 'Open') throw userError('failed-precondition', 'postAlreadyClosed');
     // Pending applicants can still be reviewed after closing.
     t.update(postRef, { collabStatus: 'Closed', closedAt: FieldValue.serverTimestamp(), trendingScore: FieldValue.delete() });
@@ -4786,8 +4844,11 @@ export const applyToCollab = fn.https.onCall(reported('applyToCollab', async (da
 }));
 
 // ---- Projects: role applications ----
+// Replaced by the club's "Looking for" posts (applyToCollab). Kept so applications sent before the
+// change can still be decided (decideRoleApplication); new ones are refused.
 export const applyForRole = fn.https.onCall(reported('applyForRole', async (data, context) => {
   const uid = await requireActiveCaller(context);
+  if (data?.projectId) throw userError('failed-precondition', 'rolesMovedToPosts');
   await requireVerifiedEmail(context);
   await enforceRateLimit(uid, 'applyForRole');
 
@@ -4979,10 +5040,13 @@ export const updateProjectSettings = fn.https.onCall(reported('updateProjectSett
   await enforceRateLimit(uid, 'projectEdits');
 
   const projectId = requireDocId(data?.projectId, 'projectId', 128);
-  const isRecruiting = requireBoolean(data?.isRecruiting, 'isRecruiting');
-  const openRoles = requireStringArray(data?.openRoles, 'openRoles', 20, 50);
+  // Open roles now follow the club's "Looking for" posts (onClubPostWrite); only older app versions
+  // still send them.
+  const legacyRoles = data?.isRecruiting !== undefined;
+  const isRecruiting = legacyRoles ? requireBoolean(data?.isRecruiting, 'isRecruiting') : false;
+  const openRoles = legacyRoles ? requireStringArray(data?.openRoles, 'openRoles', 20, 50) : [];
   await requireLeader(projectId, uid);
-  await screenText(openRoles);
+  if (legacyRoles) await screenText(openRoles);
 
   const projectRef = db.collection('projects').doc(projectId);
   if ((await projectRef.get()).data()?.approvalStatus === 'Archived') {
@@ -4996,7 +5060,7 @@ export const updateProjectSettings = fn.https.onCall(reported('updateProjectSett
     Object.assign(extra, { joinPolicy, joinQuestions });
   }
   if (data?.branch !== undefined) extra.branch = await parseBranch(data.branch);
-  await projectRef.update({ isRecruiting, openRoles, ...extra });
+  await projectRef.update({ ...(legacyRoles ? { isRecruiting, openRoles } : {}), ...extra });
   return { success: true };
 }));
 
@@ -5299,6 +5363,7 @@ export const submitEvent = fn.https.onCall(reported('submitEvent', async (data, 
   }));
   await batch.commit();
   await notifyCoHosts(coHosts, String(project.name || ''), refs[0].id, input.title);
+  if (project.clubType !== 'group') await notifyClubAudience(projectId, refs[0].id, input.title, uid);
   return { eventId: refs[0].id, eventIds: refs.map((r) => r.id), live: project.clubType !== 'group' };
 }));
 
@@ -6051,6 +6116,28 @@ async function projectLeaderIds(projectId: string): Promise<string[]> {
   return snap.docs.map((d) => d.id);
 }
 
+// A club's new event, to its followers and members (not whoever made it), as each one's "New events
+// from clubs I follow" setting allows. A weekly series is announced once.
+async function notifyClubAudience(projectId: string, eventId: string, title: string, excludeUid?: string) {
+  const projectRef = db.collection('projects').doc(projectId);
+  const [project, followers, members] = await Promise.all([
+    projectRef.get(), projectRef.collection('followers').select().get(), projectRef.collection('members').select().get(),
+  ]);
+  const uids = [...new Set([...followers.docs, ...members.docs].map((d) => d.id))].filter((u) => u !== excludeUid);
+  const allowed: string[] = [];
+  for (let i = 0; i < uids.length; i += 300) {
+    const chunk = uids.slice(i, i + 300);
+    const accounts = await db.getAll(...chunk.map((u) => accountRef(u)));
+    chunk.forEach((u, j) => { if (prefAllows(accounts[j], 'clubNews')) allowed.push(u); });
+  }
+  if (!allowed.length) return;
+  await notifyMany(allowed, {
+    senderId: projectId, type: 'NewClubEvent',
+    ...noteText('newClubEvent', { club: String(project.data()?.name || ''), title }),
+    linkUrl: `/events/${eventId}`,
+  });
+}
+
 async function notifyMany(receiverIds: string[], fields: { senderId: string; type: string; linkUrl?: string } & NoteText) {
   await commitInChunks([...new Set(receiverIds)].map((receiverId) => (b: FirebaseFirestore.WriteBatch) =>
     b.set(db.collection('notifications').doc(), notificationDoc({ receiverId, ...fields }))));
@@ -6159,6 +6246,10 @@ export const adminDecideSubmission = fn.https.onCall(reported('adminDecideSubmis
     ...messages[decision],
     linkUrl: `/${SUBMISSION_PATHS[kind]}/${id}`,
   });
+  // A student group's event that just went live: tell the club's followers and members (a series once).
+  if (kind === 'event' && decision === 'approve' && (!item.seriesIndex || item.seriesIndex === 1)) {
+    await notifyClubAudience(item.projectId, id, String(item.title || ''), item.createdBy);
+  }
   await writeAudit(adminId, `${decision}${kind.charAt(0).toUpperCase()}${kind.slice(1)}`, kind, id, note ? { note } : {});
   return { success: true };
 }));

@@ -17,11 +17,12 @@ import { Switch } from "@/components/ui/switch";
 import { RowsSkeleton } from "@/components/skeletons";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { TelegramConnect, useTelegramLink } from "@/components/telegram-connect";
+import { AccountSection, BlockedSection, PrivacySection } from "@/components/account-settings";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
 import { errorText } from "@/lib/errors";
 import { t } from "@/i18n/translate";
 
-const KINDS = ["eventReminders", "applicationUpdates", "collabRequests", "contacts", "mentions", "comments"] as const;
+const KINDS = ["eventReminders", "clubNews", "applicationUpdates", "collabRequests", "contacts", "mentions", "comments"] as const;
 type Kind = (typeof KINDS)[number];
 type Flags = Record<Kind, boolean>;
 const ALL_ON = Object.fromEntries(KINDS.map((k) => [k, true])) as Flags;
@@ -150,22 +151,21 @@ export default function SettingsPage() {
         )}
       </section>
 
+      <PrivacySection />
+      <BlockedSection />
+
       <section className="space-y-3">
-        <h2 className="text-lg font-bold tracking-tight">{t("settingsPage.more")}</h2>
-        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border">
-          {(["privacy", "account"] as const).map((k) => (
-            <li key={k}>
-              <Link href="/profile?tab=settings" className="flex items-center gap-3 px-4 py-3.5 hover:bg-muted">
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold">{t(`settingsPage.links.${k}`)}</span>
-                  <span className="block text-xs text-muted-foreground">{t(`settingsPage.links.${k}Hint`)}</span>
-                </span>
-                <ChevronRight className="size-4 text-muted-foreground" />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <h2 className="text-lg font-bold tracking-tight">{t("settingsPage.profileTitle")}</h2>
+        <Link href="/profile?tab=settings" className="flex items-center gap-3 rounded-2xl border border-border px-4 py-3.5 hover:bg-muted">
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">{t("settingsPage.editProfile")}</span>
+            <span className="block text-xs text-muted-foreground">{t("settingsPage.editProfileHint")}</span>
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </Link>
       </section>
+
+      <AccountSection />
     </div>
   );
 }

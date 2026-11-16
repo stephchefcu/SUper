@@ -33,8 +33,13 @@ const STATUS_CLASS = {
 };
 const day = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(intlLocale(), { day: "numeric", month: "short" }) : "");
 
+interface FeeRow { eventId: string; title: string; startMs: number | null; price: number; paid: number; total: number }
+
 export function ClubBudgetPanel({ projectId }: { projectId: string }) {
   const [lines, setLines] = useState<BudgetLine[] | null>(null);
+  const [events, setEvents] = useState<{ id: string; title: string; startMs: number | null }[]>([]);
+  const [fees, setFees] = useState<FeeRow[]>([]);
+  const [eventId, setEventId] = useState("");
   const [kind, setKind] = useState<"request" | "expense">("request");
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
@@ -42,8 +47,9 @@ export function ClubBudgetPanel({ projectId }: { projectId: string }) {
   const [receiptUrl, setReceiptUrl] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(() => httpsCallable<{ projectId: string }, { lines: BudgetLine[] }>(functions, "listClubBudget")({ projectId })
-    .then((r) => setLines(r.data.lines)).catch((e) => toast.error(errorText(e))), [projectId]);
+  const load = useCallback(() => httpsCallable<{ projectId: string }, { lines: BudgetLine[]; events: { id: string; title: string; startMs: number | null }[]; fees: FeeRow[] }>(functions, "listClubBudget")({ projectId })
+    .then((r) => { setLines(r.data.lines); setEvents(r.data.events || []); setFees(r.data.fees || []); })
+    .catch((e) => toast.error(errorText(e))), [projectId]);
   useEffect(() => { load(); }, [load]);
 
   const add = async () => {
@@ -51,9 +57,9 @@ export function ClubBudgetPanel({ projectId }: { projectId: string }) {
     if (kind === "expense" && !receiptUrl) { toast.error(t("server.errors.receiptRequired")); return; }
     setBusy(true);
     try {
-      await httpsCallable(functions, "addBudgetLine")({ projectId, kind, title: title.trim(), amount: Math.round(Number(amount)), note: note.trim(), receiptUrl: kind === "expense" ? receiptUrl : "" });
+      await httpsCallable(functions, "addBudgetLine")({ projectId, kind, title: title.trim(), amount: Math.round(Number(amount)), note: note.trim(), receiptUrl: kind === "expense" ? receiptUrl : "", eventId: eventId || null });
       toast.success(t("budget.sent"));
-      setTitle(""); setAmount(""); setNote(""); setReceiptUrl("");
+      setTitle(""); setAmount(""); setNote(""); setReceiptUrl(""); setEventId("");
       await load();
     } catch (e) {
       toast.error(errorText(e));
@@ -74,6 +80,8 @@ export function ClubBudgetPanel({ projectId }: { projectId: string }) {
   const sum = (k: "request" | "expense", s: BudgetLine["status"]) => (lines || []).filter((l) => l.kind === k && l.status === s).reduce((n, l) => n + l.amount, 0);
   const approved = sum("request", "Approved");
   const spent = sum("expense", "Approved");
+  const collected = fees.reduce((n, f) => n + f.total, 0);
+  const eventTitle = (id: string | null) => (id ? events.find((e) => e.id === id)?.title || "" : "");
 
   return (
     <div className="space-y-8">
@@ -82,11 +90,26 @@ export function ClubBudgetPanel({ projectId }: { projectId: string }) {
         <p className="text-sm text-muted-foreground">{t("budget.intro")}</p>
       </div>
 
-      <div className="grid max-w-2xl grid-cols-3 gap-3">
+      <div className="grid max-w-2xl grid-cols-2 gap-3 sm:grid-cols-4">
         <Tile label={t("budget.approved")} value={formatUzs(approved)} />
         <Tile label={t("budget.spent")} value={formatUzs(spent)} />
         <Tile label={t("budget.left")} value={formatUzs(Math.max(0, approved - spent))} />
+        <Tile label={t("budget.feesCollected")} value={formatUzs(collected)} />
       </div>
+      {fees.length > 0 && (
+        <section className="max-w-2xl space-y-2">
+          <h3 className="font-semibold">{t("budget.feesTitle")}</h3>
+          <ul className="divide-y divide-border rounded-2xl border border-border">
+            {fees.map((f) => (
+              <li key={f.eventId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+                <Link href={`/events/${f.eventId}/attendees`} className="min-w-0 font-semibold hover:underline">{f.title}</Link>
+                <span className="text-muted-foreground">{t("budget.feesLine", { paid: f.paid, price: formatUzs(f.price) })} = <span className="font-semibold text-foreground">{formatUzs(f.total)}</span></span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">{t("budget.feesHint")}</p>
+        </section>
+      )}
 
       <section className="max-w-2xl space-y-4 rounded-2xl border border-border p-5">
         <div className="inline-flex rounded-xl bg-secondary p-1" role="radiogroup" aria-label={t("budget.kind")}>
@@ -106,6 +129,15 @@ export function ClubBudgetPanel({ projectId }: { projectId: string }) {
             <Input type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1.5" />
           </label>
         </div>
+        {events.length > 0 && (
+          <label className="block text-sm font-semibold">{t("budget.forEvent")}
+            <select value={eventId} onChange={(e) => setEventId(e.target.value)}
+              className="mt-1.5 h-10 w-full rounded-xl border border-input bg-background px-3 text-sm font-normal">
+              <option value="">{t("budget.noEvent")}</option>
+              {events.map((e) => <option key={e.id} value={e.id}>{e.title}{e.startMs ? ` · ${day(e.startMs)}` : ""}</option>)}
+            </select>
+          </label>
+        )}
         <label className="block text-sm font-semibold">{t("budget.note")}
           <Textarea value={note} maxLength={500} rows={2} onChange={(e) => setNote(e.target.value)} className="mt-1.5 font-normal" />
         </label>
@@ -128,7 +160,7 @@ export function ClubBudgetPanel({ projectId }: { projectId: string }) {
               <li key={l.id} className="flex flex-wrap items-start gap-3 p-4">
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{l.title}</p>
-                  <p className="text-xs text-muted-foreground">{t(`budget.kinds.${l.kind}`)} · {day(l.createdAtMs)}{l.note ? ` · ${l.note}` : ""}</p>
+                  <p className="text-xs text-muted-foreground">{t(`budget.kinds.${l.kind}`)} · {day(l.createdAtMs)}{eventTitle(l.eventId) ? ` · ${eventTitle(l.eventId)}` : ""}{l.note ? ` · ${l.note}` : ""}</p>
                   {l.decisionNote && <p className="mt-1 text-sm">{t("budget.financeSaid", { note: l.decisionNote })}</p>}
                   {l.receiptUrl && <a href={l.receiptUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"><Receipt className="size-3.5" /> {t("budget.viewReceipt")}</a>}
                 </div>

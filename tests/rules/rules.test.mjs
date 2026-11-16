@@ -317,6 +317,14 @@ describe("community", () => {
     await assertSucceeds(getDoc(doc(as(BOB), "posts/post1/applicants", BOB)));
     await assertFails(getDoc(doc(as("dave"), "posts/post1/applicants", BOB)));
   });
+  test("a club's Looking-for post: the club's officers see applicants too", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "posts/clubpost"), { authorId: "carol", authorType: "Project", linkedProjectId: "p1", postType: "Collab", isDeleted: false, isQuarantined: false });
+      await setDoc(doc(ctx.firestore(), "posts/clubpost/applicants", BOB), { pitch: "x", status: "Pending" });
+    });
+    await assertSucceeds(getDocs(collection(as(ALICE), "posts/clubpost/applicants"))); // ALICE leads p1
+    await assertFails(getDocs(collection(as("dave"), "posts/clubpost/applicants")));
+  });
   test("comments are created only by createComment", async () => {
     const c = { authorId: BOB, authorName: "bob", content: "nice", parentId: null, parentName: null, upvotes: 0, createdAt: serverTimestamp() };
     await assertFails(setDoc(doc(as(BOB), "posts/post1/comments", "c1"), c));

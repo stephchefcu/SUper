@@ -83,7 +83,9 @@
       "eventApplicationAccepted": "Qabul qilindingiz! \"{title}\" tadbiriga so‘rovingiz qabul qilindi. Chiptangiz tayyor.",
       "eventApplicationDeclined": "\"{title}\" tadbiriga so‘rovingiz bu safar qabul qilinmadi.",
       "budgetApproved": "SU moliya bo‘limi \"{title}\" ni tasdiqladi. {note}",
-      "budgetDeclined": "SU moliya bo‘limi \"{title}\" ni rad etdi: {note}"
+      "budgetDeclined": "SU moliya bo‘limi \"{title}\" ni rad etdi: {note}",
+      "newClubEvent": "{club} yangi tadbir e’lon qildi: \"{title}\"",
+      "clubRoleAccepted": "Qabul qilindingiz! {club} sizni {role} sifatida qabul qildi."
     }
   },
   "ru": {
@@ -150,7 +152,9 @@
       "eventApplicationAccepted": "Вы в списке! Заявку на «{title}» приняли. Ваш билет готов.",
       "eventApplicationDeclined": "Заявку на «{title}» в этот раз не приняли.",
       "budgetApproved": "SU Finance одобрили «{title}». {note}",
-      "budgetDeclined": "SU Finance отклонили «{title}»: {note}"
+      "budgetDeclined": "SU Finance отклонили «{title}»: {note}",
+      "newClubEvent": "У {club} новое мероприятие: «{title}»",
+      "clubRoleAccepted": "Вас приняли! {club}: роль «{role}»."
     }
   }
 }

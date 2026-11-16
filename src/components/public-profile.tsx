@@ -189,7 +189,7 @@ export function PublicProfile({ uid }: { uid: string }) {
           { key: "followers", value: profile.followersCount || 0 },
         ]}
         actions={<>
-          <Button onClick={toggleFollow} disabled={followBusy} className={following ? HEADER_BUTTON : HEADER_BUTTON_MAIN}>
+          <Button onClick={toggleFollow} disabled={followBusy} className={following ? HEADER_BUTTON : HEADER_BUTTON_MAIN} title={t("people.followMeans")}>
             {following ? <><UserCheck data-icon="inline-start" /> {t("project.following")}</> : <><UserPlus data-icon="inline-start" /> {t("project.follow")}</>}
           </Button>
           {rel?.contact ? (
@@ -197,7 +197,7 @@ export function PublicProfile({ uid }: { uid: string }) {
           ) : rel?.request === "sent" ? (
             <Button onClick={withdraw} disabled={relBusy} className={HEADER_BUTTON}><Clock data-icon="inline-start" /> {t("people.requested")}</Button>
           ) : rel?.request === "received" ? null : rel?.canRequest ? (
-            <Button onClick={() => setRequestOpen(true)} disabled={relBusy} className={HEADER_BUTTON}><Contact data-icon="inline-start" /> {t("people.addContact")}</Button>
+            <Button onClick={() => setRequestOpen(true)} disabled={relBusy} className={HEADER_BUTTON} title={t("people.contactMeans")}><Contact data-icon="inline-start" /> {t("people.addContact")}</Button>
           ) : null}
           <Button onClick={block} disabled={relBusy} className={HEADER_BUTTON} aria-label={t("people.blockTitle", { name })}>
             <Ban data-icon="inline-start" /> {t("people.block")}
@@ -205,6 +205,11 @@ export function PublicProfile({ uid }: { uid: string }) {
         </>}
         links={links.map(([kind, href]) => ({ label: LINK_LABELS[kind] || kind, href }))}
       />
+
+      {/* Two different things: following (their posts in your feed) and contacts (each other's links) */}
+      {!rel?.contact && rel?.request !== "received" && (
+        <p className="text-sm text-muted-foreground">{t("people.followVsContact")}</p>
+      )}
 
       {rel?.request === "received" && (
         <section className="flex flex-col gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center">
