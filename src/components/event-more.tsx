@@ -12,7 +12,6 @@ import { Check, ChevronDown, Copy, Gift, Map as MapIcon, Send } from "lucide-rea
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { StorageImage } from "@/components/storage-image";
 import { ClubBadge } from "@/components/club-settings";
 import { ProjectLogo } from "@/components/project-tile";
 import { EventCard, formatTime } from "@/components/event-card";

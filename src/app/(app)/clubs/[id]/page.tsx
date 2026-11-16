@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { BackLink, MissingPage, PageMessage, TITLE_CLASS } from "@/components/page-header";
+import { BackLink, MissingPage, TITLE_CLASS } from "@/components/page-header";
 import { DetailSkeleton } from "@/components/skeletons";
 import { ReviewStatus } from "@/components/review-status";
 import { CategoryTag, CoverArt, DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
