@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { BackLink, PageMessage, TITLE_CLASS } from "@/components/page-header";
+import { BackLink, MissingPage, PageMessage, TITLE_CLASS } from "@/components/page-header";
 import { DetailSkeleton } from "@/components/skeletons";
 import { CategoryTag, CoverArt, eventCityCountry, eventPlace, formatTime } from "@/components/event-card";
 import { toast } from "sonner";
@@ -158,7 +158,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
       .catch(() => setHasPendingEdit(false));
   }, [isOrganizer, params.id]);
 
-  if (missing) return <PageMessage>{t("eventPage.missing")} <Link href="/events" className="font-semibold text-primary hover:underline">{t("eventPage.seeAll")}</Link></PageMessage>;
+  if (missing) return <MissingPage title={t("eventPage.missing")} href="/events" label={t("eventPage.seeAll")} />;
   if (!event) return <DetailSkeleton />;
 
   const registeredAttendees = event.registeredCount || 0;
@@ -646,7 +646,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
               {renderActions(false)}
               <SaveEventButton eventId={event.id} className="w-full" />
               {!ended && <AddToCalendar event={calendarEvent} className="w-full" />}
-              {event.approvalStatus === "Approved" && <div className="flex justify-center"><ShareButtons eventId={event.id} title={event.title} /></div>}
+              {event.approvalStatus === "Approved" && <ShareButtons eventId={event.id} title={event.title} block />}
               {userContext === "standard" && !isSoldOut && !teamSettings && <p className="text-center text-xs text-muted-foreground">{t("eventPage.qrHint")}</p>}
               {closesLabel && <p className="text-center text-xs font-semibold text-muted-foreground">{t("eventExtras.closesAt", { when: closesLabel })}</p>}
             </div>
@@ -685,7 +685,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           <div className="flex flex-col gap-2 pt-3">
             {ticketId && ticketDialog(<Button size="lg" className="w-full"><QrCode data-icon="inline-start" /> {t("eventPage.viewTicket")}</Button>)}
             <AddToCalendar event={calendarEvent} className="w-full" />
-            <div className="flex justify-center pt-1"><ShareButtons eventId={event.id} title={event.title} /></div>
+            <div className="pt-1"><ShareButtons eventId={event.id} title={event.title} block /></div>
           </div>
         </DialogContent>
       </Dialog>

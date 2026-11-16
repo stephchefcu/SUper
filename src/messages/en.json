@@ -14,12 +14,19 @@
     "showPassword": "Show password",
     "hidePassword": "Hide password"
   },
+  "notFound": {
+    "title": "This page doesn't exist",
+    "body": "The link may be old, or the page has moved.",
+    "home": "Go to SUper"
+  },
   "nav": {
     "dashboard": "Dashboard",
     "home": "Home",
     "events": "Events",
     "projects": "Clubs",
     "community": "Community",
+    "homeShort": "Home",
+    "communityShort": "Feed",
     "admin": "Admin",
     "adminPortal": "Admin portal",
     "myProfile": "My profile",
@@ -708,15 +715,16 @@
   "project": {
     "website": "Website",
     "followFailed": "Couldn't update follow.",
-    "requestSent": "Request sent. You'll get a notification when a officer answers.",
+    "requestSent": "Request sent. You'll get a notification when an officer answers.",
     "withdrawn": "Request withdrawn.",
     "withdrawFailed": "Couldn't withdraw the request.",
     "left": "You left the club.",
-    "applicationSent": "Application sent. You'll get a notification when a officer answers.",
+    "applicationSent": "Application sent. You'll get a notification when an officer answers.",
     "missing": "This club doesn't exist or was removed.",
+    "seeAllClubs": "See all clubs",
     "appliedAs": "Applied as {role}",
     "requestSentShort": "Request sent",
-    "waitingLeader": "waiting for a officer",
+    "waitingLeader": "waiting for an officer",
     "withdraw": "Withdraw",
     "askToJoin": "Ask to join",
     "askToJoinName": "Ask to join {name}",
@@ -808,7 +816,7 @@
     "addRole": "Add role",
     "saveRoles": "Save roles",
     "requestsTitle": "Requests and applications",
-    "requestsHint": "Students who asked to join, and applications for open roles. Nobody joins until a officer accepts.",
+    "requestsHint": "Students who asked to join, and applications for open roles. Nobody joins until an officer accepts.",
     "noRequests": "Nothing waiting. Join requests and applications for open roles show up here.",
     "appliedAs": "Applied as <b>{role}</b>",
     "askedToJoin": "Asked to join",
@@ -1135,7 +1143,7 @@
       "alreadyRegistered": "Already registered.",
       "joinApprovedOnly": "You can only join approved clubs.",
       "alreadyMember": "Already a member.",
-      "requestPending": "Your request is waiting for a officer.",
+      "requestPending": "Your request is waiting for an officer.",
       "rejoinWait": "You can ask to join this club again 7 days after a decline.",
       "leaveAfterStart": "This event has already started, so the registration stays.",
       "notMember": "Not a member.",
@@ -1164,7 +1172,7 @@
       "leadersOnly": "Only club officers can do this.",
       "mentionLimit": "You can mention up to {max} people here.",
       "notScheduled": "This account is not scheduled for deletion.",
-      "restoreLeaderArchivedOnly": "Only clubs archived by a officer can be restored here.",
+      "restoreLeaderArchivedOnly": "Only clubs archived by an officer can be restored here.",
       "reportTookPlace": "Only events that took place can have a report.",
       "reportAfterEnd": "You can write the report once the event has ended.",
       "flagged": "Content flagged by safety guidelines.",
@@ -1176,11 +1184,11 @@
       "followApprovedOnly": "Only approved clubs can be followed.",
       "rosterLeadersOnly": "Only club officers can manage the roster.",
       "memberNotFound": "Member not found.",
-      "alreadyLeader": "Already a officer.",
+      "alreadyLeader": "Already an officer.",
       "useLeave": "Use Leave or Step Down instead.",
       "cantRemoveLeader": "Officers cannot remove other officers.",
       "onlyLeaderTransfer": "You are the only officer. Transfer leadership first.",
-      "pickNonLeader": "Pick a member who is not already a officer.",
+      "pickNonLeader": "Pick a member who is not already an officer.",
       "leadersNoTitle": "Officers do not have role titles.",
       "archivedReadOnly": "Archived clubs are read-only.",
       "checkInNotOpen": "This event is not open for check-in.",
@@ -1629,7 +1637,7 @@
         "hint": "Reminders and replies where you already are"
       },
       "follow": {
-        "title": "Follow a club or club",
+        "title": "Follow a club",
         "hint": "Hear about their events first"
       },
       "event": {
@@ -1670,9 +1678,9 @@
         "cta": "Find people"
       },
       "projects": {
-        "title": "Join clubs and clubs",
-        "p1": "Clubs are the clubs and teams that host SU events. Follow one to hear about its events first.",
-        "p2": "Ask to join, or apply for an open role. A officer approves new members.",
+        "title": "Join clubs",
+        "p1": "Clubs and teams host SU events. Follow one to hear about its events first.",
+        "p2": "Ask to join, or apply for an open role. An officer approves new members.",
         "p3": "Officers can start their own club and, once it's approved, host events.",
         "cta": "Explore clubs"
       },
@@ -1814,7 +1822,7 @@
     "makeMember": "Make member",
     "kind": "Kind of club",
     "kinds": {
-      "all": "All",
+      "all": "All clubs",
       "official": "Official clubs",
       "group": "Student groups"
     },
@@ -2072,7 +2080,7 @@
     "for": "For",
     "faq": "Questions people ask",
     "hostedBy": "Hosted by",
-    "members": "{n} members",
+    "members": "{n, plural, one {# member} other {# members}}",
     "follow": "Follow",
     "following": "Following",
     "followingNow": "You'll see this club's news and events.",

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
+import { LogoTile } from "@/components/auth-shell";
 
 // Page titles: EB Garamond, the wordmark's font. TITLE_FONT alone for titles on a navy or red block;
 // TITLE_CLASS adds the heading color (navy by day, light at night).
@@ -37,4 +39,17 @@ export function BackLink({ href, label }: { href: string; label: string }) {
 // Centered placeholder while a page's data loads, or when it can't be found.
 export function PageMessage({ children }: { children: React.ReactNode }) {
   return <div className="py-24 text-center text-muted-foreground">{children}</div>;
+}
+
+// A link that leads nowhere (a removed event, an old club link, a page that never existed): the logo,
+// one line saying so in the heading font, and a way back.
+export function MissingPage({ title, body, href, label }: { title: React.ReactNode; body?: React.ReactNode; href: string; label: string }) {
+  return (
+    <div className="flex flex-col items-center px-4 py-20 text-center">
+      <LogoTile className="size-12" />
+      <p className={`mt-6 max-w-md text-2xl leading-snug ${TITLE_CLASS}`}>{title}</p>
+      {body && <p className="mt-2 max-w-sm text-muted-foreground">{body}</p>}
+      <Link href={href} className={buttonVariants({ className: "mt-7" })}>{label}</Link>
+    </div>
+  );
 }
