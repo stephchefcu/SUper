@@ -127,10 +127,12 @@ npm run test:integration    # callables and triggers in the emulator
   disabled in the emulator.
 - Tests that need the content classifier to answer "clean" set `config/emulatorModeration
   { mode: "clear" }`. That switch only works when `FUNCTIONS_EMULATOR` is set.
-- `test:integration` runs the Functions emulator with `--inspect-functions 9229`, so every function
-  shares one worker. Without it the emulator keeps a Node process per function (~100 of them,
-  ~7.5 GB), more than a GitHub runner has: CI was killed mid-run ("The operation was canceled").
-  Each test also has a 2-minute limit, so a stalled test fails with its name instead of hanging.
+- `test:integration` runs in three emulator sessions (`callables.test.mjs`, `callables-2.test.mjs`,
+  `callables-3.test.mjs`; shared seed helpers in `fixtures.mjs`). The Functions emulator keeps a
+  Node worker per function it has run and never frees them; with the whole suite in one session
+  CI was killed at about 90 workers ("The operation was canceled"). Each part now starts under 50
+  functions. New tests go in part 3; if a part grows past ~65 functions, split it again. Each test
+  has a 2-minute limit, so a stalled test fails with its name.
 - **Windows:** if the Firestore emulator exits with "Unable to establish loopback connection", point
   Java at a socket directory without spaces, and give the Functions emulator more time to load:
 

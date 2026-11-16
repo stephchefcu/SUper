@@ -68,7 +68,7 @@ export default function SettingsPage() {
       <PageHeader title={t("settingsPage.title")} description={t("settingsPage.intro")} />
 
       <section className="space-y-4">
-        <h2 className="text-lg font-bold tracking-tight">{t("settingsPage.appearance")}</h2>
+        <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("settingsPage.appearance")}</h2>
         <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label={t("settingsPage.appearance")}>
           {themes.map(({ value, icon: Icon }) => (
             <button key={value} type="button" role="radio" aria-checked={theme === value} onClick={() => setTheme(value)}
@@ -81,13 +81,13 @@ export default function SettingsPage() {
       </section>
 
       <section className="space-y-4">
-        <h2 className="text-lg font-bold tracking-tight">{t("settingsPage.language")}</h2>
+        <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("settingsPage.language")}</h2>
         <LanguageSwitcher variant="inline" />
       </section>
 
       <section id="notifications" className="scroll-mt-24 space-y-5">
         <div>
-          <h2 className="text-lg font-bold tracking-tight">{t("settingsPage.notifications")}</h2>
+          <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("settingsPage.notifications")}</h2>
           <p className="text-sm text-muted-foreground">{t("settingsPage.notificationsHint")}</p>
         </div>
         <TelegramConnect />
@@ -155,7 +155,7 @@ export default function SettingsPage() {
       <BlockedSection />
 
       <section className="space-y-3">
-        <h2 className="text-lg font-bold tracking-tight">{t("settingsPage.profileTitle")}</h2>
+        <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("settingsPage.profileTitle")}</h2>
         <Link href="/profile?tab=settings" className="flex items-center gap-3 rounded-2xl border border-border px-4 py-3.5 hover:bg-muted">
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold">{t("settingsPage.editProfile")}</span>

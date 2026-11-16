@@ -204,7 +204,7 @@ export function AccountSection() {
       </div>
 
       <div className="space-y-3 rounded-2xl border border-destructive/30 p-5">
-        <h2 className="text-lg font-bold tracking-tight text-destructive">{t("profile.deleteAccount")}</h2>
+        <h2 className="font-brand text-[22px] leading-tight font-semibold text-destructive">{t("profile.deleteAccount")}</h2>
         <p className="text-sm text-muted-foreground">{t("profile.deleteHint")}</p>
         <Button onClick={() => setDeleteOpen(true)} variant="outline" className="border-destructive text-destructive hover:bg-destructive hover:text-white">
           {t("profile.deleteAccount")}
