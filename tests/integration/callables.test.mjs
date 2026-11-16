@@ -2829,3 +2829,57 @@ describe("launch tools: sorting out clubs, feature switches", () => {
     await call("adminSetConfig", { key: "features", value: {} }, { token: adminToken });
   });
 });
+
+// ---------------------------------------------------------------------------------------
+describe("audit 2026-11 fixes", () => {
+  test("hand check-in only during the check-in window; it's marked as manual", async () => {
+    const leader = id("lead"); const token = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const s = id("s"); await createTestUser(s);
+    const later = await makeEvent(projectId); // starts in an hour: window open (2 h before)
+    const past = await makeEvent(projectId, { status: "Completed", startDateTime: Timestamp.fromMillis(Date.now() - 5 * HOUR), endDateTime: Timestamp.fromMillis(Date.now() - 3 * HOUR) });
+    const future = await makeEvent(projectId, { startDateTime: Timestamp.fromMillis(Date.now() + 48 * HOUR), endDateTime: Timestamp.fromMillis(Date.now() + 50 * HOUR) });
+    for (const e of [later, past, future]) await db.doc(`events/${e}/attendees/${s}`).set({ userId: s, status: "Registered", ticketId: id("t") });
+    assert.equal((await call("markAttendee", { eventId: past, userId: s, action: "checkIn" }, { token })).error?.details?.messageKey, "checkInWindow");
+    assert.equal((await call("markAttendee", { eventId: future, userId: s, action: "checkIn" }, { token })).error?.details?.messageKey, "checkInWindow");
+    assert.equal((await call("markAttendee", { eventId: later, userId: s, action: "checkIn" }, { token })).data?.result, "checkedIn");
+    assert.equal((await attendee(later, s)).checkedInManually, true);
+  });
+
+  test("a suspended student's request to join is removed with its answers", async () => {
+    const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    const leader = id("lead"); await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const s = id("s"); await createTestUser(s);
+    const eventId = await makeEvent(projectId, { registrationType: "apply", appliedCount: 1 });
+    await db.doc(`events/${eventId}/attendees/${s}`).set({ userId: s, status: "Applied", answers: ["private answer"], joinedAt: Timestamp.now() });
+    assert.ok((await call("suspendUser", { uid: s, reason: "Spam" }, { token: adminToken })).data);
+    assert.equal(await attendee(eventId, s), undefined);
+    assert.equal((await eventDoc(eventId)).appliedCount, 0);
+  });
+
+  test("the way to sign up can't change while requests are pending", async () => {
+    const leader = id("lead"); const token = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const eventId = await makeEvent(projectId, {
+      registrationType: "apply", appliedCount: 1, title: "Apply night", category: "Tech", description: "d", locationType: "Physical",
+      location: "Room 1", startDateTime: Timestamp.fromMillis(Date.now() + 48 * HOUR), endDateTime: Timestamp.fromMillis(Date.now() + 50 * HOUR),
+    });
+    const res = await withCleanClassifier(() => call("editEvent", {
+      eventId, title: "Apply night", category: "Tech", description: "d", locationType: "Physical", location: "Room 1", country: "UZ", city: "Tashkent",
+      tags: [], capacity: 10, startDateTime: Date.now() + 48 * HOUR, endDateTime: Date.now() + 50 * HOUR, registrationType: "rsvp",
+    }, { token }));
+    assert.equal(res.error?.details?.messageKey, "registrationTypeLocked");
+  });
+
+  test("People you may know reads a few students from the branch", async () => {
+    const me = id("me"); const token = await createTestUser(me);
+    const branch = `B${id("x")}`;
+    await db.doc("settings/global").set({ branches: ["Drujba", branch] }, { merge: true });
+    const others = [id("p"), id("p")];
+    for (const o of others) { await createTestUser(o); await db.doc(`users/${o}`).set({ branch, grade: "11" }, { merge: true }); }
+    const res = await call("findPeople", { branch, suggest: true }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    assert.deepEqual(res.data.people.map((p) => p.uid).sort(), [...others].sort());
+  });
+});

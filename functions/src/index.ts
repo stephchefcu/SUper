@@ -694,6 +694,10 @@ async function removeAttendee(eventId: string, uid: string) {
         waitlistCount: Math.max(0, waitlistCount - 1)
       });
       t.delete(attendeeRef);
+    } else if (status === 'Applied') {
+      // A request to join (apply-to-join events), with its answers: gone with the account too.
+      t.update(eventRef, { appliedCount: Math.max(0, (eventData.appliedCount || 0) - 1) });
+      t.delete(attendeeRef);
     }
   });
 }
@@ -2730,11 +2734,11 @@ export const restoreAccount = fn.https.onCall(reported('restoreAccount', async (
   return { success: true };
 }));
 
-// Registered / Waitlisted spots for events that have not ended, cancelled like cancelRegistration.
+// Registered / Waitlisted spots and requests to join (Applied) for events that have not ended, cancelled like cancelRegistration.
 async function cancelActiveRegistrations(uid: string) {
   const attendance = await db.collectionGroup('attendees').where('userId', '==', uid).get();
   for (const a of attendance.docs) {
-    if (!['Registered', 'Waitlisted'].includes(a.data().status)) continue;
+    if (!['Registered', 'Waitlisted', 'Applied'].includes(a.data().status)) continue; // Applied: a request to join, with answers
     const eventRef = a.ref.parent.parent;
     const event = eventRef ? (await eventRef.get()).data() : null;
     if (!eventRef || !event || (event.endDateTime && event.endDateTime.toMillis() < Date.now())) continue;
@@ -3680,7 +3684,13 @@ export const markAttendee = fn.https.onCall(reported('markAttendee', async (data
     }
     if (a.status === 'CheckedIn') return { result: 'duplicate' };
     if (a.status !== 'Registered') throw userError('failed-precondition', 'doorNotRegistered');
-    t.update(attendeeRef, { status: 'CheckedIn', checkedInAt: FieldValue.serverTimestamp(), checkedInBy: uid });
+    // Same window as scanning (2 hours before the start until the end): check-ins decide club
+    // standing, so they can't be added afterwards.
+    const ev = (await t.get(eventRef)).data() || {};
+    const startMs = millis(ev.startDateTime) ?? 0;
+    const endMs = millis(ev.endDateTime) ?? startMs;
+    if (ev.status === 'Cancelled' || Date.now() < startMs - 2 * HOUR || Date.now() > endMs) throw userError('failed-precondition', 'checkInWindow');
+    t.update(attendeeRef, { status: 'CheckedIn', checkedInAt: FieldValue.serverTimestamp(), checkedInBy: uid, checkedInManually: true });
     t.update(eventRef, { checkedInCount: FieldValue.increment(1) });
     return { result: 'checkedIn' };
   });
@@ -5322,7 +5332,8 @@ export const editEvent = fn.https.onCall(reported('editEvent', async (data, cont
     throw userError('failed-precondition', 'guestsAlreadyComing');
   }
   const coHosts = await checkCoHosts(input.coHostIds, event.projectId);
-  if (input.registrationType !== (event.registrationType || 'rsvp') && (event.registeredCount || 0) + (event.waitlistCount || 0) > 0) {
+  if (input.registrationType !== (event.registrationType || 'rsvp')
+    && (event.registeredCount || 0) + (event.waitlistCount || 0) + (event.appliedCount || 0) > 0) {
     throw userError('failed-precondition', 'registrationTypeLocked');
   }
   await screenEventInput(input, uid, event.coverImageUrl || null);
@@ -5468,6 +5479,7 @@ const PENDING_REQUESTS_MAX = 20;
 const REREQUEST_WAIT_MS = 30 * DAY;
 const PEOPLE_PAGE = 24;
 const PEOPLE_SCAN = 400; // candidate profiles read per search; the filters are applied to these
+const SUGGEST_SCAN = 40; // Home's "People you may know": profiles read from the student's branch
 
 function privacyOf(account: FirebaseFirestore.DocumentData | undefined): PrivacySettings {
   const p = account?.privacy || {};
@@ -5874,16 +5886,19 @@ export const findPeople = fn.https.onCall(reported('findPeople', async (data, co
   const city = requireString(data?.city, 'city', 80, false).toLowerCase();
   const availableOnly = data?.available === true;
   const page = Number.isInteger(data?.page) && data.page >= 0 && data.page < 20 ? data.page : 0;
+  // Home's "People you may know": a few students from your branch, so a small read (not a search).
+  const suggest = data?.suggest === true && !!branch;
 
   const words = queryWords(q.replace(/^@/, ''));
   const users = db.collection('users');
-  const candidates = words.length
+  const candidates = suggest ? users.where('branch', '==', branch).limit(SUGGEST_SCAN)
+    : words.length
     ? users.where('searchTerms', 'array-contains', words.reduce((a, b) => (b.length > a.length ? b : a)))
     : skill ? users.where('skills', 'array-contains', skill)
     : goal ? users.where('goals', 'array-contains', goal)
     : users.orderBy('profileCompletion', 'desc');
   const [snap, blocked, connections, sent, received] = await Promise.all([
-    candidates.limit(PEOPLE_SCAN).get(),
+    (suggest ? candidates : candidates.limit(PEOPLE_SCAN)).get(),
     blockedSet(me),
     db.collection(`users/${me}/connections`).select().get(),
     db.collection('contactRequests').where('from', '==', me).where('status', '==', 'Pending').select('to').get(),
@@ -6207,7 +6222,7 @@ export const suspendUser = fn.runWith({ timeoutSeconds: 300 }).https.onCall(repo
   const attendance = await db.collectionGroup('attendees').where('userId', '==', uid).get();
   let cancelledRegistrations = 0;
   for (const a of attendance.docs) {
-    if (!['Registered', 'Waitlisted'].includes(a.data().status)) continue;
+    if (!['Registered', 'Waitlisted', 'Applied'].includes(a.data().status)) continue; // Applied: a request to join, with answers
     const eventRef = a.ref.parent.parent;
     if (!eventRef) continue;
     const event = (await eventRef.get()).data();
