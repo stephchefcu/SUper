@@ -8,7 +8,7 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
   className?: string;
 }) {
   return (
-    <div role="radiogroup" className={`flex rounded-xl bg-muted p-1 ${className}`}>
+    <div role="radiogroup" className={`flex rounded-xl bg-secondary p-1 ${className}`}>
       {options.map((o) => (
         <button
           key={o.value}

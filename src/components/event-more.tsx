@@ -12,8 +12,8 @@ import { Check, ChevronDown, Copy, Gift, Map as MapIcon, Send } from "lucide-rea
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { StorageImage } from "@/components/storage-image";
 import { ClubBadge } from "@/components/club-settings";
+import { ProjectLogo } from "@/components/project-tile";
 import { EventCard, formatTime } from "@/components/event-card";
 import { gradeLabel } from "@/components/branch-grade";
 import { joinEvent } from "@/lib/events";
@@ -114,8 +114,8 @@ export function HostCard({ projectId, coHostIds = [] }: { projectId: string; coH
     <section className="rounded-3xl border border-border p-5">
       <p className="mb-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("eventMore.hostedBy")}</p>
       <div className="flex items-center gap-4">
-        <Link href={`/clubs/${host.id}`} className="relative size-14 shrink-0 overflow-hidden rounded-2xl bg-secondary">
-          {host.data.logoUrl ? <StorageImage src={host.data.logoUrl} alt="" size={56} /> : <span className="flex size-full items-center justify-center font-brand text-xl font-bold text-muted-foreground">{String(host.data.name || "?").charAt(0)}</span>}
+        <Link href={`/clubs/${host.id}`} className="shrink-0">
+          <ProjectLogo project={host.data} size={56} />
         </Link>
         <div className="min-w-0 flex-1">
           <Link href={`/clubs/${host.id}`} className="block truncate font-semibold hover:underline">{host.data.name}</Link>
@@ -240,16 +240,16 @@ export function SimilarEvents({ event }: { event: AnyEvent }) {
   );
 }
 
-export function ShareButtons({ eventId, title }: { eventId: string; title: string }) {
+export function ShareButtons({ eventId, title, block = false }: { eventId: string; title: string; block?: boolean }) {
   const [copied, setCopied] = useState(false);
   const link = typeof window === "undefined" ? "" : `${window.location.origin}/events/${eventId}`;
   return (
-    <div className="flex flex-wrap gap-2">
-      <a className={buttonVariants({ variant: "outline", size: "sm" })} target="_blank" rel="noreferrer"
+    <div className={block ? "grid gap-2 [&>*]:w-full" : "flex flex-wrap gap-2"}>
+      <a className={buttonVariants({ variant: "outline", size: block ? "default" : "sm" })} target="_blank" rel="noreferrer"
         href={`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(title)}`}>
         <Send data-icon="inline-start" /> {t("wizard.shareTelegram")}
       </a>
-      <Button variant="outline" size="sm" onClick={async () => {
+      <Button variant="outline" size={block ? "default" : "sm"} onClick={async () => {
         try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* blocked */ }
       }}>
         {copied ? <Check data-icon="inline-start" /> : <Copy data-icon="inline-start" />} {copied ? t("wizard.copied") : t("eventMore.copyLink")}

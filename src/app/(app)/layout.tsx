@@ -298,9 +298,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
       {/* Phones: bottom bar */}
       <nav aria-label={t("nav.mainMobile")} className="print:hidden fixed right-0 bottom-0 left-0 z-40 flex items-center justify-around gap-0.5 border-t border-border bg-card px-1.5 pt-1.5 pb-safe shadow-[0_-4px_16px_rgba(1,33,105,0.08)] lg:hidden">
-        <MobileNavItem href="/dashboard" icon={<Home size={24} />} label={t("nav.home")} active={isActive("/dashboard")} />
+        <MobileNavItem href="/dashboard" icon={<Home size={24} />} label={t("nav.homeShort")} active={isActive("/dashboard")} />
         <MobileNavItem href="/events" icon={<CalendarDays size={24} />} label={t("nav.events")} active={isActive("/events")} />
-        <MobileNavItem href="/community" icon={<Users size={24} />} label={t("nav.community")} active={isActive("/community")} />
+        <MobileNavItem href="/community" icon={<Users size={24} />} label={t("nav.communityShort")} active={isActive("/community")} />
         <MobileNavItem href="/people" icon={<UserSearch size={24} />} label={t("nav.people")} active={isActive("/people")} />
         <MobileNavItem href="/clubs" icon={<Folder size={24} />} label={t("nav.projects")} active={isActive("/clubs")} />
         <button type="button" onClick={() => setMobileMenuOpen(true)}

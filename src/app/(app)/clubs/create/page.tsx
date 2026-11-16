@@ -95,13 +95,13 @@ export default function CreateProjectPage() {
 
       <form onSubmit={handleSubmit} className="space-y-8">
         <section className="space-y-3">
-          <h2 className="text-lg font-bold tracking-tight">{t("clubs.typeLabel")}</h2>
+          <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("clubs.typeLabel")}</h2>
           <ClubTypePicker value={clubType} onChange={setClubType} />
         </section>
 
         {/* Section 1: Basic Info */}
         <section className="space-y-5 border-t border-border pt-8 first:border-t-0 first:pt-0">
-          <h2 className="text-lg font-bold tracking-tight">{t("eventForm.basics")}</h2>
+          <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("eventForm.basics")}</h2>
           
           <div className="space-y-4">
             <div>
@@ -137,7 +137,7 @@ export default function CreateProjectPage() {
 
         {/* Section 2: Details */}
         <section className="space-y-5 border-t border-border pt-8 first:border-t-0 first:pt-0">
-          <h2 className="text-lg font-bold tracking-tight">{t("projectForm.details")}</h2>
+          <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("projectForm.details")}</h2>
           
           <div>
             <label className="mb-2 block text-sm font-semibold">{t("eventForm.description")} *</label>
@@ -184,7 +184,7 @@ export default function CreateProjectPage() {
         </section>
 
         <section className="space-y-5 border-t border-border pt-8">
-          <h2 className="text-lg font-bold tracking-tight">{t("clubs.joining")}</h2>
+          <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("clubs.joining")}</h2>
           <JoinSettings policy={joinPolicy} questions={joinQuestions} branch={branch}
             onPolicy={setJoinPolicy} onQuestions={setJoinQuestions} onBranch={setBranch} />
         </section>
@@ -192,7 +192,7 @@ export default function CreateProjectPage() {
         {/* Section 3: Admin Pitch (official clubs only) */}
         {clubType === "official" && <section className="space-y-5 border-t border-border pt-8">
           <div>
-            <h2 className="text-lg font-bold tracking-tight">{t("projectForm.pitch")} *</h2>
+            <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("projectForm.pitch")} *</h2>
             <p className="mt-1 mb-4 text-sm text-muted-foreground">
               {t("projectForm.pitchHint")}
             </p>

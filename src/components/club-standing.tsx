@@ -70,7 +70,7 @@ export function ClubStandingPanel({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="text-lg font-bold tracking-tight">{t("standing.title")}</h2>
+        <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("standing.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("standing.rule", { checkIns: rules.minCheckIns, minimum: rules.minimum, good: rules.good })}</p>
       </div>
 
