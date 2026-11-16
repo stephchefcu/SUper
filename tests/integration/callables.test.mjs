@@ -2748,7 +2748,9 @@ describe("event wizard: series, co-hosts, registration types, door QR, fees, bud
     const adminToken = await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
     const memberToken = await createTestUser(id("m"));
     const projectId = await makeProject(leader, { name: "Volleyball" });
-    const receipt = `https://firebasestorage.googleapis.com/v0/b/demo-super.appspot.com/o/uploads%2F${leader}%2Freceipt.jpg?alt=media`;
+    const receipt = `https://firebasestorage.googleapis.com/v0/b/demo-super.appspot.com/o/receipts%2F${leader}%2Freceipt.jpg?alt=media`;
+    // A receipt in the public uploads folder (or someone else's) is refused: receipts are private.
+    const publicReceipt = `https://firebasestorage.googleapis.com/v0/b/demo-super.appspot.com/o/uploads%2F${leader}%2Freceipt.jpg?alt=media`;
 
     // Off until SU turns budgets on (Admin → Settings → Features).
     await db.doc("settings/global").set({ features: { budgets: false } }, { merge: true });
@@ -2760,6 +2762,8 @@ describe("event wizard: series, co-hosts, registration types, door QR, fees, bud
     assert.equal((await call("addBudgetLine", { projectId, kind: "request", title: "Prizes", amount: 300000 }, { token: memberToken })).error?.status, "PERMISSION_DENIED");
     const req = await withCleanClassifier(() => call("addBudgetLine", { projectId, kind: "request", title: "Prizes", amount: 300000 }, { token }));
     assert.ok(req.data?.lineId, JSON.stringify(req.error));
+    const leaked = await withCleanClassifier(() => call("addBudgetLine", { projectId, kind: "expense", title: "Water", amount: 50000, receiptUrl: publicReceipt }, { token }));
+    assert.equal(leaked.error?.details?.messageKey, "imageNotUploaded");
     const exp = await withCleanClassifier(() => call("addBudgetLine", { projectId, kind: "expense", title: "Water", amount: 50000, receiptUrl: receipt }, { token }));
     assert.ok(exp.data?.lineId, JSON.stringify(exp.error));
 

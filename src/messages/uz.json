@@ -2206,7 +2206,8 @@
     "editProfile": "Profilingizni tahrirlang",
     "editProfileHint": "Ism, rasm, o‘qish, filial va sinf, havolalar.",
     "changePassword": "O‘zgartirish",
-    "passwordChanged": "Parol o‘zgartirildi."
+    "passwordChanged": "Parol o‘zgartirildi.",
+    "passwordHint": "Kamida 8 ta belgi. Faqat email orqali kirish uchun."
   },
   "home": {
     "myProfile": "Profilim",
