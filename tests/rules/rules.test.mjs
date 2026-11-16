@@ -11,7 +11,7 @@ import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, collectionGroup, query, where, getDocs,
   serverTimestamp, Timestamp,
 } from "firebase/firestore";
-import { ref, uploadBytes } from "firebase/storage";
+import { ref, uploadBytes, getBytes, listAll } from "firebase/storage";
 
 let env;
 
@@ -413,6 +413,20 @@ describe("storage", () => {
   });
   test("server-owned paths are not client-writable", async () => {
     await assertFails(uploadBytes(ref(st(BOB), `users/${BOB}/avatar_1`), img(10), { contentType: "image/webp" }));
+  });
+  test("uploads open by link but can't be listed", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await uploadBytes(ref(ctx.storage(), `uploads/${ALICE}/a.webp`), img(10), { contentType: "image/webp" });
+    });
+    await assertSucceeds(getBytes(ref(st(BOB), `uploads/${ALICE}/a.webp`)));
+    await assertFails(listAll(ref(st(BOB), `uploads/${ALICE}`)));
+  });
+  test("receipt photos are private to the student who uploaded them", async () => {
+    await assertSucceeds(uploadBytes(ref(st(ALICE), `receipts/${ALICE}/r.jpg`), img(10), { contentType: "image/jpeg" }));
+    await assertFails(uploadBytes(ref(st(BOB), `receipts/${ALICE}/x.jpg`), img(10), { contentType: "image/jpeg" }));
+    await assertSucceeds(getBytes(ref(st(ALICE), `receipts/${ALICE}/r.jpg`)));
+    await assertFails(getBytes(ref(st(BOB), `receipts/${ALICE}/r.jpg`)));
+    await assertFails(listAll(ref(st(BOB), `receipts/${ALICE}`)));
   });
 });
 

@@ -2214,7 +2214,8 @@
     "editProfile": "Редактировать профиль",
     "editProfileHint": "Имя, фото, учёба, филиал и класс, ссылки.",
     "changePassword": "Изменить",
-    "passwordChanged": "Пароль изменён."
+    "passwordChanged": "Пароль изменён.",
+    "passwordHint": "Минимум 8 символов. Только для входа по email."
   },
   "home": {
     "myProfile": "Мой профиль",

@@ -2214,7 +2214,8 @@
     "editProfile": "Edit your profile",
     "editProfileHint": "Name, photo, studies, branch and grade, links.",
     "changePassword": "Change",
-    "passwordChanged": "Password changed."
+    "passwordChanged": "Password changed.",
+    "passwordHint": "At least 8 characters. For email sign-in only."
   },
   "home": {
     "myProfile": "My profile",

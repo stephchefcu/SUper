@@ -144,7 +144,7 @@ export function ClubBudgetPanel({ projectId }: { projectId: string }) {
         {kind === "expense" && (
           <div>
             <p className="mb-1.5 text-sm font-semibold">{t("budget.receipt")}</p>
-            <ImageUpload value={receiptUrl} onChange={setReceiptUrl} maxSizeMB={5} />
+            <ImageUpload value={receiptUrl} onChange={setReceiptUrl} maxSizeMB={5} folder="receipts" />
           </div>
         )}
         <Button onClick={add} loading={busy}>{t("budget.send")}</Button>

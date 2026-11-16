@@ -14,7 +14,10 @@ const CSS_ASPECT: Record<Aspect, string> = { "1:1": "1/1", "4:5": "4/5", "16:9":
 
 // Compresses in the browser, then uploads under uploads/{uid}/ (Storage rules check the owner and
 // re-check type and size, since client compression isn't trusted). Resolves to the download URL.
-export async function uploadImage(file: File, { maxSizeMB, maxDimension }: { maxSizeMB: number; maxDimension: number }, onProgress?: (percent: number) => void) {
+/** "receipts": a private folder (only the uploader can open it; see storage.rules). */
+export type UploadFolder = "uploads" | "receipts";
+
+export async function uploadImage(file: File, { maxSizeMB, maxDimension, folder = "uploads" }: { maxSizeMB: number; maxDimension: number; folder?: UploadFolder }, onProgress?: (percent: number) => void) {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error(t("eventForm.signIn"));
   // Loaded on first upload, so pages with an upload button don't download the compressor up front.
@@ -28,7 +31,7 @@ export async function uploadImage(file: File, { maxSizeMB, maxDimension }: { max
     ...(keep ? {} : { fileType: file.type === "image/gif" ? "image/png" : "image/jpeg" }),
   });
   const fileName = `${Date.now()}_${compressed.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-  const task = uploadBytesResumable(ref(storage, `uploads/${uid}/${fileName}`), compressed);
+  const task = uploadBytesResumable(ref(storage, `${folder}/${uid}/${fileName}`), compressed);
   return new Promise<string>((resolve, reject) => {
     task.on("state_changed",
       (s) => onProgress?.((s.bytesTransferred / s.totalBytes) * 100),
@@ -42,9 +45,10 @@ interface ImageUploadProps {
   onChange: (url: string) => void;
   aspectRatio?: Aspect;
   maxSizeMB?: number;
+  folder?: UploadFolder;
 }
 
-export function ImageUpload({ value, onChange, aspectRatio = "auto", maxSizeMB = 5 }: ImageUploadProps) {
+export function ImageUpload({ value, onChange, aspectRatio = "auto", maxSizeMB = 5, folder = "uploads" }: ImageUploadProps) {
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -56,7 +60,7 @@ export function ImageUpload({ value, onChange, aspectRatio = "auto", maxSizeMB =
     setUploading(true);
     setProgress(0);
     try {
-      onChange(await uploadImage(file, { maxSizeMB, maxDimension: aspectRatio === "16:9" ? 1920 : 1080 }, setProgress));
+      onChange(await uploadImage(file, { maxSizeMB, maxDimension: aspectRatio === "16:9" ? 1920 : 1080, folder }, setProgress));
     } catch (error) {
       console.error("Upload failed", error);
       toast.error(t("upload.failed"));
