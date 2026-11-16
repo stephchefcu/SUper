@@ -455,7 +455,7 @@
     "waitlistN": "#{n} on the waitlist",
     "onWaitlist": "On the waitlist",
     "checkedInTitle": "You're checked in",
-    "sharePrompt": "Share a photo from this event in Community.",
+    "sharePrompt": "Add a photo to the event's album. It shows on the event page.",
     "invalidQr": "This QR code isn't for this event.",
     "scanOk": "{name} is checked in!",
     "alreadyAt": "{name} was already checked in at {time}.",
@@ -496,7 +496,12 @@
     "feeInPerson": "paid to the organizers",
     "membersOnly": "Members only",
     "membersOnlyHint": "Members of the host clubs can sign up.",
-    "youreCheckedIn": "You're checked in"
+    "youreCheckedIn": "You're checked in",
+    "addPhotoFirst": "Add a photo, or write something to share.",
+    "alsoShare": "Also share in Community",
+    "addToAlbum": "Add to the album",
+    "addedToAlbum": "Added to the event's album.",
+    "addedAndShared": "Added to the album and shared in Community."
   },
   "eventForm": {
     "signIn": "Sign in first.",
@@ -816,8 +821,8 @@
     "addRole": "Add role",
     "saveRoles": "Save roles",
     "requestsTitle": "Requests and applications",
-    "requestsHint": "Students who asked to join, and applications for open roles. Nobody joins until an officer accepts.",
-    "noRequests": "Nothing waiting. Join requests and applications for open roles show up here.",
+    "requestsHint": "Students who asked to join (and any role applications sent before clubs recruited through posts). Nobody joins until an officer accepts.",
+    "noRequests": "Nothing waiting. Join requests show up here; applicants to your \"Looking for\" posts are reviewed on each post.",
     "appliedAs": "Applied as <b>{role}</b>",
     "askedToJoin": "Asked to join",
     "decline": "Decline",
@@ -830,7 +835,8 @@
     "remove": "Remove",
     "archiveHint": "Freezes the club right away: it becomes read-only and leaves Discover. Its events are cancelled.",
     "restore": "Restore club",
-    "archivedByAdmin": "An admin or the system archived this club. Contact an admin to restore it."
+    "archivedByAdmin": "An admin or the system archived this club. Contact an admin to restore it.",
+    "saveJoinSettings": "Save join settings"
   },
   "upload": {
     "failed": "Upload failed. Try again.",
@@ -961,7 +967,8 @@
     "deletePost": "Delete post",
     "deletePostTitle": "Delete this post?",
     "deletePostBody": "It disappears for everyone. This can’t be undone.",
-    "postDeleted": "Post deleted."
+    "postDeleted": "Post deleted.",
+    "oneMonth": "1 month"
   },
   "thread": {
     "missing": "This thread isn't available. It may have been removed.",
@@ -1070,15 +1077,17 @@
       "collabRequests": "Applications to your posts",
       "mentions": "Mentions",
       "comments": "Comments and replies",
-      "contacts": "Contact requests"
+      "contacts": "Contact requests",
+      "clubNews": "New events from your clubs"
     },
     "prefsHint": {
       "eventReminders": "24 hours and 1 hour before events you registered for.",
-      "applicationUpdates": "When a club accepts or declines your role application.",
+      "applicationUpdates": "When a club or post answers your application or join request.",
       "collabRequests": "When someone applies to one of your “Looking for” posts.",
       "mentions": "When someone @mentions you in a post or comment.",
       "comments": "When someone comments on your post or replies to your comment.",
-      "contacts": "When a student sends you a contact request or accepts yours."
+      "contacts": "When a student sends you a contact request or accepts yours.",
+      "clubNews": "When a club you follow or belong to posts an event."
     },
     "password": "Password",
     "newPassword": "New password",
@@ -1102,7 +1111,10 @@
     "deleteGoogle": "Confirm with Google and delete",
     "satMonth": "Next SAT",
     "satClear": "Clear",
-    "satHint": "The month you're taking the SAT. Others taking it the same month can find you as a study partner."
+    "satHint": "The month you're taking the SAT. Others taking it the same month can find you as a study partner.",
+    "editTab": "Edit profile",
+    "moreInSettings": "Privacy, notifications and account",
+    "moreInSettingsHint": "In Settings: who sees what, blocked people, password, deleting your account."
   },
   "server": {
     "errors": {
@@ -1275,7 +1287,9 @@
       "budgetLineGone": "This budget line no longer exists.",
       "budgetLineDecided": "SU Finance has already decided on this line.",
       "budgetReasonRequired": "Say why it's declined.",
-      "budgetsOff": "Club budgets aren't open yet. SU will announce when they are."
+      "budgetsOff": "Club budgets aren't open yet. SU will announce when they are.",
+      "postEventInvalid": "That event isn't live, so it can't be added to a post.",
+      "rolesMovedToPosts": "Clubs now recruit through their \"Looking for\" posts. Apply there."
     },
     "notifications": {
       "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
@@ -1322,7 +1336,9 @@
       "eventApplicationAccepted": "You're in! Your request to join \"{title}\" was accepted. Your ticket is ready.",
       "eventApplicationDeclined": "Your request to join \"{title}\" wasn't accepted this time.",
       "budgetApproved": "SU Finance approved \"{title}\". {note}",
-      "budgetDeclined": "SU Finance declined \"{title}\": {note}"
+      "budgetDeclined": "SU Finance declined \"{title}\": {note}",
+      "newClubEvent": "{club} has a new event: \"{title}\"",
+      "clubRoleAccepted": "You're in! {club} accepted you as {role}."
     }
   },
   "telegram": {
@@ -1485,7 +1501,10 @@
     },
     "sameSat": "Same SAT: {month}",
     "satOn": "SAT in {month}",
-    "any": "Any"
+    "any": "Any",
+    "followMeans": "See their posts in your feed. They don't need to accept.",
+    "contactMeans": "Ask to swap links (Telegram, Instagram…). They accept first.",
+    "followVsContact": "Follow to see their posts. Add as a contact to swap links like Telegram, once they accept."
   },
   "eventExtras": {
     "oneFriendGoing": "{name} is going",
@@ -1680,7 +1699,7 @@
       "projects": {
         "title": "Join clubs",
         "p1": "Clubs and teams host SU events. Follow one to hear about its events first.",
-        "p2": "Ask to join, or apply for an open role. An officer approves new members.",
+        "p2": "Ask to join, or apply to a club's \"Looking for\" post. An officer approves new members.",
         "p3": "Officers can start their own club and, once it's approved, host events.",
         "cta": "Explore clubs"
       },
@@ -1829,7 +1848,8 @@
     "tabs": {
       "overview": "Overview",
       "events": "Events",
-      "members": "Members"
+      "members": "Members",
+      "posts": "Posts"
     },
     "nextUp": "Next up",
     "noEvents": "No events yet.",
@@ -2072,7 +2092,13 @@
     "financeSaid": "SU Finance: {note}",
     "viewReceipt": "View receipt",
     "withdraw": "Withdraw",
-    "withdrawTitle": "Withdraw this line?"
+    "withdrawTitle": "Withdraw this line?",
+    "feesCollected": "Fees collected",
+    "feesTitle": "Fees collected at events",
+    "feesLine": "{paid} paid × {price}",
+    "feesHint": "From the people organizers marked as paid on each event's attendee list.",
+    "forEvent": "For which event (optional)",
+    "noEvent": "Not for one event"
   },
   "eventMore": {
     "youGet": "What you get",
@@ -2182,7 +2208,13 @@
       "account": "Account",
       "accountHint": "Your profile details, terms you accepted, deleting your account."
     },
-    "chooseNotifications": "Choose which notifications you get in Settings"
+    "chooseNotifications": "Choose which notifications you get in Settings",
+    "savePrivacy": "Save privacy settings",
+    "profileTitle": "Your profile",
+    "editProfile": "Edit your profile",
+    "editProfileHint": "Name, photo, studies, branch and grade, links.",
+    "changePassword": "Change",
+    "passwordChanged": "Password changed."
   },
   "home": {
     "myProfile": "My profile",
@@ -2205,5 +2237,40 @@
     "clubHint": "A student group, or ask to be an official club",
     "post": "Post",
     "postHint": "Share something in Community"
+  },
+  "postEvent": {
+    "see": "See",
+    "register": "Register",
+    "attach": "Add an event (optional)",
+    "attachPlaceholder": "Type to find an upcoming event"
+  },
+  "clubPosts": {
+    "lookingFor": "We're looking for",
+    "lookingForHint": "Apply on the post. If you're accepted, you join the club in that role.",
+    "noneOpen": "No open roles right now.",
+    "applied": "{n} applied",
+    "apply": "Apply",
+    "postRole": "Post a role you're looking for",
+    "newPost": "New post as the club",
+    "none": "The club hasn't posted yet.",
+    "closed": "closed",
+    "manageHint": "Every officer can review applicants on these posts. Accepted applicants join the club with the role as their title."
+  },
+  "afterEvent": {
+    "title": "After the event",
+    "intro": "What's left to wrap it up.",
+    "report": "Write the report",
+    "reportHint": "A few lines and photos; it's posted to Community.",
+    "reportDone": "Written. You can still edit it.",
+    "photos": "Add photos to the album",
+    "photosHint": "People who came can add theirs too.",
+    "photosDone": "The album has photos.",
+    "insights": "See ratings and insights",
+    "insightsHint": "{n} checked in. Ratings show after 5 people rate.",
+    "budget": "Log what you spent",
+    "budgetHint": "Add receipts for this event in the club's Budget.",
+    "standing": "Club standing",
+    "standingCounts": "{n} checked in: it counts.",
+    "standingNot": "{n} of {need} checked in: it didn't count."
   }
 }

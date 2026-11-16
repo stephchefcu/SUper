@@ -16,27 +16,22 @@ import { useSettings } from "@/lib/useSettings";
 import { Award, Shield, Share2, Settings, QrCode, Pencil } from "lucide-react";
 import Link from "next/link";
 import { db, auth } from "@/lib/firebase";
-import { updatePassword, updateProfile, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider, GoogleAuthProvider } from "firebase/auth";
+import { updateProfile } from "firebase/auth";
 import { collection, query, where, getDocs, orderBy, limit as dbLimit, collectionGroup, getDoc } from "firebase/firestore";
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
 import { getWaitlistPositions } from "@/lib/events";
 
 import { ImageUpload } from "@/components/image-upload";
-import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { errorText } from "@/lib/errors";
 import { LINK_LABELS, profileLinkHref } from "@/lib/links";
 import { SearchSelect, SearchMultiSelect } from "@/components/search-select";
 import { PlaceFields } from "@/components/place-fields";
-import { intlLocale, t, tRich } from "@/i18n/translate";
+import { intlLocale, t } from "@/i18n/translate";
 import { postTypeName } from "@/lib/post-types";
-import { TelegramConnect } from "@/components/telegram-connect";
-import { PersonAvatar } from "@/components/person-avatar";
-import { Segmented } from "@/components/segmented";
-import { GOALS, GOALS_MAX, peopleApi, privacyFrom, useBlockedPeople, type LinkVisibility, type PrivacySettings } from "@/lib/people";
+import { GOALS, GOALS_MAX } from "@/lib/people";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -74,47 +69,6 @@ export default function ProfilePage() {
   const [satMonth, setSatMonth] = useState("");
   const [branch, setBranch] = useState("");
   const [grade, setGrade] = useState("");
-  const [privacy, setPrivacy] = useState<PrivacySettings>(privacyFrom(undefined));
-  const blockedPeople = useBlockedPeople();
-  const [unblocking, setUnblocking] = useState<string | null>(null);
-  const [newPassword, setNewPassword] = useState("");
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState("");
-  const [deletePassword, setDeletePassword] = useState("");
-  const [deletePosts, setDeletePosts] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [blockingProjects, setBlockingProjects] = useState<{ id: string; name: string }[]>([]);
-  const usesPassword = !!auth.currentUser?.providerData.some(p => p.providerId === "password");
-
-  // Flow: Account Deletion. Re-authenticate (the server requires a sign-in from the last 5 minutes),
-  // then start the 14-day grace period and sign out.
-  const handleRequestDeletion = async () => {
-    const current = auth.currentUser;
-    if (!current) return;
-    setDeleting(true);
-    setBlockingProjects([]);
-    try {
-      if (usesPassword) {
-        await reauthenticateWithCredential(current, EmailAuthProvider.credential(current.email || "", deletePassword));
-      } else {
-        await reauthenticateWithPopup(current, new GoogleAuthProvider());
-      }
-      await current.getIdToken(true);
-      await httpsCallable(functions, "requestDeletion")({ confirmUsername: deleteConfirm.trim(), deletePosts });
-      toast.success(t("profile.deletionScheduled"));
-      await auth.signOut();
-      window.location.href = "/";
-    } catch (e) {
-      const err = e as { code?: string; message?: string; details?: { projects?: { id: string; name: string }[] } };
-      if (err.details?.projects?.length) setBlockingProjects(err.details.projects);
-      const wrongPassword = err.code === "auth/wrong-password" || err.code === "auth/invalid-credential";
-      toast.error(wrongPassword ? t("profile.wrongPassword") : errorText(err, t("profile.deleteFailed")));
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-
   // Profile Completion logic
   const userData = useMemo(() => user?.userData || {}, [user?.userData]);
   // Server-computed (Progressive Onboarding), the same value the 60% Collab gate checks.
@@ -141,7 +95,6 @@ export default function ProfilePage() {
       setSatMonth(typeof userData.satMonth === "string" ? userData.satMonth : "");
       setBranch(typeof userData.branch === "string" ? userData.branch : "");
       setGrade(typeof userData.grade === "string" ? userData.grade : "");
-      setPrivacy(privacyFrom(userData));
     }
   }, [user, userData]);
 
@@ -207,14 +160,6 @@ export default function ProfilePage() {
       if (auth.currentUser && avatarUrl !== user.photoURL) {
         await updateProfile(auth.currentUser, { photoURL: avatarUrl });
       }
-      if (newPassword && newPassword.length < 8) {
-        toast.error(t("profile.passwordShort"));
-        return;
-      }
-      if (auth.currentUser && newPassword) {
-        await updatePassword(auth.currentUser, newPassword);
-        setNewPassword("");
-      }
 
       // Public profile fields are written only by the updateProfile callable (screened, rate limited)
       await httpsCallable(functions, "updateProfile")({
@@ -233,11 +178,6 @@ export default function ProfilePage() {
         country,
         city: country ? city : "",
       });
-      // Privacy settings (who sees links, search, city, contact requests), only when changed.
-      const saved = privacyFrom(userData);
-      if ((Object.keys(privacy) as (keyof PrivacySettings)[]).some((k) => privacy[k] !== saved[k])) {
-        await peopleApi.privacy(privacy);
-      }
       await reloadUser();
       toast.success(t("profile.saved"));
     } catch (e) {
@@ -296,7 +236,7 @@ export default function ProfilePage() {
         <TabsList className="w-full justify-start overflow-x-auto no-scrollbar sm:w-auto">
           <TabsTrigger value="overview" className="flex-none">{t("profile.overview")}</TabsTrigger>
           <TabsTrigger value="tickets" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><QrCode /> {t("eventsPage.ticketsTab")}</TabsTrigger>
-          <TabsTrigger value="settings" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><Settings /> {t("profile.settings")}</TabsTrigger>
+          <TabsTrigger value="settings" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><Pencil /> {t("profile.editTab")}</TabsTrigger>
         </TabsList>
 
         {/* Overview: what others see, plus your own posts with their review status */}
@@ -490,91 +430,13 @@ export default function ProfilePage() {
             </div>
           </section>
 
-          <section className="space-y-4">
-            <div>
-              <SectionTitle title={t("people.privacyTitle")} className="mb-1" />
-              <p className="text-sm text-muted-foreground">{t("people.privacyHint")}</p>
-            </div>
-            <div className="space-y-2">
-              <p className="text-sm font-semibold">{t("people.linksWho")}</p>
-              <Segmented<LinkVisibility> value={privacy.links} onChange={(v) => setPrivacy((p) => ({ ...p, links: v }))}
-                className="max-w-md"
-                options={(["nobody", "connections", "everyone"] as const).map((v) => ({ value: v, label: t(`people.linksVisibility.${v}`) }))} />
-              <p className="text-xs text-muted-foreground">{t(`people.linksVisibilityHint.${privacy.links}`)}</p>
-            </div>
-            <div className="space-y-2">
-              <p className="text-sm font-semibold">{t("people.goingWho")}</p>
-              <Segmented<LinkVisibility> value={privacy.showGoing} onChange={(v) => setPrivacy((p) => ({ ...p, showGoing: v }))}
-                className="max-w-md"
-                options={(["nobody", "connections", "everyone"] as const).map((v) => ({ value: v, label: t(`people.linksVisibility.${v}`) }))} />
-              <p className="text-xs text-muted-foreground">{t(`people.goingHint.${privacy.showGoing}`)}</p>
-            </div>
-            <div className="divide-y divide-border">
-              {([
-                ["discoverable", privacy.discoverable],
-                ["showCity", privacy.showCity],
-                ["contactRequests", privacy.contactRequests === "everyone"],
-              ] as const).map(([key, on]) => (
-                <div key={key} className="flex items-center justify-between gap-4 py-3 first:pt-0">
-                  <div>
-                    <p className="text-sm font-semibold">{t(`people.privacy.${key}`)}</p>
-                    <p className="text-sm text-muted-foreground">{t(`people.privacyHints.${key}`)}</p>
-                  </div>
-                  <Switch checked={on} onCheckedChange={(v) => setPrivacy((p) => key === "contactRequests"
-                    ? { ...p, contactRequests: v ? "everyone" : "nobody" } : { ...p, [key]: !!v })} />
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="space-y-4">
-            <SectionTitle title={t("profile.notifications")} className="mb-0" />
-            <TelegramConnect />
-            <Link href="/settings#notifications" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
-              {t("settingsPage.chooseNotifications")} →
-            </Link>
-          </section>
-
-          <section className="space-y-4">
-            <div>
-              <SectionTitle title={t("people.blockedTitle")} className="mb-1" />
-              <p className="text-sm text-muted-foreground">{t("people.blockedHint")}</p>
-            </div>
-            {blockedPeople.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("people.blockedEmpty")}</p>
-            ) : (
-              <div className="divide-y divide-border">
-                {blockedPeople.map((b) => (
-                  <div key={b.uid} className="flex items-center gap-3 py-2.5 first:pt-0">
-                    <PersonAvatar name={b.name || b.username} src={b.avatarUrl} size={36} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold">{b.name || b.username}</p>
-                      {b.username && <p className="truncate text-xs text-muted-foreground">@{b.username}</p>}
-                    </div>
-                    <Button size="sm" variant="outline" disabled={unblocking === b.uid} onClick={async () => {
-                      setUnblocking(b.uid);
-                      try {
-                        await peopleApi.unblock({ uid: b.uid });
-                        toast.success(t("people.unblocked", { name: b.name || b.username }));
-                      } catch (e) {
-                        toast.error(errorText(e));
-                      } finally {
-                        setUnblocking(null);
-                      }
-                    }}>{t("people.unblock")}</Button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="space-y-4">
-            <SectionTitle title={t("profile.password")} className="mb-0" />
-            <div className="max-w-md space-y-2">
-              <Input type="password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder={t("profile.newPasswordPlaceholder")} aria-label={t("profile.newPassword")} />
-              <p className="text-xs text-muted-foreground">{t("profile.passwordHint")}</p>
-            </div>
-          </section>
+          <Link href="/settings" className="flex items-center justify-between gap-3 rounded-2xl border border-border p-4 transition-colors hover:bg-muted">
+            <span>
+              <span className="block text-sm font-semibold">{t("profile.moreInSettings")}</span>
+              <span className="block text-xs text-muted-foreground">{t("profile.moreInSettingsHint")}</span>
+            </span>
+            <Settings className="size-5 shrink-0 text-muted-foreground" />
+          </Link>
 
           <div className="sticky bottom-20 z-10 flex justify-end md:bottom-4">
             <Button size="lg" onClick={handleSave} disabled={saving} className="px-10 shadow-lg shadow-primary/20">
@@ -582,75 +444,6 @@ export default function ProfilePage() {
             </Button>
           </div>
 
-          <section className="space-y-2">
-            <SectionTitle title={t("profile.legal")} className="mb-0" />
-            <div className="flex gap-4 text-sm font-semibold">
-              <Link href="/terms" className="text-primary hover:underline">{t("profile.terms")}</Link>
-              <Link href="/privacy" className="text-primary hover:underline">{t("profile.privacy")}</Link>
-            </div>
-            {userData.termsVersion && (
-              <p className="text-sm text-muted-foreground">
-                {userData.termsAcceptedAt?.toDate
-                  ? t("profile.acceptedOn", { version: userData.termsVersion, date: userData.termsAcceptedAt.toDate().toLocaleDateString(intlLocale(), { dateStyle: "medium" }) })
-                  : t("profile.accepted", { version: userData.termsVersion })}
-              </p>
-            )}
-          </section>
-
-          <section className="space-y-3 rounded-2xl border border-destructive/30 p-5">
-            <h2 className="text-lg font-bold tracking-tight text-destructive">{t("profile.deleteAccount")}</h2>
-            <p className="text-sm text-muted-foreground">
-              {t("profile.deleteHint")}
-            </p>
-            <Button onClick={() => setDeleteOpen(true)} variant="outline" className="border-destructive text-destructive hover:bg-destructive hover:text-white">
-              {t("profile.deleteAccount")}
-            </Button>
-          </section>
-
-          <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-            <DialogContent className="sm:max-w-md">
-              <DialogHeader>
-                <DialogTitle className="text-xl font-bold">{t("profile.deleteTitle")}</DialogTitle>
-                <DialogDescription>
-                  {t("profile.deleteBody")}
-                </DialogDescription>
-              </DialogHeader>
-              <div className="space-y-4">
-                {blockingProjects.length > 0 && (
-                  <div className="space-y-2 rounded-2xl bg-destructive/10 p-4 text-sm">
-                    <p className="font-semibold">{t("profile.onlyLeader")}</p>
-                    {blockingProjects.map(p => (
-                      <Link key={p.id} href={`/clubs/${p.id}/manage`} className="block font-semibold text-primary hover:underline">{p.name}</Link>
-                    ))}
-                  </div>
-                )}
-                <div className="space-y-2">
-                  <label className={label}>{tRich("profile.typeUsername", { username: user?.username || "", code: (chunks: React.ReactNode) => <span className="font-mono">{chunks}</span> })}</label>
-                  <Input value={deleteConfirm} onChange={e => setDeleteConfirm(e.target.value)} autoComplete="off" />
-                </div>
-                {usesPassword && (
-                  <div className="space-y-2">
-                    <label className={label}>{t("profile.yourPassword")}</label>
-                    <Input type="password" value={deletePassword} onChange={e => setDeletePassword(e.target.value)} autoComplete="current-password" />
-                  </div>
-                )}
-                <label className="flex cursor-pointer items-center gap-3 text-sm font-medium">
-                  <input type="checkbox" checked={deletePosts} onChange={e => setDeletePosts(e.target.checked)} className="size-4 accent-primary" />
-                  {t("profile.deletePosts")}
-                </label>
-              </div>
-              <DialogFooter>
-                <Button variant="ghost" onClick={() => setDeleteOpen(false)}>{t("common.cancel")}</Button>
-                <Button
-                  onClick={handleRequestDeletion}
-                  disabled={deleting || deleteConfirm.trim().toLowerCase() !== (user?.username || "") || (usesPassword && !deletePassword)}
-                  variant="destructive"
-                >
-                  {deleting ? t("profile.deleting") : usesPassword ? t("profile.deleteMine") : t("profile.deleteGoogle")}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
         </TabsContent>
       </Tabs>
     </div>

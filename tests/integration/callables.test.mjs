@@ -2883,3 +2883,96 @@ describe("audit 2026-11 fixes", () => {
     assert.deepEqual(res.data.people.map((p) => p.uid).sort(), [...others].sort());
   });
 });
+
+// ---------------------------------------------------------------------------------------
+describe("connecting the app: club news, events in posts, club recruiting, budgets", () => {
+  test("followers and members hear about a club's new event; the creator and opted-out students don't", async () => {
+    const leader = id("lead"); const token = await createTestUser(leader);
+    const projectId = await makeProject(leader, { name: "Chess Club" });
+    const [fan, member, quiet] = [id("f"), id("m"), id("q")];
+    for (const u of [fan, member, quiet]) await createTestUser(u);
+    await db.doc(`projects/${projectId}/followers/${fan}`).set({ createdAt: Timestamp.now() });
+    await db.doc(`projects/${projectId}/followers/${quiet}`).set({ createdAt: Timestamp.now() });
+    await db.doc(`users/${quiet}/private/account`).set({ notificationPrefs: { clubNews: false } }, { merge: true });
+    await db.doc(`projects/${projectId}/members/${member}`).set({ userId: member, projectId, role: "Member" });
+    const res = await withCleanClassifier(() => call("submitEvent", {
+      projectId, title: "Blitz night", category: "Tech", description: "d", coverImageUrl: "", locationType: "Physical", location: "Room 1",
+      country: "UZ", city: "Tashkent", tags: [], capacity: 20, startDateTime: Date.now() + 48 * HOUR, endDateTime: Date.now() + 50 * HOUR, repeatWeeks: 3,
+    }, { token }));
+    assert.ok(res.data?.eventId, JSON.stringify(res.error));
+    const got = async (u) => (await db.collection("notifications").where("receiverId", "==", u).where("type", "==", "NewClubEvent").get()).size;
+    assert.equal(await got(fan), 1, "a series is announced once");
+    assert.equal(await got(member), 1);
+    assert.equal(await got(quiet), 0);
+    assert.equal(await got(leader), 0);
+  });
+
+  test("a post can carry a live event, not a pending one", async () => {
+    const u = id("u"); const token = await createTestUser(u);
+    const leader = id("lead"); await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const live = await makeEvent(projectId);
+    const pending = await makeEvent(projectId, { approvalStatus: "Pending" });
+    const ok = await withCleanClassifier(() => call("createPost", { postType: "Moment", content: "Come!", tags: [], media: [], eventId: live }, { token }));
+    assert.ok(ok.data?.postId, JSON.stringify(ok.error));
+    assert.equal((await db.doc(`posts/${ok.data.postId}`).get()).data().eventId, live);
+    const bad = await withCleanClassifier(() => call("createPost", { postType: "Moment", content: "Come!", tags: [], media: [], eventId: pending }, { token }));
+    assert.equal(bad.error?.details?.messageKey, "postEventInvalid");
+  });
+
+  test("clubs recruit through Looking-for posts: any officer decides; accepted applicants join with the role", async () => {
+    const [a, b] = [id("lead"), id("lead")];
+    const aToken = await createTestUser(a); const bToken = await createTestUser(b);
+    const projectId = await makeProject(a, { name: "Robotics" });
+    await db.doc(`projects/${projectId}/members/${b}`).set({ userId: b, projectId, role: "Leader" });
+    const post = await withCleanClassifier(() => call("createPost", {
+      postType: "Collab", title: "Designer", content: "We need a designer for our robot.", tags: [], media: [], expiry: "1m", asProjectId: projectId,
+    }, { token: aToken }));
+    assert.ok(post.data?.postId, JSON.stringify(post.error));
+    const postId = post.data.postId;
+    await eventually(async () => (await db.doc(`projects/${projectId}`).get()).data().openRoles?.includes("Designer"));
+    assert.equal((await db.doc(`projects/${projectId}`).get()).data().isRecruiting, true);
+
+    const s = id("s");
+    const sToken = await createTestUser(s);
+    // Like the other Collab tests: the application itself (applyToCollab has its own tests).
+    await db.doc(`posts/${postId}/applicants/${s}`).set({ userId: s, pitch: "I draw robots", status: "Pending", createdAt: Timestamp.now() });
+    // Officer b didn't write the post but decides; s joins as Designer.
+    const decided = await call("decideCollabApplicant", { postId, applicantId: s, decision: "Accepted" }, { token: bToken });
+    assert.ok(decided.data, JSON.stringify(decided.error));
+    const member = (await db.doc(`projects/${projectId}/members/${s}`).get()).data();
+    assert.equal(member.role, "Member");
+    assert.equal(member.roleTitle, "Designer");
+
+    assert.ok((await call("closeCollab", { postId }, { token: bToken })).data);
+    await eventually(async () => (await db.doc(`projects/${projectId}`).get()).data().isRecruiting === false);
+
+    // The old role applications are closed for new ones.
+    const old = await call("applyForRole", { projectId, targetRole: "Designer", pitch: "x" }, { token: sToken });
+    assert.equal(old.error?.details?.messageKey, "rolesMovedToPosts");
+    // Saving join settings no longer touches open roles.
+    await db.doc(`projects/${projectId}`).update({ openRoles: ["Coder"], isRecruiting: true });
+    assert.ok((await call("updateProjectSettings", { projectId, joinPolicy: "approve", joinQuestions: [], branch: "" }, { token: aToken })).data);
+    assert.deepEqual((await db.doc(`projects/${projectId}`).get()).data().openRoles, ["Coder"]);
+  });
+
+  test("budget lines name the club's own events; fees collected are counted", async () => {
+    const leader = id("lead"); const token = await createTestUser(leader);
+    await createTestUser(id("admin"), { claims: { role: "SuperAdmin" } });
+    await db.doc("settings/global").set({ features: { budgets: true } }, { merge: true });
+    const projectId = await makeProject(leader);
+    const other = await makeProject(leader);
+    const eventId = await makeEvent(projectId, { price: { amount: 20000, note: "" } });
+    const elsewhere = await makeEvent(other);
+    for (const [u, paid] of [[id("p"), true], [id("p"), true], [id("p"), false]]) {
+      await db.doc(`events/${eventId}/attendees/${u}`).set({ userId: u, status: "Registered", paid });
+    }
+    const wrong = await withCleanClassifier(() => call("addBudgetLine", { projectId, kind: "request", title: "Prizes", amount: 1000, eventId: elsewhere }, { token }));
+    assert.equal(wrong.error?.status, "INVALID_ARGUMENT");
+    const ok = await withCleanClassifier(() => call("addBudgetLine", { projectId, kind: "request", title: "Prizes", amount: 1000, eventId }, { token }));
+    assert.ok(ok.data, JSON.stringify(ok.error));
+    const list = await call("listClubBudget", { projectId }, { token });
+    assert.deepEqual(list.data.fees.map((f) => [f.eventId, f.paid, f.total]), [[eventId, 2, 40000]]);
+    assert.ok(list.data.events.some((e) => e.id === eventId));
+  });
+});

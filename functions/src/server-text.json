@@ -169,7 +169,9 @@
     "budgetLineGone": "This budget line no longer exists.",
     "budgetLineDecided": "SU Finance has already decided on this line.",
     "budgetReasonRequired": "Say why it's declined.",
-    "budgetsOff": "Club budgets aren't open yet. SU will announce when they are."
+    "budgetsOff": "Club budgets aren't open yet. SU will announce when they are.",
+    "postEventInvalid": "That event isn't live, so it can't be added to a post.",
+    "rolesMovedToPosts": "Clubs now recruit through their \"Looking for\" posts. Apply there."
   },
   "notifications": {
     "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
@@ -216,6 +218,8 @@
     "eventApplicationAccepted": "You're in! Your request to join \"{title}\" was accepted. Your ticket is ready.",
     "eventApplicationDeclined": "Your request to join \"{title}\" wasn't accepted this time.",
     "budgetApproved": "SU Finance approved \"{title}\". {note}",
-    "budgetDeclined": "SU Finance declined \"{title}\": {note}"
+    "budgetDeclined": "SU Finance declined \"{title}\": {note}",
+    "newClubEvent": "{club} has a new event: \"{title}\"",
+    "clubRoleAccepted": "You're in! {club} accepted you as {role}."
   }
 }

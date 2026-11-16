@@ -9,7 +9,7 @@ import { ProjectLogo } from "@/components/project-tile";
 import { PersonAvatar } from "@/components/person-avatar";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
-import { BarChart3, ChevronRight, Globe, UserPlus } from "lucide-react";
+import { BarChart3, ChevronRight, Globe } from "lucide-react";
 import Link from "next/link";
 import { use, useState, useEffect } from "react";
 import { db, functions } from "@/lib/firebase";
@@ -39,13 +39,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { AnyDoc } from "@/lib/types";
 import { errorText } from "@/lib/errors";
 import { t } from "@/i18n/translate";
 import { ClubBadge } from "@/components/club-settings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { officerTitleKey, officerTitleOf, presidentIdOf } from "@/lib/projects";
+import { ClubLookingFor, ClubPostsList, useClubPosts } from "@/components/club-posts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -61,12 +61,8 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
   const [loading, setLoading] = useState(true);
 
   // Application state
-  const [targetRole, setTargetRole] = useState("");
-  const [pitch, setPitch] = useState("");
-  const [applying, setApplying] = useState(false);
-  const [modalOpen, setModalOpen] = useState(false);
   const [events, setEvents] = useState<AnyDoc[]>([]);
-  const [myRoleTitle, setMyRoleTitle] = useState("");
+  const clubPosts = useClubPosts(params.id);
   // My open join request or role application (applicants/{uid}), decided by a Leader
   const [myRequest, setMyRequest] = useState<GenericDoc | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
@@ -93,7 +89,6 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
         setMyRequest(requestSnap?.exists() && requestSnap.data().status === "Pending" ? { id: requestSnap.id, ...requestSnap.data() } : null);
         if (uMemSnap?.exists()) {
           setUserRole(uMemSnap.data().role === "Leader" ? "Leader" : "Member");
-          setMyRoleTitle(uMemSnap.data().roleTitle || "");
         }
         setFollowing(!!followSnap?.exists());
         setLoading(false);
@@ -197,24 +192,6 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
     }
   };
 
-  const submitApplication = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user || !targetRole || !pitch) return;
-    setApplying(true);
-    try {
-      await httpsCallable(functions, "applyForRole")({ projectId: params.id, targetRole, pitch });
-      setMyRequest({ id: user.uid, type: "Role", targetRole, status: "Pending" });
-      toast.success(t("project.applicationSent"));
-      setModalOpen(false);
-      setPitch("");
-      setTargetRole("");
-    } catch (err) {
-      toast.error(errorText(err));
-    } finally {
-      setApplying(false);
-    }
-  };
-
   if (loading) return <DetailSkeleton withLogo />;
   if (!project) return <MissingPage title={t("project.missing")} href="/clubs" label={t("project.seeAllClubs")} />;
   const now = Date.now();
@@ -222,7 +199,6 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
   const endMs = (ev: AnyDoc) => ev.endDateTime?.toMillis?.() ?? eventStart(ev)?.getTime() ?? 0;
   const upcomingEvents = shownEvents.filter(ev => endMs(ev) >= now).reverse(); // soonest first
   const pastEvents = shownEvents.filter(ev => endMs(ev) < now).slice(0, 3);   // most recent first
-  const openRoles: string[] = project.openRoles || [];
   const memberCount: number = project.memberCount || 1;
   const followerCount: number = project.followerCount || 0;
   // A titled role (roleTitle) is what distinguishes applying from a plain Join
@@ -246,7 +222,6 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
           )}
     </>
   );
-  const canApply = userRole !== "Leader" && !myRoleTitle && !myRequest && project.approvalStatus === "Approved";
 
   return (
     <div className="mx-auto max-w-5xl space-y-8 pb-16">
@@ -383,6 +358,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
           <TabsList>
             <TabsTrigger value="overview">{t("clubs.tabs.overview")}</TabsTrigger>
             <TabsTrigger value="events">{t("clubs.tabs.events")}{upcomingEvents.length ? ` (${upcomingEvents.length})` : ""}</TabsTrigger>
+            <TabsTrigger value="posts">{t("clubs.tabs.posts")}</TabsTrigger>
             <TabsTrigger value="members" className="lg:hidden">{t("clubs.tabs.members")}</TabsTrigger>
           </TabsList>
         <TabsContent value="overview" className="min-w-0 space-y-10 outline-hidden">
@@ -407,30 +383,8 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
             )}
           </section>
 
-          {/* 3. Open roles: each one can be applied for on its own */}
-          {project.isRecruiting && openRoles.length > 0 && (
-            <section>
-              <h2 className="mb-1 text-lg font-bold tracking-tight">
-                {t("project.openRoles")} <span className="ml-1 font-medium text-muted-foreground">{openRoles.length}</span>
-              </h2>
-              <p className="mb-4 text-sm text-muted-foreground">
-                {canApply ? t("project.rolesApply") : userRole === "Leader" ? t("project.rolesLeader") : t("project.rolesOther")}
-              </p>
-              <div className="divide-y divide-border">
-                {openRoles.map((role) => (
-                  <div key={role} className="flex items-center gap-4 py-3 first:pt-0">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-                      <UserPlus className="size-5" />
-                    </span>
-                    <p className="min-w-0 flex-1 truncate font-semibold">{role}</p>
-                    {canApply && (
-                      <Button size="sm" variant="outline" onClick={() => { setTargetRole(role); setModalOpen(true); }}>{t("project.apply")}</Button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
+          {/* 3. What the club is looking for: its open "Looking for" posts (apply there) */}
+          <ClubLookingFor posts={clubPosts} canPost={isLeader && project.approvalStatus === "Approved"} projectId={params.id} />
 
         </TabsContent>
         <TabsContent value="events" className="min-w-0 space-y-10 outline-hidden">
@@ -453,6 +407,9 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
             </section>
           )}
         </TabsContent>
+        <TabsContent value="posts" className="min-w-0 outline-hidden">
+          <ClubPostsList posts={clubPosts} canPost={isLeader && project.approvalStatus === "Approved"} projectId={params.id} />
+        </TabsContent>
         <TabsContent value="members" className="min-w-0 outline-hidden lg:hidden">{teamList}</TabsContent>
         </Tabs>
 
@@ -462,48 +419,6 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
         </aside>
       </div>
 
-      {/* Apply for a role (opened from a role row) */}
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="gap-0 p-6 sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold">{t("project.applyTitle", { name: project.name })}</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={submitApplication} className="grid gap-4 py-4">
-            <div className="space-y-2">
-              <label className="text-sm font-semibold">{t("project.role")}</label>
-              <Select value={targetRole} onValueChange={v => v && setTargetRole(v)} required>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder={t("project.chooseRole")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {openRoles.map((role: string) => (
-                    <SelectItem key={role} value={role}>{role}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-semibold">{t("project.whyYou")}</label>
-              <Textarea
-                value={pitch}
-                onChange={e => setPitch(e.target.value)}
-                maxLength={500}
-                placeholder={t("project.whyYouPlaceholder")}
-                className="min-h-32 resize-none"
-                required
-              />
-            </div>
-            <div className="mt-2 flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setModalOpen(false)}>
-                {t("common.cancel")}
-              </Button>
-              <Button type="submit" disabled={applying} loading={applying}>
-                {applying ? t("project.sending") : t("project.sendApplication")}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

@@ -455,7 +455,7 @@
     "waitlistN": "Navbatda #{n}",
     "onWaitlist": "Navbatda",
     "checkedInTitle": "Siz belgilandingiz",
-    "sharePrompt": "Bu tadbirdan rasmni Hamjamiyatda ulashing.",
+    "sharePrompt": "Tadbir albomiga rasm qo‘shing. U tadbir sahifasida ko‘rinadi.",
     "invalidQr": "Bu QR kod ushbu tadbirga tegishli emas.",
     "scanOk": "{name} belgilandi!",
     "alreadyAt": "{name} allaqachon {time} da belgilangan.",
@@ -496,7 +496,12 @@
     "feeInPerson": "tashkilotchilarga to‘lanadi",
     "membersOnly": "Faqat a’zolar uchun",
     "membersOnlyHint": "Tashkilotchi klublar a’zolari yozila oladi.",
-    "youreCheckedIn": "Siz belgilandingiz"
+    "youreCheckedIn": "Siz belgilandingiz",
+    "addPhotoFirst": "Rasm qo‘shing yoki ulashish uchun nimadir yozing.",
+    "alsoShare": "Hamjamiyatda ham ulashish",
+    "addToAlbum": "Albomga qo‘shish",
+    "addedToAlbum": "Tadbir albomiga qo‘shildi.",
+    "addedAndShared": "Albomga qo‘shildi va Hamjamiyatda ulashildi."
   },
   "eventForm": {
     "signIn": "Avval hisobingizga kiring.",
@@ -816,8 +821,8 @@
     "addRole": "Rol qo‘shish",
     "saveRoles": "Rollarni saqlash",
     "requestsTitle": "So‘rovlar va arizalar",
-    "requestsHint": "Qo‘shilishni so‘ragan talabalar va ochiq rollarga arizalar. Ofitser qabul qilmaguncha hech kim qo‘shilmaydi.",
-    "noRequests": "Kutilayotgan narsa yo‘q. Qo‘shilish so‘rovlari va ochiq rollarga arizalar shu yerda chiqadi.",
+    "requestsHint": "Qo‘shilishni so‘raganlar (va klublar postlar orqali qabul qilishdan oldin yuborilgan arizalar). Rahbar qabul qilmaguncha hech kim qo‘shilmaydi.",
+    "noRequests": "Kutilayotgan narsa yo‘q. Qo‘shilish so‘rovlari shu yerda; postlaringizga arizalar har bir postda ko‘rib chiqiladi.",
     "appliedAs": "<b>{role}</b> roliga ariza berdi",
     "askedToJoin": "Qo‘shilishni so‘radi",
     "decline": "Rad etish",
@@ -830,7 +835,8 @@
     "remove": "Chiqarish",
     "archiveHint": "Klubni darhol muzlatadi: u faqat o‘qish uchun bo‘ladi va “Ko‘rib chiqish”dan chiqadi. Uning tadbirlari bekor qilinadi.",
     "restore": "Klubni tiklash",
-    "archivedByAdmin": "Bu klubni admin yoki tizim arxivlagan. Tiklash uchun admin bilan bog‘laning."
+    "archivedByAdmin": "Bu klubni admin yoki tizim arxivlagan. Tiklash uchun admin bilan bog‘laning.",
+    "saveJoinSettings": "Qo‘shilish sozlamalarini saqlash"
   },
   "upload": {
     "failed": "Yuklab bo‘lmadi. Qaytadan urinib ko‘ring.",
@@ -961,7 +967,8 @@
     "deletePost": "Postni o‘chirish",
     "deletePostTitle": "Bu post o‘chirilsinmi?",
     "deletePostBody": "U hamma uchun yo‘qoladi. Buni ortga qaytarib bo‘lmaydi.",
-    "postDeleted": "Post o‘chirildi."
+    "postDeleted": "Post o‘chirildi.",
+    "oneMonth": "1 oy"
   },
   "thread": {
     "missing": "Bu muhokama mavjud emas. Ehtimol, u o‘chirilgan.",
@@ -1070,15 +1077,17 @@
       "collabRequests": "Postlaringizga arizalar",
       "mentions": "Eslatib o‘tishlar",
       "comments": "Izohlar va javoblar",
-      "contacts": "Kontakt so‘rovlari"
+      "contacts": "Kontakt so‘rovlari",
+      "clubNews": "Klublaringizning yangi tadbirlari"
     },
     "prefsHint": {
       "eventReminders": "Ro‘yxatdan o‘tgan tadbirlaringizdan 24 soat va 1 soat oldin.",
-      "applicationUpdates": "Klub rolga arizangizni qabul qilganda yoki rad etganda.",
+      "applicationUpdates": "Klub yoki post arizangiz yoki qo‘shilish so‘rovingizga javob berganda.",
       "collabRequests": "Kimdir “Jamoadosh izlanmoqda” postingizga ariza berganda.",
       "mentions": "Kimdir sizni post yoki izohda @eslatganda.",
       "comments": "Kimdir postingizga izoh yozganda yoki izohingizga javob berganda.",
-      "contacts": "Talaba sizga kontakt so‘rovi yuborganda yoki sizning so‘rovingizni qabul qilganda."
+      "contacts": "Talaba sizga kontakt so‘rovi yuborganda yoki sizning so‘rovingizni qabul qilganda.",
+      "clubNews": "Kuzatayotgan yoki a’zo bo‘lgan klubingiz tadbir e’lon qilganda."
     },
     "password": "Parol",
     "newPassword": "Yangi parol",
@@ -1102,7 +1111,10 @@
     "deleteGoogle": "Google orqali tasdiqlab o‘chirish",
     "satMonth": "Keyingi SAT",
     "satClear": "Tozalash",
-    "satHint": "SAT topshiradigan oyingiz. Shu oyda topshiradiganlar sizni o‘quv sherigi sifatida topa oladi."
+    "satHint": "SAT topshiradigan oyingiz. Shu oyda topshiradiganlar sizni o‘quv sherigi sifatida topa oladi.",
+    "editTab": "Profilni tahrirlash",
+    "moreInSettings": "Maxfiylik, bildirishnomalar va hisob",
+    "moreInSettingsHint": "Sozlamalarda: kim nimani ko‘radi, bloklanganlar, parol, hisobni o‘chirish."
   },
   "server": {
     "errors": {
@@ -1275,7 +1287,9 @@
       "budgetLineGone": "Bu byudjet qatori endi mavjud emas.",
       "budgetLineDecided": "SU moliya bo‘limi bu qator bo‘yicha allaqachon qaror qabul qilgan.",
       "budgetReasonRequired": "Nega rad etilganini yozing.",
-      "budgetsOff": "Klub byudjetlari hali ochilmagan. SU ochilganini e’lon qiladi."
+      "budgetsOff": "Klub byudjetlari hali ochilmagan. SU ochilganini e’lon qiladi.",
+      "postEventInvalid": "Bu tadbir faol emas, uni postga qo‘shib bo‘lmaydi.",
+      "rolesMovedToPosts": "Klublar endi \"Jamoadosh izlanmoqda\" postlari orqali a’zo qabul qiladi. O‘sha yerda ariza bering."
     },
     "notifications": {
       "waitlistPromoted": "Joy bo‘shadi: siz “{title}” tadbiriga ro‘yxatdan o‘tdingiz!",
@@ -1322,7 +1336,9 @@
       "eventApplicationAccepted": "Qabul qilindingiz! \"{title}\" tadbiriga so‘rovingiz qabul qilindi. Chiptangiz tayyor.",
       "eventApplicationDeclined": "\"{title}\" tadbiriga so‘rovingiz bu safar qabul qilinmadi.",
       "budgetApproved": "SU moliya bo‘limi \"{title}\" ni tasdiqladi. {note}",
-      "budgetDeclined": "SU moliya bo‘limi \"{title}\" ni rad etdi: {note}"
+      "budgetDeclined": "SU moliya bo‘limi \"{title}\" ni rad etdi: {note}",
+      "newClubEvent": "{club} yangi tadbir e’lon qildi: \"{title}\"",
+      "clubRoleAccepted": "Qabul qilindingiz! {club} sizni {role} sifatida qabul qildi."
     }
   },
   "telegram": {
@@ -1485,7 +1501,10 @@
     },
     "sameSat": "Bir xil SAT: {month}",
     "satOn": "SAT: {month}",
-    "any": "Istalgan"
+    "any": "Istalgan",
+    "followMeans": "Ularning postlarini lentangizda ko‘rasiz. Ular tasdiqlashi shart emas.",
+    "contactMeans": "Havolalar (Telegram, Instagram…) almashishni so‘rang. Avval ular rozi bo‘ladi.",
+    "followVsContact": "Postlarini ko‘rish uchun kuzating. Telegram kabi havolalarni almashish uchun kontakt qo‘shing, ular rozi bo‘lgach."
   },
   "eventExtras": {
     "oneFriendGoing": "{name} boradi",
@@ -1680,7 +1699,7 @@
       "projects": {
         "title": "Klublarga qo‘shiling",
         "p1": "Klublar SU tadbirlarini o‘tkazadigan klub va jamoalardir. Tadbirlari haqida birinchi bo‘lib bilish uchun kuzating.",
-        "p2": "Qo‘shilishni so‘rang yoki ochiq rolga ariza bering. Yangi a’zolarni rahbar tasdiqlaydi.",
+        "p2": "Qo‘shilishni so‘rang yoki klubning \"Jamoadosh izlanmoqda\" postiga ariza bering. Yangi a’zolarni rahbar tasdiqlaydi.",
         "p3": "Rahbarlar o‘z klubini boshlashi va tasdiqlangach tadbir o‘tkazishi mumkin.",
         "cta": "Klublarni ko‘rish"
       },
@@ -1829,7 +1848,8 @@
     "tabs": {
       "overview": "Umumiy",
       "events": "Tadbirlar",
-      "members": "A’zolar"
+      "members": "A’zolar",
+      "posts": "Postlar"
     },
     "nextUp": "Navbatdagi",
     "noEvents": "Hozircha tadbirlar yo‘q.",
@@ -2072,7 +2092,13 @@
     "financeSaid": "SU moliya: {note}",
     "viewReceipt": "Chekni ko‘rish",
     "withdraw": "Qaytarib olish",
-    "withdrawTitle": "Bu qatorni qaytarib olasizmi?"
+    "withdrawTitle": "Bu qatorni qaytarib olasizmi?",
+    "feesCollected": "Yig‘ilgan to‘lovlar",
+    "feesTitle": "Tadbirlarda yig‘ilgan to‘lovlar",
+    "feesLine": "{paid} kishi × {price}",
+    "feesHint": "Tashkilotchilar ishtirokchilar ro‘yxatida to‘lagan deb belgilaganlar bo‘yicha.",
+    "forEvent": "Qaysi tadbir uchun (ixtiyoriy)",
+    "noEvent": "Bitta tadbir uchun emas"
   },
   "eventMore": {
     "youGet": "Nimalarga ega bo‘lasiz",
@@ -2182,7 +2208,13 @@
       "account": "Hisob",
       "accountHint": "Profil ma’lumotlari, qabul qilingan shartlar, hisobni o‘chirish."
     },
-    "chooseNotifications": "Qaysi bildirishnomalarni olishni Sozlamalar’da tanlang"
+    "chooseNotifications": "Qaysi bildirishnomalarni olishni Sozlamalar’da tanlang",
+    "savePrivacy": "Maxfiylik sozlamalarini saqlash",
+    "profileTitle": "Profilingiz",
+    "editProfile": "Profilingizni tahrirlang",
+    "editProfileHint": "Ism, rasm, o‘qish, filial va sinf, havolalar.",
+    "changePassword": "O‘zgartirish",
+    "passwordChanged": "Parol o‘zgartirildi."
   },
   "home": {
     "myProfile": "Profilim",
@@ -2205,5 +2237,40 @@
     "clubHint": "Talabalar guruhi yoki rasmiy klub",
     "post": "Post",
     "postHint": "Hamjamiyatda nimadir ulashing"
+  },
+  "postEvent": {
+    "see": "Ko‘rish",
+    "register": "Ro‘yxatdan o‘tish",
+    "attach": "Tadbir qo‘shish (ixtiyoriy)",
+    "attachPlaceholder": "Bo‘lajak tadbirni qidiring"
+  },
+  "clubPosts": {
+    "lookingFor": "Biz izlayapmiz",
+    "lookingForHint": "Postda ariza bering. Qabul qilinsangiz, klubga shu vazifada qo‘shilasiz.",
+    "noneOpen": "Hozircha ochiq vazifalar yo‘q.",
+    "applied": "{n} kishi ariza bergan",
+    "apply": "Ariza berish",
+    "postRole": "Izlayotgan vazifangizni e’lon qiling",
+    "newPost": "Klub nomidan yangi post",
+    "none": "Klub hali post qilmagan.",
+    "closed": "yopilgan",
+    "manageHint": "Barcha rahbarlar bu postlardagi arizalarni ko‘rib chiqa oladi. Qabul qilinganlar klubga shu vazifa bilan qo‘shiladi."
+  },
+  "afterEvent": {
+    "title": "Tadbirdan keyin",
+    "intro": "Yakunlash uchun qolgan ishlar.",
+    "report": "Hisobot yozing",
+    "reportHint": "Bir necha qator va rasmlar; Hamjamiyatga joylanadi.",
+    "reportDone": "Yozilgan. Hali tahrirlash mumkin.",
+    "photos": "Albomga rasmlar qo‘shing",
+    "photosHint": "Kelganlar ham o‘z rasmlarini qo‘shishi mumkin.",
+    "photosDone": "Albomda rasmlar bor.",
+    "insights": "Baholar va tahlilni ko‘ring",
+    "insightsHint": "{n} kishi keldi. Baholar 5 kishi baholagach ko‘rinadi.",
+    "budget": "Xarajatlarni qayd eting",
+    "budgetHint": "Klub byudjetiga shu tadbir cheklarini qo‘shing.",
+    "standing": "Klub holati",
+    "standingCounts": "{n} kishi keldi: hisoblandi.",
+    "standingNot": "{need} tadan {n} kishi keldi: hisoblanmadi."
   }
 }

@@ -27,7 +27,7 @@ type Tab = (typeof TABS)[number];
 
 /** Which tab a notification type belongs to. */
 function noteGroup(type: string): "events" | "clubs" | "people" | "other" {
-  if (/^(Event|Waitlist|RateEvent|CoHost)/.test(type)) return "events";
+  if (/^(Event|Waitlist|RateEvent|CoHost|NewClubEvent)/.test(type)) return "events";
   if (/^(Application|Join|Role|Project|Official|Budget)/.test(type)) return "clubs";
   if (/^(Contact|Mention|Comment|Collab|Follow)/.test(type)) return "people";
   return "other";

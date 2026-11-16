@@ -15,7 +15,7 @@ import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { RichText } from "@/components/rich-text";
-import { joinEvent, leaveEvent, checkInTicket, getWaitlistPositions } from "@/lib/events";
+import { joinEvent, leaveEvent, checkInTicket, getWaitlistPositions, addEventPhoto } from "@/lib/events";
 import { QRCodeSVG } from "qrcode.react";
 import { confirmAction } from "@/components/app-dialogs";
 import { StorageImage } from "@/components/storage-image";
@@ -30,6 +30,8 @@ import { intlLocale, t } from "@/i18n/translate";
 import { serverText } from "@/lib/server-text";
 import { ShareKit } from "@/components/event-form-parts";
 import { formatUzs } from "@/lib/money";
+import { AfterEventCard } from "@/components/after-event";
+import { ImageUpload } from "@/components/image-upload";
 import { EventFaq, HostCard, MapLinks, PerksAndAudience, SeriesStrip, ShareButtons, SimilarEvents } from "@/components/event-more";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -419,15 +421,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         </div>
       )}
 
-      {canReport && !event.report && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:flex-row sm:items-center">
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold">{t("eventPage.reportDueTitle")}</p>
-            <p className="text-sm text-muted-foreground">{t("eventPage.reportDueBody")}</p>
-          </div>
-          <Link href={`/events/${event.id}/report`} className={buttonVariants({ className: "shrink-0" })}>{t("eventPage.writeReport")}</Link>
-        </div>
-      )}
+      {/* Organizers, once it's over: report, photos, insights, expenses and standing in one place */}
+      {canReport && <AfterEventCard event={event} />}
 
       {/* 1. Cover: the photo, or the category's color with its word set huge */}
       <div className="relative h-44 w-full overflow-hidden rounded-3xl bg-secondary sm:h-56 md:h-64">
@@ -619,7 +614,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           <HostCard projectId={event.projectId} coHostIds={event.coHostIds || []} />
 
           {started && event.approvalStatus === "Approved" && (
-            <EventAlbum eventId={event.id} canAdd={canAddPhotos} canModerate={isOrganizer || user?.role === "SuperAdmin"} />
+            <div id="album" className="scroll-mt-24"><EventAlbum eventId={event.id} canAdd={canAddPhotos} canModerate={isOrganizer || user?.role === "SuperAdmin"} /></div>
           )}
 
           {teamSettings && event.approvalStatus === "Approved" && (
@@ -831,24 +826,31 @@ function QrScannerView({
 }
 
 // ---- Check-in Moment Form Component ----
+// Right after check-in: add a photo to the event's album (what the album is for), and optionally share
+// it in Community too, with the event attached.
 function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string, eventId: string, onDone: () => void }) {
   const { user } = useAuth();
-  const [content, setContent] = useState('');
+  const [photo, setPhoto] = useState("");
+  const [caption, setCaption] = useState("");
+  const [share, setShare] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const handlePost = async () => {
+  const handleSave = async () => {
     if (!user) return toast.error(t("eventPage.logInFirst"));
-    if (!content.trim()) return toast.error(t("eventPage.writeSomething"));
-    
+    if (!photo && !(share && caption.trim())) return toast.error(t("eventPage.addPhotoFirst"));
     setLoading(true);
     try {
-      await httpsCallable(functions, 'createPost')({
-        postType: 'Moment',
-        content: `${content}\n\n📍 ${t("eventPage.at", { title: eventTitle })}`,
-        tags: ['CheckIn', eventId],
-        media: [],
-      });
-      toast.success(t("eventPage.shared"));
+      if (photo) await addEventPhoto(eventId, photo);
+      if (share) {
+        await httpsCallable(functions, 'createPost')({
+          postType: 'Moment',
+          content: caption.trim() || t("eventPage.at", { title: eventTitle }),
+          tags: ['CheckIn'],
+          media: photo ? [{ url: photo, aspectRatio: "4:5" }] : [],
+          eventId,
+        });
+      }
+      toast.success(photo ? (share ? t("eventPage.addedAndShared") : t("eventPage.addedToAlbum")) : t("eventPage.shared"));
       onDone();
     } catch (e) {
       toast.error(errorText(e, t("eventPage.postFailed")));
@@ -858,19 +860,25 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
   };
 
   return (
-    <div className="space-y-4">
-      <textarea 
-        className="w-full p-4 border border-border rounded-xl resize-none focus:outline-hidden focus:ring-2 focus:ring-primary h-32"
-        placeholder={t("eventPage.sharePlaceholder", { title: eventTitle })}
-        value={content}
-        onChange={(e) => setContent(e.target.value)}
-      />
+    <div className="space-y-4 text-left">
+      <ImageUpload value={photo} onChange={setPhoto} aspectRatio="4:5" maxSizeMB={5} />
+      <label className="flex cursor-pointer items-center gap-3 text-sm font-medium">
+        <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} className="size-4 accent-primary" />
+        {t("eventPage.alsoShare")}
+      </label>
+      {share && (
+        <textarea
+          className="h-24 w-full resize-none rounded-xl border border-border p-3 focus:ring-2 focus:ring-primary focus:outline-hidden"
+          placeholder={t("eventPage.sharePlaceholder", { title: eventTitle })}
+          value={caption}
+          onChange={(e) => setCaption(e.target.value)}
+          maxLength={2000}
+        />
+      )}
       <div className="flex gap-3">
-        <Button onClick={onDone} variant="outline" className="flex-1" disabled={loading}>
-          {t("eventPage.skip")}
-        </Button>
-        <Button onClick={handlePost} className="flex-1" disabled={loading}>
-          {loading ? t("eventPage.posting") : t("eventPage.shareInCommunity")}
+        <Button onClick={onDone} variant="outline" className="flex-1" disabled={loading}>{t("eventPage.skip")}</Button>
+        <Button onClick={handleSave} className="flex-1" loading={loading}>
+          {share && !photo ? t("eventPage.shareInCommunity") : t("eventPage.addToAlbum")}
         </Button>
       </div>
     </div>
