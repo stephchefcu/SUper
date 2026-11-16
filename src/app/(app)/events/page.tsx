@@ -6,6 +6,7 @@ import { ChevronDown, Clock, MapPin, Plus, Video } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
+import { useNow } from "@/lib/use-now";
 import { collection, query, orderBy, onSnapshot, limit, where, collectionGroup, getDocs, getDoc, doc, Timestamp } from "firebase/firestore";
 import { getWaitlistPositions } from "@/lib/events";
 import { db } from "@/lib/firebase";
@@ -58,30 +59,34 @@ export default function EventsPage() {
   const [branchOnly, setBranchOnly] = useState(false);
   // Quick filters, as in the design: this week, this weekend, free, drop-in.
   const [quick, setQuick] = useState<"" | "week" | "weekend" | "free" | "dropin">("");
-  const [tab, setTab] = useState("all");
+  // "My tickets" from the dashboard opens that tab (/events?tab=tickets); ?tab=saved opens Saved.
+  // (App pages render only in the browser, after sign-in, so the address and storage can be read here.)
+  const [tab, setTab] = useState(() => {
+    const asked = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("tab");
+    return asked === "tickets" || asked === "saved" ? asked : "all";
+  });
   const { settings } = useSettings();
   // Location filter: "" everywhere, "online", or a country code (then optionally a city).
   // Online events show under every country too: anyone can join them.
-  const [place, setPlace] = useState("");
-  const [city, setCity] = useState("");
-  const [countryEvents, setCountryEvents] = useState<EventDoc[] | null>(null);
-  const [onlineEvents, setOnlineEvents] = useState<EventDoc[] | null>(null);
-  const countries = useMemo(countryOptions, []);
-
   // The last place picked in this browser; before any, the student's own country (city: all cities).
   const myCountry: string = user?.userData?.country || "";
   const myCity: string = user?.userData?.city || "";
-  useEffect(() => {
-    let saved: { place?: unknown; city?: unknown } | null = null;
-    try { saved = JSON.parse(localStorage.getItem(PLACE_KEY) || "null"); } catch { /* no saved filter */ }
-    if (saved && typeof saved.place === "string") {
-      setPlace(saved.place);
-      setCity(typeof saved.city === "string" ? saved.city : "");
-    } else if (myCountry) {
-      setPlace(myCountry);
-      setCity("");
-    }
-  }, [myCountry]);
+  const [savedPlace] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PLACE_KEY) || "null") as { place?: unknown; city?: unknown } | null;
+      if (saved && typeof saved.place === "string") return { place: saved.place, city: typeof saved.city === "string" ? saved.city : "" };
+    } catch { /* no saved filter */ }
+    return null;
+  });
+  const [place, setPlace] = useState(() => savedPlace?.place ?? myCountry);
+  const [city, setCity] = useState(() => savedPlace?.city ?? "");
+  // Each feed remembers which place it is for, so switching place shows loading, not the old list.
+  const [countryFeed, setCountryFeed] = useState<{ place: string; list: EventDoc[] } | null>(null);
+  const [onlineFeed, setOnlineFeed] = useState<{ place: string; list: EventDoc[] } | null>(null);
+  const countryEvents = countryFeed?.place === place ? countryFeed.list : null;
+  const onlineEvents = onlineFeed?.place === place ? onlineFeed.list : null;
+  const countries = useMemo(() => countryOptions(), []);
+  const now = useNow();
   const choosePlace = (nextPlace: string, nextCity = "") => {
     setPlace(nextPlace);
     setCity(nextCity);
@@ -89,19 +94,11 @@ export default function EventsPage() {
   };
 
   useEffect(() => {
-    setCountryEvents(null);
-    setOnlineEvents(null);
     if (!place) return;
-    const unsubs = [upcomingEvents(setOnlineEvents, [where("locationType", "==", "Virtual")], 50)];
-    if (place !== ONLINE) unsubs.push(upcomingEvents(setCountryEvents, [where("country", "==", place)], 100));
+    const unsubs = [upcomingEvents((list) => setOnlineFeed({ place, list }), [where("locationType", "==", "Virtual")], 50)];
+    if (place !== ONLINE) unsubs.push(upcomingEvents((list) => setCountryFeed({ place, list }), [where("country", "==", place)], 100));
     return () => unsubs.forEach(u => u());
   }, [place]);
-
-  // "My tickets" from the dashboard opens that tab (/events?tab=tickets); ?tab=saved opens Saved.
-  useEffect(() => {
-    const asked = new URLSearchParams(window.location.search).get("tab");
-    if (asked === "tickets" || asked === "saved") setTab(asked);
-  }, []);
 
   // Saved events (♡ on an event page): newest first, read one by one (they may be past or far off).
   const [saved, setSaved] = useState<EventDoc[] | null>(null);
@@ -153,8 +150,8 @@ export default function EventsPage() {
   const quickMatch = (e: EventDoc) => {
     const s = eventStart(e);
     const ms = s?.getTime() ?? 0;
-    if (quick === "week") return ms < Date.now() + 7 * DAY;
-    if (quick === "weekend") return ms < Date.now() + 7 * DAY && !!s && (s.getDay() === 6 || s.getDay() === 0);
+    if (quick === "week") return ms < now + 7 * DAY;
+    if (quick === "weekend") return ms < now + 7 * DAY && !!s && (s.getDay() === 6 || s.getDay() === 0);
     if (quick === "free") return !e.price?.amount;
     if (quick === "dropin") return e.registrationType === "dropin";
     return true;
@@ -178,7 +175,6 @@ export default function EventsPage() {
   const placeName = place === ONLINE ? "" : city || (place ? countryName(place) : "");
 
   // The soonest event this week you don't have a ticket for leads the page.
-  const now = Date.now();
   const featured = !category ? filtered.find(e => {
     const t = eventStart(e)?.getTime() ?? 0;
     return t >= now && t < now + 7 * DAY && !myEventIds.has(e.id);

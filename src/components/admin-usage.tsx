@@ -55,9 +55,8 @@ export function AdminUsageView() {
   const [data, setData] = useState<UsageStats | null>(null);
   const [error, setError] = useState("");
 
+  const pickDays = (d: typeof days) => { setDays(d); setData(null); setError(""); };
   useEffect(() => {
-    setData(null);
-    setError("");
     httpsCallable<{ days: number }, UsageStats>(functions, "adminUsageStats")({ days: Number(days) })
       .then((res) => setData(res.data))
       .catch((e) => setError(errorText(e, "Couldn't load usage. Try again in a minute.")));
@@ -81,7 +80,7 @@ export function AdminUsageView() {
           <h2 className="text-lg font-bold tracking-tight">Usage</h2>
           <p className="text-sm text-muted-foreground">How students use SUper. Counted inside SUper: no third-party tracking, no IP addresses, admins not counted.</p>
         </div>
-        <Segmented value={days} onChange={setDays} options={[{ value: "14", label: "14 days" }, { value: "30", label: "30 days" }, { value: "90", label: "90 days" }]} />
+        <Segmented value={days} onChange={pickDays} options={[{ value: "14", label: "14 days" }, { value: "30", label: "30 days" }, { value: "90", label: "90 days" }]} />
       </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}

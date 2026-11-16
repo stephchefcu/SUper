@@ -21,7 +21,7 @@ export interface SearchResult {
 const PER_TYPE = 5;
 const FETCH = 20; // more than shown: the other typed words are checked here, not in the query
 
-// The words of a query, built like the server's searchTermsFor (functions/src/index.ts); keep in sync.
+// The words of a query, built like the server's searchTermsFor (functions/src/search.ts); keep in sync.
 export function searchWords(text: string): string[] {
   return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
     .split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => w.slice(0, 15));

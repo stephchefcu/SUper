@@ -1,7 +1,7 @@
-// People: goals, privacy settings, contacts and blocks (server side: "People" in functions/src/index.ts).
+// People: goals, privacy settings, contacts and blocks (server side: functions/src/people.ts).
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
@@ -118,23 +118,20 @@ function watch(uid: string) {
 }
 
 /** The people the signed-in student has blocked (live). */
+const NOBODY: BlockedPerson[] = [];
 export function useBlockedPeople(): BlockedPerson[] {
-  const { user } = useAuth();
-  const [list, setList] = useState<BlockedPerson[]>(current);
-  useEffect(() => {
-    if (!user) return;
-    watch(user.uid);
-    setList(current);
-    listeners.add(setList);
-    return () => { listeners.delete(setList); if (listeners.size === 0) { watching?.stop(); watching = null; listeners = new Set(); } };
-  }, [user]);
-  return list;
+  const uid = useAuth().user?.uid;
+  const subscribe = useCallback((onChange: () => void) => {
+    if (!uid) return () => {};
+    watch(uid);
+    listeners.add(onChange);
+    return () => { listeners.delete(onChange); if (listeners.size === 0) { watching?.stop(); watching = null; listeners = new Set(); } };
+  }, [uid]);
+  return useSyncExternalStore(subscribe, () => (uid && watching?.uid === uid ? current : NOBODY), () => NOBODY);
 }
 
 /** The uids of the people the signed-in student has blocked, for hiding their content. */
 export function useBlockedIds(): Set<string> {
   const list = useBlockedPeople();
-  const [ids, setIds] = useState<Set<string>>(() => new Set(list.map((p) => p.uid)));
-  useEffect(() => { setIds(new Set(list.map((p) => p.uid))); }, [list]);
-  return ids;
+  return useMemo(() => new Set(list.map((p) => p.uid)), [list]);
 }

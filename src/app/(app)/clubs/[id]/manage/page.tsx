@@ -23,10 +23,14 @@ import { errorText } from "@/lib/errors";
 import { SearchSelect } from "@/components/search-select";
 import { t, tRich } from "@/i18n/translate";
 import { JoinSettings, type JoinPolicy } from "@/components/club-settings";
-import { ClubStandingPanel } from "@/components/club-standing";
-import { ClubBudgetPanel } from "@/components/club-budget";
+import dynamic from "next/dynamic";
+
 import { ClubLookingFor, useClubPosts } from "@/components/club-posts";
 import { OFFICER_TITLES, officerTitleKey, officerTitleOf, presidentIdOf } from "@/lib/projects";
+
+// The Standing and Budget tabs load when opened.
+const ClubStandingPanel = dynamic(() => import("@/components/club-standing").then((m) => m.ClubStandingPanel), { ssr: false });
+const ClubBudgetPanel = dynamic(() => import("@/components/club-budget").then((m) => m.ClubBudgetPanel), { ssr: false });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -40,12 +44,12 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
   
   const [project, setProject] = useState<GenericDoc | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState("general");
-  // Deep links from the project page: /manage#roster, /manage#danger
-  useEffect(() => {
-    const section = window.location.hash.slice(1);
-    if (["general", "recruitment", "applications", "roster", "standing", "budget", "danger"].includes(section)) setActiveTab(section);
-  }, []);
+  // Deep links from the project page: /manage#roster, /manage#danger (app pages render only in the
+  // browser, after sign-in, so the address can be read when the page starts).
+  const [activeTab, setActiveTab] = useState(() => {
+    const section = typeof window === "undefined" ? "" : window.location.hash.slice(1);
+    return ["general", "recruitment", "applications", "roster", "standing", "budget", "danger"].includes(section) ? section : "general";
+  });
 
   // General Details State
   const [name, setName] = useState("");

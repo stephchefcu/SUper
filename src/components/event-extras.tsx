@@ -1,7 +1,7 @@
 "use client";
 
 // Event page extras (design: SUper 3.2–3.5): who you know is going, saving an event, registering
-// with a +1 guest, and team sign-up. The server side is "Event extras" in functions/src/index.ts.
+// with a +1 guest, and team sign-up. The server side is in functions/src/event-registration.ts.
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { collection, deleteDoc, doc, limit, onSnapshot, query, serverTimestamp, setDoc, where } from "firebase/firestore";
@@ -214,7 +214,12 @@ export function GuestRow({ eventId, guest, canAdd }: { eventId: string; guest: G
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Guest>(guest || { name: "", from: "" });
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setDraft(guest || { name: "", from: "" }); }, [guest]);
+  // A change to the ticket's +1 (saved here or elsewhere) replaces the draft.
+  const [draftOf, setDraftOf] = useState(guest);
+  if (guest !== draftOf) {
+    setDraftOf(guest);
+    setDraft(guest || { name: "", from: "" });
+  }
 
   const save = async (next: Guest | null) => {
     if (next && !next.name.trim()) return toast.error(t("server.errors.guestNameMissing"));

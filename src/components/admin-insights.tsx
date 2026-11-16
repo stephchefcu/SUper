@@ -15,9 +15,8 @@ export function AdminInsightsView() {
   const [data, setData] = useState<AdminInsights | null>(null);
   const [error, setError] = useState("");
 
+  const pickDays = (d: typeof days) => { setDays(d); setData(null); setError(""); };
   useEffect(() => {
-    setData(null);
-    setError("");
     getAdminInsights(Number(days)).then(setData).catch((e) => setError(errorText(e, "Couldn't load the insights. Try again in a minute.")));
   }, [days]);
 
@@ -28,7 +27,7 @@ export function AdminInsightsView() {
           <h2 className="text-lg font-bold tracking-tight">Insights</h2>
           <p className="text-sm text-muted-foreground">Attendance across every approved event.</p>
         </div>
-        <Segmented value={days} onChange={setDays} options={[{ value: "30", label: "30 days" }, { value: "90", label: "90 days" }, { value: "365", label: "1 year" }]} />
+        <Segmented value={days} onChange={pickDays} options={[{ value: "30", label: "30 days" }, { value: "90", label: "90 days" }, { value: "365", label: "1 year" }]} />
       </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}

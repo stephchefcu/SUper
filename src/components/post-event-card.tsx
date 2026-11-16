@@ -9,11 +9,13 @@ import { ChevronRight } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
 import { t } from "@/i18n/translate";
+import { useNow } from "@/lib/use-now";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyEvent = { id: string; [key: string]: any };
 
 export function PostEventCard({ eventId }: { eventId: string }) {
+  const now = useNow();
   const [event, setEvent] = useState<AnyEvent | null>(null);
   useEffect(() => {
     getDoc(doc(db, "events", eventId))
@@ -22,7 +24,7 @@ export function PostEventCard({ eventId }: { eventId: string }) {
   }, [eventId]);
   if (!event || event.status === "Cancelled" || event.approvalStatus !== "Approved") return null;
   const start = eventStart(event);
-  const ended = (event.endDateTime?.toMillis?.() ?? 0) < Date.now();
+  const ended = (event.endDateTime?.toMillis?.() ?? 0) < now;
   return (
     <Link href={`/events/${event.id}`} className="flex max-w-md items-center gap-3 rounded-2xl border border-border bg-card p-3 transition-colors hover:bg-muted">
       <DateBlock date={start} highlight />

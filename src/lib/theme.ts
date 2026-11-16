@@ -2,7 +2,7 @@
 // design's Settings → Appearance. Auto is the default.
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 export type ThemeChoice = "light" | "dark" | "auto";
 import { THEME_KEY as KEY } from "@/lib/theme-script";
@@ -32,14 +32,15 @@ export function setTheme(choice: ThemeChoice) {
 }
 
 /** The current appearance choice (live) and a setter. */
+function subscribe(onChange: () => void) {
+  window.addEventListener(EVENT, onChange);
+  window.addEventListener("storage", onChange); // changed in another tab
+  return () => { window.removeEventListener(EVENT, onChange); window.removeEventListener("storage", onChange); };
+}
+
 export function useTheme(): [ThemeChoice, (choice: ThemeChoice) => void] {
-  const [choice, setChoice] = useState<ThemeChoice>("auto");
-  useEffect(() => {
-    setChoice(stored());
-    const onChange = (e: Event) => setChoice((e as CustomEvent<ThemeChoice>).detail);
-    window.addEventListener(EVENT, onChange);
-    return () => window.removeEventListener(EVENT, onChange);
-  }, []);
+  // "auto" on the server and while hydrating; the saved choice once in the browser.
+  const choice = useSyncExternalStore(subscribe, stored, () => "auto" as ThemeChoice);
   return [choice, setTheme];
 }
 

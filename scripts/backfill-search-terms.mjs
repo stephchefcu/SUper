@@ -1,6 +1,6 @@
 // One-off migration: adds searchTerms to projects, events and users written before global search used
 // them. New and edited docs get theirs from the indexProjectSearch / indexEventSearch / indexUserSearch
-// triggers; this builds the same terms (searchTermsFor in functions/src/index.ts) for everything else.
+// triggers; this builds the same terms (searchTermsFor in functions/src/search.ts) for everything else.
 //
 // Usage (needs Firebase Admin credentials, e.g. `gcloud auth application-default login`):
 //   node scripts/backfill-search-terms.mjs super-satashkent            (preview only)

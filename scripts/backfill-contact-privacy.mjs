@@ -2,7 +2,7 @@
 // /private/account.externalLinks, and the public profile keeps only what the (default) privacy
 // settings show to all students: links for contacts only, so the public copy becomes empty;
 // hasLinks (profile completion) and isDiscoverable are set. Accounts that already have privacy
-// settings are left alone. Mirrors privacyOf / publicMirror in functions/src/index.ts.
+// settings are left alone. Mirrors privacyOf / publicMirror in functions/src/people.ts.
 //
 // Usage (needs Firebase Admin credentials, e.g. `gcloud auth application-default login`):
 //   node scripts/backfill-contact-privacy.mjs super-satashkent            (preview only)

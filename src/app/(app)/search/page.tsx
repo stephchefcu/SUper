@@ -3,7 +3,7 @@
 // Search results: everything that matches, in tabs (all, clubs, events, people), with a few filters.
 // Latin and Cyrillic spellings both match ("shaxmat" finds "Шахматы"). Opened from the search box's
 // "See all results", or with /search?q=… directly.
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
@@ -14,9 +14,12 @@ import { ResultPicture, hrefFor, subtitle } from "@/components/global-search-mod
 import { searchAll, type SearchResult } from "@/lib/search";
 import { useBlockedIds } from "@/lib/people";
 import { t } from "@/i18n/translate";
+import { useLoad } from "@/lib/use-load";
+import { useNow } from "@/lib/use-now";
 
 const TABS = ["all", "project", "event", "user"] as const;
 type Tab = (typeof TABS)[number];
+const NO_RESULTS: SearchResult[] = [];
 
 export default function SearchPage() {
   return <Suspense fallback={null}><SearchResults /></Suspense>;
@@ -27,23 +30,19 @@ function SearchResults() {
   const router = useRouter();
   const q = params.get("q") || "";
   const [text, setText] = useState(q);
+  // A new search from elsewhere (the header box, back/forward) replaces what's typed here.
+  const [shownQ, setShownQ] = useState(q);
+  if (q !== shownQ) { setShownQ(q); setText(q); }
   const [tab, setTab] = useState<Tab>("all");
   const [upcomingOnly, setUpcomingOnly] = useState(true);
-  const [results, setResults] = useState<SearchResult[] | null>(null);
   const blocked = useBlockedIds();
-  const latest = useRef(0);
-
-  useEffect(() => { setText(q); }, [q]);
-  useEffect(() => {
-    if (!q.trim()) { setResults([]); return; }
-    const n = ++latest.current;
-    setResults(null);
-    searchAll(q, 30).then((r) => { if (n === latest.current) setResults(r); });
-  }, [q]);
+  const found = useLoad(q.trim() ? q : null, () => searchAll(q, 30));
+  const results: SearchResult[] | null = q.trim() ? found ?? null : NO_RESULTS;
+  const now = useNow();
 
   const shown = useMemo(() => (results || [])
     .filter((r) => r.type !== "user" || !blocked.has(r.id))
-    .filter((r) => r.type !== "event" || !upcomingOnly || (r.startMs ?? 0) >= Date.now() - 6 * 3600_000), [results, blocked, upcomingOnly]);
+    .filter((r) => r.type !== "event" || !upcomingOnly || (r.startMs ?? 0) >= now - 6 * 3600_000), [results, blocked, upcomingOnly, now]);
   const count = (x: Tab) => (x === "all" ? shown.length : shown.filter((r) => r.type === x).length);
   const list = tab === "all" ? shown : shown.filter((r) => r.type === tab);
 

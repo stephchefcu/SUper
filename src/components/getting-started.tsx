@@ -4,7 +4,7 @@
 // what SUper already knows (profile, photo, Telegram, follows, tickets, goals). It hides once every
 // step is done, or when the student closes it (remembered on this device).
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { BookOpen, Check, ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -14,10 +14,10 @@ const HIDDEN_KEY = "gettingStartedHidden";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function GettingStarted({ userData, hasTickets }: { userData: Record<string, any>; hasTickets: boolean | null }) {
-  const [hidden, setHidden] = useState(true);
-  useEffect(() => {
-    try { setHidden(localStorage.getItem(HIDDEN_KEY) === "1"); } catch { setHidden(false); }
-  }, []);
+  // Remembered on this device (Home renders only in the browser, after sign-in).
+  const [hidden, setHidden] = useState(() => {
+    try { return localStorage.getItem(HIDDEN_KEY) === "1"; } catch { return false; }
+  });
 
   const steps = [
     { key: "about", href: "/welcome", done: !!userData.branch && !!userData.grade },

@@ -15,6 +15,8 @@ import { QRCodeSVG } from "qrcode.react";
 import { useTranslations } from "next-intl";
 import { GettingStarted } from "@/components/getting-started";
 import { intlLocale } from "@/i18n/translate";
+import { useLoad } from "@/lib/use-load";
+import { useNow } from "@/lib/use-now";
 import { TelegramPrompt } from "@/components/telegram-connect";
 import { CommunityPeek, HomeProfileCard, PeopleYouMayKnow } from "@/components/home-columns";
 
@@ -31,20 +33,16 @@ export default function DashboardPage() {
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [upcoming, setUpcoming] = useState<Doc[] | null>(null);
   const [projects, setProjects] = useState<Doc[] | null>(null);
-  // Ended events you host whose report isn't written yet (reportStatus "Due"): a reminder that stays.
-  const [reportsDue, setReportsDue] = useState<Doc[]>([]);
   // Ever registered for an event (any ticket, past too): the "Register for an event" step.
   const [everRegistered, setEverRegistered] = useState<boolean | null>(null);
   // "At your branch": the next events at the student's branch.
   const myBranch: string = typeof user?.userData?.branch === "string" ? user.userData.branch : "";
-  const [branchEvents, setBranchEvents] = useState<Doc[] | null>(null);
-  useEffect(() => {
-    if (!myBranch) return setBranchEvents(null);
+  const branchEvents = useLoad(myBranch || null, () =>
     getDocs(query(collection(db, "events"), where("approvalStatus", "==", "Approved"), where("branch", "==", myBranch),
       where("startDateTime", ">=", Timestamp.now()), orderBy("startDateTime", "asc"), limit(4)))
-      .then((snap) => setBranchEvents(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((e) => (e as Doc).status !== "Cancelled")))
-      .catch(() => setBranchEvents([]));
-  }, [myBranch]);
+      .then((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Doc).filter((e) => e.status !== "Cancelled"))
+      .catch((): Doc[] => [])) ?? null;
+  const now = useNow();
 
   const uid = user?.uid;
   useEffect(() => {
@@ -91,18 +89,16 @@ export default function DashboardPage() {
   const firstName = user?.displayName?.split(" ")[0] || user?.username || "";
   const hour = new Date().getHours();
   const greetingKey = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
-  const thisWeek = (tickets || []).filter((t) => (eventStart(t.event)?.getTime() ?? Infinity) < Date.now() + WEEK).length;
+  const thisWeek = (tickets || []).filter((t) => (eventStart(t.event)?.getTime() ?? Infinity) < now + WEEK).length;
   const today = new Date().toLocaleDateString(intlLocale(), { weekday: "long", day: "numeric", month: "long" });
   const next = (tickets || []).find((t) => t.status !== "Waitlisted");
   const ledIds = new Set((projects || []).filter((p) => p.role === "Leader").map((p) => p.id));
   const ledKey = [...ledIds].sort().join(",");
-  useEffect(() => {
-    if (!ledKey) { setReportsDue([]); return; }
+  // Ended events you host whose report isn't written yet (reportStatus "Due"): a reminder that stays.
+  const reportsDue = useLoad(ledKey || null, () =>
     getDocs(query(collection(db, "events"), where("projectId", "in", ledKey.split(",").slice(0, 30)), where("approvalStatus", "==", "Approved"),
       where("reportStatus", "==", "Due"), limit(10)))
-      .then((snap) => setReportsDue(snap.docs.map((d) => ({ id: d.id, ...d.data() }))))
-      .catch(console.error);
-  }, [ledKey]);
+      .then((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Doc))) ?? [];
   const completion: number = user?.userData?.profileCompletion ?? 0;
 
   return (

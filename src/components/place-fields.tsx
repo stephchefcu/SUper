@@ -16,7 +16,7 @@ export function PlaceFields({ idPrefix, country, city, onCountry, onCity, cityOp
   cityOptions?: string[];
 }) {
   const t = useTranslations("place");
-  const countries = useMemo(countryOptions, []);
+  const countries = useMemo(() => countryOptions(), []);
   const label = "block text-sm font-semibold";
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

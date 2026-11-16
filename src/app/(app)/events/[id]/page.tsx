@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BackLink, PageMessage, TITLE_CLASS } from "@/components/page-header";
 import { DetailSkeleton } from "@/components/skeletons";
@@ -9,7 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTr
 import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon, BarChart3, MoreHorizontal, NotebookPen, X, DoorOpen, ListChecks, Share2, Wallet, Hourglass } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import Link from "next/link";
-import { use, useState, useEffect, useRef, useCallback, type ReactElement } from "react";
+import { use, useState, useEffect, useEffectEvent, useRef, type ReactElement } from "react";
 import { doc, onSnapshot, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
@@ -28,11 +29,16 @@ import { AddToCalendar, CertificateLink, EventAlbum } from "@/components/event-p
 import type { Guest } from "@/lib/events";
 import { intlLocale, t } from "@/i18n/translate";
 import { serverText } from "@/lib/server-text";
-import { ShareKit } from "@/components/event-form-parts";
-import { formatUzs } from "@/lib/money";
-import { AfterEventCard } from "@/components/after-event";
 import { ImageUpload } from "@/components/image-upload";
 import { EventFaq, HostCard, MapLinks, PerksAndAudience, SeriesStrip, ShareButtons, SimilarEvents } from "@/components/event-more";
+
+import { formatUzs } from "@/lib/money";
+import { useLoad } from "@/lib/use-load";
+import { useNow } from "@/lib/use-now";
+
+// Loaded when used: the share kit (organizers, on Share) and the after-event checklist (ended events).
+const ShareKit = dynamic(() => import("@/components/share-kit").then((m) => m.ShareKit), { ssr: false });
+const AfterEventCard = dynamic(() => import("@/components/after-event").then((m) => m.AfterEventCard), { ssr: false });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -52,11 +58,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   const [scannerOpen, setScannerOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [scanResult, setScanResult] = useState<{ success: boolean; message: string; at: number } | null>(null);
-  const [isOrganizer, setIsOrganizer] = useState(false);
-  // An officer of a co-host club: sees registrations and checks people in, but doesn't edit or cancel.
-  const [isCoHost, setIsCoHost] = useState(false);
   const [hasPendingEdit, setHasPendingEdit] = useState(false);
-  const [waitlistPosition, setWaitlistPosition] = useState<number | null>(null);
+  const now = useNow();
   // Your ticket's +1 and team (attendee doc), and the register sheet for events that allow a +1.
   const [myGuest, setMyGuest] = useState<Guest | null>(null);
   const [myTeamId, setMyTeamId] = useState<string | null>(null);
@@ -124,33 +127,20 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
 
   // Organizer = Leader of the host project (derived from /members, not stored on the user)
   const hostProjectId = event?.projectId;
-  useEffect(() => {
-    if (!user || !hostProjectId) {
-      setIsOrganizer(false);
-      return;
-    }
-    getDoc(doc(db, `projects/${hostProjectId}/members`, user.uid))
-      .then((snap) => setIsOrganizer(snap.exists() && snap.data().role === "Leader"))
-      .catch(() => setIsOrganizer(false));
-  }, [user, hostProjectId]);
+  const isOrganizer = useLoad(user && hostProjectId ? `${user.uid}/${hostProjectId}` : null, async () => {
+    const snap = await getDoc(doc(db, `projects/${hostProjectId}/members`, user!.uid));
+    return snap.exists() && snap.data().role === "Leader";
+  }) ?? false;
+  // An officer of a co-host club: sees registrations and checks people in, but doesn't edit or cancel.
   const coHostKey = ((event?.coHostIds as string[] | undefined) || []).join(",");
-  useEffect(() => {
-    if (!user || !coHostKey) { setIsCoHost(false); return; }
-    Promise.all(coHostKey.split(",").map((id) => getDoc(doc(db, `projects/${id}/members`, user.uid))))
-      .then((snaps) => setIsCoHost(snaps.some((m) => m.exists() && m.data().role === "Leader")))
-      .catch(() => setIsCoHost(false));
-  }, [user, coHostKey]);
+  const isCoHost = useLoad(user && coHostKey ? `${user.uid}/${coHostKey}` : null, async () => {
+    const snaps = await Promise.all(coHostKey.split(",").map((id) => getDoc(doc(db, `projects/${id}/members`, user!.uid))));
+    return snaps.some((m) => m.exists() && m.data().role === "Leader");
+  }) ?? false;
 
   // "You're #N on the waitlist" (the server counts; other attendee docs are private)
-  useEffect(() => {
-    if (!waitlistStatus) {
-      setWaitlistPosition(null);
-      return;
-    }
-    getWaitlistPositions([params.id])
-      .then((positions) => setWaitlistPosition(positions[params.id] ?? null))
-      .catch(() => setWaitlistPosition(null));
-  }, [waitlistStatus, params.id, event?.waitlistCount]);
+  const waitlistPosition = useLoad(waitlistStatus ? `${params.id}/${event?.waitlistCount ?? 0}` : null,
+    async () => (await getWaitlistPositions([params.id]))[params.id] ?? null) ?? null;
 
   // Organizers see a "Changes pending review" banner while an edit waits for an admin.
   useEffect(() => {
@@ -243,11 +233,11 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
 
   // Only Upcoming events that have not started can be edited (checked from the timestamps).
   const canEdit = isOrganizer && event.status === "Upcoming"
-    && (event.startDateTime?.toMillis?.() ?? 0) > Date.now()
+    && (event.startDateTime?.toMillis?.() ?? 0) > now
     && ["Pending", "Approved", "Rejected"].includes(event.approvalStatus);
 
   // Event report: open to the host's Leaders any time after a held event ends.
-  const ended = (event.endDateTime?.toMillis?.() ?? Infinity) < Date.now();
+  const ended = (event.endDateTime?.toMillis?.() ?? Infinity) < now;
   const canReport = isOrganizer && ended && event.approvalStatus === "Approved" && event.status !== "Cancelled";
 
   // QR code payload for the attendee ticket: the random ticketId only, never the user ID
@@ -261,9 +251,9 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   const showActions = userContext !== "organizer" && event.status !== "Cancelled";
   // Registering and cancelling close when the event starts (the server enforces the same);
   // registering can also close earlier, at the host's deadline.
-  const started = (event.startDateTime?.toMillis?.() ?? 0) <= Date.now();
+  const started = (event.startDateTime?.toMillis?.() ?? 0) <= now;
   const closesMs: number | null = event.registrationClosesAt?.toMillis?.() ?? null;
-  const deadlinePassed = closesMs !== null && closesMs <= Date.now();
+  const deadlinePassed = closesMs !== null && closesMs <= now;
   const registrationClosed = started || deadlinePassed;
   const closesLabel = closesMs && !deadlinePassed
     ? new Date(closesMs).toLocaleString(intlLocale(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
@@ -716,13 +706,9 @@ function QrScannerView({
   const processingRef = useRef(false);
   const [manualCode, setManualCode] = useState("");
   const [manualBusy, setManualBusy] = useState(false);
-  // The parent passes a new callback on every render; keeping it in a ref stops the camera from
-  // restarting each time the event updates (e.g. right after a check-in).
-  const onResultRef = useRef(onResult);
-  onResultRef.current = onResult;
-  const report = (r: { success: boolean; message: string }) => onResultRef.current(r);
+  const report = onResult;
 
-  const handleScanSuccess = useCallback(async (decodedText: string) => {
+  const handleScanSuccess = async (decodedText: string) => {
     if (processingRef.current) return;
     processingRef.current = true;
 
@@ -756,8 +742,11 @@ function QrScannerView({
     setTimeout(() => {
       processingRef.current = false;
     }, 2000);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventId]);
+  };
+  // The parent passes a new callback on every render; effect events always use the latest one, so the
+  // camera starts once and doesn't restart each time the event updates (e.g. right after a check-in).
+  const onScan = useEffectEvent((text: string) => { handleScanSuccess(text); });
+  const onNoCamera = useEffectEvent(() => report({ success: false, message: t("eventPage.noCamera") }));
 
   useEffect(() => {
     let scanner: import("html5-qrcode").Html5Qrcode | null = null;
@@ -776,12 +765,12 @@ function QrScannerView({
             qrbox: { width: 250, height: 250 },
             aspectRatio: 1,
           },
-          handleScanSuccess,
+          (text) => onScan(text),
           () => {} // ignore scan failures (no QR detected yet)
         );
       } catch (err) {
         console.error("Camera access failed:", err);
-        report({ success: false, message: t("eventPage.noCamera") });
+        onNoCamera();
       }
     };
 
@@ -792,7 +781,7 @@ function QrScannerView({
         scanner.stop().catch(() => {});
       }
     };
-  }, [handleScanSuccess]);
+  }, []);
 
   return (
     <div className="relative overflow-hidden rounded-2xl">

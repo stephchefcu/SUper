@@ -45,20 +45,27 @@ export function GlobalSearchModal() {
     const customDown = () => setOpen(true);
     document.addEventListener("keydown", down);
     document.addEventListener("open-search", customDown);
+    document.documentElement.dataset.searchReady = "1"; // the top bar opens this dialog from now on
     return () => {
       document.removeEventListener("keydown", down);
       document.removeEventListener("open-search", customDown);
     };
   }, []);
 
-  // Each time it opens, it starts empty.
+  // Each time it opens, it starts empty: closing clears what was typed and drops any search in flight.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (!open) {
+      setQueryText("");
+      setResults([]);
+      setLoading(false);
+    }
+  }
   useEffect(() => {
     if (open) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     latest.current++;
-    setQueryText("");
-    setResults([]);
-    setLoading(false);
   }, [open]);
 
   const handleQueryChange = (e: React.ChangeEvent<HTMLInputElement>) => {

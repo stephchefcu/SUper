@@ -37,7 +37,7 @@ export async function getWaitlistPositions(eventIds: string[]): Promise<Record<s
   return result.data.positions;
 }
 
-// ---- Event extras (server: "Event extras" in functions/src/index.ts) ----
+// ---- Event extras (server: functions/src/event-registration.ts) ----
 export interface Guest { name: string; from: string }
 
 export async function joinEventWithGuest(eventId: string, guest: Guest | null, answers: string[] = []) {

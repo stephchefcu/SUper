@@ -40,9 +40,9 @@ export default function TelegramLoginPage() {
     const result = readTelegramResult();
     // The signature is in the address: take it out of the history right away.
     window.history.replaceState(null, "", window.location.pathname);
-    if (result === "cancelled") return setError(t("cancelled"));
-    if (!result) return setError(t("failed"));
     (async () => {
+      if (result === "cancelled") return setError(t("cancelled"));
+      if (!result) return setError(t("failed"));
       try {
         const res = await httpsCallable<Record<string, unknown>, { token: string }>(functions, "signInWithTelegram")(result);
         await signInWithCustomToken(auth, res.data.token);

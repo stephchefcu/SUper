@@ -28,12 +28,23 @@ describe("links", () => {
 });
 
 describe("functions are declared in the configured region", () => {
+  // The functions are split by area (functions/src/*.ts); every file is checked.
+  const functionSources = async () => {
+    const { readFileSync, readdirSync } = await import("node:fs");
+    const dir = new URL("../functions/src/", import.meta.url);
+    return readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => [f, readFileSync(new URL(f, dir), "utf8")]);
+  };
   test("every trigger and callable goes through fn (functions.region(FUNCTIONS_REGION))", async () => {
-    const { readFileSync } = await import("node:fs");
-    const source = readFileSync(new URL("../functions/src/index.ts", import.meta.url), "utf8");
-    const direct = source.match(/\bfunctions\s*\.\s*(runWith|https\.onCall|https\.onRequest|firestore|pubsub|storage|auth\.user)\b/g) || [];
-    assert.deepEqual(direct, [], "use fn.… instead of functions.… so production runs next to its database");
-    assert.doesNotMatch(source, /export const \w+ = functions\s*\n/, "multi-line declarations too");
+    for (const [file, source] of await functionSources()) {
+      const direct = source.match(/\bfunctions\s*\.\s*(runWith|https\.onCall|https\.onRequest|firestore|pubsub|storage|auth\.user)\b/g) || [];
+      assert.deepEqual(direct, [], `${file}: use fn.… instead of functions.… so production runs next to its database`);
+      assert.doesNotMatch(source, /export const \w+ = functions\s*\n/, `${file}: multi-line declarations too`);
+    }
+  });
+  test("options go through fnWith(…), never fn.runWith(…), which would pass them on to later functions", async () => {
+    for (const [file, source] of await functionSources()) {
+      assert.doesNotMatch(source, /\bfn\s*\.\s*runWith\b/, file);
+    }
   });
 });
 
