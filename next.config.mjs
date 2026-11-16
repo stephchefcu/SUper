@@ -35,9 +35,6 @@ const nextConfig = {
   },
   // Server-only Admin SDK (health check, server-rendered Terms pages) stays a Node dependency.
   serverExternalPackages: ['firebase-admin'],
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
   // Shareable vanity URL (profileUrl = super.satashkent.uz/@username). A folder named @... would be a
   // parallel-route slot, so the route lives at /u/[username].
   async rewrites() {
@@ -55,8 +52,7 @@ const nextConfig = {
   // optimization off. Upload URLs are immutable (unique file names), so copies are cached for 30 days.
   images: {
     unoptimized: false,
-    // No AVIF until Next.js is upgraded: Next < 15.5.24 has a remote-code-execution advisory for
-    // AVIF in the image optimizer.
+    // WebP only: smaller than JPEG everywhere, and AVIF encoding is slow on the first request.
     formats: ['image/webp'],
     minimumCacheTTL: 60 * 60 * 24 * 30,
     // Only this project's Storage bucket and Google profile photos, so the optimizer can't be used
