@@ -184,7 +184,7 @@ export function AccountSection() {
             <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder={t("profile.newPasswordPlaceholder")} aria-label={t("profile.newPassword")} autoComplete="new-password" />
             <Button onClick={changePassword} loading={savingPassword} disabled={!newPassword}>{t("settingsPage.changePassword")}</Button>
           </div>
-          <p className="text-xs text-muted-foreground">{t("profile.passwordHint")}</p>
+          <p className="text-xs text-muted-foreground">{t("settingsPage.passwordHint")}</p>
         </div>
       )}
 

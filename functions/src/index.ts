@@ -3805,7 +3805,7 @@ export const addBudgetLine = fn.https.onCall(reported('addBudgetLine', async (da
   const note = requireString(data?.note, 'note', 500, false).trim();
   const amount = Number(data?.amount);
   if (!Number.isInteger(amount) || amount < 1 || amount > 1_000_000_000) throw userError('invalid-argument', 'priceInvalid');
-  const receiptUrl = requireUploadUrl(data?.receiptUrl, 'receiptUrl') || null;
+  const receiptUrl = requireReceiptUrl(data?.receiptUrl, uid) || null;
   if (kind === 'expense' && !receiptUrl) throw userError('invalid-argument', 'receiptRequired');
   const eventId = data?.eventId ? requireDocId(data.eventId, 'eventId', 128) : null;
   if (eventId && (await db.collection('events').doc(eventId).get()).data()?.projectId !== projectId) {
@@ -4349,6 +4349,28 @@ function requireUploadUrl(value: unknown, field: string): string {
   const buckets = new Set([getStorage().bucket().name, `${project}.firebasestorage.app`, `${project}.appspot.com`]);
   const bucket = decodeURIComponent(parsed.pathname.split('/')[3] || '');
   if (!(storageHost || emulatorHost) || !buckets.has(bucket) || !parsed.pathname.startsWith(`/v0/b/${parsed.pathname.split('/')[3]}/o/uploads%2F`)) {
+    throw userError('invalid-argument', 'imageNotUploaded');
+  }
+  return url;
+}
+
+// A receipt photo: uploaded by this student into the private receipts/ folder (storage.rules), in
+// this project's bucket. Receipts sent before the private folder existed (uploads/) are refused.
+function requireReceiptUrl(value: unknown, uid: string): string {
+  const url = requireString(value, 'receiptUrl', 2000, false);
+  if (!url) return '';
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw userError('invalid-argument', 'imageNotUploaded');
+  }
+  const storageHost = parsed.protocol === 'https:' && parsed.hostname === 'firebasestorage.googleapis.com';
+  const emulatorHost = process.env.FUNCTIONS_EMULATOR === 'true' && ['127.0.0.1', 'localhost'].includes(parsed.hostname);
+  const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || '';
+  const buckets = new Set([getStorage().bucket().name, `${project}.firebasestorage.app`, `${project}.appspot.com`]);
+  const bucket = decodeURIComponent(parsed.pathname.split('/')[3] || '');
+  if (!(storageHost || emulatorHost) || !buckets.has(bucket) || !parsed.pathname.startsWith(`/v0/b/${parsed.pathname.split('/')[3]}/o/receipts%2F${uid}%2F`)) {
     throw userError('invalid-argument', 'imageNotUploaded');
   }
   return url;
