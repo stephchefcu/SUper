@@ -7,13 +7,13 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { MessageSquare, Clock, MoreHorizontal, PenSquare, Share2, Send, Users, Flag, UserPlus, ImageIcon, Plus, Trash2 } from "lucide-react";
+import { MessageSquare, Clock, MoreHorizontal, PenSquare, Share2, Send, Users, Flag, UserPlus, ImageIcon, Plus, Trash2, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PersonAvatar } from "@/components/person-avatar";
 import { ProjectLogo } from "@/components/project-tile";
 import { FilterChips } from "@/components/category-filter";
 import { timeAgo } from "@/lib/time";
-import { type DocumentData, collection, collectionGroup, query, orderBy, onSnapshot, doc, limit, startAfter, QueryDocumentSnapshot, getDocs, where, getDoc, documentId } from "firebase/firestore";
+import { type DocumentData, collection, collectionGroup, query, orderBy, onSnapshot, doc, limit, startAfter, QueryDocumentSnapshot, getDocs, where, getDoc, documentId, Timestamp } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
@@ -33,6 +33,8 @@ import { t } from "@/i18n/translate";
 import { SectionTitle } from "@/components/section-title";
 import { LikeButton } from "@/components/vote-control";
 import { useBlockedIds } from "@/lib/people";
+import { PostEventCard } from "@/components/post-event-card";
+import { SearchSelect } from "@/components/search-select";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface PostData { id: string; [key: string]: any }
@@ -59,8 +61,15 @@ export function CommunityFeed() {
   const defaultType = activeTab === "Collab" ? "Collab" : "Moment";
   const [composer, setComposer] = useState<{ open: boolean; type: string }>({ open: false, type: defaultType });
   // /community?compose=1 (the top bar's Create → Post) opens the composer straight away.
+  // /community?compose=1[&type=Collab][&as=clubId]: the top bar's Create → Post, or a club's
+  // Manage page → "Post a Looking for" (as the club).
+  const [composeAs, setComposeAs] = useState<string | undefined>(undefined);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("compose") === "1") setComposer((c) => ({ ...c, open: true }));
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("compose") !== "1") return;
+    const type = q.get("type") === "Collab" ? "Collab" : "Moment";
+    setComposeAs(q.get("as") || undefined);
+    setComposer({ open: true, type });
   }, []);
 
   const observerTarget = useRef<HTMLDivElement>(null);
@@ -221,7 +230,7 @@ export function CommunityFeed() {
         className="fixed right-5 bottom-24 z-30 size-14 rounded-2xl shadow-lg shadow-primary/30 md:hidden">
         <Plus className="size-6" />
       </Button>
-      <CreatePostModal open={composer.open} initialType={composer.type} onOpenChange={(open) => setComposer(c => ({ ...c, open }))} />
+      <CreatePostModal open={composer.open} initialType={composer.type} initialAs={composeAs} onOpenChange={(open) => setComposer(c => ({ ...c, open }))} />
       <DeepLinkedPost />
     </div>
     <aside className="hidden lg:block">
@@ -281,6 +290,7 @@ function MomentCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
           <MediaCarousel media={post.media} sizes="384px" shape="square" />
         </div>
       )}
+      {post.eventId && <PostEventCard eventId={post.eventId} />}
       <PostActions post={post} />
     </article>
   );
@@ -298,6 +308,14 @@ function CollabCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
 
   const updatePost = useContext(PostUpdateContext);
   const isAuthor = user?.uid === post.authorId;
+  // A club's post: any of the club's officers reviews applicants and can close it.
+  const [clubOfficer, setClubOfficer] = useState(false);
+  useEffect(() => {
+    if (!user || !post.linkedProjectId || isAuthor) return;
+    getDoc(doc(db, `projects/${post.linkedProjectId}/members`, user.uid))
+      .then((m) => setClubOfficer(m.exists() && m.data().role === "Leader")).catch(() => {});
+  }, [user, post.linkedProjectId, isAuthor]);
+  const canManage = isAuthor || clubOfficer;
   const isExpired = post.expiresAt && new Date(post.expiresAt.toDate()) < new Date();
   // The expiry job runs every 15 minutes, so the timestamp also closes it right away.
   const status: "Open" | "Closed" | "Expired" = post.collabStatus === "Closed" ? "Closed"
@@ -384,10 +402,10 @@ function CollabCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
           <Clock className="w-4 h-4" />
           {status === "Open"
             ? (hoursLeft !== null && hoursLeft < 48 ? t("community.closesIn", { hours: hoursLeft }) : t("community.status.Open"))
-            : `${t(`community.status.${status}`)}${isAuthor && post.applicantCount ? ` · ${t("community.toReview", { count: post.applicantCount })}` : ""}`}
+            : `${t(`community.status.${status}`)}${canManage && post.applicantCount ? ` · ${t("community.toReview", { count: post.applicantCount })}` : ""}`}
         </div>
 
-        {isAuthor ? (
+        {canManage ? (
           <div className="flex flex-wrap gap-2">
           {status === "Open" && (
             <Button size="sm" variant="outline" onClick={handleClose}>{t("community.closePost")}</Button>
@@ -823,11 +841,21 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
 }
 
 // The composer: who posts, what kind of post, then the content for that kind.
-function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; initialType: string; onOpenChange: (open: boolean) => void }) {
+function CreatePostModal({ open, initialType, initialAs, onOpenChange }: { open: boolean; initialType: string; initialAs?: string; onOpenChange: (open: boolean) => void }) {
   const { user } = useAuth();
   const [postType, setPostType] = useState(initialType);
   useEffect(() => { if (open) setPostType(initialType); }, [open, initialType]);
   const [authorType, setAuthorType] = useState("User");
+  // An event to attach (shown as a card with Register): upcoming live events.
+  const [eventId, setEventId] = useState("");
+  const [events, setEvents] = useState<{ id: string; title: string }[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    getDocs(query(collection(db, "events"), where("approvalStatus", "==", "Approved"), where("startDateTime", ">=", Timestamp.now()),
+      orderBy("startDateTime", "asc"), limit(50)))
+      .then((snap) => setEvents(snap.docs.filter((d) => d.data().status !== "Cancelled").map((d) => ({ id: d.id, title: String(d.data().title || "") }))))
+      .catch(() => setEvents([]));
+  }, [open]);
 
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -846,12 +874,13 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
       const memberships = await getDocs(query(collectionGroup(db, "members"), where("userId", "==", user.uid)));
       const ledIds = memberships.docs.filter(m => m.data().role === "Leader").map(m => m.data().projectId);
       const projects = await Promise.all(ledIds.map((id: string) => getDoc(doc(db, "projects", id))));
-      setLedProjects(projects
-        .filter(p => p.exists() && p.data().approvalStatus === "Approved")
-        .map(p => ({ id: p.id, name: p.data()!.name })));
+      const led = projects.filter(p => p.exists() && p.data().approvalStatus === "Approved").map(p => ({ id: p.id, name: p.data()!.name }));
+      setLedProjects(led);
+      // Opened from a club ("Post a Looking for" on its Manage page): post as that club.
+      if (initialAs && led.some((p) => p.id === initialAs)) setAuthorType(initialAs);
     };
     fetchProj().catch(console.error);
-  }, [open, user]);
+  }, [open, user, initialAs]);
 
   const handlePost = async () => {
     if (!user) return toast.error(t("eventForm.signIn"));
@@ -866,6 +895,7 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
         media: postType === "Moment" ? mediaUrls.map(url => ({ url, aspectRatio: "4:5" })) : [],
         tags: postType === "Collab" ? tagsStr.split(",").map(t => t.trim()).filter(Boolean) : [],
         expiry: postType === "Collab" ? expiry : null,
+        eventId: eventId || null,
       });
       if (res.data.quarantined) {
         toast.info(t("community.postHeld"));
@@ -876,6 +906,7 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
       setContent("");
       setTitle("");
       setMediaUrls([]);
+      setEventId("");
     } catch (e) {
       toast.error(errorText(e, t("eventPage.postFailed")));
     } finally {
@@ -934,18 +965,30 @@ function CreatePostModal({ open, initialType, onOpenChange }: { open: boolean; i
                 <Input value={tagsStr} onChange={e=>setTagsStr(e.target.value)} placeholder={t("community.skillsPlaceholder")} aria-label={t("community.skills")} />
                 <div className="flex items-center gap-3">
                   <label className={`${label} shrink-0`}>{t("community.openFor")}</label>
-                  <Select value={expiry} onValueChange={v => v && setExpiry(v)} items={{ "24h": t("community.hours", { count: 24 }), "48h": t("community.hours", { count: 48 }), "1w": t("community.oneWeek") }}>
+                  <Select value={expiry} onValueChange={v => v && setExpiry(v)} items={{ "24h": t("community.hours", { count: 24 }), "48h": t("community.hours", { count: 48 }), "1w": t("community.oneWeek"), "1m": t("community.oneMonth") }}>
                     <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="24h">{t("community.hours", { count: 24 })}</SelectItem>
                       <SelectItem value="48h">{t("community.hours", { count: 48 })}</SelectItem>
                       <SelectItem value="1w">{t("community.oneWeek")}</SelectItem>
+                      <SelectItem value="1m">{t("community.oneMonth")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
               </>
             )}
           </div>
+
+          {postType === "Moment" && events.length > 0 && (
+            <div className="space-y-2">
+              <label htmlFor="post-event" className={label}>{t("postEvent.attach")}</label>
+              <div className="flex gap-2">
+                <SearchSelect id="post-event" value={events.find((e) => e.id === eventId)?.title || ""} placeholder={t("postEvent.attachPlaceholder")}
+                  options={events.map((e) => e.title)} onChange={(title) => setEventId(events.find((e) => e.title === title)?.id || "")} />
+                {eventId && <Button variant="ghost" size="icon" aria-label={t("wizard.remove")} onClick={() => setEventId("")}><X /></Button>}
+              </div>
+            </div>
+          )}
 
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={()=>setOpen(false)}>{t("common.cancel")}</Button>

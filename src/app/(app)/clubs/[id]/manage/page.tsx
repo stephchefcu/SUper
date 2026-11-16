@@ -18,7 +18,6 @@ import { confirmAction } from "@/components/app-dialogs";
 import { BackLink, PageHeader } from "@/components/page-header";
 import { FormSkeleton } from "@/components/skeletons";
 import { PersonAvatar } from "@/components/person-avatar";
-import { Switch } from "@/components/ui/switch";
 import { ReviewStatus } from "@/components/review-status";
 import { errorText } from "@/lib/errors";
 import { SearchSelect } from "@/components/search-select";
@@ -26,6 +25,7 @@ import { t, tRich } from "@/i18n/translate";
 import { JoinSettings, type JoinPolicy } from "@/components/club-settings";
 import { ClubStandingPanel } from "@/components/club-standing";
 import { ClubBudgetPanel } from "@/components/club-budget";
+import { ClubLookingFor, useClubPosts } from "@/components/club-posts";
 import { OFFICER_TITLES, officerTitleKey, officerTitleOf, presidentIdOf } from "@/lib/projects";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -33,6 +33,7 @@ interface GenericDoc { id: string; [key: string]: any }
 
 export default function ManageProjectPage(props: { params: Promise<{ id: string }> }) {
   const params = use(props.params);
+  const clubPosts = useClubPosts(params.id);
   const { user } = useAuth();
   const router = useRouter();
   const { settings } = useSettings();
@@ -43,7 +44,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
   // Deep links from the project page: /manage#roster, /manage#danger
   useEffect(() => {
     const section = window.location.hash.slice(1);
-    if (["general", "recruitment", "applications", "roster", "danger"].includes(section)) setActiveTab(section);
+    if (["general", "recruitment", "applications", "roster", "standing", "budget", "danger"].includes(section)) setActiveTab(section);
   }, []);
 
   // General Details State
@@ -54,8 +55,6 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
   const [socialLinks, setSocialLinks] = useState<string[]>([]);
 
   // Recruitment Engine State
-  const [isRecruiting, setIsRecruiting] = useState(false);
-  const [openRoles, setOpenRoles] = useState<string[]>([]);
   const [joinPolicy, setJoinPolicy] = useState<JoinPolicy>("approve");
   const [joinQuestions, setJoinQuestions] = useState<string[]>([]);
   const [branch, setBranch] = useState("");
@@ -93,11 +92,9 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
         setCategory(pData.category || "");
         setLogoUrl(pData.logoUrl || "");
         setSocialLinks(pData.socialLinks || []);
-        setIsRecruiting(pData.isRecruiting || false);
         setJoinPolicy(pData.joinPolicy || "approve");
         setJoinQuestions(pData.joinQuestions || []);
         setBranch(pData.branch || "");
-        setOpenRoles(pData.openRoles || []);
 
         // A reviewed edit waiting for admin approval (readable by Leaders only)
         const pendingEditSnap = await getDoc(doc(db, `projects/${params.id}/private/pendingEdit`));
@@ -183,8 +180,6 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
   const saveRecruitment = async () => {
     const ok = await callFn("updateProjectSettings", {
       projectId: params.id,
-      isRecruiting,
-      openRoles: openRoles.filter(r => r.trim() !== ""),
       joinPolicy, branch,
       joinQuestions: joinQuestions.map((q) => q.trim()).filter(Boolean),
     });
@@ -372,45 +367,13 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
               <JoinSettings policy={joinPolicy} questions={joinQuestions} branch={branch}
                 onPolicy={setJoinPolicy} onQuestions={setJoinQuestions} onBranch={setBranch} />
             </div>
-            <div className="flex max-w-2xl items-center justify-between gap-4">
-              <div>
-                <h2 className="text-lg font-bold tracking-tight">{t("manage.recruiting")}</h2>
-                <p className="text-sm text-muted-foreground">{t("manage.recruitingHint")}</p>
-              </div>
-              <label className="flex cursor-pointer items-center gap-3">
-                <span className="text-sm font-semibold">{t("manage.recruiting")}</span>
-                <Switch checked={isRecruiting} onCheckedChange={(v) => setIsRecruiting(!!v)} />
-              </label>
+            <div>
+              <Button onClick={saveRecruitment}>{t("manage.saveJoinSettings")}</Button>
             </div>
-            {isRecruiting && (
-              <div className="space-y-4 max-w-2xl">
-                <h3 className="text-sm font-semibold">{t("project.openRoles")}</h3>
-                {openRoles.map((role, idx) => (
-                  <div key={idx} className="flex gap-2">
-                    <Input 
-                      value={role}
-                      onChange={(e) => {
-                        const newRoles = [...openRoles];
-                        newRoles[idx] = e.target.value;
-                        setOpenRoles(newRoles);
-                      }}
-                      placeholder={t("manage.rolePlaceholder")}
-                    />
-                    <Button type="button" variant="outline" size="icon" aria-label={t("manage.removeRole")} onClick={() => setOpenRoles(openRoles.filter((_, i) => i !== idx))} className="shrink-0 text-muted-foreground hover:text-destructive">
-                      <Trash2 />
-                    </Button>
-                  </div>
-                ))}
-                <Button type="button" variant="ghost" onClick={() => setOpenRoles([...openRoles, ""])} className="-ml-2 text-primary hover:text-primary">
-                  <Plus data-icon="inline-start" /> {t("manage.addRole")}
-                </Button>
-                <div className="pt-2">
-                  <Button onClick={saveRecruitment}>
-                    {t("manage.saveRoles")}
-                  </Button>
-                </div>
-              </div>
-            )}
+            <div className="max-w-2xl rounded-2xl border border-border p-5">
+              <ClubLookingFor posts={clubPosts} canPost projectId={params.id} />
+              <p className="mt-3 text-xs text-muted-foreground">{t("clubPosts.manageHint")}</p>
+            </div>
           </TabsContent>
 
           <TabsContent value="standing" className="mt-0 outline-hidden">

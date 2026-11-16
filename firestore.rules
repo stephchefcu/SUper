@@ -260,9 +260,12 @@ service cloud.firestore {
       }
 
       // Collab applicants (doc ID = applicant UID): see Collab Review & Expiry.
+      // A club's post (its way to recruit): the club's officers review applicants too.
       match /applicants/{applicantId} {
         allow read: if isSelf(applicantId)
-          || (signedIn() && get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid);
+          || (signedIn() && get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid)
+          || (signedIn() && get(/databases/$(database)/documents/posts/$(postId)).data.get('linkedProjectId', null) is string
+              && isLeaderOf(get(/databases/$(database)/documents/posts/$(postId)).data.linkedProjectId));
         // Created by applyToCollab, decided by decideCollabApplicant.
         allow create, update, delete: if false;
       }
