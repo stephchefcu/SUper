@@ -42,7 +42,7 @@
     "searchAria": "Qidiruv",
     "main": "Asosiy menyu",
     "mainMobile": "Asosiy menyu (mobil)",
-    "people": "Odamlar",
+    "people": "Tarmoq",
     "appearance": "Ko‘rinish",
     "themeLight": "Yorug‘",
     "themeDark": "Qorong‘i",
@@ -550,7 +550,7 @@
     "closes": "Ro‘yxatdan o‘tish yopiladi (ixtiyoriy)",
     "closesHint": "Bo‘sh qolsa: tadbir boshlanguncha ochiq.",
     "allowGuests": "+1 mehmonga ruxsat berish",
-    "allowGuestsHint": "Har bir talaba bitta mehmon olib kelishi mumkin. Mehmon joy egallaydi, lekin ball olmaydi.",
+    "allowGuestsHint": "Har bir talaba bitta mehmon olib kelishi mumkin. Mehmon ham joy egallaydi.",
     "teams": "Jamoa bo‘lib yozilish",
     "teamsHint": "Sardorlar alohida joylar o‘rniga butun jamoani ro‘yxatdan o‘tkazadi.",
     "team_min": "Eng kam o‘yinchi",
@@ -1392,7 +1392,7 @@
     "retry": "Qayta urinish"
   },
   "people": {
-    "title": "Odamlar",
+    "title": "Tarmoq",
     "subtitle": "Birga ish qiladigan talabalarni toping va kontaktlaringizni bir joyda saqlang.",
     "findTab": "Odam topish",
     "contactsTab": "Kontaktlar",
@@ -1515,7 +1515,7 @@
     "registerFor": "Ro‘yxatdan o‘tish",
     "fromProfile": "SUper profilingizdan",
     "bringGuest": "+1 mehmon olib kelish",
-    "guestNote": "Mehmon joy egallaydi, lekin ball olmaydi. Mehmoningizni qabulxonaga olib keling.",
+    "guestNote": "Mehmoningiz ham joy egallaydi. Uni qabulxonaga olib keling.",
     "noRoomForGuest": "Faqat bitta joy qoldi, mehmon uchun joy yo‘q.",
     "guestName": "Mehmon ismi",
     "guestFrom": "Qayerdan (ixtiyoriy)",
@@ -2125,7 +2125,14 @@
     "yandexMaps": "Yandex Xaritalar",
     "googleMaps": "Google Xaritalar",
     "youreIn": "Siz ro‘yxatdasiz!",
-    "youreInBody": "{title} tadbirida ko‘rishguncha, {when}. Chiptangiz SUper’da."
+    "youreInBody": "{title} tadbirida ko‘rishguncha, {when}. Chiptangiz SUper’da.",
+    "nextTitle": "Endi nima bo‘ladi",
+    "nextReminders": "Bir kun va bir soat oldin eslatamiz.",
+    "nextDoor": "Kirishda QR chiptangizni ko‘rsating yoki tashkilotchining QR kodini skanerlang.",
+    "nextOnline": "Uchrashuv havolasi chiptangizda.",
+    "nextRecord": "Kirishda belgilanganingizdan so‘ng tadbir faoliyat yozuvingizga qo‘shiladi.",
+    "inviteFriends": "Do‘stlarni taklif qiling",
+    "alsoThisWeek": "Shu hafta yana"
   },
   "publicEvent": {
     "signIn": "Kirish",

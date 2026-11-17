@@ -42,7 +42,7 @@
     "searchAria": "Search",
     "main": "Main",
     "mainMobile": "Main (mobile)",
-    "people": "People",
+    "people": "Network",
     "appearance": "Appearance",
     "themeLight": "Light",
     "themeDark": "Dark",
@@ -550,7 +550,7 @@
     "closes": "Registration closes (optional)",
     "closesHint": "Empty: open until the event starts.",
     "allowGuests": "Allow a +1 guest",
-    "allowGuestsHint": "Each student can bring one guest. Guests take a spot but don't earn points.",
+    "allowGuestsHint": "Each student can bring one guest. A guest takes a spot too.",
     "teams": "Team sign-up",
     "teamsHint": "Captains register whole teams instead of single seats.",
     "team_min": "Min players",
@@ -1392,7 +1392,7 @@
     "retry": "Try again"
   },
   "people": {
-    "title": "People",
+    "title": "Network",
     "subtitle": "Find students to build with, and keep your contacts in one place.",
     "findTab": "Find people",
     "contactsTab": "Contacts",
@@ -1515,7 +1515,7 @@
     "registerFor": "Register for",
     "fromProfile": "From your SUper profile",
     "bringGuest": "Bring a +1 guest",
-    "guestNote": "Guests take a spot but don't earn points. Bring your guest to the front desk.",
+    "guestNote": "Your guest takes a spot too. Bring them to the front desk.",
     "noRoomForGuest": "Only one spot is left, so there's no room for a guest.",
     "guestName": "Guest name",
     "guestFrom": "From (optional)",
@@ -2125,7 +2125,14 @@
     "yandexMaps": "Yandex Maps",
     "googleMaps": "Google Maps",
     "youreIn": "You're in!",
-    "youreInBody": "See you at {title}, {when}. Your ticket is in SUper."
+    "youreInBody": "See you at {title}, {when}. Your ticket is in SUper.",
+    "nextTitle": "What happens next",
+    "nextReminders": "We'll remind you the day before and an hour before.",
+    "nextDoor": "At the door, show your QR ticket or scan the organizer's QR code.",
+    "nextOnline": "The meeting link is on your ticket.",
+    "nextRecord": "Once you're checked in, it counts toward your activity record.",
+    "inviteFriends": "Invite friends",
+    "alsoThisWeek": "Also this week"
   },
   "publicEvent": {
     "signIn": "Sign in",
