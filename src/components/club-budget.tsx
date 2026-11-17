@@ -197,7 +197,6 @@ export function AdminFinanceView() {
   const [busy, setBusy] = useState("");
 
   const load = useCallback(() => {
-    setLines(null);
     return httpsCallable<{ status: string }, { lines: BudgetLine[] }>(functions, "adminBudgetQueue")({ status })
       .then((r) => setLines(r.data.lines)).catch((e) => toast.error(errorText(e)));
   }, [status]);
@@ -226,7 +225,7 @@ export function AdminFinanceView() {
       </div>
       <div className="flex gap-2">
         {(["Pending", "Decided"] as const).map((s) => (
-          <button key={s} type="button" onClick={() => setStatus(s)} aria-pressed={status === s}
+          <button key={s} type="button" onClick={() => { setStatus(s); setLines(null); }} aria-pressed={status === s}
             className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${status === s ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}>
             {s === "Pending" ? "Waiting" : "Decided"}
           </button>

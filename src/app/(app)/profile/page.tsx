@@ -59,11 +59,9 @@ export default function ProfilePage() {
   // Structured social links (the only place contact handles are allowed; no DMs in SUper)
   const [links, setLinks] = useState({ linkedin: "", github: "", instagram: "", telegram: "" });
   const [avatarUrl, setAvatarUrl] = useState("");
-  const [tab, setTab] = useState("overview");
   // /profile?tab=settings (from Settings → Privacy / Account) opens the settings tab.
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("tab") === "settings") setTab("settings");
-  }, []);
+  const [tab, setTab] = useState(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "settings" ? "settings" : "overview");
   // What the student is looking for (people finder), and who sees what (updatePrivacy).
   const [goals, setGoals] = useState<string[]>([]);
   const [satMonth, setSatMonth] = useState("");
@@ -74,29 +72,30 @@ export default function ProfilePage() {
   // Server-computed (Progressive Onboarding), the same value the 60% Collab gate checks.
   const completionScore: number = userData.profileCompletion ?? 0;
 
-  useEffect(() => {
-    if (user && userData) {
-      setDisplayName(user.displayName || "");
-      setBio(userData.bio || "");
-      setIntendedMajor(userData.intendedMajor || "");
-      setDreamUni(userData.dreamUniversity || "");
-      setCountry(userData.country || "");
-      setCity(userData.city || "");
-      setSkills(Array.isArray(userData.skills) ? userData.skills : []);
-      setLanguagesStr((userData.languages || []).join(", "));
-      setLinks({
-        linkedin: userData.externalLinks?.linkedin || "",
-        github: userData.externalLinks?.github || "",
-        instagram: userData.externalLinks?.instagram || "",
-        telegram: userData.externalLinks?.telegram || "",
-      });
-      setAvatarUrl(user.photoURL || "");
-      setGoals(Array.isArray(userData.goals) ? userData.goals : []);
-      setSatMonth(typeof userData.satMonth === "string" ? userData.satMonth : "");
-      setBranch(typeof userData.branch === "string" ? userData.branch : "");
-      setGrade(typeof userData.grade === "string" ? userData.grade : "");
-    }
-  }, [user, userData]);
+  // The form starts from the saved profile, and starts over whenever the saved profile changes.
+  const [filledFrom, setFilledFrom] = useState<typeof userData | null>(null);
+  if (user && userData !== filledFrom) {
+    setFilledFrom(userData);
+    setDisplayName(user.displayName || "");
+    setBio(userData.bio || "");
+    setIntendedMajor(userData.intendedMajor || "");
+    setDreamUni(userData.dreamUniversity || "");
+    setCountry(userData.country || "");
+    setCity(userData.city || "");
+    setSkills(Array.isArray(userData.skills) ? userData.skills : []);
+    setLanguagesStr((userData.languages || []).join(", "));
+    setLinks({
+      linkedin: userData.externalLinks?.linkedin || "",
+      github: userData.externalLinks?.github || "",
+      instagram: userData.externalLinks?.instagram || "",
+      telegram: userData.externalLinks?.telegram || "",
+    });
+    setAvatarUrl(user.photoURL || "");
+    setGoals(Array.isArray(userData.goals) ? userData.goals : []);
+    setSatMonth(typeof userData.satMonth === "string" ? userData.satMonth : "");
+    setBranch(typeof userData.branch === "string" ? userData.branch : "");
+    setGrade(typeof userData.grade === "string" ? userData.grade : "");
+  }
 
   // The four sections are independent, so they load in parallel (one round trip each, not six in
   // a row), and only when the signed-in user changes, not after every profile save.

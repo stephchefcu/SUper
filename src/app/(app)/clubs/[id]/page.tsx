@@ -46,11 +46,13 @@ import { ClubBadge } from "@/components/club-settings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { officerTitleKey, officerTitleOf, presidentIdOf } from "@/lib/projects";
 import { ClubLookingFor, ClubPostsList, useClubPosts } from "@/components/club-posts";
+import { useNow } from "@/lib/use-now";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
 
 export default function ProjectDetailsPage(props: { params: Promise<{ id: string }> }) {
+  const now = useNow();
   const params = use(props.params);
   const { user } = useAuth();
 
@@ -194,7 +196,6 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
 
   if (loading) return <DetailSkeleton withLogo />;
   if (!project) return <MissingPage title={t("project.missing")} href="/clubs" label={t("project.seeAllClubs")} />;
-  const now = Date.now();
   const shownEvents = events.filter(ev => ev.status !== "Cancelled" && (ev.approvalStatus === "Approved" || isLeader));
   const endMs = (ev: AnyDoc) => ev.endDateTime?.toMillis?.() ?? eventStart(ev)?.getTime() ?? 0;
   const upcomingEvents = shownEvents.filter(ev => endMs(ev) >= now).reverse(); // soonest first

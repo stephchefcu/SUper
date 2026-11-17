@@ -4,10 +4,8 @@ import Link from "next/link";
 import { Home, CalendarDays, Folder, Users, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronDown, FileText, UserSearch, BookOpen, Sun, Moon, Monitor, Settings as SettingsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
-import { FeedbackModal } from "@/components/feedback-modal";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PersonAvatar } from "@/components/person-avatar";
-import { GlobalSearchModal } from "@/components/global-search-modal";
 import { SystemAnnouncements } from "@/components/system-announcements";
 import { EmailVerificationBanner } from "@/components/email-verification-banner";
 import { useAuth } from "@/components/auth-provider";
@@ -23,8 +21,14 @@ import { useTheme } from "@/lib/theme";
 import { useTranslations } from "next-intl";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { useUsageTracking } from "@/lib/usage";
-import { PublicEventView } from "@/components/public-event";
 import { CreateMenu } from "@/components/create-menu";
+import dynamic from "next/dynamic";
+
+// Loaded separately, not with every page: the search dialog (ready right after the page shows), the
+// feedback form (when opened) and the signed-out event page (only for visitors without an account).
+const GlobalSearchModal = dynamic(() => import("@/components/global-search-modal").then((m) => m.GlobalSearchModal), { ssr: false });
+const FeedbackModal = dynamic(() => import("@/components/feedback-modal").then((m) => m.FeedbackModal), { ssr: false });
+const PublicEventView = dynamic(() => import("@/components/public-event").then((m) => m.PublicEventView), { ssr: false });
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, gateState, logOut, reloadUser } = useAuth();
@@ -81,9 +85,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [gateState, loading, router, pathname, publicEventId]);
 
   // Close mobile menu on route change
-  useEffect(() => {
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (pathname !== menuPath) {
+    setMenuPath(pathname);
     setMobileMenuOpen(false);
-  }, [pathname]);
+  }
 
   // Loading state
   if (loading || gateState === "loading") {
@@ -213,7 +219,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <AccountMenuItem icon={<LogOut />} onClick={() => { close(); logOut(); }} destructive>{t("common.logOut")}</AccountMenuItem>
     </>
   );
-  const openSearch = () => document.dispatchEvent(new CustomEvent("open-search"));
+  // The dialog loads right after the page; a click before that opens the search page instead.
+  const openSearch = () => {
+    if (document.documentElement.dataset.searchReady) document.dispatchEvent(new CustomEvent("open-search"));
+    else router.push("/search");
+  };
 
   return (
     <div className="relative flex h-screen flex-col overflow-hidden bg-background print:block print:h-auto print:overflow-visible print:bg-white">
@@ -278,7 +288,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       <GlobalSearchModal />
-      <FeedbackModal open={feedbackOpen} onOpenChange={setFeedbackOpen} />
+      {feedbackOpen && <FeedbackModal open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
 
       {/* Phones: the More sheet, for the pages that don't fit in the bottom bar */}
       {mobileMenuOpen && (

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { errorText } from "@/lib/errors";
 import { t } from "@/i18n/translate";
+import { useNow } from "@/lib/use-now";
 
 const WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 // Star labels: rate.labels.1 … rate.labels.5
@@ -18,6 +19,7 @@ const label = (n: number) => (n >= 1 && n <= 5 ? t(`rate.labels.${n}`) : "");
 // "How was it?" for people who were checked in, from the end of the event for 7 days. One rating
 // each; the organizer sees it without a name once enough people have rated (see rateEvent).
 export function RateEventCard({ eventId, uid, endMs }: { eventId: string; uid: string; endMs: number }) {
+  const now = useNow();
   const [state, setState] = useState<"loading" | "open" | "done">("loading");
   const [score, setScore] = useState(0);
   const [hover, setHover] = useState(0);
@@ -33,7 +35,6 @@ export function RateEventCard({ eventId, uid, endMs }: { eventId: string; uid: s
       .catch(() => setState("open"));
   }, [eventId, uid]);
 
-  const now = Date.now();
   if (now < endMs || now > endMs + WINDOW_MS || state === "loading") return null;
 
   const submit = async () => {

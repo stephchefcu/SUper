@@ -40,13 +40,12 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const [state, setState] = useState<{ locale: Locale; messages: Messages }>({ locale: DEFAULT_LOCALE, messages: en });
 
-  const apply = useCallback(async (locale: Locale) => {
-    const messages = await loaders[locale]();
+  const apply = useCallback((locale: Locale) => loaders[locale]().then((messages) => {
     setActiveMessages(locale, messages);
     setState({ locale, messages });
     document.documentElement.lang = locale;
     try { localStorage.setItem(STORAGE_KEY, locale); } catch { /* storage unavailable */ }
-  }, []);
+  }), []);
 
   // This browser's last choice, on first load.
   useEffect(() => {

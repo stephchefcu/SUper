@@ -7,8 +7,10 @@ import { EventRow, InsightCard, StatTile } from "@/components/insights-charts";
 import { getProjectInsights, percent, type ProjectInsights } from "@/lib/insights";
 import { errorText } from "@/lib/errors";
 import { t } from "@/i18n/translate";
+import { useNow } from "@/lib/use-now";
 
 export default function ProjectInsightsPage(props: { params: Promise<{ id: string }> }) {
+  const now = useNow();
   const params = use(props.params);
   const [data, setData] = useState<ProjectInsights | null>(null);
   const [error, setError] = useState("");
@@ -20,7 +22,6 @@ export default function ProjectInsightsPage(props: { params: Promise<{ id: strin
   if (error) return <PageMessage>{error}</PageMessage>;
   if (!data) return <InsightsSkeleton />;
 
-  const now = Date.now();
   const past = data.events.filter((e) => e.startMs <= now);
   const upcoming = data.events.filter((e) => e.startMs > now && e.status !== "Cancelled").reverse();
 

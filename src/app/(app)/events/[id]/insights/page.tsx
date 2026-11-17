@@ -11,6 +11,7 @@ import { downloadCheckInCsv, getEventInsights, percent, reportEventRating, type 
 import { confirmAction } from "@/components/app-dialogs";
 import { errorText } from "@/lib/errors";
 import { intlLocale, t } from "@/i18n/translate";
+import { useNow } from "@/lib/use-now";
 
 const DAY = 24 * 60 * 60 * 1000;
 const day = (ms: number) => new Date(ms).toLocaleDateString(intlLocale(), { month: "short", day: "numeric" });
@@ -116,6 +117,7 @@ function RatingsCard({ eventId, ratings, ended }: { eventId: string; ratings: Ev
 }
 
 export default function EventInsightsPage(props: { params: Promise<{ id: string }> }) {
+  const now = useNow();
   const params = use(props.params);
   const [data, setData] = useState<EventInsights | null>(null);
   const [error, setError] = useState("");
@@ -128,7 +130,7 @@ export default function EventInsightsPage(props: { params: Promise<{ id: string 
   if (!data) return <InsightsSkeleton />;
 
   const { event } = data;
-  const started = event.startMs <= Date.now();
+  const started = event.startMs <= now;
   const cancelled = event.status === "Cancelled";
   const regBins = registrationBins(data);
   const arrBins = arrivalBins(data);
@@ -200,7 +202,7 @@ export default function EventInsightsPage(props: { params: Promise<{ id: string 
           </div>
         </InsightCard>
 
-        <RatingsCard eventId={event.id} ratings={data.ratings} ended={event.endMs <= Date.now()} />
+        <RatingsCard eventId={event.id} ratings={data.ratings} ended={event.endMs <= now} />
 
         <InsightCard title={t("eventInsights.after")} description={t("eventInsights.afterHint")}>
           <div className="grid grid-cols-2 gap-3">

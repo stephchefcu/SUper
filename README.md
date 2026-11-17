@@ -52,7 +52,7 @@ so choose it when creating `super-prod`:
 - **Cloud Storage bucket:** the same region.
 - **App Hosting backend:** `europe-west4` (or the host the team picks, in Europe).
 - **Cloud Functions:** they default to `us-central1`. Set one region in code, e.g. add
-  `.region('europe-west3')` to every function (or wrap `functions` in `functions/src/index.ts`), and
+  `.region('europe-west3')` to every function (or wrap `functions` in `functions/src/core.ts`), and
   call `getFunctions(app, 'europe-west3')` in `src/lib/firebase.ts`.
 - **Cold starts:** nothing is kept warm (`minInstances: 0` in `apphosting.yaml` and on every function),
   because an idle warm instance is billed all month (about $8–10 for the website alone). The first visit

@@ -1,7 +1,7 @@
 "use client";
 
 // Event page perks: add to calendar, the event's photo album, and the certificate link.
-// Server side: "Activity record and event albums" in functions/src/index.ts.
+// Server side: "Activity record and event albums" in functions/src/events.ts.
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";

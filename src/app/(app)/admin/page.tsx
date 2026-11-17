@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useEffectEvent, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { PageHeader, PageMessage } from "@/components/page-header";
 import { Segmented } from "@/components/segmented";
@@ -13,7 +13,7 @@ import { Activity, BarChart3, ShieldCheck, Users, MessageSquare, Settings as Set
 import { db, functions } from "@/lib/firebase";
 import {
   collection, collectionGroup, query, where, getDocs, doc, orderBy, getDoc, startAfter, limit as dbLimit,
-  getCountFromServer, Timestamp, QueryDocumentSnapshot, DocumentData,
+  getCountFromServer, Timestamp, QueryDocumentSnapshot, QuerySnapshot, DocumentData,
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { useAuth } from "@/components/auth-provider";
@@ -25,10 +25,16 @@ import { StorageImage } from "@/components/storage-image";
 import { PersonAvatar } from "@/components/person-avatar";
 import { RowsSkeleton } from "@/components/skeletons";
 import { errorText } from "@/lib/errors";
-import { AdminInsightsView } from "@/components/admin-insights";
-import { AdminUsageView } from "@/components/admin-usage";
-import { AdminClubTracker, FeaturesEditor, StandingRulesEditor } from "@/components/admin-clubs";
-import { AdminFinanceView } from "@/components/club-budget";
+import dynamic from "next/dynamic";
+
+
+// Each Admin section loads when it is opened (charts, trackers and editors aren't needed up front).
+const AdminInsightsView = dynamic(() => import("@/components/admin-insights").then((m) => m.AdminInsightsView), { ssr: false });
+const AdminUsageView = dynamic(() => import("@/components/admin-usage").then((m) => m.AdminUsageView), { ssr: false });
+const AdminClubTracker = dynamic(() => import("@/components/admin-clubs").then((m) => m.AdminClubTracker), { ssr: false });
+const FeaturesEditor = dynamic(() => import("@/components/admin-clubs").then((m) => m.FeaturesEditor), { ssr: false });
+const StandingRulesEditor = dynamic(() => import("@/components/admin-clubs").then((m) => m.StandingRulesEditor), { ssr: false });
+const AdminFinanceView = dynamic(() => import("@/components/club-budget").then((m) => m.AdminFinanceView), { ssr: false });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDoc = { id: string; [key: string]: any };
@@ -113,9 +119,7 @@ export default function AdminDashboardPage() {
     if (!authLoading && !isAdmin) router.replace("/");
   }, [isAdmin, authLoading, router]);
 
-  const refreshBadges = useCallback(async () => {
-    setCounts(await loadAttentionCounts());
-  }, []);
+  const refreshBadges = useCallback(() => loadAttentionCounts().then(setCounts), []);
 
   useEffect(() => {
     if (isAdmin) refreshBadges();
@@ -193,15 +197,15 @@ function ApprovalsPanel({ counts, onChange }: { counts: AttentionCounts; onChang
 function OfficialRequests() {
   const [items, setItems] = useState<AnyDoc[] | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
-  const load = useCallback(async () => {
-    const snap = await getDocs(query(collection(db, "projects"), where("officialRequest.status", "==", "Pending"), dbLimit(50)));
-    const rows = await Promise.all(snap.docs.map(async (d) => {
-      const pitch = await getDoc(doc(db, "projects", d.id, "private", "pitch")).catch(() => null);
-      return { id: d.id, ...d.data(), pitch: pitch?.data()?.pitch || "" } as AnyDoc;
-    }));
-    setItems(rows);
+  useEffect(() => {
+    getDocs(query(collection(db, "projects"), where("officialRequest.status", "==", "Pending"), dbLimit(50)))
+      .then((snap) => Promise.all(snap.docs.map(async (d) => {
+        const pitch = await getDoc(doc(db, "projects", d.id, "private", "pitch")).catch(() => null);
+        return { id: d.id, ...d.data(), pitch: pitch?.data()?.pitch || "" } as AnyDoc;
+      })))
+      .then(setItems)
+      .catch((e) => { console.error(e); setItems([]); });
   }, []);
-  useEffect(() => { load().catch((e) => { console.error(e); setItems([]); }); }, [load]);
   const decide = async (id: string, approve: boolean) => {
     if (!approve && !notes[id]?.trim()) return toast.error("Please write a reason.");
     if (await callAdmin("adminDecideOfficialClub", { projectId: id, approve, note: notes[id]?.trim() || "" })) {
@@ -248,10 +252,11 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
   const [mode, setMode] = useState<"reject" | "requestChanges" | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async (more = false) => {
-    setLoading(true);
+  // One page of the queue for `tab`: the first page (no cursor) also has the pending edits.
+  const fetchPage = useCallback(async (tab: "projects" | "events", cursor: QueryDocumentSnapshot<DocumentData> | null) => {
+    const more = !!cursor;
     let q = query(collection(db, tab), where("approvalStatus", "==", "Pending"), orderBy("createdAt", "asc"), dbLimit(25));
-    if (more && cursor) q = query(q, startAfter(cursor));
+    if (cursor) q = query(q, startAfter(cursor));
     const snap = await getDocs(q);
     const kind = ({ projects: "project", events: "event" } as const)[tab];
     const pending: QueueItem[] = snap.docs.map(d => ({ id: d.id, kind, ...d.data() }) as QueueItem);
@@ -269,37 +274,52 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
         liveName: liveDocs[i]?.data()?.name || liveDocs[i]?.data()?.title || "",
       }) as QueueItem);
     }
-    setItems(prev => [...(more ? prev : []), ...edits, ...pending]);
-    setCursor(snap.docs[snap.docs.length - 1] || null);
-    setHasMore(snap.docs.length === 25);
+    return { items: [...edits, ...pending], cursor: snap.docs[snap.docs.length - 1] || null, hasMore: snap.docs.length === 25 };
+  }, []);
+  const showPage = (more: boolean) => (page: { items: QueueItem[]; cursor: QueryDocumentSnapshot<DocumentData> | null; hasMore: boolean }) => {
+    setItems(prev => [...(more ? prev : []), ...page.items]);
+    setCursor(page.cursor);
+    setHasMore(page.hasMore);
     setLoading(false);
-  }, [tab, cursor]);
-
+  };
   useEffect(() => {
-    setSelected(null);
+    let live = true;
+    fetchPage(tab, null).then((page) => { if (live) showPage(false)(page); }).catch(console.error);
+    return () => { live = false; };
+  }, [tab, fetchPage]);
+  const switchTab = (next: "projects" | "events") => {
+    setTab(next);
+    setLoading(true);
+    pick(null);
     setCursor(null);
-    load(false);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
+  };
+  const loadMore = () => {
+    setLoading(true);
+    fetchPage(tab, cursor).then(showPage(true)).catch(console.error);
+  };
 
   // Right pane: full details, the private Admin Pitch, or the diff for an edit
-  useEffect(() => {
+  const pick = (item: QueueItem | null) => {
+    setSelected(item);
     setDetail(null);
     setMode(null);
     setNote("");
+  };
+  useEffect(() => {
     if (!selected) return;
-    (async () => {
+    let live = true;
+    (async (): Promise<AnyDoc> => {
       if (selected.kind === "project") {
         const pitch = await getDoc(doc(db, "projects", selected.id, "private", "pitch"));
-        setDetail({ id: selected.id, pitch: pitch.data()?.pitch || "No pitch provided." });
+        return { id: selected.id, pitch: pitch.data()?.pitch || "No pitch provided." };
       } else if (isEdit(selected)) {
-        const live = await getDoc(doc(db, selected.kind === "projectEdit" ? "projects" : "events", selected.id));
-        setDetail({ id: selected.id, live: live.data() || {} });
-      } else {
-        const project = await getDoc(doc(db, "projects", selected.projectId));
-        setDetail({ id: selected.id, projectName: project.data()?.name || selected.organizerName });
+        const current = await getDoc(doc(db, selected.kind === "projectEdit" ? "projects" : "events", selected.id));
+        return { id: selected.id, live: current.data() || {} };
       }
-    })().catch(console.error);
+      const project = await getDoc(doc(db, "projects", selected.projectId));
+      return { id: selected.id, projectName: project.data()?.name || selected.organizerName };
+    })().then((d) => { if (live) setDetail(d); }).catch(console.error);
+    return () => { live = false; };
   }, [selected]);
 
   const decide = async (decision: "approve" | "reject" | "requestChanges") => {
@@ -316,7 +336,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
       setNote("");
     } else {
       setItems(prev => prev.filter(i => !(i.id === selected.id && i.kind === selected.kind)));
-      setSelected(null);
+      pick(null);
     }
     onChange();
   };
@@ -327,7 +347,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
     <div className="flex flex-col md:flex-row h-full min-h-[70vh] md:divide-x divide-border">
       <div className="flex flex-col md:w-80 md:shrink-0">
         <div className="border-b border-border p-3">
-          <Segmented value={tab} onChange={setTab} options={[
+          <Segmented value={tab} onChange={switchTab} options={[
             { value: "projects", label: counts.projects ? `Projects (${counts.projects})` : "Projects" },
             { value: "events", label: counts.events ? `Events (${counts.events})` : "Events" },
           ]} />
@@ -338,7 +358,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
           {items.map(item => (
             <button
               key={`${item.kind}-${item.id}`}
-              onClick={() => setSelected(item)}
+              onClick={() => pick(item)}
               className={`w-full rounded-xl border p-3.5 text-left transition-colors ${selected?.id === item.id && selected?.kind === item.kind ? "border-primary/40 bg-primary/5" : "border-border bg-card hover:border-foreground/20"}`}
             >
               <div className="flex items-center gap-2 mb-1">
@@ -351,7 +371,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
               <p className="text-xs text-muted-foreground font-medium mt-1">{fmtDate(item.createdAt || item.submittedAt)}</p>
             </button>
           ))}
-          {hasMore && <Button variant="ghost" onClick={() => load(true)} className="w-full">Load more</Button>}
+          {hasMore && <Button variant="ghost" onClick={loadMore} className="w-full">Load more</Button>}
         </div>
       </div>
 
@@ -595,11 +615,12 @@ function UserDirectory() {
     setPrivateData(Object.fromEntries(entries));
   };
 
-  const loadPage = async (startDoc: QueryDocumentSnapshot<DocumentData> | null) => {
-    setLoading(true);
+  const fetchPage = async (startDoc: QueryDocumentSnapshot<DocumentData> | null) => {
     let q = query(collection(db, "users"), orderBy("createdAt", "desc"), dbLimit(51));
     if (startDoc) q = query(collection(db, "users"), orderBy("createdAt", "desc"), startAfter(startDoc), dbLimit(51));
-    const snap = await getDocs(q);
+    return getDocs(q);
+  };
+  const showPage = async (snap: QuerySnapshot<DocumentData>) => {
     const docs = snap.docs.slice(0, 50);
     const list = docs.map(d => ({ id: d.id, ...d.data() }));
     setUsers(list);
@@ -608,10 +629,15 @@ function UserDirectory() {
     await loadPrivate(list);
     setLoading(false);
   };
+  const loadPage = (startDoc: QueryDocumentSnapshot<DocumentData> | null) => {
+    setLoading(true);
+    return fetchPage(startDoc).then(showPage).catch((e) => { console.error(e); setLoading(false); });
+  };
 
+  // The first page, once (the list starts out loading).
+  const showFirst = useEffectEvent(showPage);
   useEffect(() => {
-    loadPage(null);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    fetchPage(null).then((snap) => showFirst(snap)).catch(console.error);
   }, []);
 
   const runSearch = async () => {
@@ -830,8 +856,8 @@ function ContentQueue({ mode, onChange }: { mode: "reported" | "quarantine"; onC
   const [items, setItems] = useState<AnyDoc[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // (Each mode is its own instance, so the list starts out loading.)
   useEffect(() => {
-    setLoading(true);
     (async () => {
       // Deleted content keeps its flags and hold for the record; filtering it in the query (not after)
       // keeps it from using up the 50 slots and hiding newer items.
@@ -921,16 +947,20 @@ function FeedbackInboxView({ onChange }: { onChange: () => void }) {
   }, [selected]);
   const [reply, setReply] = useState("");
 
-  const load = useCallback(async () => {
-    const snap = await getDocs(query(collection(db, "feedback"), where("status", "==", filter), orderBy("createdAt", "desc"), dbLimit(50)));
-    const list = snap.docs.map(d => ({ id: d.id, ...d.data() }) as AnyDoc);
-    setTickets(list);
-    const ids = Array.from(new Set(list.map(t => t.userId).filter(Boolean))) as string[];
-    const profiles = await Promise.all(ids.map(id => getDoc(doc(db, "users", id))));
-    setNames(Object.fromEntries(profiles.map(p => [p.id, p.data()?.fullName || p.data()?.username || p.id])));
+  useEffect(() => {
+    let live = true;
+    getDocs(query(collection(db, "feedback"), where("status", "==", filter), orderBy("createdAt", "desc"), dbLimit(50)))
+      .then(async (snap) => {
+        const list = snap.docs.map(d => ({ id: d.id, ...d.data() }) as AnyDoc);
+        if (live) setTickets(list);
+        const ids = Array.from(new Set(list.map(t => t.userId).filter(Boolean))) as string[];
+        const profiles = await Promise.all(ids.map(id => getDoc(doc(db, "users", id))));
+        if (live) setNames(Object.fromEntries(profiles.map(p => [p.id, p.data()?.fullName || p.data()?.username || p.id])));
+      })
+      .catch(console.error);
+    return () => { live = false; };
   }, [filter]);
-
-  useEffect(() => { load().catch(console.error); setSelected(null); }, [load]);
+  const switchFilter = (next: "Open" | "Resolved") => { setFilter(next); setSelected(null); };
 
   const handle = async (action: "reply" | "resolve" | "reopen") => {
     if (!selected) return;
@@ -953,7 +983,7 @@ function FeedbackInboxView({ onChange }: { onChange: () => void }) {
     <div className="flex flex-col md:flex-row min-h-[70vh] md:divide-x divide-border">
       <div className="flex flex-col md:w-80 md:shrink-0">
         <div className="border-b border-border p-3">
-          <Segmented value={filter} onChange={setFilter} options={[{ value: "Open", label: "Open" }, { value: "Resolved", label: "Resolved" }]} />
+          <Segmented value={filter} onChange={switchFilter} options={[{ value: "Open", label: "Open" }, { value: "Resolved", label: "Resolved" }]} />
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[70vh]">
           {tickets.length === 0 && <p className="text-center font-bold text-muted-foreground p-4">Queue is empty!</p>}
@@ -1066,11 +1096,11 @@ function TaxonomyEditor({ list }: { list: string }) {
   const [retired, setRetired] = useState<string[]>([]);
   const [newItem, setNewItem] = useState("");
 
-  const load = useCallback(async () => {
-    const data = (await getDoc(doc(db, "settings", "global"))).data() || {};
+  const load = useCallback(() => getDoc(doc(db, "settings", "global")).then((snap) => {
+    const data = snap.data() || {};
     setActive(data[list] || []);
     setRetired(data.retired?.[list] || []);
-  }, [list]);
+  }), [list]);
   useEffect(() => { load().catch(console.error); }, [load]);
 
   const change = async (action: "add" | "retire" | "reactivate", value: string) => {
@@ -1244,10 +1274,8 @@ function BroadcastCenterView() {
   const [activeDays, setActiveDays] = useState(7);
   const [active, setActive] = useState<AnyDoc[]>([]);
 
-  const loadActive = useCallback(async () => {
-    const snap = await getDocs(query(collection(db, "system_announcements"), where("activeUntil", ">", Timestamp.now()), orderBy("activeUntil"), dbLimit(20)));
-    setActive(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-  }, []);
+  const loadActive = useCallback(() => getDocs(query(collection(db, "system_announcements"), where("activeUntil", ">", Timestamp.now()), orderBy("activeUntil"), dbLimit(20)))
+    .then((snap) => setActive(snap.docs.map(d => ({ id: d.id, ...d.data() })))), []);
 
   useEffect(() => {
     loadActive().catch(console.error);

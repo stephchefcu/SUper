@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AuthShell, Field } from "@/components/auth-shell";
 import { useAuth } from "@/components/auth-provider";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
@@ -12,6 +12,8 @@ import { normalizeUsername, usernameError } from "@/lib/username";
 import Link from "next/link";
 import { errorText } from "@/lib/errors";
 import { useTranslations } from "next-intl";
+
+const noSubscribe = () => () => {};
 
 export default function ClaimUsernamePage() {
   const { user, reloadUser, gateState, loading: authLoading } = useAuth();
@@ -29,8 +31,8 @@ export default function ClaimUsernamePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [host, setHost] = useState("");
-  useEffect(() => setHost(window.location.host), []);
+  // This site's address, for the profile link preview (empty while rendering on the server).
+  const host = useSyncExternalStore(noSubscribe, () => window.location.host, () => "");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,7 +52,8 @@ export default function ClaimUsernamePage() {
       // Reload user to get the newly claimed username and transition out of the needs_username gate state
       await reloadUser();
       // A new account: the first-day setup (what you're into, a few projects to follow).
-      window.location.href = "/welcome";
+      // A full load, so every part of the app starts with the new account (and Back skips this page).
+      window.location.replace("/welcome");
     } catch (err) {
       setError(errorText(err, t("failed")));
       setLoading(false);

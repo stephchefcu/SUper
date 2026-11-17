@@ -36,7 +36,6 @@ export default function ProjectsPage() {
   // in the query, so every project in it can be reached; the search box narrows what's loaded.
   const [max, setMax] = useState(PAGE);
   const [hasMore, setHasMore] = useState(false);
-  useEffect(() => setMax(PAGE), [category]);
   useEffect(() => {
     const q = query(
       collection(db, "projects"),
@@ -114,7 +113,7 @@ export default function ProjectsPage() {
               </button>
             ))}
           </div>
-          <CategoryFilter categories={settings.projectCategories} value={category} onChange={setCategory} />
+          <CategoryFilter categories={settings.projectCategories} value={category} onChange={(c) => { setCategory(c); setMax(PAGE); }} />
         </div>
 
         <TabsContent value="discover" className="space-y-8">

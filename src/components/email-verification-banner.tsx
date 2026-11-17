@@ -24,22 +24,22 @@ function writeStorage(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* ignore */ }
 }
 
+/** True for an email-and-password account whose address isn't confirmed yet (checked with Firebase). */
+async function needsVerifying() {
+  const current = auth.currentUser;
+  if (!current || !current.providerData.some(p => p.providerId === "password")) return false;
+  const wasVerified = current.emailVerified;
+  await current.reload().catch(() => {});
+  const verified = !!auth.currentUser?.emailVerified;
+  if (verified && !wasVerified) await auth.currentUser?.getIdToken(true).catch(() => {});
+  return !verified;
+}
+
 export function EmailVerificationBanner() {
   const [visible, setVisible] = useState(false);
   const [sending, setSending] = useState(false);
 
-  const refresh = useCallback(async () => {
-    const current = auth.currentUser;
-    if (!current || !current.providerData.some(p => p.providerId === "password")) {
-      setVisible(false);
-      return;
-    }
-    const wasVerified = current.emailVerified;
-    await current.reload().catch(() => {});
-    const verified = !!auth.currentUser?.emailVerified;
-    if (verified && !wasVerified) await auth.currentUser?.getIdToken(true).catch(() => {});
-    setVisible(!verified);
-  }, []);
+  const refresh = useCallback(() => needsVerifying().then(setVisible), []);
 
   useEffect(() => {
     refresh();

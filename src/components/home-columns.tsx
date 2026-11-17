@@ -14,6 +14,7 @@ import { peopleApi, useBlockedIds, type PersonCard, type Relation } from "@/lib/
 import { postHref, COMMUNITY_TYPES } from "@/lib/post-types";
 import { timeAgo } from "@/lib/time";
 import { t } from "@/i18n/translate";
+import { useLoad } from "@/lib/use-load";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
@@ -96,24 +97,22 @@ export function CommunityPeek() {
 
 /** Up to three students from your branch (and grade first) you're not connected with yet. */
 export function PeopleYouMayKnow({ branch, grade }: { branch: string; grade: string }) {
-  const [people, setPeople] = useState<(PersonCard & { relation: Relation })[] | null>(null);
-  useEffect(() => {
-    if (!branch) { setPeople([]); return; }
-    // One small lookup a day (40 profiles at most), kept on this device: Home opens often.
-    const key = `pymk:${branch}:${grade}:${new Date().toDateString()}`;
+  // One small lookup a day (40 profiles at most), kept on this device: Home opens often.
+  const key = branch ? `pymk:${branch}:${grade}:${new Date().toDateString()}` : null;
+  const people = useLoad(key, async (): Promise<(PersonCard & { relation: Relation })[]> => {
     try {
-      const cached = sessionStorage.getItem(key);
-      if (cached) { setPeople(JSON.parse(cached)); return; }
+      const cached = sessionStorage.getItem(key!);
+      if (cached) return JSON.parse(cached);
     } catch { /* storage unavailable: just ask */ }
-    peopleApi.find({ branch, suggest: true }).then((res) => {
-      // Same grade first, then the rest of the branch; only people you're not connected with.
-      const list = res.people.filter((p) => p.relation === "none")
-        .sort((a, b) => Number(b.grade === grade) - Number(a.grade === grade))
-        .slice(0, 3);
-      setPeople(list);
-      try { sessionStorage.setItem(key, JSON.stringify(list)); } catch { /* not saved */ }
-    }).catch(() => setPeople([]));
-  }, [branch, grade]);
+    const res = await peopleApi.find({ branch, suggest: true }).catch(() => null);
+    if (!res) return [];
+    // Same grade first, then the rest of the branch; only people you're not connected with.
+    const list = res.people.filter((p) => p.relation === "none")
+      .sort((a, b) => Number(b.grade === grade) - Number(a.grade === grade))
+      .slice(0, 3);
+    try { sessionStorage.setItem(key!, JSON.stringify(list)); } catch { /* not saved */ }
+    return list;
+  });
   if (!people?.length) return null;
   return (
     <section>

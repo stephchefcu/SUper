@@ -289,7 +289,12 @@ function PersonTile({ person: p, onRequest, onAccepted }: {
 function RequestDialog({ person, onClose, onSent }: { person: PersonCard | null; onClose: () => void; onSent: (uid: string) => void }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (person) setText(""); }, [person]);
+  // A request to someone new starts empty.
+  const [for_, setFor] = useState(person);
+  if (person !== for_) {
+    setFor(person);
+    if (person) setText("");
+  }
   const send = async () => {
     if (!person) return;
     setBusy(true);
@@ -329,16 +334,13 @@ function Contacts({ onRequests }: { onRequests: (n: number) => void }) {
   const [data, setData] = useState<ContactsList | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const res = await peopleApi.contacts({});
-      setData(res);
-      onRequests(res.incoming.length);
-    } catch (e) {
-      toast.error(errorText(e));
-      setData({ contacts: [], incoming: [], outgoing: [] });
-    }
-  }, [onRequests]);
+  const load = useCallback(() => peopleApi.contacts({}).then((res) => {
+    setData(res);
+    onRequests(res.incoming.length);
+  }, (e) => {
+    toast.error(errorText(e));
+    setData({ contacts: [], incoming: [], outgoing: [] });
+  }), [onRequests]);
   useEffect(() => { load(); }, [load]);
 
   const act = async (uid: string, action: () => Promise<unknown>, done: string) => {

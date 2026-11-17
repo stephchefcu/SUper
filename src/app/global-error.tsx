@@ -1,13 +1,13 @@
 "use client";
 
 // Root error boundary: reports React render errors to Sentry and offers a reload.
-import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
 import { t } from "@/i18n/translate";
 
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
-    Sentry.captureException(error);
+    // Loaded on demand (see instrumentation-client.ts); init() is a no-op if it already ran.
+    import("@sentry/nextjs").then((Sentry) => Sentry.captureException(error)).catch(() => {});
   }, [error]);
 
   return (

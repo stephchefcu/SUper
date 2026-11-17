@@ -35,6 +35,7 @@ import { LikeButton } from "@/components/vote-control";
 import { useBlockedIds } from "@/lib/people";
 import { PostEventCard } from "@/components/post-event-card";
 import { SearchSelect } from "@/components/search-select";
+import { useNow } from "@/lib/use-now";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface PostData { id: string; [key: string]: any }
@@ -59,18 +60,15 @@ export function CommunityFeed() {
   const [hasMore, setHasMore] = useState(true);
   // The composer, opened from the share bar (with a type picked) or the phone button.
   const defaultType = activeTab === "Collab" ? "Collab" : "Moment";
-  const [composer, setComposer] = useState<{ open: boolean; type: string }>({ open: false, type: defaultType });
-  // /community?compose=1 (the top bar's Create → Post) opens the composer straight away.
-  // /community?compose=1[&type=Collab][&as=clubId]: the top bar's Create → Post, or a club's
-  // Manage page → "Post a Looking for" (as the club).
-  const [composeAs, setComposeAs] = useState<string | undefined>(undefined);
-  useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    if (q.get("compose") !== "1") return;
-    const type = q.get("type") === "Collab" ? "Collab" : "Moment";
-    setComposeAs(q.get("as") || undefined);
-    setComposer({ open: true, type });
-  }, []);
+  // /community?compose=1[&type=Collab][&as=clubId] opens the composer straight away: the top bar's
+  // Create → Post, or a club's Manage page → "Post a Looking for" (as the club). App pages render only
+  // in the browser, after sign-in, so the address can be read when the page starts.
+  const [asked] = useState(() => {
+    const q = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+    return q.get("compose") === "1" ? { type: q.get("type") === "Collab" ? "Collab" : "Moment", as: q.get("as") || undefined } : null;
+  });
+  const [composer, setComposer] = useState<{ open: boolean; type: string }>(() => asked ? { open: true, type: asked.type } : { open: false, type: defaultType });
+  const composeAs = asked?.as;
 
   const observerTarget = useRef<HTMLDivElement>(null);
   const forYouPool = useRef<PostData[] | null>(null);
@@ -128,10 +126,16 @@ export function CommunityFeed() {
     }
   }, [activeSort, activeTab, lastDoc, loading, hasMore, user]);
 
-  useEffect(() => {
+  // A new sort, section or account starts the list over (while rendering, before the first page loads).
+  const feedKey = `${activeSort}|${activeTab}|${user?.uid || ""}`;
+  const [shownKey, setShownKey] = useState(feedKey);
+  if (feedKey !== shownKey) {
+    setShownKey(feedKey);
     setLastDoc(null);
     setHasMore(true);
     setPosts([]);
+  }
+  useEffect(() => {
     const t = setTimeout(() => fetchPosts(false), 0);
     return () => clearTimeout(t);
     // fetchPosts changes with every page (lastDoc); including it would reload page 1 in a loop.
@@ -297,6 +301,7 @@ function MomentCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
 }
 
 function CollabCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
+  const now = useNow();
   const { user } = useAuth();
   const [pitch, setPitch] = useState("");
   const [applying, setApplying] = useState(false);
@@ -320,7 +325,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
   // The expiry job runs every 15 minutes, so the timestamp also closes it right away.
   const status: "Open" | "Closed" | "Expired" = post.collabStatus === "Closed" ? "Closed"
     : post.collabStatus === "Expired" || isExpired ? "Expired" : "Open";
-  const hoursLeft = post.expiresAt ? Math.max(0, Math.round((post.expiresAt.toDate().getTime() - Date.now()) / 3600e3)) : null;
+  const hoursLeft = post.expiresAt ? Math.max(0, Math.round((post.expiresAt.toDate().getTime() - now) / 3600e3)) : null;
 
   const handleClose = async () => {
     if (!await confirmAction({ title: t("community.closeTitle"), description: t("community.closeBody"), confirmLabel: t("community.closePost"), destructive: true })) return;
@@ -844,7 +849,13 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
 function CreatePostModal({ open, initialType, initialAs, onOpenChange }: { open: boolean; initialType: string; initialAs?: string; onOpenChange: (open: boolean) => void }) {
   const { user } = useAuth();
   const [postType, setPostType] = useState(initialType);
-  useEffect(() => { if (open) setPostType(initialType); }, [open, initialType]);
+  // Each opening starts on the type it was opened with.
+  const openedAs = open ? initialType : null;
+  const [lastOpenedAs, setLastOpenedAs] = useState(openedAs);
+  if (openedAs !== lastOpenedAs) {
+    setLastOpenedAs(openedAs);
+    if (openedAs) setPostType(openedAs);
+  }
   const [authorType, setAuthorType] = useState("User");
   // An event to attach (shown as a card with Register): upcoming live events.
   const [eventId, setEventId] = useState("");

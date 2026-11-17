@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ImageIcon, X, Loader2, Plus } from "lucide-react";
@@ -110,8 +110,9 @@ export function ImageUpload({ value, onChange, aspectRatio = "auto", maxSizeMB =
 export function MultiImageUpload({ value, onChange, max = 4, maxSizeMB = 5 }: { value: string[]; onChange: (urls: string[]) => void; max?: number; maxSizeMB?: number }) {
   const [pending, setPending] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // The photos as they are now, for uploads that finish after the list changed.
   const latest = useRef(value);
-  latest.current = value;
+  useEffect(() => { latest.current = value; }, [value]);
 
   const handleFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const room = max - value.length - pending;

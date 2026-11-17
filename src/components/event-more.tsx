@@ -19,6 +19,7 @@ import { gradeLabel } from "@/components/branch-grade";
 import { joinEvent } from "@/lib/events";
 import { errorText } from "@/lib/errors";
 import { intlLocale, t } from "@/i18n/translate";
+import { useNow } from "@/lib/use-now";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyEvent = { id: string; [key: string]: any };
@@ -143,6 +144,7 @@ export function HostCard({ projectId, coHostIds = [] }: { projectId: string; coH
 
 /** A weekly series: the other weeks, and "Sign up for next week" in one tap. */
 export function SeriesStrip({ event }: { event: AnyEvent }) {
+  const now = useNow();
   const { user } = useAuth();
   const [items, setItems] = useState<AnyEvent[]>([]);
   const [mine, setMine] = useState<Record<string, string>>({});
@@ -162,7 +164,6 @@ export function SeriesStrip({ event }: { event: AnyEvent }) {
   }, [user, items]);
 
   if (!event.seriesId || items.length < 2) return null;
-  const now = Date.now();
   const next = items.find((e) => e.id !== event.id && (e.startDateTime?.toMillis?.() ?? 0) > now && e.status !== "Cancelled");
   const simple = (e: AnyEvent) => !e.team && (e.registrationType || "rsvp") === "rsvp" && !(e.questions || []).length && !e.membersOnly;
 

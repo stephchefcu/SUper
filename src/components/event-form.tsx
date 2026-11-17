@@ -24,11 +24,19 @@ import { errorText } from "@/lib/errors";
 import { countryName, countryOptions } from "@/lib/countries";
 import { gradeLabel } from "@/components/branch-grade";
 import {
-  ChipGroup, ClashWarning, EventPreview, FaqEditor, ListEditor, MoreOptions, ShareKit, StepBar, WIZARD_STEPS, useClashes, whenLine,
+  ChipGroup, ClashWarning, EventPreview, FaqEditor, ListEditor, MoreOptions, StepBar, WIZARD_STEPS, useClashes, whenLine,
   type RegistrationChoice,
 } from "@/components/event-form-parts";
 import { t } from "@/i18n/translate";
 import { formatUzs } from "@/lib/money";
+import dynamic from "next/dynamic";
+import { useNow } from "@/lib/use-now";
+import { useLoad } from "@/lib/use-load";
+
+const NO_CITIES: string[] = [];
+
+// The share kit (QR code, Telegram post) appears only after publishing: loaded then.
+const ShareKit = dynamic(() => import("@/components/share-kit").then((m) => m.ShareKit), { ssr: false });
 
 // Create Event wizard: basics → when & where → details → registration → publish, with a live
 // preview beside it and a share kit once it's out. With editEventId it edits an upcoming event (the
@@ -41,6 +49,7 @@ const LANGUAGES = ["uz", "ru", "en"] as const;
 interface Club { id: string; name: string; clubType?: string }
 
 export function EventForm({ editEventId }: { editEventId?: string }) {
+  const now = useNow();
   const { user } = useAuth();
   const router = useRouter();
   const [editing, setEditing] = useState<{ approvalStatus: string; organizerName: string; seriesIndex?: number } | null>(null);
@@ -90,17 +99,8 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const { settings } = useSettings();
   const [myClubs, setMyClubs] = useState<Club[]>([]);
   const [allClubs, setAllClubs] = useState<Club[]>([]);
-  const [knownCities, setKnownCities] = useState<string[]>([]);
-  const countries = useMemo(countryOptions, []);
+  const countries = useMemo(() => countryOptions(), []);
 
-  const myCountry: string = user?.userData?.country || "";
-  const myCity: string = user?.userData?.city || "";
-  const myBranch: string = user?.userData?.branch || "";
-  useEffect(() => {
-    if (editEventId) return;
-    if (myCountry) { setCountry((c) => c || myCountry); setCity((c) => c || myCity); }
-    if (myBranch) setBranch((b) => b || myBranch);
-  }, [editEventId, myCountry, myCity, myBranch]);
 
   useEffect(() => {
     // Host club: live clubs the user is an officer of (memberships from /members).
@@ -160,13 +160,10 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
     }).catch(console.error);
   }, [editEventId]);
 
-  useEffect(() => {
-    setKnownCities([]);
-    if (!country) return;
+  // Cities other events in the picked country used, offered as suggestions.
+  const knownCities = useLoad(country || null, () =>
     getDocs(query(collection(db, "events"), where("approvalStatus", "==", "Approved"), where("country", "==", country), limit(200)))
-      .then(snap => setKnownCities([...new Set(snap.docs.map(d => d.data().city as string).filter(Boolean))].sort()))
-      .catch(() => {});
-  }, [country]);
+      .then(snap => [...new Set(snap.docs.map(d => d.data().city as string).filter(Boolean))].sort())) ?? NO_CITIES;
 
   const startMs = dateStr ? new Date(dateStr).getTime() : null;
   const endMs = endDateStr ? new Date(endDateStr).getTime() : null;
@@ -191,7 +188,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
     if (s === "when") {
       if (!startMs || !endMs) return t("wizard.needTimes");
       if (endMs <= startMs) return t("wizard.endAfterStart");
-      if (!editEventId && startMs <= Date.now()) return t("wizard.startInFuture");
+      if (!editEventId && startMs <= now) return t("wizard.startInFuture");
       if (locationType === "physical" && (!country || !city.trim())) return t("eventForm.addPlace");
       if (!location.trim()) return locationType === "physical" ? t("wizard.needAddress") : t("wizard.needLink");
     }

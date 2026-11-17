@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { percent, turnoutLabel, type InsightsEventRow } from "@/lib/insights";
 import { intlLocale, t } from "@/i18n/translate";
+import { useNow } from "@/lib/use-now";
 
 export function StatTile({ label, value, hint }: { label: string; value: React.ReactNode; hint?: React.ReactNode }) {
   return (
@@ -91,7 +92,8 @@ const date = (ms: number) => new Date(ms).toLocaleDateString(intlLocale(), { dat
 
 // One event: registered vs checked in, turnout, link to its insights.
 export function EventRow({ e, showProject = false }: { e: InsightsEventRow; showProject?: boolean }) {
-  const past = e.startMs <= Date.now() && e.status !== "Cancelled";
+  const now = useNow();
+  const past = e.startMs <= now && e.status !== "Cancelled";
   // Past: who came out of who registered. Upcoming: registrations against the seats.
   const fill = past ? (e.checkedIn ? percent(e.checkedIn, e.registered) : 0) : e.capacity ? percent(e.registered, e.capacity) : 0;
   const caption = past

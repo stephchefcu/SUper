@@ -16,6 +16,7 @@ import { branchGradeLine } from "@/components/branch-grade";
 import { officerTitleKey } from "@/lib/projects";
 import { errorText } from "@/lib/errors";
 import { intlLocale, t } from "@/i18n/translate";
+import { useNow } from "@/lib/use-now";
 
 export type StandingStatus = "good" | "minimum" | "below";
 export interface StandingRules { minCheckIns: number; minimum: number; good: number; fallStart: string; springStart: string; springEnd: string }
@@ -50,6 +51,7 @@ export const semesterName = (s: Semester) => t(`standing.season.${s.season}`, { 
 const shortDate = (ms: number) => new Date(ms).toLocaleDateString(intlLocale(), { day: "numeric", month: "short" });
 
 export function ClubStandingPanel({ projectId }: { projectId: string }) {
+  const now = useNow();
   const [data, setData] = useState<ClubStanding | null>(null);
   const [error, setError] = useState("");
 
@@ -63,7 +65,7 @@ export function ClubStandingPanel({ projectId }: { projectId: string }) {
   if (!data) return <RowsSkeleton count={4} />;
 
   const { rules, semester } = data;
-  const daysLeft = Math.max(0, Math.ceil((semester.endMs - Date.now()) / 86_400_000));
+  const daysLeft = Math.max(0, Math.ceil((semester.endMs - now) / 86_400_000));
   const toGood = Math.max(0, rules.good - data.counted);
   const neverCame = data.members.filter((m) => m.attended === 0).length;
 

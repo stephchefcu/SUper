@@ -44,9 +44,12 @@ export default function RegisterPage() {
     }
   };
 
-  useEffect(() => {
+  // A failed Google sign-in (reported by the auth provider) shows in the form's error line.
+  const [shownGoogleError, setShownGoogleError] = useState<string | null>(null);
+  if ((googleError || null) !== shownGoogleError) {
+    setShownGoogleError(googleError || null);
     if (googleError) setError(googleError);
-  }, [googleError]);
+  }
 
   const handleEmailRegister = async (e: React.FormEvent) => {
     e.preventDefault();

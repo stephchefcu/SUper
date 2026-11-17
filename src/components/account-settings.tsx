@@ -2,7 +2,7 @@
 
 // Settings → Privacy and account: who sees what, blocked people, password, the terms you accepted and
 // deleting your account. (Moved here from the profile, which now only edits the profile itself.)
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { httpsCallable } from "firebase/functions";
 import { updatePassword, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider, GoogleAuthProvider } from "firebase/auth";
@@ -26,7 +26,12 @@ export function PrivacySection() {
   const [privacy, setPrivacy] = useState<PrivacySettings>(privacyFrom(undefined));
   const [saving, setSaving] = useState(false);
   const userData = user?.userData;
-  useEffect(() => { if (userData) setPrivacy(privacyFrom(userData)); }, [userData]);
+  // Starts from the saved settings, and starts over whenever they change.
+  const [filledFrom, setFilledFrom] = useState<typeof userData>(undefined);
+  if (userData && userData !== filledFrom) {
+    setFilledFrom(userData);
+    setPrivacy(privacyFrom(userData));
+  }
 
   const save = async () => {
     setSaving(true);
@@ -164,7 +169,7 @@ export function AccountSection() {
       await httpsCallable(functions, "requestDeletion")({ confirmUsername: deleteConfirm.trim(), deletePosts });
       toast.success(t("profile.deletionScheduled"));
       await auth.signOut();
-      window.location.href = "/";
+      window.location.replace("/");
     } catch (e) {
       const err = e as { code?: string; message?: string; details?: { projects?: { id: string; name: string }[] } };
       if (err.details?.projects?.length) setBlockingProjects(err.details.projects);
