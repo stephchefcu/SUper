@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { RateEventCard } from "@/components/rate-event";
 import { MediaCarousel } from "@/components/media-carousel";
 import { GoingFriends, GuestRow, RegisterDialog, SaveEventButton, TeamSection } from "@/components/event-extras";
+import { AlsoThisWeek, NextSteps } from "@/components/registered-screen";
 import { AddToCalendar, CertificateLink, EventAlbum } from "@/components/event-perks";
 import type { Guest } from "@/lib/events";
 import { intlLocale, t } from "@/i18n/translate";
@@ -660,18 +661,26 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
       )}
 
       <Dialog open={justRegistered} onOpenChange={setJustRegistered}>
-        <DialogContent className="space-y-1 p-8 text-center sm:max-w-md">
-          <div className="mx-auto mb-2 flex size-16 items-center justify-center rounded-full bg-success/10 text-success">
-            <CheckCircle2 className="size-8" />
+        <DialogContent className="max-h-[90dvh] space-y-4 overflow-y-auto p-6 text-center sm:max-w-md sm:p-8">
+          <div className="space-y-1">
+            <div className="mx-auto mb-2 flex size-16 items-center justify-center rounded-full bg-success/10 text-success">
+              <CheckCircle2 className="size-8" />
+            </div>
+            <DialogTitle className="font-brand text-2xl font-semibold text-heading">{t("eventMore.youreIn")}</DialogTitle>
+            <p className="text-muted-foreground">{t("eventMore.youreInBody", { title: event.title, when: `${shortDate} · ${timeStr}` })}</p>
           </div>
-          <DialogTitle className="font-brand text-2xl font-semibold text-heading">{t("eventMore.youreIn")}</DialogTitle>
-          <p className="text-muted-foreground">{t("eventMore.youreInBody", { title: event.title, when: `${shortDate} · ${timeStr}` })}</p>
           {price && <p className="rounded-2xl bg-secondary p-3 text-sm">{t("eventPage.feeToPay", { amount: formatUzs(price.amount) })}</p>}
-          <div className="flex flex-col gap-2 pt-3">
+          <div className="flex flex-col gap-2">
             {ticketId && ticketDialog(<Button size="lg" className="w-full"><QrCode data-icon="inline-start" /> {t("eventPage.viewTicket")}</Button>)}
             <AddToCalendar event={calendarEvent} className="w-full" />
-            <div className="pt-1"><ShareButtons eventId={event.id} title={event.title} block /></div>
           </div>
+          <NextSteps online={event.locationType === "Virtual"} />
+          <div className="flex justify-center empty:hidden"><GoingFriends eventId={event.id} /></div>
+          <div className="space-y-2 text-left">
+            <h3 className="font-brand text-lg leading-tight font-semibold text-heading">{t("eventMore.inviteFriends")}</h3>
+            <ShareButtons eventId={event.id} title={event.title} block />
+          </div>
+          <AlsoThisWeek eventId={event.id} />
         </DialogContent>
       </Dialog>
 
