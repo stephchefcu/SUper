@@ -317,7 +317,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
         <div className="min-w-0 flex-1">
           
           <TabsContent value="general" className="mt-0 outline-hidden space-y-6">
-            <h2 className="text-lg font-bold tracking-tight">{t("manage.general")}</h2>
+            <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("manage.general")}</h2>
             <div className="max-w-2xl"><ReviewStatus status={project.approvalStatus} rejectionReason={project.rejectionReason} changesNote={project.changesRequested?.note} /></div>
             {hasPendingEdit && (
               <div className="max-w-2xl rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm font-medium">
@@ -367,7 +367,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
 
           <TabsContent value="recruitment" className="mt-0 outline-hidden space-y-6">
             <div className="max-w-2xl space-y-3">
-              <h2 className="text-lg font-bold tracking-tight">{t("clubs.joining")}</h2>
+              <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("clubs.joining")}</h2>
               <JoinSettings policy={joinPolicy} questions={joinQuestions} branch={branch}
                 onPolicy={setJoinPolicy} onQuestions={setJoinQuestions} onBranch={setBranch} />
             </div>
@@ -390,7 +390,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
 
           <TabsContent value="applications" className="mt-0 outline-hidden space-y-6">
             <div>
-              <h2 className="text-lg font-bold tracking-tight">{t("manage.requestsTitle")}</h2>
+              <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("manage.requestsTitle")}</h2>
               <p className="text-sm text-muted-foreground">{t("manage.requestsHint")}</p>
             </div>
             <div className="max-w-2xl divide-y divide-border">
@@ -420,7 +420,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
           </TabsContent>
 
           <TabsContent value="roster" className="mt-0 outline-hidden space-y-6">
-            <h2 className="text-lg font-bold tracking-tight">{t("manage.members")}</h2>
+            <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("manage.members")}</h2>
             <div className="border border-border rounded-2xl overflow-hidden">
               <table className="w-full text-sm text-left">
                 <thead className="bg-secondary/60 text-xs font-semibold text-muted-foreground">
@@ -483,7 +483,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
           <TabsContent value="danger" className="mt-0 outline-hidden space-y-6">
             <div className="max-w-2xl space-y-3 rounded-2xl border border-destructive/30 p-5">
               <div>
-                <h2 className="text-lg font-bold tracking-tight text-destructive">{t("project.archive")}</h2>
+                <h2 className="font-brand text-[22px] leading-tight font-semibold text-destructive">{t("project.archive")}</h2>
                 <p className="text-sm text-muted-foreground">
                   {t("manage.archiveHint")}
                 </p>

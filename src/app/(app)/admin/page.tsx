@@ -1070,7 +1070,7 @@ function SystemSettingsView() {
   return (
     <div className="p-6 space-y-6">
       <div>
-        <h2 className="text-lg font-bold tracking-tight">System settings</h2>
+        <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">System settings</h2>
         <p className="text-sm text-muted-foreground">Change the app&apos;s lists and safety settings without a release.</p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -1303,7 +1303,7 @@ function BroadcastCenterView() {
     <div className="flex flex-col">
       <div className="max-w-2xl p-8 space-y-5">
         <div>
-          <h2 className="mb-1 text-lg font-bold tracking-tight">Global broadcasts</h2>
+          <h2 className="mb-1 font-brand text-[22px] leading-tight font-semibold text-heading">Global broadcasts</h2>
           <p className="text-muted-foreground font-medium text-sm">One announcement document that every app reads on startup.</p>
         </div>
         <Segmented value={type} onChange={setType} options={[{ value: "FeatureUpdate", label: "Update" }, { value: "Maintenance", label: "Maintenance" }, { value: "Alert", label: "Alert" }]} />

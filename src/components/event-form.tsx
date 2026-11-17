@@ -268,7 +268,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
         <PageHeader title={published.live ? t("wizard.liveTitle") : t("wizard.sentTitle")}
           description={[published.live ? t("wizard.liveBody") : t("wizard.sentBody"), published.count > 1 ? t("wizard.seriesCreated", { n: published.count }) : ""].filter(Boolean).join(" ")} />
         <section className="rounded-3xl border border-border bg-card p-5 sm:p-6">
-          <h2 className="mb-4 text-lg font-bold tracking-tight">{t("wizard.shareKit")}</h2>
+          <h2 className="mb-4 font-brand text-[22px] leading-tight font-semibold text-heading">{t("wizard.shareKit")}</h2>
           <ShareKit eventId={published.eventId} title={title} startMs={startMs} endMs={endMs} place={place} price={priceAmount} />
         </section>
         <div className="flex flex-wrap gap-2">
@@ -299,7 +299,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
 
           {current === "basics" && (
             <section className="space-y-5">
-              <h2 className="text-lg font-bold tracking-tight">{t("eventForm.basics")}</h2>
+              <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("eventForm.basics")}</h2>
               <div>
                 <label htmlFor="event-title" className={field}>{t("eventForm.title")} *</label>
                 <Input id="event-title" value={title} maxLength={150} onChange={e => setTitle(e.target.value)} placeholder={t("eventForm.titlePlaceholder")} />
@@ -357,7 +357,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
 
           {current === "when" && (
             <section className="space-y-5">
-              <h2 className="text-lg font-bold tracking-tight">{t("eventForm.whenWhere")}</h2>
+              <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("eventForm.whenWhere")}</h2>
               {!editEventId && (
                 <div className="space-y-3">
                   <div className="inline-flex rounded-xl bg-secondary p-1" role="radiogroup" aria-label={t("wizard.repeat")}>
@@ -431,7 +431,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
 
           {current === "details" && (
             <section className="space-y-6">
-              <h2 className="text-lg font-bold tracking-tight">{t("wizard.step.details")}</h2>
+              <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("wizard.step.details")}</h2>
               <div>
                 <p className={field}>{t("eventForm.description")} *</p>
                 <RichTextEditor value={description} onChange={setDescription} placeholder={t("eventForm.descriptionPlaceholder")} />
@@ -481,7 +481,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
 
           {current === "registration" && (
             <section className="space-y-6">
-              <h2 className="text-lg font-bold tracking-tight">{t("eventForm.registration")}</h2>
+              <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("eventForm.registration")}</h2>
               <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label={t("wizard.howToRegister")}>
                 {REGISTRATION_CHOICES.map((r) => {
                   const on = registration === r;
@@ -570,7 +570,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
 
           {current === "publish" && (
             <section className="space-y-5">
-              <h2 className="text-lg font-bold tracking-tight">{t("wizard.step.publish")}</h2>
+              <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("wizard.step.publish")}</h2>
               <dl className="divide-y divide-border rounded-2xl border border-border">
                 {[
                   [t("eventForm.hostProject"), [hostName, ...coHostIds.map((id) => allClubs.find((c) => c.id === id)?.name || "")].filter(Boolean).join(" + ")],

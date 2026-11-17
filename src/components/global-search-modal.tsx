@@ -9,6 +9,7 @@ import { useBlockedIds } from "@/lib/people";
 import { PersonAvatar } from "@/components/person-avatar";
 import { ProjectLogo } from "@/components/project-tile";
 import { CoverArt } from "@/components/event-card";
+import { categoryStyle } from "@/lib/category-style";
 import { StorageImage } from "@/components/storage-image";
 import { intlLocale, t } from "@/i18n/translate";
 
@@ -200,7 +201,12 @@ export function ResultPicture({ r }: { r: SearchResult }) {
   if (r.type === "project") return <ProjectLogo project={{ name: r.title, logoUrl: r.image, category: r.category }} size={40} />;
   return (
     <span className="relative size-10 shrink-0 overflow-hidden rounded-xl bg-secondary">
-      {r.image ? <StorageImage src={r.image} alt="" sizes="40px" /> : <CoverArt category={r.category} />}
+      {r.image ? <StorageImage src={r.image} alt="" sizes="40px" /> : r.startMs ? (
+        <span className="flex size-full flex-col items-center justify-center leading-none text-white" style={{ background: categoryStyle(r.category).color }}>
+          <span className="text-[9px] font-bold tracking-wider uppercase opacity-80">{new Date(r.startMs).toLocaleDateString(intlLocale(), { month: "short" })}</span>
+          <span className="mt-0.5 font-brand text-base font-bold">{new Date(r.startMs).getDate()}</span>
+        </span>
+      ) : <CoverArt category={r.category} />}
     </span>
   );
 }

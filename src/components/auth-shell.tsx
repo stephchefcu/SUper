@@ -32,9 +32,9 @@ export function Pinwheel({ className = "" }: { className?: string }) {
 // What SUper is for, as three small covers on the brand panel.
 // The big words on the covers stay English: they're part of the artwork.
 const PREVIEW = [
-  { key: "projects", word: "BUILD", color: "#0F766E", tilt: "-rotate-[4deg]" },
+  { key: "projects", word: "BUILD", color: "#1B6468", tilt: "-rotate-[4deg]" },
   { key: "events", word: "JOIN", color: "#A6172B", tilt: "translate-y-3 rotate-[2deg]" },
-  { key: "people", word: "MEET", color: "#6D3FC0", tilt: "-rotate-1" },
+  { key: "people", word: "MEET", color: "#34489E", tilt: "-rotate-1" },
 ] as const;
 
 // The frame for sign-in, sign-up, password reset and username pages: a navy brand panel with the

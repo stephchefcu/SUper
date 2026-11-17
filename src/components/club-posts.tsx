@@ -38,8 +38,8 @@ export function ClubLookingFor({ posts, canPost, projectId }: { posts: ClubPost[
   if (!open.length && !canPost) return null;
   return (
     <section>
-      <h2 className="mb-1 text-lg font-bold tracking-tight">
-        {t("clubPosts.lookingFor")} {open.length > 0 && <span className="ml-1 font-medium text-muted-foreground">{open.length}</span>}
+      <h2 className="mb-1 font-brand text-[22px] leading-tight font-semibold text-heading">
+        {t("clubPosts.lookingFor")} {open.length > 0 && <span className="ml-1.5 font-sans text-base font-medium text-muted-foreground">{open.length}</span>}
       </h2>
       <p className="mb-4 text-sm text-muted-foreground">{open.length ? t("clubPosts.lookingForHint") : t("clubPosts.noneOpen")}</p>
       <div className="divide-y divide-border">

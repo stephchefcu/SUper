@@ -86,7 +86,7 @@ export function ClubBudgetPanel({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="text-lg font-bold tracking-tight">{t("budget.title")}</h2>
+        <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("budget.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("budget.intro")}</p>
       </div>
 
@@ -220,7 +220,7 @@ export function AdminFinanceView() {
   return (
     <div className="space-y-5 p-6">
       <div>
-        <h2 className="text-lg font-bold tracking-tight">Finance</h2>
+        <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">Finance</h2>
         <p className="text-sm text-muted-foreground">Clubs&apos; budget requests and expenses with receipts. Approving only records the decision; money is handled outside SUper.</p>
       </div>
       <div className="flex gap-2">

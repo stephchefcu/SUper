@@ -57,7 +57,7 @@ export function AdminClubTracker() {
   return (
     <div className="space-y-5 p-6">
       <div>
-        <h2 className="text-lg font-bold tracking-tight">Club standing · {semesterName(data.semester)}</h2>
+        <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">Club standing · {semesterName(data.semester)}</h2>
         <p className="text-sm text-muted-foreground">
           An event counts once {rules.minCheckIns} people check in. Clubs need {rules.minimum} counted events a semester; {rules.good} is good standing.
           Change the rules in Settings → Club standing.

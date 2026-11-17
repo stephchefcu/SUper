@@ -24,7 +24,7 @@ export function AdminInsightsView() {
     <div className="space-y-6 p-5 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold tracking-tight">Insights</h2>
+          <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">Insights</h2>
           <p className="text-sm text-muted-foreground">Attendance across every approved event.</p>
         </div>
         <Segmented value={days} onChange={pickDays} options={[{ value: "30", label: "30 days" }, { value: "90", label: "90 days" }, { value: "365", label: "1 year" }]} />

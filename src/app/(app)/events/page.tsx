@@ -231,16 +231,16 @@ export default function EventsPage() {
             </Popover>
           )}
         </div>
-        <div className="flex flex-wrap gap-2" role="group" aria-label={t("quickFilters")}>
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar md:mx-0 md:flex-wrap md:px-0" role="group" aria-label={t("quickFilters")}>
           {myBranch && (
             <button type="button" aria-pressed={branchOnly} onClick={() => setBranchOnly((v) => !v)}
-              className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors ${branchOnly ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${branchOnly ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
               {t("myBranch", { branch: myBranch })}
             </button>
           )}
           {(["week", "weekend", "free", "dropin"] as const).map((q) => (
             <button key={q} type="button" aria-pressed={quick === q} onClick={() => setQuick((v) => (v === q ? "" : q))}
-              className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors ${quick === q ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${quick === q ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
               {t(`quick.${q}`)}
             </button>
           ))}
@@ -275,8 +275,8 @@ export default function EventsPage() {
           {featured && <FeaturedEvent event={featured} />}
           {groups.filter(([, list]) => list.length > 0).map(([label, list]) => (
             <section key={label}>
-              <h2 className="mb-4 text-lg font-bold tracking-tight">
-                {t(label)} <span className="ml-1 font-medium text-muted-foreground">{list.length}</span>
+              <h2 className="mb-4 font-brand text-[22px] leading-tight font-semibold text-heading">
+                {t(label)} <span className="ml-1.5 font-sans text-base font-medium text-muted-foreground">{list.length}</span>
               </h2>
               <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">{list.map(card)}</div>
             </section>

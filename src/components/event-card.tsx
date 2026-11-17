@@ -63,7 +63,7 @@ export function CoverArt({ category, word, color }: { category?: string; word?: 
 export function CategoryTag({ category }: { category: string }) {
   const color = categoryStyle(category).color;
   return (
-    <span className="inline-block max-w-full truncate rounded-full px-2.5 py-1 text-xs font-semibold" style={{ color, background: `color-mix(in srgb, ${color} 11%, white)` }}>
+    <span className="inline-block max-w-full truncate rounded-full px-2.5 py-1 text-xs font-semibold" style={{ color: `color-mix(in srgb, ${color} 58%, var(--foreground))`, background: `color-mix(in srgb, ${color} 14%, transparent)` }}>
       {category}
     </span>
   );

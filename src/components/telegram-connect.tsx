@@ -186,9 +186,10 @@ export function TelegramPrompt() {
   };
 
   return (
-    <div className="relative flex flex-col gap-4 rounded-3xl border border-border p-5 sm:flex-row sm:items-center sm:p-6">
+    <div className="@container relative rounded-3xl border border-border">
+    <div className="flex flex-col gap-4 p-5 @2xl:flex-row @2xl:items-center @2xl:p-6">
       <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground"><Send className="size-5" /></span>
-      <div className="min-w-0 flex-1 pr-6 sm:pr-0">
+      <div className="min-w-0 flex-1 pr-6 @2xl:pr-0">
         <p className="font-brand text-lg font-bold tracking-tight">{t("telegram.promptTitle")}</p>
         {pending ? <div className="mt-1"><TelegramCodeForm pending={pending} busy={busy} confirm={confirm} /></div> : (
           <p className="mt-0.5 text-sm text-muted-foreground">{link ? t("telegram.pressStart") : t("telegram.promptBody")}</p>
@@ -198,11 +199,12 @@ export function TelegramPrompt() {
         {link ? <OpenTelegramLink href={link} /> : (
           <Button onClick={connect} loading={busy} disabled={busy}>{t("telegram.connect")}</Button>
         )}
-        <Button variant="ghost" onClick={notNow} className="hidden text-muted-foreground sm:inline-flex">{t("telegram.notNow")}</Button>
+        <Button variant="ghost" onClick={notNow} className="hidden text-muted-foreground @2xl:inline-flex">{t("telegram.notNow")}</Button>
       </div>
-      <button type="button" onClick={notNow} aria-label={t("telegram.notNow")} className="absolute top-3 right-3 rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground sm:hidden">
+      <button type="button" onClick={notNow} aria-label={t("telegram.notNow")} className="absolute top-3 right-3 rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground @2xl:hidden">
         <X className="size-4" />
       </button>
+    </div>
     </div>
   );
 }

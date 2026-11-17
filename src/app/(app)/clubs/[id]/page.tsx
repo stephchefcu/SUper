@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { BackLink, PageMessage, TITLE_CLASS } from "@/components/page-header";
+import { BackLink, MissingPage, TITLE_CLASS } from "@/components/page-header";
 import { DetailSkeleton } from "@/components/skeletons";
 import { ReviewStatus } from "@/components/review-status";
 import { CategoryTag, CoverArt, DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
@@ -195,7 +195,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
   };
 
   if (loading) return <DetailSkeleton withLogo />;
-  if (!project) return <PageMessage>{t("project.missing")}</PageMessage>;
+  if (!project) return <MissingPage title={t("project.missing")} href="/clubs" label={t("project.seeAllClubs")} />;
   const shownEvents = events.filter(ev => ev.status !== "Cancelled" && (ev.approvalStatus === "Approved" || isLeader));
   const endMs = (ev: AnyDoc) => ev.endDateTime?.toMillis?.() ?? eventStart(ev)?.getTime() ?? 0;
   const upcomingEvents = shownEvents.filter(ev => endMs(ev) >= now).reverse(); // soonest first
@@ -225,7 +225,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
   );
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8 pb-16">
+    <div className="mx-auto max-w-6xl space-y-8 pb-16">
       <BackLink href="/clubs" label={t("nav.projects")} />
 
       {userRole === "Leader" && (
@@ -370,7 +370,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
             </section>
           )}
           <section>
-            <h2 className="mb-3 text-lg font-bold tracking-tight">{t("project.about")}</h2>
+            <h2 className="mb-3 font-brand text-[22px] leading-tight font-semibold text-heading">{t("project.about")}</h2>
             <RichText html={project.description} className="max-w-prose text-foreground/80" />
             {project.socialLinks && project.socialLinks.length > 0 && (
               <div className="mt-5 flex flex-wrap gap-2">
@@ -392,7 +392,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
           {upcomingEvents.length === 0 && pastEvents.length === 0 && <p className="text-sm text-muted-foreground">{t("clubs.noEvents")}</p>}
           {upcomingEvents.length > 0 && (
             <section>
-              <h2 className="mb-4 text-lg font-bold tracking-tight">{t("projectInsights.comingUp")}</h2>
+              <h2 className="mb-4 font-brand text-[22px] leading-tight font-semibold text-heading">{t("projectInsights.comingUp")}</h2>
               <div className="divide-y divide-border">
                 {upcomingEvents.map(ev => <ProjectEventRow key={ev.id} ev={ev} highlight={userRole !== "none"} />)}
               </div>
@@ -401,7 +401,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
 
           {pastEvents.length > 0 && (
             <section>
-              <h2 className="mb-4 text-lg font-bold tracking-tight">{t("projectInsights.past")}</h2>
+              <h2 className="mb-4 font-brand text-[22px] leading-tight font-semibold text-heading">{t("projectInsights.past")}</h2>
               <div className="divide-y divide-border">
                 {pastEvents.map(ev => <ProjectEventRow key={ev.id} ev={ev} />)}
               </div>
@@ -415,7 +415,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
         </Tabs>
 
         <aside className="hidden min-w-0 lg:block">
-          <h2 className="mb-4 text-lg font-bold tracking-tight">{t("project.team")}</h2>
+          <h2 className="mb-4 font-brand text-[22px] leading-tight font-semibold text-heading">{t("project.team")}</h2>
           {teamList}
         </aside>
       </div>
