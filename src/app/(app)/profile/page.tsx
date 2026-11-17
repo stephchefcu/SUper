@@ -232,7 +232,7 @@ export default function ProfilePage() {
       <ProfileCompletionCard score={completionScore} onAction={() => setTab("settings")} />
 
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="w-full gap-8">
-        <TabsList className="w-full justify-start overflow-x-auto no-scrollbar sm:w-auto">
+        <TabsList className="w-full justify-start overflow-x-auto no-scrollbar sm:w-fit">
           <TabsTrigger value="overview" className="flex-none">{t("profile.overview")}</TabsTrigger>
           <TabsTrigger value="tickets" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><QrCode /> {t("eventsPage.ticketsTab")}</TabsTrigger>
           <TabsTrigger value="settings" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><Pencil /> {t("profile.editTab")}</TabsTrigger>
