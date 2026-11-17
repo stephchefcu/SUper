@@ -40,7 +40,6 @@ service cloud.firestore {
         || (e.get('coHostIds', []).size() > 0 && isLeaderOf(e.coHostIds[0]))
         || (e.get('coHostIds', []).size() > 1 && isLeaderOf(e.coHostIds[1]));
     }
-    function isShortString(v, max) { return v is string && v.size() <= max; }
 
     // ---------- Users ----------
     match /users/{userId} {
