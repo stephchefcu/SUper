@@ -108,20 +108,20 @@ export const adminClubTracker = fn.https.onCall(reported('adminClubTracker', asy
     db.collection('events').where('approvalStatus', '==', 'Approved')
       .where('startDateTime', '>=', Timestamp.fromMillis(sem.startMs)).orderBy('startDateTime', 'asc').get(),
   ]);
-  const byClub = new Map<string, { held: number; counted: number; checkIns: number; lastMs: number }>();
+  const byClub = new Map<string, { held: number; counted: number; checkIns: number; manual: number; lastMs: number }>();
   events.docs.forEach((d) => {
     const e = d.data();
     if (e.status === 'Cancelled' || (millis(e.startDateTime) ?? 0) >= sem.endMs || (millis(e.endDateTime) ?? Infinity) >= Date.now()) return;
-    const row = byClub.get(e.projectId) || { held: 0, counted: 0, checkIns: 0, lastMs: 0 };
+    const row = byClub.get(e.projectId) || { held: 0, counted: 0, checkIns: 0, manual: 0, lastMs: 0 };
     const n = Number(e.checkedInCount || 0);
-    row.held++; row.checkIns += n; if (n >= rules.minCheckIns) row.counted++;
+    row.held++; row.checkIns += n; row.manual += Number(e.manualCheckInCount || 0); if (n >= rules.minCheckIns) row.counted++;
     row.lastMs = Math.max(row.lastMs, millis(e.startDateTime) ?? 0);
     byClub.set(e.projectId, row);
   });
   return {
     semester: { season: sem.season, year: sem.year, startMs: sem.startMs, endMs: sem.endMs }, rules,
     clubs: clubs.docs.map((c) => {
-      const row = byClub.get(c.id) || { held: 0, counted: 0, checkIns: 0, lastMs: 0 };
+      const row = byClub.get(c.id) || { held: 0, counted: 0, checkIns: 0, manual: 0, lastMs: 0 };
       return {
         projectId: c.id, name: String(c.data().name || ''), clubType: c.data().clubType === 'group' ? 'group' : 'official',
         branch: c.data().branch || null, members: Number(c.data().memberCount || 0), ...row,

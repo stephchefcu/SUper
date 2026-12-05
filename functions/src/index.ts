@@ -78,6 +78,7 @@ export {
   submitEvent,
   editEvent,
   cancelEvent,
+  respondCoHostInvite,
 } from './events';
 export {
   joinEvent,

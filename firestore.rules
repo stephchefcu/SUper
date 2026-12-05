@@ -40,6 +40,12 @@ service cloud.firestore {
         || (e.get('coHostIds', []).size() > 0 && isLeaderOf(e.coHostIds[0]))
         || (e.get('coHostIds', []).size() > 1 && isLeaderOf(e.coHostIds[1]));
     }
+    // Officers of a club invited to co-host: they can open the event (even before SU approves it) to
+    // answer, but get no organizer access until they accept.
+    function isInvitedCoHostOf(e) {
+      return (e.get('coHostInvites', []).size() > 0 && isLeaderOf(e.coHostInvites[0]))
+        || (e.get('coHostInvites', []).size() > 1 && isLeaderOf(e.coHostInvites[1]));
+    }
 
     // ---------- Users ----------
     match /users/{userId} {
@@ -176,7 +182,7 @@ service cloud.firestore {
     // project the caller leads).
     match /events/{eventId} {
       allow read: if signedIn()
-        && (resource.data.approvalStatus == 'Approved' || isSuperAdmin() || isOrganizerOf(resource.data));
+        && (resource.data.approvalStatus == 'Approved' || isSuperAdmin() || isOrganizerOf(resource.data) || isInvitedCoHostOf(resource.data));
       // Created by submitEvent; cancellation (cancelEvent), edits and all counters are server-side.
       allow create, update, delete: if false;
 

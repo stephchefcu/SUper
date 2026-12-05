@@ -31,7 +31,7 @@ import type { Guest } from "@/lib/events";
 import { intlLocale, t } from "@/i18n/translate";
 import { serverText } from "@/lib/server-text";
 import { ImageUpload } from "@/components/image-upload";
-import { EventFaq, HostCard, MapLinks, PerksAndAudience, SeriesStrip, ShareButtons, SimilarEvents } from "@/components/event-more";
+import { CoHostInviteBanner, EventFaq, HostCard, MapLinks, PerksAndAudience, SeriesStrip, ShareButtons, SimilarEvents } from "@/components/event-more";
 
 import { formatUzs } from "@/lib/money";
 import { useLoad } from "@/lib/use-load";
@@ -405,6 +405,9 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm text-primary">
           <span className="font-semibold">{t("eventPage.changesRequested")}</span> {event.changesRequested.note}
         </div>
+      )}
+      {(event.coHostInvites?.length ?? 0) > 0 && event.status !== "Cancelled" && (
+        <CoHostInviteBanner eventId={params.id} hostName={event.organizerName || ""} invites={event.coHostInvites} />
       )}
       {isOrganizer && hasPendingEdit && (
         <div className="rounded-2xl border border-border bg-secondary p-4 text-sm text-muted-foreground">

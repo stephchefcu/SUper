@@ -19,9 +19,13 @@ import { errorText } from "@/lib/errors";
 
 interface TrackerRow {
   projectId: string; name: string; clubType: "group" | "official"; branch: string | null; members: number;
-  held: number; counted: number; checkIns: number; lastMs: number; status: StandingStatus; checked: boolean;
+  held: number; counted: number; checkIns: number; manual: number; lastMs: number; status: StandingStatus; checked: boolean;
 }
 interface Tracker { semester: Semester; rules: StandingRules; clubs: TrackerRow[] }
+
+// Check-ins an officer added by hand (from the guest list) rather than a ticket or door scan. Mostly
+// by hand is worth a look: standing could be padded with friends who never came.
+const mostlyByHand = (c: { checkIns: number; manual: number }) => c.manual >= 3 && c.manual * 2 > c.checkIns;
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -34,7 +38,7 @@ export function AdminClubTracker() {
   const [data, setData] = useState<Tracker | null>(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("all");
-  const [kind, setKind] = useState<"all" | "official" | "group" | "unchecked">("all");
+  const [kind, setKind] = useState<"all" | "official" | "group" | "unchecked" | "byHand">("all");
   const [editing, setEditing] = useState<TrackerRow | null>(null);
 
   const load = () => httpsCallable<unknown, Tracker>(functions, "adminClubTracker")()
@@ -42,7 +46,7 @@ export function AdminClubTracker() {
     .catch((e) => setError(errorText(e)));
   useEffect(() => { load(); }, []);
 
-  const ofKind = (c: TrackerRow) => kind === "all" || (kind === "unchecked" ? !c.checked : c.clubType === kind);
+  const ofKind = (c: TrackerRow) => kind === "all" || (kind === "unchecked" ? !c.checked : kind === "byHand" ? mostlyByHand(c) : c.clubType === kind);
   const rows = useMemo(() => (data?.clubs || []).filter((c) =>
     (filter === "all" || c.status === filter) && ofKind(c)), [data, filter, kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -53,6 +57,7 @@ export function AdminClubTracker() {
   const counts = { below: 0, minimum: 0, good: 0 };
   data.clubs.filter(ofKind).forEach((c) => counts[c.status]++);
   const unchecked = data.clubs.filter((c) => !c.checked).length;
+  const byHand = data.clubs.filter(mostlyByHand).length;
 
   return (
     <div className="space-y-5 p-6">
@@ -60,7 +65,7 @@ export function AdminClubTracker() {
         <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">Club standing · {semesterName(data.semester)}</h2>
         <p className="text-sm text-muted-foreground">
           An event counts once {rules.minCheckIns} people check in. Clubs need {rules.minimum} counted events a semester; {rules.good} is good standing.
-          Change the rules in Settings → Club standing.
+          Change the rules in Settings → Club standing. &ldquo;By hand&rdquo; counts check-ins an officer added from the guest list instead of a ticket or door scan.
         </p>
       </div>
 
@@ -75,10 +80,10 @@ export function AdminClubTracker() {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {(["all", "official", "group", "unchecked"] as const).map((k) => (
+        {(["all", "official", "group", "unchecked", "byHand"] as const).map((k) => (
           <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k}
             className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${kind === k ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}>
-            {k === "official" ? "Official clubs" : k === "group" ? "Student groups" : k === "unchecked" ? `Not checked yet (${unchecked})` : "All clubs"}
+            {k === "official" ? "Official clubs" : k === "group" ? "Student groups" : k === "unchecked" ? `Not checked yet (${unchecked})` : k === "byHand" ? `Mostly by hand (${byHand})` : "All clubs"}
           </button>
         ))}
       </div>
@@ -107,7 +112,12 @@ export function AdminClubTracker() {
                 </td>
                 <td className="px-4 py-2.5 font-semibold">{c.counted} / {rules.good}</td>
                 <td className="px-4 py-2.5">{c.held}</td>
-                <td className="px-4 py-2.5">{c.checkIns}</td>
+                <td className="px-4 py-2.5">
+                  {c.checkIns}
+                  {c.manual > 0 && (
+                    <span className={`block text-xs ${mostlyByHand(c) ? "font-semibold text-gold-foreground dark:text-gold" : "text-muted-foreground"}`}>{c.manual} by hand</span>
+                  )}
+                </td>
                 <td className="px-4 py-2.5 text-muted-foreground">
                   {c.lastMs ? new Date(c.lastMs).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "None yet"}
                 </td>

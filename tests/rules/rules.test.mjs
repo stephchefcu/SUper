@@ -17,7 +17,7 @@ let env;
 
 const ALICE = "alice";   // regular student, Leader of project p1
 const BOB = "bob";       // regular student, not a member
-const CAROL = "carol";   // suspended (public doc flag)
+const CAROL = "erin";   // suspended (public doc flag)
 
 before(async () => {
   env = await initializeTestEnvironment({
@@ -201,6 +201,19 @@ describe("events & attendees", () => {
     await assertFails(getDoc(doc(as("dave"), "events/e1/attendees", BOB)));
     await assertFails(getDocs(collection(as("dave"), "events/e1/attendees")));
   });
+  test("a pending event: organizers and invited co-host officers read it; invited officers get no attendee list", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "projects", "p9"), { name: "Math", approvalStatus: "Approved" });
+      await setDoc(doc(db, "projects/p9/members", "erin"), { userId: "erin", projectId: "p9", role: "Leader" });
+      await setDoc(doc(db, "events", "pending1"), newEvent({ coHostIds: [], coHostInvites: ["p9"] }));
+      await setDoc(doc(db, "events/pending1/attendees", BOB), { userId: BOB, status: "Registered" });
+    });
+    await assertSucceeds(getDoc(doc(as(ALICE), "events", "pending1")));
+    await assertSucceeds(getDoc(doc(as("erin"), "events", "pending1")));
+    await assertFails(getDoc(doc(as("dave"), "events", "pending1")));
+    await assertFails(getDoc(doc(as("erin"), "events/pending1/attendees", BOB)));
+  });
   test("attendee docs are never client-written", async () => {
     await assertFails(updateDoc(doc(as(BOB), "events/e1/attendees", BOB), { status: "CheckedIn" }));
   });
@@ -319,7 +332,7 @@ describe("community", () => {
   });
   test("a club's Looking-for post: the club's officers see applicants too", async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
-      await setDoc(doc(ctx.firestore(), "posts/clubpost"), { authorId: "carol", authorType: "Project", linkedProjectId: "p1", postType: "Collab", isDeleted: false, isQuarantined: false });
+      await setDoc(doc(ctx.firestore(), "posts/clubpost"), { authorId: "erin", authorType: "Project", linkedProjectId: "p1", postType: "Collab", isDeleted: false, isQuarantined: false });
       await setDoc(doc(ctx.firestore(), "posts/clubpost/applicants", BOB), { pitch: "x", status: "Pending" });
     });
     await assertSucceeds(getDocs(collection(as(ALICE), "posts/clubpost/applicants"))); // ALICE leads p1

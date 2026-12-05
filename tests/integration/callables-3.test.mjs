@@ -241,7 +241,7 @@ describe("club standing: counted events and member attendance", () => {
     const projectId = await makeProject(leader, { memberCount: 4 });
     for (const m of [a, b, c]) await db.doc(`projects/${projectId}/members/${m}`).set({ userId: m, projectId, role: "Member" });
     const held = { status: "Completed", startDateTime: Timestamp.fromMillis(Date.now() - 3 * HOUR), endDateTime: Timestamp.fromMillis(Date.now() - HOUR) };
-    const big = await makeEvent(projectId, { ...held, checkedInCount: 3 });
+    const big = await makeEvent(projectId, { ...held, checkedInCount: 3, manualCheckInCount: 2 });
     const small = await makeEvent(projectId, { ...held, checkedInCount: 1 });
     await makeEvent(projectId, { checkedInCount: 9 }); // not held yet: ignored
     for (const m of [a, b, leader]) await db.doc(`events/${big}/attendees/${m}`).set({ userId: m, status: "CheckedIn" });
@@ -270,6 +270,7 @@ describe("club standing: counted events and member attendance", () => {
     assert.equal(row.held, 2);
     assert.equal(row.counted, 1);
     assert.equal(row.checkIns, 4);
+    assert.equal(row.manual, 2);
     const notAdmin = await call("adminClubTracker", {}, { token: leaderToken });
     assert.equal(notAdmin.error?.status, "PERMISSION_DENIED");
   });
@@ -283,7 +284,7 @@ describe("event wizard: series, co-hosts, registration types, door QR, fees, bud
     startDateTime: Date.now() + 48 * HOUR, endDateTime: Date.now() + 50 * HOUR, ...extra,
   });
 
-  test("a weekly series creates one event per week; co-hosts are notified and can see attendees", async () => {
+  test("a weekly series creates one event per week; invited co-hosts get access once they accept", async () => {
     const leader = id("lead"); const token = await createTestUser(leader);
     const coLead = id("colead"); const coToken = await createTestUser(coLead);
     const outsiderToken = await createTestUser(id("x"));
@@ -305,12 +306,32 @@ describe("event wizard: series, co-hosts, registration types, door QR, fees, bud
     assert.equal(events[1].startDateTime.toMillis() - events[0].startDateTime.toMillis(), 7 * 24 * HOUR);
     assert.deepEqual(events[0].perks, ["Certificate"]);
     assert.deepEqual(events[0].price, { amount: 20000, note: "pay at the door" });
-    const coNotes = await db.collection("notifications").where("receiverId", "==", coLead).where("type", "==", "CoHostAdded").get();
+    const coNotes = await db.collection("notifications").where("receiverId", "==", coLead).where("type", "==", "CoHostInvite").get();
     assert.equal(coNotes.size, 1);
+    assert.ok(events.every((e) => e.coHostIds.length === 0 && e.coHostInvites[0] === coHost));
 
     const eventId = res.data.eventId;
     const student = id("s"); const studentToken = await createTestUser(student);
     assert.ok((await call("joinEvent", { eventId }, { token: studentToken })).data);
+    // Invited isn't enough: no attendee list until an officer of the club accepts.
+    assert.equal((await call("getEventAttendees", { eventId }, { token: coToken })).error?.status, "PERMISSION_DENIED");
+    assert.equal((await call("respondCoHostInvite", { eventId, projectId: coHost, accept: true }, { token: outsiderToken })).error?.status, "PERMISSION_DENIED");
+    const accepted = await call("respondCoHostInvite", { eventId, projectId: coHost, accept: true }, { token: coToken });
+    assert.equal(accepted.data?.result, "accepted", JSON.stringify(accepted.error));
+    // The answer covers the whole series.
+    const after = await Promise.all(res.data.eventIds.map((e) => eventDoc(e)));
+    assert.ok(after.every((e) => e.coHostIds[0] === coHost && e.coHostInvites.length === 0));
+    assert.equal((await db.collection("notifications").where("receiverId", "==", leader).where("type", "==", "CoHostAccepted").get()).size, 1);
+    assert.equal((await call("respondCoHostInvite", { eventId, projectId: coHost, accept: false }, { token: coToken })).error?.details?.messageKey, "coHostInviteGone");
+
+    // Editing keeps an accepted co-host; a newly added club is invited, not added.
+    const third = await makeProject(id("thirdlead"), { name: "Art Club" });
+    const edit = await withCleanClassifier(() => call("editEvent", { eventId, ...form(projectId, { coHostIds: [coHost, third] }) }, { token }));
+    assert.ok(edit.data, JSON.stringify(edit.error));
+    const edited = await eventDoc(eventId);
+    assert.deepEqual(edited.coHostIds, [coHost]);
+    assert.deepEqual(edited.coHostInvites, [third]);
+
     const coView = await call("getEventAttendees", { eventId }, { token: coToken });
     assert.ok(coView.data, JSON.stringify(coView.error));
     assert.equal(coView.data.attendees.length, 1);
@@ -500,6 +521,7 @@ describe("audit 2026-11 fixes", () => {
     assert.equal((await call("markAttendee", { eventId: past, userId: s, action: "checkIn" }, { token })).error?.details?.messageKey, "checkInWindow");
     assert.equal((await call("markAttendee", { eventId: future, userId: s, action: "checkIn" }, { token })).error?.details?.messageKey, "checkInWindow");
     assert.equal((await call("markAttendee", { eventId: later, userId: s, action: "checkIn" }, { token })).data?.result, "checkedIn");
+    assert.equal((await eventDoc(later)).manualCheckInCount, 1);
     assert.equal((await attendee(later, s)).checkedInManually, true);
   });
 
