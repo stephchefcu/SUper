@@ -568,12 +568,13 @@ function eventFields(f: EventInput) {
     questions: f.questions,
     price: f.price,
     membersOnly: f.membersOnly,
-    coHostIds: f.coHostIds,
     doorCheckIn: f.doorCheckIn,
   };
 }
 
 // Co-hosts: up to two other live clubs whose officers can also see registrations and check people in.
+// The host invites them (coHostInvites); a club becomes a co-host (coHostIds, which gives the access)
+// only once one of its officers accepts (respondCoHostInvite). The form sends the wanted list as coHostIds.
 async function checkCoHosts(coHostIds: string[], hostId: string) {
   if (coHostIds.includes(hostId)) throw userError('invalid-argument', 'coHostSelf');
   const docs = coHostIds.length ? await db.getAll(...coHostIds.map((id) => db.collection('projects').doc(id))) : [];
@@ -581,18 +582,70 @@ async function checkCoHosts(coHostIds: string[], hostId: string) {
   return docs;
 }
 
-async function notifyCoHosts(coHosts: FirebaseFirestore.DocumentSnapshot[], hostName: string, eventId: string, title: string, already: string[] = []) {
-  const fresh = coHosts.filter((c) => !already.includes(c.id));
+/** The wanted clubs split into accepted co-hosts (kept) and invitations (new ones and those still waiting). */
+function coHostFields(wanted: string[], event: FirebaseFirestore.DocumentData = {}) {
+  const accepted: string[] = event.coHostIds || [];
+  return { coHostIds: wanted.filter((id) => accepted.includes(id)), coHostInvites: wanted.filter((id) => !accepted.includes(id)) };
+}
+
+async function clubOfficers(projectId: string) {
+  return (await db.collection(`projects/${projectId}/members`).where('role', '==', 'Leader').get()).docs.map((m) => m.id);
+}
+
+async function inviteCoHosts(coHosts: FirebaseFirestore.DocumentSnapshot[], hostName: string, eventId: string, title: string, invite: string[]) {
+  const fresh = coHosts.filter((c) => invite.includes(c.id));
   if (!fresh.length) return;
-  const leaders = await Promise.all(fresh.map((c) => c.ref.collection('members').where('role', '==', 'Leader').get()));
+  const officers = await Promise.all(fresh.map((c) => clubOfficers(c.id)));
   const batch = db.batch();
-  leaders.forEach((snap, i) => snap.docs.forEach((m) => batch.set(db.collection('notifications').doc(), notificationDoc({
-    receiverId: m.id, senderId: fresh[i].id, type: 'CoHostAdded',
-    ...noteText('coHostAdded', { club: hostName, title, coHost: String(fresh[i].data()?.name || '') }),
+  officers.forEach((ids, i) => ids.forEach((receiverId) => batch.set(db.collection('notifications').doc(), notificationDoc({
+    receiverId, senderId: fresh[i].id, type: 'CoHostInvite',
+    ...noteText('coHostInvite', { club: hostName, title, coHost: String(fresh[i].data()?.name || '') }),
     linkUrl: `/events/${eventId}`,
   }))));
   await batch.commit();
 }
+
+// An officer of an invited club accepts or declines. For a weekly series the answer covers every
+// event of the series that still invites the club and hasn't ended.
+export const respondCoHostInvite = fn.https.onCall(reported('respondCoHostInvite', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'projectEdits');
+  const eventId = requireDocId(data?.eventId, 'eventId', 128);
+  const projectId = requireDocId(data?.projectId, 'projectId', 128);
+  const accept = data?.accept === true;
+  await requireLeader(projectId, uid);
+  const event = (await db.collection('events').doc(eventId).get()).data();
+  if (!event) throw userError('not-found', 'eventNotFound');
+  if (!(event.coHostInvites || []).includes(projectId)) throw userError('failed-precondition', 'coHostInviteGone');
+  const club = (await db.collection('projects').doc(projectId).get()).data();
+  if (accept && club?.approvalStatus !== 'Approved') throw userError('failed-precondition', 'coHostNotFound');
+
+  const refs = event.seriesId
+    ? (await db.collection('events').where('seriesId', '==', event.seriesId).get()).docs
+      .filter((d) => (d.data().coHostInvites || []).includes(projectId) && (millis(d.data().endDateTime) ?? 0) > Date.now()).map((d) => d.ref)
+    : [db.collection('events').doc(eventId)];
+  if (!refs.some((r) => r.id === eventId)) refs.push(db.collection('events').doc(eventId));
+  await db.runTransaction(async (t) => {
+    const snaps = await Promise.all(refs.map((r) => t.get(r)));
+    snaps.forEach((s) => {
+      if (!(s.data()?.coHostInvites || []).includes(projectId)) return;
+      t.update(s.ref, {
+        coHostInvites: FieldValue.arrayRemove(projectId),
+        ...(accept ? { coHostIds: FieldValue.arrayUnion(projectId) } : {}),
+      });
+    });
+  });
+
+  const officers = await clubOfficers(event.projectId);
+  const batch = db.batch();
+  officers.forEach((receiverId) => batch.set(db.collection('notifications').doc(), notificationDoc({
+    receiverId, senderId: projectId, type: accept ? 'CoHostAccepted' : 'CoHostDeclined',
+    ...noteText(accept ? 'coHostAccepted' : 'coHostDeclined', { coHost: String(club?.name || ''), title: String(event.title || '') }),
+    linkUrl: `/events/${eventId}`,
+  })));
+  await batch.commit();
+  return { result: accept ? 'accepted' : 'declined' };
+}));
 
 /** The host club's officers, or a co-host club's officers. Returns the event. */
 export async function requireEventOrganizer(eventId: string, uid: string, context?: functions.https.CallableContext) {
@@ -635,6 +688,7 @@ export const submitEvent = fnWith(INTERACTIVE_AI).https.onCall(reported('submitE
     projectId,
     organizerName: project.name,
     ...eventFields(input),
+    ...coHostFields(input.coHostIds),
     ...(seriesId ? {
       seriesId, seriesIndex: i + 1, seriesCount: repeatWeeks,
       startDateTime: Timestamp.fromMillis(input.startMs + i * WEEK),
@@ -656,7 +710,7 @@ export const submitEvent = fnWith(INTERACTIVE_AI).https.onCall(reported('submitE
     createdAt: FieldValue.serverTimestamp(),
   }));
   await batch.commit();
-  await notifyCoHosts(coHosts, String(project.name || ''), refs[0].id, input.title);
+  await inviteCoHosts(coHosts, String(project.name || ''), refs[0].id, input.title, input.coHostIds);
   if (project.clubType !== 'group') await notifyClubAudience(projectId, refs[0].id, input.title, uid);
   return { eventId: refs[0].id, eventIds: refs.map((r) => r.id), live: project.clubType !== 'group' };
 }));
@@ -699,17 +753,25 @@ export const editEvent = fnWith(INTERACTIVE_AI).https.onCall(reported('editEvent
   await screenEventInput(input, uid, event.coverImageUrl || null);
   const fields = eventFields(input);
   // Series: an edit changes this one event; the series fields stay.
-  await notifyCoHosts(coHosts, String(event.organizerName || ''), eventId, input.title, event.coHostIds || []);
+  // Invitations go only to clubs that weren't invited or co-hosting already.
+  const newInvites = input.coHostIds.filter((id) => !(event.coHostIds || []).includes(id) && !(event.coHostInvites || []).includes(id));
+  const invite = () => inviteCoHosts(coHosts, String(event.organizerName || ''), eventId, input.title, newInvites);
 
+  // Co-hosts are worked out inside the write, so an invitation accepted meanwhile isn't undone.
+  const updateWithCoHosts = (update: Record<string, unknown>) => db.runTransaction(async (t) => {
+    const fresh = (await t.get(eventRef)).data() || {};
+    t.update(eventRef, { ...update, ...coHostFields(input.coHostIds, fresh), updatedAt: FieldValue.serverTimestamp() });
+  });
   if (event.approvalStatus === 'Pending') {
-    await eventRef.update({ ...fields, updatedAt: FieldValue.serverTimestamp() });
+    await updateWithCoHosts(fields);
+    await invite();
     return { result: 'updated' };
   }
   if (event.approvalStatus === 'Rejected') {
-    await eventRef.update({
+    await updateWithCoHosts({
       ...fields, approvalStatus: 'Pending', rejectionReason: FieldValue.delete(), changesRequested: FieldValue.delete(),
-      updatedAt: FieldValue.serverTimestamp(),
     });
+    await invite();
     return { result: 'resubmitted' };
   }
   if (event.approvalStatus !== 'Approved') {
@@ -732,7 +794,8 @@ export const editEvent = fnWith(INTERACTIVE_AI).https.onCall(reported('editEvent
     .filter(([k, v]) => reviewedKeys.includes(k) && !unchanged(k, v)));
   const instant = Object.fromEntries(Object.entries(fields).filter(([k]) => !reviewedKeys.includes(k)));
 
-  await applyInstantEventEdit(eventRef, instant, input.capacity);
+  await applyInstantEventEdit(eventRef, instant, input.capacity, input.coHostIds);
+  await invite();
   if (Object.keys(reviewed).length === 0) return { result: 'updated' };
 
   // One pending edit at a time; a new save replaces it.
@@ -747,7 +810,7 @@ export const editEvent = fnWith(INTERACTIVE_AI).https.onCall(reported('editEvent
 }));
 
 // Capacity cannot drop below registeredCount; raising it promotes the waitlist (earliest first).
-async function applyInstantEventEdit(eventRef: FirebaseFirestore.DocumentReference, instant: Record<string, unknown>, capacity: number | null) {
+async function applyInstantEventEdit(eventRef: FirebaseFirestore.DocumentReference, instant: Record<string, unknown>, capacity: number | null, coHosts: string[]) {
   await db.runTransaction(async (t) => {
     const event = (await t.get(eventRef)).data() || {};
     const registered = event.registeredCount || 0;
@@ -763,6 +826,7 @@ async function applyInstantEventEdit(eventRef: FirebaseFirestore.DocumentReferen
       : [];
     t.update(eventRef, {
       ...instant,
+      ...coHostFields(coHosts, event),
       registeredCount: registered + promoted.length,
       waitlistCount: Math.max(0, waitlisted - promoted.length),
       updatedAt: FieldValue.serverTimestamp(),

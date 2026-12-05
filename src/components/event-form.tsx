@@ -61,7 +61,9 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const [title, setTitle] = useState("");
   const [coverImageUrl, setCoverImageUrl] = useState("");
   const [hostProjectId, setHostProjectId] = useState("");
+  // The clubs the host wants as co-hosts; the server invites any that haven't accepted yet.
   const [coHostIds, setCoHostIds] = useState<string[]>([]);
+  const [coHostsAccepted, setCoHostsAccepted] = useState<string[]>([]);
   const [category, setCategory] = useState("");
   // When & where
   const [weeks, setWeeks] = useState(1);
@@ -129,7 +131,8 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
       setTitle(e.title || "");
       setCoverImageUrl(e.coverImageUrl || "");
       setHostProjectId(e.projectId);
-      setCoHostIds(e.coHostIds || []);
+      setCoHostIds([...(e.coHostIds || []), ...(e.coHostInvites || [])]);
+      setCoHostsAccepted(e.coHostIds || []);
       setCategory(e.category || "");
       setDateStr(e.startDateTime ? toLocalInput(e.startDateTime.toMillis()) : "");
       setEndDateStr(e.endDateTime ? toLocalInput(e.endDateTime.toMillis()) : "");
@@ -340,6 +343,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                     {coHostIds.map((id) => (
                       <span key={id} className="inline-flex items-center gap-1 rounded-full bg-secondary py-1 pr-1 pl-3 text-sm font-medium">
                         {allClubs.find((c) => c.id === id)?.name || id}
+                        {!coHostsAccepted.includes(id) && <span className="text-xs text-muted-foreground">· {t("wizard.coHostInvited")}</span>}
                         <button type="button" aria-label={t("wizard.remove")} onClick={() => setCoHostIds((c) => c.filter((x) => x !== id))} className="rounded-full p-0.5 hover:bg-muted"><X className="size-3.5" /></button>
                       </span>
                     ))}

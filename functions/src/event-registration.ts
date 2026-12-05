@@ -721,7 +721,8 @@ export const markAttendee = fn.https.onCall(reported('markAttendee', async (data
     const endMs = millis(ev.endDateTime) ?? startMs;
     if (ev.status === 'Cancelled' || Date.now() < startMs - 2 * HOUR || Date.now() > endMs) throw userError('failed-precondition', 'checkInWindow');
     t.update(attendeeRef, { status: 'CheckedIn', checkedInAt: FieldValue.serverTimestamp(), checkedInBy: uid, checkedInManually: true });
-    t.update(eventRef, { checkedInCount: FieldValue.increment(1) });
+    // Counted apart so Admin → Clubs can spot clubs that check people in by hand a lot.
+    t.update(eventRef, { checkedInCount: FieldValue.increment(1), manualCheckInCount: FieldValue.increment(1) });
     return { result: 'checkedIn' };
   });
 }));

@@ -20,6 +20,7 @@ import { joinEvent } from "@/lib/events";
 import { errorText } from "@/lib/errors";
 import { intlLocale, t } from "@/i18n/translate";
 import { useNow } from "@/lib/use-now";
+import { useLoad } from "@/lib/use-load";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyEvent = { id: string; [key: string]: any };
@@ -77,6 +78,50 @@ export function EventFaq({ faq }: { faq?: { q: string; a: string }[] }) {
         ))}
       </div>
     </section>
+  );
+}
+
+/** For officers of a club the host invited to co-host: accept or decline. Only accepted clubs get
+ *  organizer access (registrations, check-in). The event updates live, so the banner goes away. */
+export function CoHostInviteBanner({ eventId, hostName, invites }: { eventId: string; hostName: string; invites: string[] }) {
+  const { user } = useAuth();
+  const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
+  const key = invites.join(",");
+  // The first invited club this student is an officer of.
+  const club = useLoad(user && key ? `${user.uid}/${key}` : null, async () => {
+    for (const id of key.split(",")) {
+      const m = await getDoc(doc(db, `projects/${id}/members`, user!.uid));
+      if (m.exists() && m.data().role === "Leader") {
+        const p = await getDoc(doc(db, "projects", id));
+        return { id, name: String(p.data()?.name || "") };
+      }
+    }
+    return null;
+  });
+
+  if (!club) return null;
+  const answer = async (accept: boolean) => {
+    setBusy(accept ? "accept" : "decline");
+    try {
+      await httpsCallable(functions, "respondCoHostInvite")({ eventId, projectId: club.id, accept });
+      toast.success(accept ? t("eventPage.coHostInvite.accepted", { coHost: club.name }) : t("eventPage.coHostInvite.declined"));
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm">
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold text-foreground">{t("eventPage.coHostInvite.title", { club: hostName, coHost: club.name })}</p>
+        <p className="mt-0.5 text-muted-foreground">{t("eventPage.coHostInvite.body", { coHost: club.name })}</p>
+      </div>
+      <div className="flex gap-2">
+        <Button size="sm" variant="outline" loading={busy === "decline"} disabled={!!busy} onClick={() => answer(false)}>{t("eventPage.coHostInvite.decline")}</Button>
+        <Button size="sm" loading={busy === "accept"} disabled={!!busy} onClick={() => answer(true)}>{t("eventPage.coHostInvite.accept")}</Button>
+      </div>
+    </div>
   );
 }
 

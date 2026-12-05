@@ -269,7 +269,7 @@ export const telegramWebhook = fnWith({ secrets: TELEGRAM_BOT_SECRET }).https.on
 // replies, announcements) always come.
 const PREF_OF_TYPE: [RegExp, NotificationPref][] = [
   [/^(EventReminder|EventUpdate|EventCancelled|WaitlistPromoted|RateEvent|EventReportDue)$/, 'eventReminders'],
-  [/^(Application|EventApplication|Join|Role|Project|Official|Budget|EventRejected|CoHostAdded)/, 'applicationUpdates'],
+  [/^(Application|EventApplication|Join|Role|Project|Official|Budget|EventRejected|CoHost)/, 'applicationUpdates'],
   [/^Collab/, 'collabRequests'],
   [/^Mention$/, 'mentions'],
   [/^Comment$/, 'comments'],
