@@ -3,9 +3,9 @@ import { ChevronLeft } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { LogoTile } from "@/components/auth-shell";
 
-// Page titles: EB Garamond, the wordmark's font. TITLE_FONT alone for titles on a navy or red block;
-// TITLE_CLASS adds the heading color (navy by day, light at night).
-export const TITLE_FONT = "font-brand font-semibold tracking-[-0.01em] text-balance";
+// Page titles, in the wordmark's font (Unbounded). TITLE_FONT alone for titles on a ruby block;
+// TITLE_CLASS adds the heading color.
+export const TITLE_FONT = "font-brand font-bold tracking-[-0.035em] text-balance";
 export const TITLE_CLASS = `${TITLE_FONT} text-heading`;
 
 // The one page title block used across the app: title, optional one-line description, actions on the right.

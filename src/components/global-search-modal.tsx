@@ -21,7 +21,7 @@ const GROUPS: { type: SearchResult["type"]; label: string }[] = [
 
 export const hrefFor = (r: SearchResult) => r.type === "project" ? `/clubs/${r.id}` : r.type === "event" ? `/events/${r.id}` : `/profile/${r.id}`;
 
-// Search everything (Ctrl/Cmd+K or the top bar): results grouped into People, Projects and Events,
+// Search everything (Ctrl/Cmd+K or the search box in the header): results grouped into People, Projects and Events,
 // each with its picture; arrow keys move, Enter opens.
 export function GlobalSearchModal() {
   const [open, setOpen] = useState(false);
@@ -46,7 +46,7 @@ export function GlobalSearchModal() {
     const customDown = () => setOpen(true);
     document.addEventListener("keydown", down);
     document.addEventListener("open-search", customDown);
-    document.documentElement.dataset.searchReady = "1"; // the top bar opens this dialog from now on
+    document.documentElement.dataset.searchReady = "1"; // the header opens this dialog from now on
     return () => {
       document.removeEventListener("keydown", down);
       document.removeEventListener("open-search", customDown);

@@ -1,13 +1,12 @@
 import { ExternalLink } from "lucide-react";
 import { TITLE_FONT } from "@/components/page-header";
-import { Pinwheel } from "@/components/auth-shell";
 import { PersonAvatar } from "@/components/person-avatar";
 import { t, tRich } from "@/i18n/translate";
 import { countryName } from "@/lib/countries";
 import { satMonthLabel } from "@/lib/people";
 import { branchGradeLine } from "@/components/branch-grade";
 
-// The top of a profile (yours or someone else's), on a navy block with the pinwheel. The main actions (Edit and Share, or
+// The top of a profile (yours or someone else's), on ruby. The main actions (Edit and Share, or
 // Follow) sit on the right; profile links are a row of small pills under the bio.
 export function ProfileHeader({ name, username, avatarUrl, bio, available, badges, stats, actions, links = [], emptyBio }: {
   name: string;
@@ -24,14 +23,13 @@ export function ProfileHeader({ name, username, avatarUrl, bio, available, badge
 }) {
   const shown = stats.filter((s) => s.value > 0);
   return (
-    <section className="relative isolate overflow-hidden rounded-3xl bg-navy p-6 text-navy-foreground md:p-8">
-      <Pinwheel className="-right-24 -bottom-32 -z-10 w-[420px]" />
+    <section className="rounded-3xl bg-primary p-6 text-primary-foreground md:p-8">
       <div className="flex flex-col gap-6 md:flex-row md:items-center">
         <PersonAvatar name={name} src={avatarUrl} size={112} className="border-4 border-white" />
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className={`text-3xl leading-tight md:text-4xl ${TITLE_FONT}`}>{name}</h1>
-            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${available ? "bg-white text-[#1D7A46]" : "bg-white/15 text-white"}`}>
+            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${available ? "bg-white text-success" : "bg-white/15 text-white"}`}>
               {available ? t("profile.open") : t("profile.busy")}
             </span>
             {badges}
@@ -64,8 +62,8 @@ export function ProfileHeader({ name, username, avatarUrl, bio, available, badge
   );
 }
 
-// Buttons on the navy header: white for the main one, translucent for the rest.
-export const HEADER_BUTTON_MAIN = "bg-white text-[#A6172B] hover:bg-white/90";
+// Buttons on the ruby header: white for the main one, translucent for the rest.
+export const HEADER_BUTTON_MAIN = "bg-white text-[#9B111E] hover:bg-white/90";
 export const HEADER_BUTTON = "bg-white/15 text-white hover:bg-white/25 hover:text-white";
 
 // Studies, skills and languages as labeled rows (only the ones that are filled in).

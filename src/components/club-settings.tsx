@@ -14,7 +14,7 @@ export type JoinPolicy = "open" | "approve" | "invite";
 export function ClubBadge({ clubType, className = "" }: { clubType?: string; className?: string }) {
   const official = clubType !== "group";
   return (
-    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${official ? "bg-gold text-gold-foreground" : "bg-secondary text-secondary-foreground"} ${className}`}>
+    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${official ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"} ${className}`}>
       {official ? t("clubs.official") : t("clubs.group")}
     </span>
   );

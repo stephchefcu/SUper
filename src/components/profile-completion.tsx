@@ -12,7 +12,7 @@ export function ProfileCompletionCard({ score, href, onAction }: { score: number
   return (
     <section className="rounded-2xl bg-secondary p-5">
       <p className="font-semibold">{t("done", { score })}</p>
-      <div className="my-3 h-1.5 overflow-hidden rounded-full bg-background" role="progressbar" aria-valuenow={score} aria-valuemin={0} aria-valuemax={100} aria-label={t("aria")}>
+      <div className="my-3 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={score} aria-valuemin={0} aria-valuemax={100} aria-label={t("aria")}>
         <div className="h-full rounded-full bg-primary transition-all duration-700" style={{ width: `${score}%` }} />
       </div>
       <p className="text-sm text-muted-foreground">{score >= 60 ? t("almost") : t("reach60")}</p>

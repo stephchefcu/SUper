@@ -86,7 +86,7 @@ function DoorScreen({ id }: { id: string }) {
       <div ref={box} className="flex flex-col items-center gap-6 rounded-3xl border border-border bg-card p-6 text-center sm:p-10">
         <div>
           <p className="text-sm font-semibold text-muted-foreground">{t("door.scanToCheckIn")}</p>
-          <h1 className="mt-1 font-brand text-3xl leading-tight font-semibold text-heading sm:text-4xl">{event?.title || "…"}</h1>
+          <h1 className="mt-1 font-brand text-3xl leading-tight font-bold tracking-tight sm:text-4xl">{event?.title || "…"}</h1>
         </div>
         <div className="rounded-3xl bg-white p-5 shadow-sm">
           {qr ? <QRCodeSVG value={qr.url} size={320} marginSize={1} className="size-[min(70vw,320px)]" aria-label={t("door.qrLabel")} />
@@ -99,7 +99,7 @@ function DoorScreen({ id }: { id: string }) {
           <p className="text-xs text-muted-foreground">{t("door.changes")}</p>
         </div>
         {event && (
-          <p className="font-brand text-2xl font-semibold text-heading tabular-nums" aria-live="polite">
+          <p className="font-brand text-2xl font-bold tracking-tight tabular-nums" aria-live="polite">
             {t("door.checkedIn", { n: event.checkedInCount, total: event.registeredCount })}
           </p>
         )}
@@ -134,7 +134,7 @@ function StudentCheckIn({ id, code, w }: { id: string; code: string; w: number }
       {state.kind === "done" && (
         <>
           <span className="flex size-20 items-center justify-center rounded-full bg-success/15 text-success"><CheckCircle2 className="size-10" /></span>
-          <h1 className="font-brand text-3xl font-semibold text-heading">{state.duplicate ? t("door.already") : t("door.welcome")}</h1>
+          <h1 className="font-brand text-3xl font-bold tracking-tight">{state.duplicate ? t("door.already") : t("door.welcome")}</h1>
           <p className="text-muted-foreground">{t("door.checkedInTo", { title: state.title })}</p>
           <Link href={`/events/${id}`} className={buttonVariants()}>{t("door.openEvent")}</Link>
         </>
@@ -142,7 +142,7 @@ function StudentCheckIn({ id, code, w }: { id: string; code: string; w: number }
       {state.kind === "error" && (
         <>
           <span className="flex size-20 items-center justify-center rounded-full bg-destructive/10 text-destructive"><XCircle className="size-10" /></span>
-          <h1 className="font-brand text-2xl font-semibold text-heading">{t("door.failed")}</h1>
+          <h1 className="font-brand text-2xl font-bold tracking-tight">{t("door.failed")}</h1>
           <p className="text-muted-foreground">{state.message}</p>
           <Link href={`/events/${id}`} className={buttonVariants({ variant: "outline" })}>{t("door.openEvent")}</Link>
         </>

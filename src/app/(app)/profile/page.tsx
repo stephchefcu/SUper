@@ -243,7 +243,7 @@ export default function ProfilePage() {
           <ProfileDetails profile={userData} />
 
           <Link href="/profile/record" className="group flex items-center gap-4 rounded-2xl border border-border bg-card p-4 transition-colors hover:bg-muted">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-gold-tint text-gold-foreground dark:text-gold"><Award className="size-5" /></span>
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Award className="size-5" /></span>
             <span className="min-w-0 flex-1">
               <span className="block font-semibold text-heading">{t("record.title")}</span>
               <span className="block text-sm text-muted-foreground">{t("record.cardHint")}</span>

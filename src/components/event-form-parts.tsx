@@ -128,13 +128,13 @@ export function EventPreview({ title, category, coverImageUrl, startMs, endMs, p
       </div>
       <div className="space-y-2 p-4">
         <p className="text-xs font-semibold text-muted-foreground">{clubName || t("wizard.previewClub")}</p>
-        <p className="font-brand text-xl leading-tight font-semibold text-heading">{title || t("wizard.previewTitle")}</p>
+        <p className="font-brand text-xl leading-tight font-bold tracking-tight">{title || t("wizard.previewTitle")}</p>
         <p className="text-sm">{whenLine(startMs, endMs)}{weeks > 1 ? ` · ${t("wizard.everyWeekN", { n: weeks })}` : ""}</p>
         <p className="text-sm text-muted-foreground">{place || t("events.locationTba")}</p>
         <div className="flex flex-wrap gap-1.5 pt-1">
           <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold">{t(`wizard.reg.${registration}.title`)}</span>
           <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold">{price ? formatUzs(price) : t("wizard.free")}</span>
-          {perks.filter(Boolean).slice(0, 2).map((p) => <span key={p} className="rounded-full bg-gold-tint px-2.5 py-0.5 text-xs font-semibold text-gold-foreground dark:text-gold">{p}</span>)}
+          {perks.filter(Boolean).slice(0, 2).map((p) => <span key={p} className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">{p}</span>)}
         </div>
       </div>
     </div>
@@ -169,8 +169,8 @@ export function useClashes(startMs: number | null, endMs: number | null, branch:
 export function ClashWarning({ clashes }: { clashes: Clash[] }) {
   if (!clashes.length) return null;
   return (
-    <div role="status" className="flex gap-3 rounded-2xl border border-gold/40 bg-gold-tint p-4 text-sm">
-      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-gold-foreground dark:text-gold" />
+    <div role="status" className="flex gap-3 rounded-2xl border border-warning/30 bg-warning/10 p-4 text-sm">
+      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
       <div className="space-y-1">
         <p className="font-semibold">{t("wizard.clashTitle")}</p>
         <ul className="space-y-0.5 text-muted-foreground">

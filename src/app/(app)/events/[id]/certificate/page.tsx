@@ -53,21 +53,19 @@ export default function CertificatePage(props: { params: Promise<{ id: string }>
       </div>
 
       {/* Light paper in both themes: it's a document. */}
-      <article className="relative isolate aspect-[1.414/1] overflow-hidden rounded-2xl border-[10px] border-[#14213D] bg-white p-[6%] text-center text-[#262626] shadow-xl print:rounded-none print:shadow-none">
-        {/* eslint-disable-next-line @next/next/no-img-element -- static brand art */}
-        <img src="/brand/pinwheel-mark.svg" alt="" aria-hidden className="absolute -right-[12%] -bottom-[20%] -z-10 w-[55%] opacity-[0.07] invert" />
+      <article className="relative isolate aspect-[1.414/1] overflow-hidden rounded-2xl border-[10px] border-[#9B111E] bg-white p-[6%] text-center text-[#0A0A0A] shadow-xl print:rounded-none print:shadow-none">
         <div className="flex h-full flex-col items-center justify-between">
           <div className="flex flex-col items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element -- static brand art */}
             <img src="/brand/seal.svg" alt={t("certificate.sealAlt")} className="size-[clamp(56px,11vw,104px)]" />
-            <p className="text-[clamp(10px,1.4vw,13px)] font-bold tracking-[0.2em] text-[#A6172B] uppercase">{t("certificate.union")}</p>
+            <p className="text-[clamp(10px,1.4vw,13px)] font-bold tracking-[0.2em] text-[#9B111E] uppercase">{t("certificate.union")}</p>
           </div>
           <div className="space-y-[1.5vw]">
-            <h1 className="font-brand text-[clamp(26px,5vw,52px)] leading-none font-semibold text-[#14213D]">
+            <h1 className="font-brand text-[clamp(22px,4.2vw,44px)] leading-none font-bold tracking-[-0.035em] text-[#0A0A0A]">
               {kind === "organization" ? t("certificate.titleOrganization") : t("certificate.titleParticipation")}
             </h1>
             <p className="text-[clamp(11px,1.5vw,15px)] text-[#444]">{t("certificate.presentedTo")}</p>
-            <p className="font-brand text-[clamp(24px,4.6vw,46px)] leading-tight font-semibold text-[#14213D]">{name}</p>
+            <p className="font-brand text-[clamp(20px,3.8vw,38px)] leading-tight font-bold tracking-[-0.035em] text-[#9B111E]">{name}</p>
             <p className="mx-auto max-w-[80%] text-[clamp(11px,1.6vw,16px)] text-[#444]">
               {kind === "organization"
                 ? t("certificate.bodyOrganization", { event: event.title, host: event.organizerName || "", date })
@@ -76,7 +74,7 @@ export default function CertificatePage(props: { params: Promise<{ id: string }>
           </div>
           <div className="flex w-full items-end justify-between gap-4 text-left text-[clamp(9px,1.2vw,12px)] text-[#444]">
             <div>
-              <p className="font-brand text-[clamp(14px,2vw,20px)] font-semibold text-[#14213D]">SUper</p>
+              <p className="font-brand text-[clamp(14px,2vw,20px)] font-bold tracking-[-0.045em] text-[#0A0A0A]"><span className="text-[#9B111E]">SU</span>per</p>
               <p>{t("certificate.tagline")}</p>
             </div>
             <div className="text-right">

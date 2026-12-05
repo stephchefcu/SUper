@@ -120,7 +120,7 @@ export default function ProjectsPage() {
           {/* Your clubs first, as in the design (when not searching) */}
           {myProjects.length > 0 && !search && !category && kind === "all" && (
             <section aria-labelledby="your-clubs">
-              <h2 id="your-clubs" className="mb-3 font-brand text-[22px] leading-tight font-semibold text-heading">{t("clubs.yours")}</h2>
+              <h2 id="your-clubs" className="mb-3 text-lg font-bold tracking-tight">{t("clubs.yours")}</h2>
               <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 no-scrollbar sm:mx-0 sm:px-0">
                 {myProjects.map((p) => (
                   <Link key={p.id} href={`/clubs/${p.id}`} className="flex w-56 shrink-0 snap-start items-center gap-3 rounded-2xl border border-border bg-card p-3 transition-colors hover:bg-muted">

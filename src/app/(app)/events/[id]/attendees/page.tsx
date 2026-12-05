@@ -183,7 +183,7 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
 function Stat({ label, value }: { label: string; value: number | string }) {
   return (
     <div className="rounded-2xl border border-border p-4">
-      <p className="font-brand text-2xl font-semibold text-heading tabular-nums">{value}</p>
+      <p className="font-brand text-2xl font-bold tracking-tight tabular-nums">{value}</p>
       <p className="text-xs font-semibold text-muted-foreground">{label}</p>
     </div>
   );

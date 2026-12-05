@@ -60,7 +60,7 @@ export function CommunityFeed() {
   const [hasMore, setHasMore] = useState(true);
   // The composer, opened from the share bar (with a type picked) or the phone button.
   const defaultType = activeTab === "Collab" ? "Collab" : "Moment";
-  // /community?compose=1[&type=Collab][&as=clubId] opens the composer straight away: the top bar's
+  // /community?compose=1[&type=Collab][&as=clubId] opens the composer straight away: the sidebar's
   // Create → Post, or a club's Manage page → "Post a Looking for" (as the club). App pages render only
   // in the browser, after sign-in, so the address can be read when the page starts.
   const [asked] = useState(() => {
