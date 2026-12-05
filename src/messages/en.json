@@ -38,6 +38,8 @@
     "account": "Account",
     "accountMenu": "Account menu",
     "homeAria": "SUper home",
+    "expandSidebar": "Expand sidebar",
+    "collapseSidebar": "Collapse sidebar",
     "search": "Search people, clubs, events",
     "searchAria": "Search",
     "main": "Main",

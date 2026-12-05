@@ -25,7 +25,7 @@ import { useLoad } from "@/lib/use-load";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyEvent = { id: string; [key: string]: any };
 
-const H2 = "mb-3 font-brand text-[22px] leading-tight font-semibold text-heading";
+const H2 = "mb-3 text-lg font-bold tracking-tight";
 
 export function PerksAndAudience({ event }: { event: AnyEvent }) {
   const perks: string[] = event.perks || [];
@@ -39,8 +39,8 @@ export function PerksAndAudience({ event }: { event: AnyEvent }) {
           <h2 className={H2}>{t("eventMore.youGet")}</h2>
           <ul className="grid gap-2 sm:grid-cols-2">
             {perks.map((p) => (
-              <li key={p} className="flex items-center gap-3 rounded-2xl bg-gold-tint px-4 py-3 text-sm font-semibold">
-                <Gift className="size-4 shrink-0 text-gold-foreground dark:text-gold" /> {p}
+              <li key={p} className="flex items-center gap-3 rounded-2xl bg-primary/10 px-4 py-3 text-sm font-semibold">
+                <Gift className="size-4 shrink-0 text-primary" /> {p}
               </li>
             ))}
           </ul>

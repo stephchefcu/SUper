@@ -60,7 +60,7 @@ export default function ActivityRecordPage() {
           {/* eslint-disable-next-line @next/next/no-img-element -- static brand art */}
           <img src="/brand/seal.svg" alt="" className="size-12" />
           <div className="min-w-0 leading-tight">
-            <p className="font-brand text-2xl font-semibold text-heading">{record.name}</p>
+            <p className="font-brand text-2xl font-bold tracking-tight">{record.name}</p>
             <p className="text-sm text-muted-foreground">@{record.username} · {t("record.generated", { date: day(record.generatedAt) })}</p>
           </div>
         </div>
@@ -69,7 +69,7 @@ export default function ActivityRecordPage() {
           {([["eventsAttended", totals.eventsAttended], ["hours", totals.hours], ["eventsOrganized", totals.eventsOrganized], ["peopleReached", totals.peopleReached]] as const).map(([k, v]) => (
             <div key={k} className="rounded-2xl bg-muted p-4">
               <dt className="text-xs font-semibold text-muted-foreground">{t(`record.totals.${k}`)}</dt>
-              <dd className="font-brand text-3xl font-semibold text-heading">{v}</dd>
+              <dd className="font-brand text-3xl font-bold tracking-tight">{v}</dd>
             </div>
           ))}
         </dl>
@@ -110,7 +110,7 @@ export default function ActivityRecordPage() {
 function RecordSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="break-inside-avoid">
-      <h2 className="mb-2 font-brand text-xl font-semibold text-heading">{title}</h2>
+      <h2 className="mb-2 font-brand text-xl font-bold tracking-tight">{title}</h2>
       <ul className="divide-y divide-border">{children}</ul>
     </section>
   );

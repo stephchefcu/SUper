@@ -5,97 +5,88 @@
    when the device is dark (Settings: Light / Dark / Auto, saved per device). */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* SATashkent Student Union: Seal Red, Navy and Gold (design: SUper "Colors LOCKED" and "Night"). */
+/* SUper: ruby red (RAL 3003) is the only accent, on white and light gray. */
 :root {
-  --background: #F4F6F9;           /* page */
-  --foreground: #262626;           /* text */
+  --background: #FFFFFF;
+  --foreground: #0A0A0A;
 
   --card: #FFFFFF;
-  --card-foreground: #262626;
+  --card-foreground: #0A0A0A;
 
   --popover: #FFFFFF;
-  --popover-foreground: #262626;
+  --popover-foreground: #0A0A0A;
 
-  --primary: #A6172B;              /* Seal Red: main buttons, active states */
+  --primary: #9B111E;              /* ruby: main buttons, active states, the "SU" of the wordmark */
   --primary-foreground: #FFFFFF;
 
-  --secondary: #E1E6EE;            /* Mist: secondary buttons, chips */
-  --secondary-foreground: #14213D;
+  --secondary: #F4F4F5;
+  --secondary-foreground: #0A0A0A;
 
-  --muted: #F5F7FB;                /* raised / hover */
-  --muted-foreground: #5F6675;
+  --muted: #F4F4F5;
+  --muted-foreground: #636977;
 
-  --accent: #F5F7FB;
-  --accent-foreground: #14213D;
+  --accent: #F4F4F5;
+  --accent-foreground: #0A0A0A;
 
   --destructive: #B91C1C;
   --destructive-foreground: #FFFFFF;
 
-  --success: #1D7A46;
+  --success: #137538;
   --warning: #B45309;
 
-  --border: #E5E5E5;
-  --input: #D5DAE3;
-  --ring: #A6172B;
+  --border: #E5E7EB;
+  --input: #D4D7DD;
+  --ring: #9B111E;
 
-  --heading: #14213D;              /* Navy: page titles and headings */
-  --link: #A6172B;
-  --navy: #14213D;                 /* navy blocks stay navy at night */
-  --navy-foreground: #FFFFFF;
-  --gold: #F2B705;                 /* points, tiers, highlights; navy text on gold */
-  --gold-foreground: #14213D;
-  --gold-tint: #FDF1CC;
+  --heading: #0A0A0A;              /* titles are the text color */
+  --link: #9B111E;
 
   --radius: 0.625rem;
   color-scheme: light;
 }
 
+/* Night: the same ruby on near-black. */
 .dark {
-  --background: #0B1120;
-  --foreground: #EEF1F6;
+  --background: #0E0E10;
+  --foreground: #F4F4F5;
 
-  --card: #141B2B;
-  --card-foreground: #EEF1F6;
+  --card: #18181B;
+  --card-foreground: #F4F4F5;
 
-  --popover: #141B2B;
-  --popover-foreground: #EEF1F6;
+  --popover: #18181B;
+  --popover-foreground: #F4F4F5;
 
-  --primary: #C42A40;
+  --primary: #C0283A;
   --primary-foreground: #FFFFFF;
 
-  --secondary: #26314D;
-  --secondary-foreground: #F3E9EB;
+  --secondary: #27272A;
+  --secondary-foreground: #F4F4F5;
 
-  --muted: #1B2334;
-  --muted-foreground: #A3ADBD;
+  --muted: #1F1F23;
+  --muted-foreground: #A1A1AA;
 
-  --accent: #1B2334;
-  --accent-foreground: #F3E9EB;
+  --accent: #1F1F23;
+  --accent-foreground: #F4F4F5;
 
   --destructive: #F0606E;
-  --destructive-foreground: #0B1120;
+  --destructive-foreground: #0E0E10;
 
   --success: #4CC38A;
-  --warning: #F2B705;
+  --warning: #F59E0B;
 
-  --border: #263049;
-  --input: #33405E;
+  --border: #2A2A2E;
+  --input: #3A3A40;
   --ring: #F58D9B;
 
-  --heading: #F3E9EB;
+  --heading: #F4F4F5;
   --link: #F58D9B;
-  --navy: #14213D;
-  --navy-foreground: #FFFFFF;
-  --gold: #F2B705;
-  --gold-foreground: #14213D;
-  --gold-tint: #2E2508;
 
   color-scheme: dark;
 }
 
 @theme inline {
-  --font-sans: var(--font-open-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-brand: var(--font-garamond), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-brand: var(--font-unbounded), ui-sans-serif, system-ui, sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -120,11 +111,6 @@
   --color-ring: var(--ring);
   --color-heading: var(--heading);
   --color-link: var(--link);
-  --color-navy: var(--navy);
-  --color-navy-foreground: var(--navy-foreground);
-  --color-gold: var(--gold);
-  --color-gold-foreground: var(--gold-foreground);
-  --color-gold-tint: var(--gold-tint);
 
   /* Radius scale. Controls (buttons, inputs, selects) use rounded-xl, cards rounded-2xl, large panels
      and dialogs rounded-3xl; xl and up keep Tailwind's defaults (0.75 / 1 / 1.5 / 2rem). */
@@ -152,7 +138,7 @@
   }
 }
 
-/* Seal Red text is too dark on night surfaces: red text and links take the night link color. */
+/* Ruby text is too dark on night surfaces: red text and links take the night link color. */
 @layer utilities {
   .dark .text-primary {
     color: var(--link);

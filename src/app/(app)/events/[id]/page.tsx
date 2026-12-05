@@ -305,7 +305,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           </div>
           {/* The tear line */}
           <div aria-hidden className="relative h-0 border-t-2 border-dashed border-white/40" />
-          <div className="flex flex-1 flex-col items-center justify-center gap-4 bg-white px-6 py-8 text-center text-[#262626]">
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 bg-white px-6 py-8 text-center text-[#0A0A0A]">
             <div className="relative">
               <QRCodeSVG value={qrPayload} size={232} level="H" includeMargin={false} bgColor="#FFFFFF" fgColor="#000000" className={checkedIn ? "opacity-25" : ""} />
               {checkedIn && (
@@ -566,7 +566,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
 
           {event.report && (
             <section>
-              <h2 className="mb-3 font-brand text-[22px] leading-tight font-semibold text-heading">{t("eventPage.howItWent")}</h2>
+              <h2 className="mb-3 text-lg font-bold tracking-tight">{t("eventPage.howItWent")}</h2>
               {event.report.media?.length > 0 && (
                 <div className="mb-4 max-w-xl overflow-hidden rounded-2xl">
                   <MediaCarousel media={event.report.media} sizes="(max-width: 640px) 100vw, 576px" />
@@ -578,14 +578,14 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           )}
 
           <section>
-            <h2 className="mb-3 font-brand text-[22px] leading-tight font-semibold text-heading">{t("eventPage.about")}</h2>
+            <h2 className="mb-3 text-lg font-bold tracking-tight">{t("eventPage.about")}</h2>
             <RichText html={event.description} className="max-w-prose text-foreground/80" />
           </section>
 
           <EventFaq faq={event.faq} />
 
           <section>
-            <h2 className="mb-4 font-brand text-[22px] leading-tight font-semibold text-heading">{t("eventPage.whosComing")}</h2>
+            <h2 className="mb-4 text-lg font-bold tracking-tight">{t("eventPage.whosComing")}</h2>
             <div className="flex items-center gap-4">
               {attendeePreview.length > 0 && (
                 <div className="flex -space-x-2.5">
@@ -669,7 +669,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             <div className="mx-auto mb-2 flex size-16 items-center justify-center rounded-full bg-success/10 text-success">
               <CheckCircle2 className="size-8" />
             </div>
-            <DialogTitle className="font-brand text-2xl font-semibold text-heading">{t("eventMore.youreIn")}</DialogTitle>
+            <DialogTitle className="font-brand text-2xl font-bold tracking-tight">{t("eventMore.youreIn")}</DialogTitle>
             <p className="text-muted-foreground">{t("eventMore.youreInBody", { title: event.title, when: `${shortDate} · ${timeStr}` })}</p>
           </div>
           {price && <p className="rounded-2xl bg-secondary p-3 text-sm">{t("eventPage.feeToPay", { amount: formatUzs(price.amount) })}</p>}
@@ -680,7 +680,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           <NextSteps online={event.locationType === "Virtual"} />
           <div className="flex justify-center empty:hidden"><GoingFriends eventId={event.id} /></div>
           <div className="space-y-2 text-left">
-            <h3 className="font-brand text-lg leading-tight font-semibold text-heading">{t("eventMore.inviteFriends")}</h3>
+            <h3 className="text-base font-bold tracking-tight">{t("eventMore.inviteFriends")}</h3>
             <ShareButtons eventId={event.id} title={event.title} block />
           </div>
           <AlsoThisWeek eventId={event.id} />

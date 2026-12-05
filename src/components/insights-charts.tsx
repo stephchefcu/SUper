@@ -20,7 +20,7 @@ export function StatTile({ label, value, hint }: { label: string; value: React.R
 export function InsightCard({ title, description, children, className = "" }: { title: string; description?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
     <section className={`min-w-0 border-t border-border pt-6 ${className}`}>
-      <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{title}</h2>
+      <h2 className="text-lg font-bold tracking-tight">{title}</h2>
       {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
       <div className="mt-4">{children}</div>
     </section>

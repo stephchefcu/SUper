@@ -77,7 +77,7 @@ export function AdminUsageView() {
     <div className="space-y-6 p-5 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">Usage</h2>
+          <h2 className="text-lg font-bold tracking-tight">Usage</h2>
           <p className="text-sm text-muted-foreground">How students use SUper. Counted inside SUper: no third-party tracking, no IP addresses, admins not counted.</p>
         </div>
         <Segmented value={days} onChange={pickDays} options={[{ value: "14", label: "14 days" }, { value: "30", label: "30 days" }, { value: "90", label: "90 days" }]} />

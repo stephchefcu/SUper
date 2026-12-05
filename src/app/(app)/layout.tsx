@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Home, CalendarDays, Folder, Users, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronDown, FileText, UserSearch, BookOpen, Sun, Moon, Monitor, Settings as SettingsIcon } from "lucide-react";
+import { LayoutDashboard, Calendar, Folder, Users, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronsUpDown, FileText, UserSearch, BookOpen, Sun, Moon, Monitor, PanelLeftClose, Settings as SettingsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -15,8 +15,7 @@ import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
 import { toast } from "sonner";
 import { errorText } from "@/lib/errors";
-import { Wordmark } from "@/components/auth-shell";
-import { TOP_TAB_CLASS, TOP_TAB_OFF, TOP_TAB_ON } from "@/components/top-tab";
+import { Wordmark, WORDMARK_CLASS } from "@/components/auth-shell";
 import { useTheme } from "@/lib/theme";
 import { useTranslations } from "next-intl";
 import { LanguageSwitcher } from "@/components/language-switcher";
@@ -67,6 +66,27 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+
+  // Laptop: the sidebar can be folded to icons (remembered on this device). Tablets (768-1023px)
+  // always get the icon-only sidebar.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [isTablet, setIsTablet] = useState(false);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("sidebarCollapsed") === "true") setSidebarCollapsed(true); // eslint-disable-line react-hooks/set-state-in-effect -- read once from this device
+    } catch { /* storage unavailable */ }
+    const mq = window.matchMedia("(min-width: 768px) and (max-width: 1023px)");
+    const update = () => setIsTablet(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      try { localStorage.setItem("sidebarCollapsed", String(!prev)); } catch { /* storage unavailable */ }
+      return !prev;
+    });
+  };
 
   // Anyone with an event's link sees its public page signed out (poster, time, place, description).
   const eventPath = /^\/events\/([A-Za-z0-9_-]+)$/.exec(pathname)?.[1];
@@ -188,25 +208,24 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const role = user.role || "Student";
   const isActive = (href: string) => pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
-  // The top bar's tabs (laptop). Phones get Home, Events, Community, People and Projects in the
+  // The sidebar (laptops and tablets). Phones get Home, Events, Community, Network and Clubs in the
   // bottom bar, the rest under More.
   const MAIN = [
-    { href: "/dashboard", icon: Home, label: t("nav.home") },
-    { href: "/people", icon: UserSearch, label: t("nav.people") },
-    { href: "/events", icon: CalendarDays, label: t("nav.events") },
+    { href: "/dashboard", icon: LayoutDashboard, label: t("nav.home") },
+    { href: "/events", icon: Calendar, label: t("nav.events") },
     { href: "/clubs", icon: Folder, label: t("nav.projects") },
     { href: "/community", icon: Users, label: t("nav.community") },
+    { href: "/people", icon: UserSearch, label: t("nav.people") },
   ];
-  const ACCOUNT_PATHS = ["/profile", "/admin"];
-  const accountActive = ACCOUNT_PATHS.some((p) => pathname.startsWith(p));
+  const ACCOUNT_PATHS = ["/profile", "/admin", "/settings"];
 
-  // You: profile, admin, appearance, language, feedback, legal and log out, in the
-  // account menu (laptop) and the More sheet (phones).
-  const accountMenu = (close: () => void) => (
+  // You: profile, settings, appearance, language, feedback, legal and log out, in the sidebar's
+  // account menu and the More sheet (phones, which also lists Admin).
+  const accountMenu = (close: () => void, withAdmin: boolean) => (
     <>
       <AccountMenuItem href="/profile" icon={<User />} onClick={close}>{t("nav.myProfile")}</AccountMenuItem>
       <AccountMenuItem href="/settings" icon={<SettingsIcon />} onClick={close}>{t("nav.settings")}</AccountMenuItem>
-      {role === "SuperAdmin" && <AccountMenuItem href="/admin" icon={<ShieldAlert />} onClick={close}>{t("nav.adminPortal")}</AccountMenuItem>}
+      {withAdmin && role === "SuperAdmin" && <AccountMenuItem href="/admin" icon={<ShieldAlert />} onClick={close}>{t("nav.adminPortal")}</AccountMenuItem>}
       <div className="my-1 h-px bg-border" />
       <AppearancePicker />
       <div className="my-1 h-px bg-border" />
@@ -225,98 +244,127 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     else router.push("/search");
   };
 
-  return (
-    <div className="relative flex h-screen flex-col overflow-hidden bg-background print:block print:h-auto print:overflow-visible print:bg-white">
-      {/* Top bar (design: SUper "Top bar"): logo, search, tabs, notifications and you */}
-      <header className="z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-4 lg:gap-4 lg:px-7 print:hidden">
-        <Link href="/dashboard" aria-label={t("nav.homeAria")} className="shrink-0">
-          <Wordmark className="text-[26px] lg:text-[30px]" />
+  // Collapsing only animates the width: every row keeps its icon in the same place and the labels
+  // fade, so nothing jumps. The toggle is pinned to the right edge, so it slides with the panel and
+  // ends up where the logo was. Called as a function (not <Sidebar />): a component defined inside
+  // this render would be remounted on every render, which cancels the transitions.
+  const collapsed = sidebarCollapsed || isTablet;
+  const fade = collapsed ? "opacity-0 duration-100" : "opacity-100 delay-150 duration-200";
+  const renderSidebar = (canToggle: boolean) => (
+    <>
+      <div className="relative flex h-16 shrink-0 items-center border-b border-border px-3">
+        <Link href="/dashboard" aria-label={t("nav.homeAria")}
+          className={`px-2.5 text-xl ${WORDMARK_CLASS} whitespace-nowrap transition-opacity ${collapsed && canToggle ? "pointer-events-none opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>
+          <span className="text-primary">SU</span><span className={`transition-opacity ${fade}`}>per</span>
         </Link>
-        <button type="button" onClick={openSearch}
-          className="hidden h-10 w-full max-w-[280px] min-w-0 items-center gap-2 rounded-[10px] bg-background px-3 text-sm text-muted-foreground transition-colors hover:text-foreground lg:flex">
-          <Search className="size-4 shrink-0" strokeWidth={2.2} />
-          <span className="truncate">{t("nav.search")}</span>
-        </button>
-
-        <nav aria-label={t("nav.main")} className="ml-auto hidden h-16 items-stretch lg:flex">
-          {MAIN.map(({ href, icon: Icon, label }) => (
-            <Link key={href} href={href} title={label} aria-label={label} aria-current={isActive(href) ? "page" : undefined}
-              className={`${TOP_TAB_CLASS} ${isActive(href) ? TOP_TAB_ON : TOP_TAB_OFF}`}>
-              <Icon className="size-6" strokeWidth={2} />
-              <span aria-hidden className="hidden xl:block">{label}</span>
-            </Link>
-          ))}
-          <NotificationsDropdown asTab />
-          <CreateMenu />
-          <Popover open={accountOpen} onOpenChange={setAccountOpen}>
-            <PopoverTrigger render={
-              <button type="button" aria-label={t("nav.accountMenu")} className={`${TOP_TAB_CLASS} ${accountActive || accountOpen ? TOP_TAB_ON : TOP_TAB_OFF}`}>
-                <PersonAvatar name={user.displayName || user.username} src={user.photoURL} size={24} />
-                <span className="hidden items-center gap-0.5 xl:flex">{t("nav.account")}<ChevronDown className="size-3" strokeWidth={3} /></span>
-              </button>
-            } />
-            <PopoverContent side="bottom" align="end" className="w-64 p-1">
-              <Link href="/profile" onClick={() => setAccountOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-muted">
-                <PersonAvatar name={user.displayName || user.username} src={user.photoURL} size={40} />
-                <span className="min-w-0 leading-tight">
-                  <span className="block truncate font-semibold text-heading">{user.displayName || user.username}</span>
-                  <span className="block truncate text-xs text-muted-foreground">@{user.username}</span>
-                </span>
-              </Link>
-              <div className="my-1 h-px bg-border" />
-              {accountMenu(() => setAccountOpen(false))}
-            </PopoverContent>
-          </Popover>
-        </nav>
-
-        {/* Phones and tablets: search and notifications; everything else is in the bottom bar */}
-        <div className="ml-auto flex items-center gap-1 lg:hidden">
-          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground" aria-label={t("nav.searchAria")} onClick={openSearch}>
-            <Search className="size-5" />
+        {canToggle && (
+          <Button variant="ghost" size="icon" onClick={toggleSidebar} aria-label={collapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar")}
+            className="absolute inset-y-0 right-4 my-auto text-muted-foreground hover:text-foreground">
+            <PanelLeftClose className={`size-5 transition-transform duration-300 ${collapsed ? "rotate-180" : ""}`} />
           </Button>
-          <NotificationsDropdown />
-        </div>
-      </header>
+        )}
+      </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto print:block print:overflow-visible">
-        <div className="print:hidden">
-          <EmailVerificationBanner />
-          <SystemAnnouncements />
+      <nav aria-label={t("nav.main")} className="flex-1 space-y-1 overflow-x-hidden overflow-y-auto px-3 py-4">
+        {MAIN.map(({ href, icon: Icon, label }) => (
+          <NavItem key={href} href={href} icon={<Icon size={20} />} label={label} active={isActive(href)} collapsed={collapsed} />
+        ))}
+        <div className="pt-3">
+          <CreateMenu collapsed={collapsed} />
         </div>
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 md:p-8 lg:pb-8 print:p-0">
-          {children}
-        </main>
+      </nav>
+
+      <div className="shrink-0 space-y-1 overflow-hidden border-t border-border px-3 py-3">
+        {role === "SuperAdmin" && (
+          <NavItem href="/admin" icon={<ShieldAlert size={20} />} label={t("nav.admin")} active={isActive("/admin")} collapsed={collapsed} />
+        )}
+        {/* You: profile, settings, feedback, legal and log out live in one account menu. */}
+        <Popover open={accountOpen} onOpenChange={setAccountOpen}>
+          <PopoverTrigger render={
+            <button type="button" title={collapsed ? t("nav.account") : undefined} aria-label={t("nav.accountMenu")}
+              className={`flex w-full items-center gap-3 rounded-xl py-2 text-left transition-colors hover:bg-muted ${collapsed ? "px-[7px]" : "px-2"} ${pathname.startsWith("/profile") || pathname.startsWith("/settings") ? "bg-muted" : ""}`}>
+              <PersonAvatar name={user.displayName || user.username} src={user.photoURL} size={34} />
+              <span className={`min-w-0 flex-1 leading-tight transition-opacity ${fade}`}>
+                <span className="block truncate text-sm font-semibold">{user.displayName || user.username}</span>
+                <span className="block truncate text-xs text-muted-foreground">@{user.username}</span>
+              </span>
+              <ChevronsUpDown className={`size-4 shrink-0 text-muted-foreground transition-opacity ${collapsed ? "opacity-0" : "opacity-100"}`} />
+            </button>
+          } />
+          <PopoverContent side="top" align="start" className="w-60 p-1">
+            {accountMenu(() => setAccountOpen(false), false)}
+          </PopoverContent>
+        </Popover>
+      </div>
+    </>
+  );
+
+  return (
+    <div className="relative flex h-screen overflow-hidden bg-background print:block print:h-auto print:overflow-visible print:bg-white">
+      {/* Laptops and tablets: the sidebar */}
+      <aside className={`${collapsed ? "w-[72px]" : "w-64"} hidden shrink-0 flex-col overflow-hidden border-r border-border bg-background transition-[width] duration-300 ease-out md:flex print:hidden`}>
+        {renderSidebar(!isTablet)}
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden print:block print:overflow-visible">
+        {/* Top header: search and notifications (the wordmark too, on phones) */}
+        <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-background px-4 md:px-8 print:hidden">
+          <Link href="/dashboard" aria-label={t("nav.homeAria")} className="md:hidden">
+            <Wordmark className="text-lg" />
+          </Link>
+          <button type="button" onClick={openSearch}
+            className="hidden h-10 w-full max-w-md items-center gap-2.5 rounded-xl bg-secondary px-3.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:flex">
+            <Search className="size-4" />
+            <span className="truncate">{t("nav.search")}</span>
+          </button>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="icon" className="text-foreground hover:bg-secondary md:hidden" aria-label={t("nav.searchAria")} onClick={openSearch}>
+              <Search className="size-5" />
+            </Button>
+            <NotificationsDropdown />
+          </div>
+        </header>
+
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto print:block print:overflow-visible">
+          <div className="print:hidden">
+            <EmailVerificationBanner />
+            <SystemAnnouncements />
+          </div>
+          <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 md:p-8 md:pb-8 print:p-0">
+            {children}
+          </main>
+        </div>
       </div>
       <GlobalSearchModal />
       {feedbackOpen && <FeedbackModal open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
 
       {/* Phones: the More sheet, for the pages that don't fit in the bottom bar */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex items-end lg:hidden">
+        <div className="fixed inset-0 z-50 flex items-end md:hidden">
           <div className="fixed inset-0 bg-black/50" onClick={() => setMobileMenuOpen(false)} />
           <div className="relative max-h-[85vh] w-full space-y-1 overflow-y-auto rounded-t-3xl bg-card p-4 pb-8 animate-in slide-in-from-bottom">
             <div className="flex items-center justify-between px-2 pb-2">
-              <p className="font-brand text-2xl font-semibold text-heading">{t("nav.more")}</p>
+              <p className="text-lg font-bold">{t("nav.more")}</p>
               <Button variant="ghost" size="icon" onClick={() => setMobileMenuOpen(false)} aria-label={t("common.close")}>
                 <X className="h-5 w-5 text-muted-foreground" />
               </Button>
             </div>
-            {accountMenu(() => setMobileMenuOpen(false))}
+            {accountMenu(() => setMobileMenuOpen(false), true)}
           </div>
         </div>
       )}
 
       {/* Phones: bottom bar */}
-      <nav aria-label={t("nav.mainMobile")} className="print:hidden fixed right-0 bottom-0 left-0 z-40 flex items-center justify-around gap-0.5 border-t border-border bg-card px-1.5 pt-1.5 pb-safe shadow-[0_-4px_16px_rgba(1,33,105,0.08)] lg:hidden">
-        <MobileNavItem href="/dashboard" icon={<Home size={24} />} label={t("nav.homeShort")} active={isActive("/dashboard")} />
-        <MobileNavItem href="/events" icon={<CalendarDays size={24} />} label={t("nav.events")} active={isActive("/events")} />
+      <nav aria-label={t("nav.mainMobile")} className="fixed right-0 bottom-0 left-0 z-40 flex items-center justify-around gap-0.5 border-t border-border bg-background px-1.5 pt-2 pb-safe shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)] md:hidden print:hidden">
+        <MobileNavItem href="/dashboard" icon={<LayoutDashboard size={24} />} label={t("nav.homeShort")} active={isActive("/dashboard")} />
+        <MobileNavItem href="/events" icon={<Calendar size={24} />} label={t("nav.events")} active={isActive("/events")} />
         <MobileNavItem href="/community" icon={<Users size={24} />} label={t("nav.communityShort")} active={isActive("/community")} />
         <MobileNavItem href="/people" icon={<UserSearch size={24} />} label={t("nav.people")} active={isActive("/people")} />
         <MobileNavItem href="/clubs" icon={<Folder size={24} />} label={t("nav.projects")} active={isActive("/clubs")} />
         <button type="button" onClick={() => setMobileMenuOpen(true)}
-          className={`flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] leading-none btn-spring ${ACCOUNT_PATHS.some((p) => pathname.startsWith(p)) ? "font-bold text-heading" : "font-semibold text-muted-foreground"}`}>
-          <Menu size={24} />
-          {t("nav.more")}
+          className={`flex h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-2xl transition-all btn-spring ${ACCOUNT_PATHS.some((p) => pathname.startsWith(p)) ? "text-primary" : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"}`}>
+          <div className="mb-1"><Menu size={24} /></div>
+          <span className="text-[10px] leading-none font-bold">{t("nav.more")}</span>
         </button>
       </nav>
     </div>
@@ -336,9 +384,19 @@ function FullScreenLoader() {
 function MobileNavItem({ href, icon, label, active }: { href: string; icon: React.ReactNode; label: string; active: boolean }) {
   return (
     <Link href={href} aria-current={active ? "page" : undefined}
-      className={`flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] leading-none btn-spring ${active ? "font-bold text-heading" : "font-semibold text-muted-foreground hover:text-heading"}`}>
-      {icon}
-      <span className="max-w-full truncate">{label}</span>
+      className={`flex h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-2xl transition-all btn-spring ${active ? "text-primary" : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"}`}>
+      <div className={`mb-1 transition-transform ${active ? "scale-110" : ""}`}>{icon}</div>
+      <span className="max-w-full truncate text-[10px] leading-none font-bold">{label}</span>
+    </Link>
+  );
+}
+
+function NavItem({ href, icon, label, active, collapsed }: { href: string; icon: React.ReactNode; label: string; active: boolean; collapsed: boolean }) {
+  return (
+    <Link href={href} title={collapsed ? label : undefined} aria-current={active ? "page" : undefined}
+      className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors ${active ? "bg-primary text-primary-foreground shadow-sm shadow-primary/20" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+      <span className="shrink-0">{icon}</span>
+      <span className={`transition-opacity ${collapsed ? "opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>{label}</span>
     </Link>
   );
 }
@@ -358,7 +416,7 @@ function AppearancePicker() {
       <div role="radiogroup" aria-label={t("appearance")} className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
         {options.map(({ value, icon: Icon, label }) => (
           <button key={value} type="button" role="radio" aria-checked={theme === value} onClick={() => setTheme(value)}
-            className={`flex flex-col items-center gap-0.5 rounded-lg py-1.5 text-xs font-semibold transition-colors ${theme === value ? "bg-card text-heading shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+            className={`flex flex-col items-center gap-0.5 rounded-lg py-1.5 text-xs font-semibold transition-colors ${theme === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
             <Icon className="size-4" />
             {label}
           </button>

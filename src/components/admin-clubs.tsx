@@ -62,7 +62,7 @@ export function AdminClubTracker() {
   return (
     <div className="space-y-5 p-6">
       <div>
-        <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">Club standing · {semesterName(data.semester)}</h2>
+        <h2 className="text-lg font-bold tracking-tight">Club standing · {semesterName(data.semester)}</h2>
         <p className="text-sm text-muted-foreground">
           An event counts once {rules.minCheckIns} people check in. Clubs need {rules.minimum} counted events a semester; {rules.good} is good standing.
           Change the rules in Settings → Club standing. &ldquo;By hand&rdquo; counts check-ins an officer added from the guest list instead of a ticket or door scan.
@@ -73,7 +73,7 @@ export function AdminClubTracker() {
         {(["below", "minimum", "good"] as const).map((s) => (
           <button key={s} type="button" onClick={() => setFilter(filter === s ? "all" : s)} aria-pressed={filter === s}
             className={`rounded-2xl border p-4 text-left transition-colors ${filter === s ? "border-primary bg-primary/5" : "border-border hover:bg-muted"}`}>
-            <span className="block font-brand text-2xl font-semibold text-heading">{counts[s]}</span>
+            <span className="block font-brand text-2xl font-bold tracking-tight">{counts[s]}</span>
             <span className="block text-xs font-semibold text-muted-foreground">{FILTERS.find((f) => f.id === s)?.label}</span>
           </button>
         ))}
@@ -115,7 +115,7 @@ export function AdminClubTracker() {
                 <td className="px-4 py-2.5">
                   {c.checkIns}
                   {c.manual > 0 && (
-                    <span className={`block text-xs ${mostlyByHand(c) ? "font-semibold text-gold-foreground dark:text-gold" : "text-muted-foreground"}`}>{c.manual} by hand</span>
+                    <span className={`block text-xs ${mostlyByHand(c) ? "font-semibold text-warning" : "text-muted-foreground"}`}>{c.manual} by hand</span>
                   )}
                 </td>
                 <td className="px-4 py-2.5 text-muted-foreground">

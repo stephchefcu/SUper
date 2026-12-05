@@ -42,7 +42,7 @@ export function BranchGradeFields({ branch, grade, onBranch, onGrade }: {
       <div className="space-y-2">
         <p className="text-sm font-semibold">{t("branch.pickGrade")}</p>
         {adminSet ? (
-          <p className="text-sm"><span className="rounded-full bg-gold-tint px-3 py-1 font-semibold text-gold-foreground dark:text-gold">{gradeLabel(grade)}</span></p>
+          <p className="text-sm"><span className="rounded-full bg-primary/10 px-3 py-1 font-semibold text-primary">{gradeLabel(grade)}</span></p>
         ) : (
           <Chips label={t("branch.pickGrade")} name="grade" value={grade} onChange={onGrade}
             options={STUDENT_GRADES.map((g) => ({ value: g, label: gradeLabel(g) }))} />

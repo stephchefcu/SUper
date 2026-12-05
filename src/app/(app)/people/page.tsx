@@ -147,7 +147,7 @@ function FindPeople() {
         )}
         {mySatMonth && (
           <button type="button" aria-pressed={filters.satMonth === mySatMonth} onClick={() => set({ satMonth: filters.satMonth ? undefined : mySatMonth })}
-            className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${filters.satMonth ? "border-gold bg-gold text-gold-foreground" : "border-border hover:bg-secondary"}`}>
+            className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${filters.satMonth ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
             {t("people.sameSat", { month: satMonthLabel(mySatMonth) })}
           </button>
         )}

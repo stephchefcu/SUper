@@ -38,7 +38,7 @@ interface ClubStanding {
 
 const STATUS_CLASS: Record<StandingStatus, string> = {
   good: "bg-success/15 text-success",
-  minimum: "bg-gold-tint text-gold-foreground dark:text-gold",
+  minimum: "bg-warning/10 text-warning",
   below: "bg-destructive/10 text-destructive",
 };
 
@@ -72,7 +72,7 @@ export function ClubStandingPanel({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("standing.title")}</h2>
+        <h2 className="text-lg font-bold tracking-tight">{t("standing.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("standing.rule", { checkIns: rules.minCheckIns, minimum: rules.minimum, good: rules.good })}</p>
       </div>
 
@@ -83,7 +83,7 @@ export function ClubStandingPanel({ projectId }: { projectId: string }) {
           </p>
           <StandingPill status={data.status} />
         </div>
-        <p className="mt-2 font-brand text-3xl font-semibold text-heading">
+        <p className="mt-2 font-brand text-3xl font-bold tracking-tight">
           {t("standing.countedOf", { counted: data.counted, good: rules.good })}
         </p>
         <Progress value={Math.min(100, (data.counted / Math.max(1, rules.good)) * 100)} className="mt-3" aria-label={t("standing.countedOf", { counted: data.counted, good: rules.good })} />

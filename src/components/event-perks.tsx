@@ -107,7 +107,7 @@ export function EventAlbum({ eventId, canAdd, canModerate }: { eventId: string; 
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">
+        <h2 className="text-lg font-bold tracking-tight">
           {t("eventPerks.album")} {photos.length > 0 && <span className="ml-1 font-sans text-base font-medium text-muted-foreground">{photos.length}</span>}
         </h2>
         {canAdd && (

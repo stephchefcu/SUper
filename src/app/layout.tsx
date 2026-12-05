@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { EB_Garamond, Open_Sans } from "next/font/google";
+import { Inter, Unbounded } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 
-// Everything you read is Open Sans; the SUper wordmark, headings, dates and scores are EB Garamond (font-brand).
-const sans = Open_Sans({ subsets: ["latin", "cyrillic"], variable: "--font-open-sans" });
-const brand = EB_Garamond({ subsets: ["latin", "cyrillic"], weight: ["500", "600", "700"], variable: "--font-garamond" });
+// The SUper wordmark, page titles, dates and scores are Unbounded (font-brand); everything you read is Inter.
+const sans = Inter({ subsets: ["latin", "cyrillic"], variable: "--font-inter" });
+const brand = Unbounded({ subsets: ["latin", "cyrillic"], weight: "700", variable: "--font-unbounded" });
 
 const description = "Discover, build, and showcase your extracurricular portfolios.";
 

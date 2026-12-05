@@ -41,7 +41,7 @@ export function GettingStarted({ userData, hasTickets }: { userData: Record<stri
         <X />
       </Button>
       <div className="pr-8">
-        <h2 id="getting-started" className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("gettingStarted.title")}</h2>
+        <h2 id="getting-started" className="text-lg font-bold tracking-tight">{t("gettingStarted.title")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{t("gettingStarted.intro")}</p>
       </div>
       <div className="mt-4 flex items-center gap-3">

@@ -31,13 +31,13 @@ export default function GuidePage() {
               <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="size-5" /></span>
               <div className="min-w-0">
                 <p className="text-xs font-bold tracking-wider text-muted-foreground uppercase">{t("guide.step", { n: i + 1 })}</p>
-                <h2 className="font-brand text-xl leading-tight font-semibold text-heading">{t(`guide.sections.${key}.title`)}</h2>
+                <h2 className="font-brand text-xl leading-tight font-bold tracking-tight">{t(`guide.sections.${key}.title`)}</h2>
               </div>
             </div>
             <ul className="flex-1 space-y-2 text-sm">
               {Array.from({ length: points }, (_, p) => (
                 <li key={p} className="flex gap-2">
-                  <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-gold" />
+                  <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" />
                   <span>{t(`guide.sections.${key}.p${p + 1}`)}</span>
                 </li>
               ))}
@@ -48,7 +48,7 @@ export default function GuidePage() {
       </ol>
 
       <section className="space-y-3">
-        <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("guide.faqTitle")}</h2>
+        <h2 className="text-lg font-bold tracking-tight">{t("guide.faqTitle")}</h2>
         <div className="divide-y divide-border rounded-3xl border border-border bg-card">
           {FAQ.map((q) => (
             <details key={q} className="group p-5">

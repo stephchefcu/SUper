@@ -11,7 +11,7 @@ export function SectionTitle({ title, count, href, link, className = "mb-4" }: {
 }) {
   return (
     <div className={`flex items-baseline justify-between gap-3 ${className}`}>
-      <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">
+      <h2 className="text-lg font-bold tracking-tight">
         {title}
         {count !== undefined && <span className="ml-1.5 font-sans text-base font-medium text-muted-foreground">{count}</span>}
       </h2>

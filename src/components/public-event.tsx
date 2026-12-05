@@ -72,7 +72,7 @@ export function PublicEventView({ id }: { id: string }) {
               <div className="min-w-0 space-y-8">
                 <div className="space-y-3">
                   {event.category && <CategoryTag category={event.category} />}
-                  <h1 className="font-brand text-3xl leading-tight font-semibold text-heading md:text-4xl">{event.title}</h1>
+                  <h1 className="font-brand text-3xl leading-tight font-bold tracking-tight md:text-4xl">{event.title}</h1>
                   <p className="text-muted-foreground">{t("eventPage.hostedBy")} <span className="font-semibold text-foreground">{event.host}</span></p>
                   {event.cancelled && <p className="inline-flex rounded-full bg-destructive px-3 py-1 text-sm font-semibold text-white">{t("eventPage.cancelled")}</p>}
                 </div>
@@ -91,7 +91,7 @@ export function PublicEventView({ id }: { id: string }) {
                 <PerksAndAudience event={event} />
 
                 <section>
-                  <h2 className="mb-3 font-brand text-[22px] leading-tight font-semibold text-heading">{t("eventPage.about")}</h2>
+                  <h2 className="mb-3 text-lg font-bold tracking-tight">{t("eventPage.about")}</h2>
                   <RichText html={event.description} className="max-w-prose text-foreground/80" />
                 </section>
 

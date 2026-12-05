@@ -164,7 +164,7 @@ export function RegisterDialog({ open, onOpenChange, eventId, title, when, spots
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <p className="text-xs font-bold tracking-wider text-muted-foreground uppercase">{t("eventExtras.registerFor")}</p>
-          <DialogTitle className="font-brand text-2xl leading-tight font-semibold text-heading">{title}</DialogTitle>
+          <DialogTitle className="font-brand text-2xl leading-tight font-bold tracking-tight">{title}</DialogTitle>
           <p className="text-sm text-muted-foreground">{when}</p>
         </DialogHeader>
         {user && (
@@ -320,7 +320,7 @@ export function TeamSection({ eventId, settings, teamCount, open, signUpOpen }: 
   return (
     <section id="teams" className="scroll-mt-24 space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-brand text-[22px] leading-tight font-semibold text-heading">{t("eventExtras.teams")}</h2>
+        <h2 className="text-lg font-bold tracking-tight">{t("eventExtras.teams")}</h2>
         <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
           {t("eventExtras.teamsCount", { n: teamCount, total: settings.maxTeams })}
         </span>
@@ -331,8 +331,8 @@ export function TeamSection({ eventId, settings, teamCount, open, signUpOpen }: 
       {mine && user && (
         <div className="space-y-4 rounded-3xl border border-border bg-card p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-brand text-xl font-semibold text-heading">{mine.name}</p>
-            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${mine.status === "Registered" ? "bg-success/10 text-success" : "bg-gold-tint text-gold-foreground dark:text-gold"}`}>
+            <p className="font-brand text-xl font-bold tracking-tight">{mine.name}</p>
+            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${mine.status === "Registered" ? "bg-success/10 text-success" : "bg-primary/10 text-primary"}`}>
               {mine.status === "Registered" ? t("eventExtras.teamRegistered") : t("eventExtras.teamForming")}
             </span>
           </div>
@@ -346,7 +346,7 @@ export function TeamSection({ eventId, settings, teamCount, open, signUpOpen }: 
                   <div className="min-w-0 flex-1 leading-tight">
                     <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
                       {p?.name || p?.username}
-                      {uid === mine.captainId && <Crown className="size-3.5 text-gold" aria-label={t("eventExtras.captain")} />}
+                      {uid === mine.captainId && <Crown className="size-3.5 text-primary" aria-label={t("eventExtras.captain")} />}
                       {uid === user.uid && <span className="font-normal text-muted-foreground">· {t("eventExtras.you")}</span>}
                     </p>
                     <p className="text-xs text-muted-foreground">{state === "joined" ? t("eventExtras.joined") : t("eventExtras.invited")}</p>

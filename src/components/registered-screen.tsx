@@ -25,7 +25,7 @@ export function NextSteps({ online }: { online: boolean }) {
   ];
   return (
     <section className="rounded-2xl bg-secondary p-4 text-left">
-      <h3 className="mb-2.5 font-brand text-lg leading-tight font-semibold text-heading">{t("eventMore.nextTitle")}</h3>
+      <h3 className="mb-2.5 text-base font-bold tracking-tight">{t("eventMore.nextTitle")}</h3>
       <ol className="space-y-2.5">
         {steps.map(({ icon: Icon, text }, i) => (
           <li key={i} className="flex items-start gap-3 text-sm">
@@ -62,7 +62,7 @@ export function AlsoThisWeek({ eventId }: { eventId: string }) {
   if (!items.length) return null;
   return (
     <section className="text-left">
-      <h3 className="mb-2 font-brand text-lg leading-tight font-semibold text-heading">{t("eventMore.alsoThisWeek")}</h3>
+      <h3 className="mb-2 text-base font-bold tracking-tight">{t("eventMore.alsoThisWeek")}</h3>
       <ul className="divide-y divide-border">
         {items.map((e) => {
           const start = eventStart(e);

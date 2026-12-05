@@ -32,20 +32,20 @@ export function HomeProfileCard({ userData, name, photo, clubs, tickets }: {
   ];
   return (
     <div className="overflow-hidden rounded-3xl border border-border bg-card">
-      <div className="h-16 bg-navy" aria-hidden />
+      <div className="h-16 bg-primary" aria-hidden />
       <div className="-mt-8 px-5 pb-5">
         <PersonAvatar name={name} src={photo} size={64} className="ring-4 ring-card" />
-        <p className="mt-2 font-brand text-xl leading-tight font-semibold text-heading">{name}</p>
+        <p className="mt-2 font-brand text-xl leading-tight font-bold tracking-tight">{name}</p>
         {userData.username && <p className="text-sm text-muted-foreground">@{userData.username}</p>}
         {line && <p className="mt-1 text-sm font-medium">{line}</p>}
         <dl className="mt-4 grid grid-cols-2 gap-2 text-center">
           <div className="rounded-xl bg-secondary p-2">
             <dt className="text-xs text-muted-foreground">{t("home.clubsCount")}</dt>
-            <dd className="font-brand text-xl font-semibold text-heading tabular-nums">{clubs ?? "–"}</dd>
+            <dd className="font-brand text-xl font-bold tracking-tight tabular-nums">{clubs ?? "–"}</dd>
           </div>
           <div className="rounded-xl bg-secondary p-2">
             <dt className="text-xs text-muted-foreground">{t("home.ticketsCount")}</dt>
-            <dd className="font-brand text-xl font-semibold text-heading tabular-nums">{tickets ?? "–"}</dd>
+            <dd className="font-brand text-xl font-bold tracking-tight tabular-nums">{tickets ?? "–"}</dd>
           </div>
         </dl>
       </div>
