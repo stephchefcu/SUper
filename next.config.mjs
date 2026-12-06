@@ -14,8 +14,7 @@ const nextConfig = {
   async redirects() {
     return [
       { source: '/projects', destination: '/clubs', permanent: true },
-      // Browsers ask for /favicon.ico on their own; the icon is an SVG. Games were removed in the MVP cut.
-      { source: '/favicon.ico', destination: '/icon.svg', permanent: true },
+      // Games were removed in the MVP cut.
       { source: '/minigames/:path*', destination: '/dashboard', permanent: false },
       { source: '/minigames', destination: '/dashboard', permanent: false },
       { source: '/projects/:path*', destination: '/clubs/:path*', permanent: true },

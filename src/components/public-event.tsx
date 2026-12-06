@@ -9,6 +9,7 @@ import { Calendar as CalendarIcon, MapPin, Video, Wallet } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { RichText } from "@/components/rich-text";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { Wordmark } from "@/components/auth-shell";
 import { CategoryTag, formatTime } from "@/components/event-card";
 import { EventFaq, MapLinks, PerksAndAudience } from "@/components/event-more";
 import { formatUzs } from "@/lib/money";
@@ -43,7 +44,7 @@ export function PublicEventView({ id }: { id: string }) {
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4">
-          <Link href="/" className="font-brand text-2xl font-bold text-heading">SUper</Link>
+          <Link href="/" aria-label="SUper home"><Wordmark className="text-2xl" /></Link>
           <div className="flex items-center gap-2">
             <span className="hidden sm:block"><LanguageSwitcher variant="inline" /></span>
             <Link href={`/?next=${next}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>{t("publicEvent.signIn")}</Link>

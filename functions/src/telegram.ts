@@ -268,8 +268,8 @@ export const telegramWebhook = fnWith({ secrets: TELEGRAM_BOT_SECRET }).https.on
 // Which setting a notification type belongs to (Settings → Notifications). Types not listed (feedback
 // replies, announcements) always come.
 const PREF_OF_TYPE: [RegExp, NotificationPref][] = [
-  [/^(EventReminder|EventUpdate|EventCancelled|WaitlistPromoted|RateEvent|EventReportDue)$/, 'eventReminders'],
-  [/^(Application|EventApplication|Join|Role|Project|Official|Budget|EventRejected|CoHost)/, 'applicationUpdates'],
+  [/^(EventReminder|EventUpdate|EventCancelled|WaitlistPromoted|RateEvent|EventReportDue|Team[A-Za-z]+)$/, 'eventReminders'],
+  [/^(Application|EventApplication|Join|Role|Project|Official|Budget|EventRejected|EventApproved|EventChangesRequested|CoHost|Edit)/, 'applicationUpdates'],
   [/^Collab/, 'collabRequests'],
   [/^Mention$/, 'mentions'],
   [/^Comment$/, 'comments'],

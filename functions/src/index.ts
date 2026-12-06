@@ -51,7 +51,6 @@ export {
   leaveProject,
   onMemberWrite,
   onClubPostWrite,
-  applyForRole,
   decideRoleApplication,
   updateMember,
   updateProjectSettings,

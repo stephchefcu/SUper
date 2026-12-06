@@ -148,7 +148,7 @@ describe("projects", () => {
     await assertSucceeds(getDoc(doc(as(ALICE), "projects/p1/private/pitch")));
     await assertFails(getDoc(doc(as(BOB), "projects/p1/private/pitch")));
   });
-  test("role applications are created only by applyForRole", async () => {
+  test("students can't create role applications", async () => {
     const valid = { userId: BOB, targetRole: "Designer", pitch: "I design", status: "Pending", createdAt: serverTimestamp() };
     await assertFails(setDoc(doc(as(BOB), "projects/p1/applicants", BOB), valid));
     await assertFails(setDoc(doc(as(ALICE), "projects/p1/applicants", ALICE), { ...valid, userId: ALICE, status: "Accepted" }));

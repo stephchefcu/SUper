@@ -170,19 +170,23 @@ export const onCommentVote = fn.firestore
 export const onCommentCount = fn.firestore
   .document('posts/{postId}/comments/{commentId}')
   .onWrite(reported('onCommentCount', async (change, context) => {
-    // Only care about creation or deletion
-    if (change.before.exists && change.after.exists) return null;
-    
+    // Counts replies people can see: removing one (by its author or an admin) sets isDeleted, so
+    // that counts as a deletion too.
+    const shown = (d: FirebaseFirestore.DocumentSnapshot) => d.exists && d.data()?.isDeleted !== true;
+    const before = shown(change.before);
+    const after = shown(change.after);
+    if (before === after) return null;
+
     const postId = context.params.postId;
     if (!postId) return null;
 
     const postRef = db.collection('posts').doc(postId);
-    const increment = change.after.exists ? 1 : -1;
+    const isNew = !change.before.exists;
 
     // lastReplyAt: "replied 5m ago" in the SUgram list.
     return postRef.update({
-      commentCount: FieldValue.increment(increment),
-      ...(change.after.exists ? { lastReplyAt: FieldValue.serverTimestamp() } : {}),
+      commentCount: FieldValue.increment(after ? 1 : -1),
+      ...(isNew ? { lastReplyAt: FieldValue.serverTimestamp() } : {}),
     });
   }));
 
@@ -229,7 +233,7 @@ export const recountPostCounters = fnWith({ timeoutSeconds: 540 })
       const [up, down, comments, applicants] = await Promise.all([
         countWhere(post.ref.collection('votes'), 1),
         countWhere(post.ref.collection('votes'), -1),
-        countWhere(post.ref.collection('comments')),
+        (await post.ref.collection('comments').where('isDeleted', '==', false).count().get()).data().count,
         p.postType === 'Collab' ? countWhere(post.ref.collection('applicants')) : Promise.resolve(null),
       ]);
       const fix: Record<string, number> = {};
