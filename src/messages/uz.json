@@ -45,10 +45,6 @@
     "main": "Asosiy menyu",
     "mainMobile": "Asosiy menyu (mobil)",
     "people": "Tarmoq",
-    "appearance": "Ko‘rinish",
-    "themeLight": "Yorug‘",
-    "themeDark": "Qorong‘i",
-    "themeAuto": "Avto",
     "guide": "SUper qanday ishlaydi",
     "settings": "Sozlamalar"
   },
@@ -2201,14 +2197,7 @@
   },
   "settingsPage": {
     "title": "Sozlamalar",
-    "intro": "SUper ko‘rinishi va sizga nimalar haqida xabar berishi.",
-    "appearance": "Ko‘rinish",
-    "theme": {
-      "light": "Yorug‘",
-      "dark": "Qorong‘i",
-      "auto": "Avto"
-    },
-    "thisDevice": "Shu qurilmada saqlanadi. Avto telefon yoki kompyuteringizga moslashadi.",
+    "intro": "Til va SUper sizga nimalar haqida xabar berishi.",
     "language": "Til",
     "notifications": "Bildirishnomalar",
     "notificationsHint": "SUper’da va Telegram’da nimalar haqida xabar olishni tanlang.",

@@ -1,10 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* Day and night. The theme script in the root layout puts .dark on <html> for Night, or for Auto
-   when the device is dark (Settings: Light / Dark / Auto, saved per device). */
-@custom-variant dark (&:where(.dark, .dark *));
-
 /* SUper: ruby red (RAL 3003) is the only accent, on white and light gray. */
 :root {
   --background: #FFFFFF;
@@ -43,45 +39,6 @@
 
   --radius: 0.625rem;
   color-scheme: light;
-}
-
-/* Night: the same ruby on near-black. */
-.dark {
-  --background: #0E0E10;
-  --foreground: #F4F4F5;
-
-  --card: #18181B;
-  --card-foreground: #F4F4F5;
-
-  --popover: #18181B;
-  --popover-foreground: #F4F4F5;
-
-  --primary: #C0283A;
-  --primary-foreground: #FFFFFF;
-
-  --secondary: #27272A;
-  --secondary-foreground: #F4F4F5;
-
-  --muted: #1F1F23;
-  --muted-foreground: #A1A1AA;
-
-  --accent: #1F1F23;
-  --accent-foreground: #F4F4F5;
-
-  --destructive: #F0606E;
-  --destructive-foreground: #0E0E10;
-
-  --success: #4CC38A;
-  --warning: #F59E0B;
-
-  --border: #2A2A2E;
-  --input: #3A3A40;
-  --ring: #F58D9B;
-
-  --heading: #F4F4F5;
-  --link: #F58D9B;
-
-  color-scheme: dark;
 }
 
 @theme inline {
@@ -135,13 +92,6 @@
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
-  }
-}
-
-/* Ruby text is too dark on night surfaces: red text and links take the night link color. */
-@layer utilities {
-  .dark .text-primary {
-    color: var(--link);
   }
 }
 
