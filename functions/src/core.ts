@@ -114,7 +114,6 @@ const RATE_LIMITS = {
   eventRegistration: { max: 3, windowMs: MINUTE },
   feedback: { max: 3, windowMs: DAY },
   report: { max: 10, windowMs: HOUR },
-  applyForRole: { max: 5, windowMs: HOUR },
   follow: { max: 30, windowMs: HOUR },
   projectMembership: { max: 10, windowMs: HOUR },
   submitProject: { max: 3, windowMs: DAY },
@@ -187,7 +186,7 @@ export const millis = (v: unknown): number | null =>
 export const usageDayKey = (ms = Date.now()) => new Date(ms + 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const USAGE_MILESTONES: Record<string, string> = {
   initAccount: 'accountCreated', claimUsername: 'usernameClaimed', joinEvent: 'firstEvent',
-  createPost: 'firstPost', joinProject: 'firstProjectRequest', applyForRole: 'firstProjectRequest',
+  createPost: 'firstPost', joinProject: 'firstProjectRequest',
   createTelegramLink: 'telegramStarted',
 };
 // Calls that are only reads or bookkeeping, not something a student chose to do.

@@ -376,7 +376,7 @@ export const joinProject = fn.https.onCall(reported('joinProject', async (data, 
       createdAt: FieldValue.serverTimestamp(),
       decidedAt: null,
     });
-    return String(projectSnap.data()?.name || 'your project');
+    return String(projectSnap.data()?.name || 'your club');
   });
 
   if (joinedNow) return { success: true, status: 'Joined' };
@@ -457,56 +457,8 @@ export const onClubPostWrite = fn.firestore.document('posts/{postId}').onWrite(r
 }));
 
 // ---- Projects: role applications ----
-// Replaced by the club's "Looking for" posts (applyToCollab). Kept so applications sent before the
-// change can still be decided (decideRoleApplication); new ones are refused.
-export const applyForRole = fn.https.onCall(reported('applyForRole', async (data, context) => {
-  const uid = await requireActiveCaller(context);
-  if (data?.projectId) throw userError('failed-precondition', 'rolesMovedToPosts');
-  await requireVerifiedEmail(context);
-  await enforceRateLimit(uid, 'applyForRole');
-
-  const projectId = requireDocId(data?.projectId, 'projectId', 128);
-  const targetRole = requireString(data?.targetRole, 'targetRole', 100);
-  const pitch = requireString(data?.pitch, 'pitch', 500);
-  await screenText([pitch]);
-
-  const projectRef = db.collection('projects').doc(projectId);
-  const applicationRef = projectRef.collection('applicants').doc(uid);
-
-  const projectName = await db.runTransaction(async (t) => {
-    const [projectSnap, applicationSnap] = await Promise.all([t.get(projectRef), t.get(applicationRef)]);
-    const project = projectSnap.data();
-    if (!project || project.approvalStatus !== 'Approved') {
-      throw userError('not-found', 'projectNotFound');
-    }
-    if (!project.isRecruiting || !(project.openRoles || []).includes(targetRole)) {
-      throw userError('failed-precondition', 'roleNotOpen');
-    }
-    const existing = applicationSnap.data();
-    if (existing?.status === 'Pending') {
-      throw userError('already-exists', 'applicationPending');
-    }
-    // The cooldown follows a decline; a member accepted through a join request can apply for a role.
-    const lastMs = existing?.createdAt?.toMillis?.() ?? 0;
-    if (existing && existing.status !== 'Accepted' && Date.now() - lastMs < 7 * 24 * 3600e3) {
-      throw userError('resource-exhausted', 'reapplyWait');
-    }
-    t.set(applicationRef, {
-      projectId,
-      userId: uid,
-      type: 'Role',
-      targetRole,
-      pitch,
-      status: 'Pending',
-      createdAt: FieldValue.serverTimestamp(),
-      decidedAt: null,
-    });
-    return String(project.name || 'your project');
-  });
-  await notifyLeadersOfRequest(projectId, projectName, uid, targetRole);
-  return { success: true };
-}));
-
+// Replaced by the club's "Looking for" posts (applyToCollab); new ones can't be sent. Officers can
+// still decide applications sent before the change.
 export const decideRoleApplication = fn.https.onCall(reported('decideRoleApplication', async (data, context) => {
   const uid = await requireActiveCaller(context);
   await enforceRateLimit(uid, 'projectEdits');

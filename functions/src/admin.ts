@@ -91,12 +91,12 @@ export const adminDecideSubmission = fn.https.onCall(reported('adminDecideSubmis
     await batch.commit();
 
     const nameKey = isEvent ? 'title' : 'name';
-    const name = (decision === 'approve' ? edit.fields?.[nameKey] : undefined) || live[nameKey] || (isEvent ? 'your event' : 'your project');
+    const name = (decision === 'approve' ? edit.fields?.[nameKey] : undefined) || live[nameKey] || (isEvent ? 'your event' : 'your club');
     await notifyMany(await projectLeaderIds(isEvent ? live.projectId : id), {
       senderId: 'system',
       type: decision === 'approve' ? 'EditApproved' : 'EditRejected',
       ...(decision === 'approve' ? noteText('editApproved', { name }) : noteText('editRejected', { name, note })),
-      linkUrl: `/${isEvent ? 'events' : 'projects'}/${id}`,
+      linkUrl: `/${isEvent ? 'events' : 'clubs'}/${id}`,
     });
     await writeAudit(adminId, decision === 'approve' ? 'approveEdit' : 'rejectEdit', isEvent ? 'event' : 'project', id, note ? { note } : {});
     return { success: true };

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
 import { createHmac } from "node:crypto";
 import { db, createTestUser, call, eventually, postTelegramUpdate } from "./helpers.mjs";
-import { id, HOUR, makeProject, makeEvent, attendee, eventDoc, withCleanClassifier, resetEmulators } from "./fixtures.mjs";
+import { id, HOUR, makeProject, makeEvent, attendee, eventDoc, withCleanClassifier, resetEmulators, scheduled } from "./fixtures.mjs";
 
 before(resetEmulators);
 
@@ -613,7 +613,7 @@ describe("connecting the app: club news, events in posts, club recruiting, budge
     assert.equal((await db.doc(`projects/${projectId}`).get()).data().isRecruiting, true);
 
     const s = id("s");
-    const sToken = await createTestUser(s);
+    await createTestUser(s);
     // Like the other Collab tests: the application itself (applyToCollab has its own tests).
     await db.doc(`posts/${postId}/applicants/${s}`).set({ userId: s, pitch: "I draw robots", status: "Pending", createdAt: Timestamp.now() });
     // Officer b didn't write the post but decides; s joins as Designer.
@@ -626,9 +626,6 @@ describe("connecting the app: club news, events in posts, club recruiting, budge
     assert.ok((await call("closeCollab", { postId }, { token: bToken })).data);
     await eventually(async () => (await db.doc(`projects/${projectId}`).get()).data().isRecruiting === false);
 
-    // The old role applications are closed for new ones.
-    const old = await call("applyForRole", { projectId, targetRole: "Designer", pitch: "x" }, { token: sToken });
-    assert.equal(old.error?.details?.messageKey, "rolesMovedToPosts");
     // Saving join settings no longer touches open roles.
     await db.doc(`projects/${projectId}`).update({ openRoles: ["Coder"], isRecruiting: true });
     assert.ok((await call("updateProjectSettings", { projectId, joinPolicy: "approve", joinQuestions: [], branch: "" }, { token: aToken })).data);
@@ -653,5 +650,41 @@ describe("connecting the app: club news, events in posts, club recruiting, budge
     const list = await call("listClubBudget", { projectId }, { token });
     assert.deepEqual(list.data.fees.map((f) => [f.eventId, f.paid, f.total]), [[eventId, 2, 40000]]);
     assert.ok(list.data.events.some((e) => e.id === eventId));
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+describe("comments: authors edit and delete their own", () => {
+  test("only the author; edits are screened; deleting lowers the count and clears a best answer", async () => {
+    const author = id("c"); const token = await createTestUser(author);
+    const other = id("c"); const otherToken = await createTestUser(other);
+    const postId = id("post");
+    const postRef = db.doc(`posts/${postId}`);
+    await postRef.set({ authorId: other, postType: "SUgram", content: "hi", upvotes: 0, downvotes: 0, score: 0, commentCount: 0,
+      isDeleted: false, isQuarantined: false, createdAt: Timestamp.now() });
+    const ref = db.doc(`posts/${postId}/comments/c1`);
+    await ref.set({ authorId: author, content: "first try", upvotes: 0, downvotes: 0, isDeleted: false, isQuarantined: false, createdAt: Timestamp.now() });
+    await eventually(async () => (await postRef.get()).data().commentCount === 1, { timeoutMs: 30000 });
+
+    const notMine = await call("editComment", { postId, commentId: "c1", content: "hijacked" }, { token: otherToken });
+    assert.equal(notMine.error?.details?.messageKey, "ownRepliesOnly");
+    assert.equal((await call("deleteComment", { postId, commentId: "c1" }, { token: otherToken })).error?.details?.messageKey, "ownRepliesOnly");
+
+    const edited = await withCleanClassifier(() => call("editComment", { postId, commentId: "c1", content: "second try" }, { token }));
+    assert.deepEqual(edited.data, { quarantined: false }, JSON.stringify(edited.error));
+    const after = (await ref.get()).data();
+    assert.equal(after.content, "second try");
+    assert.ok(after.editedAt);
+
+    await postRef.update({ bestAnswerId: "c1" });
+    assert.ok((await call("deleteComment", { postId, commentId: "c1" }, { token })).data);
+    assert.equal((await ref.get()).data().isDeleted, true);
+    assert.equal((await postRef.get()).data().bestAnswerId, null);
+    await eventually(async () => (await postRef.get()).data().commentCount === 0, { timeoutMs: 30000 });
+    assert.equal((await call("deleteComment", { postId, commentId: "c1" }, { token })).error?.details?.messageKey, "commentGone");
+
+    // The nightly recount leaves removed comments out too.
+    await (await scheduled()).recountPostCounters.run({}, {});
+    assert.equal((await postRef.get()).data().commentCount, 0);
   });
 });

@@ -707,6 +707,9 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
   const [pending, setPending] = useState<AnyDoc[]>([]);
   const sendingRef = useRef(false);
   const [sending, setSending] = useState(false);
+  // Editing one of your own comments in place.
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -770,6 +773,31 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
     }
   };
 
+  const saveEdit = async () => {
+    const text = editing?.text.trim();
+    if (!editing || !text || savingEdit) return;
+    setSavingEdit(true);
+    try {
+      const res = await httpsCallable<object, { quarantined: boolean }>(functions, "editComment")({ postId: post.id, commentId: editing.id, content: text });
+      setEditing(null);
+      if (res.data.quarantined) toast.info(t("community.commentSavedHeld"));
+    } catch (e) {
+      toast.error(errorText(e, t("community.saveFailed")));
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleCommentDelete = async (commentId: string) => {
+    if (!await confirmAction({ title: t("community.deleteCommentTitle"), description: t("community.deletePostBody"), confirmLabel: t("thread.delete"), destructive: true })) return;
+    try {
+      await httpsCallable(functions, "deleteComment")({ postId: post.id, commentId });
+      toast.success(t("community.commentDeleted"));
+    } catch (e) {
+      toast.error(errorText(e, t("thread.deleteFailed")));
+    }
+  };
+
   const handleReplyClick = (c: AnyDoc) => {
     setReplyTo({ id: c.id, name: c.authorName });
     if (inputRef.current) inputRef.current.focus();
@@ -801,6 +829,17 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
               <div key={c.id} id={`comment-${c.id}`} className={`flex gap-3 transition-opacity ${c.parentId ? "ml-8" : ""} ${c._pending ? "opacity-60" : ""}`}>
                 <PersonAvatar name={c.authorName} src={c.authorAvatar} size={32} />
                 <div className="min-w-0 flex-1">
+                  {editing?.id === c.id ? (
+                    <div className="space-y-2">
+                      <Textarea value={editing.text} onChange={(e) => setEditing({ id: c.id, text: e.target.value })} maxLength={2000} autoFocus
+                        aria-label={t("community.editComment")} className="min-h-[80px] text-sm"
+                        onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setEditing(null); } }} />
+                      <div className="flex justify-end gap-2">
+                        <Button variant="ghost" size="sm" onClick={() => setEditing(null)}>{t("common.cancel")}</Button>
+                        <Button size="sm" onClick={saveEdit} loading={savingEdit} disabled={!editing.text.trim() || editing.text.trim() === c.content}>{t("community.save")}</Button>
+                      </div>
+                    </div>
+                  ) : (
                   <div className="inline-block max-w-full rounded-2xl rounded-tl-md bg-secondary px-3.5 py-2.5">
                     <p className="mb-0.5 text-sm font-semibold">{c.authorName}</p>
                     {c.parentName && (
@@ -811,12 +850,21 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
                       <span className="block text-xs font-bold text-primary mt-1">{t("community.heldComment")}</span>
                     )}
                   </div>
+                  )}
                   {c._pending ? (
                     <p className="mt-1 ml-2 text-xs font-medium text-muted-foreground">{t("project.sending")}</p>
-                  ) : (
+                  ) : editing?.id === c.id ? null : (
                   <div className="mt-1 ml-1 flex items-center gap-3 text-xs font-semibold text-muted-foreground">
                     <button className="hover:text-foreground transition-colors" onClick={() => handleReplyClick(c)}>{t("community.reply")}</button>
-                    <button onClick={() => handleCommentFlag(c.id)} className="hover:text-destructive transition-colors ml-auto flex items-center gap-1"><Flag className="w-3 h-3" /> {t("eventInsights.report")}</button>
+                    {c.editedAt && <span className="font-medium">{t("community.edited")}</span>}
+                    {user && c.authorId === user.uid ? (
+                      <span className="ml-auto flex items-center gap-3">
+                        <button className="hover:text-foreground transition-colors" onClick={() => setEditing({ id: c.id, text: c.content || "" })}>{t("community.editComment")}</button>
+                        <button className="hover:text-destructive transition-colors" onClick={() => handleCommentDelete(c.id)}>{t("thread.delete")}</button>
+                      </span>
+                    ) : (
+                      <button onClick={() => handleCommentFlag(c.id)} className="hover:text-destructive transition-colors ml-auto flex items-center gap-1"><Flag className="w-3 h-3" /> {t("eventInsights.report")}</button>
+                    )}
                   </div>
                   )}
                 </div>

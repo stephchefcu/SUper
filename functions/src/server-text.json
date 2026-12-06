@@ -1,7 +1,5 @@
 {
   "errors": {
-    "roleNotOpen": "This role is not open.",
-    "applicationPending": "Application pending.",
     "reapplyWait": "You can re-apply to this club once every 7 days.",
     "ownPost": "You cannot apply to your own post.",
     "postClosed": "This post is closed.",
@@ -171,8 +169,7 @@
     "budgetLineDecided": "SU Finance has already decided on this line.",
     "budgetReasonRequired": "Say why it's declined.",
     "budgetsOff": "Club budgets aren't open yet. SU will announce when they are.",
-    "postEventInvalid": "That event isn't live, so it can't be added to a post.",
-    "rolesMovedToPosts": "Clubs now recruit through their \"Looking for\" posts. Apply there."
+    "postEventInvalid": "That event isn't live, so it can't be added to a post."
   },
   "notifications": {
     "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
