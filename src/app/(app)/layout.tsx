@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LayoutDashboard, Calendar, Folder, Users, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronsUpDown, FileText, UserSearch, BookOpen, PanelLeftClose, Settings as SettingsIcon } from "lucide-react";
+import { LayoutDashboard, Calendar, Folder, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronsUpDown, FileText, UserSearch, BookOpen, PanelLeftClose, Settings as SettingsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -208,13 +208,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const role = user.role || "Student";
   const isActive = (href: string) => pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
-  // The sidebar (laptops and tablets). Phones get Home, Events, Community, Network and Clubs in the
-  // bottom bar, the rest under More.
+  // The sidebar (laptops and tablets). Phones get Home (with the community feed), Events, Clubs and
+  // Network in the bottom bar, the rest under More.
   const MAIN = [
     { href: "/dashboard", icon: LayoutDashboard, label: t("nav.home") },
     { href: "/events", icon: Calendar, label: t("nav.events") },
     { href: "/clubs", icon: Folder, label: t("nav.projects") },
-    { href: "/community", icon: Users, label: t("nav.community") },
     { href: "/people", icon: UserSearch, label: t("nav.people") },
   ];
   const ACCOUNT_PATHS = ["/profile", "/admin", "/settings"];
@@ -357,7 +356,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <MobileNavItem href="/dashboard" icon={<LayoutDashboard size={24} />} label={t("nav.homeShort")} active={isActive("/dashboard")} />
         <MobileNavItem href="/events" icon={<Calendar size={24} />} label={t("nav.events")} active={isActive("/events")} />
         <MobileNavItem href="/clubs" icon={<Folder size={24} />} label={t("nav.projects")} active={isActive("/clubs")} />
-        <MobileNavItem href="/community" icon={<Users size={24} />} label={t("nav.community")} active={isActive("/community")} />
         <MobileNavItem href="/people" icon={<UserSearch size={24} />} label={t("nav.people")} active={isActive("/people")} />
         <button type="button" onClick={() => setMobileMenuOpen(true)}
           className={`flex h-14 min-w-0 flex-auto flex-col items-center justify-center rounded-2xl transition-all btn-spring ${ACCOUNT_PATHS.some((p) => pathname.startsWith(p)) ? "text-primary" : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"}`}>

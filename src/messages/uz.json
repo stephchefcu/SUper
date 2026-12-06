@@ -765,7 +765,9 @@
     "pitch": "Adminlarga murojaat",
     "pitchHint": "Buni faqat SUper adminlari ko‘radi. Nega bu klubni tasdiqlash kerakligini ayting.",
     "pitchPlaceholder": "Klub talabalarga qanday foyda beradi? Faol bo‘lmagan klub o‘rnini egallaysizmi?",
-    "submitting": "Yuborilmoqda…"
+    "submitting": "Yuborilmoqda…",
+    "cover": "Muqova rasmi",
+    "coverHint": "Klub sahifasining yuqorisida va kartasida ko‘rinadi. Keng rasm (16:9), 5 MB gacha. Muqovasiz kategoriya rangi ko‘rsatiladi."
   },
   "manage": {
     "leadersOnly": "Klub sozlamalarini faqat klub ofitserlari ocha oladi.",
@@ -825,7 +827,14 @@
     "archiveHint": "Klubni darhol muzlatadi: u faqat o‘qish uchun bo‘ladi va “Ko‘rib chiqish”dan chiqadi. Uning tadbirlari bekor qilinadi.",
     "restore": "Klubni tiklash",
     "archivedByAdmin": "Bu klubni admin yoki tizim arxivlagan. Tiklash uchun admin bilan bog‘laning.",
-    "saveJoinSettings": "Qo‘shilish sozlamalarini saqlash"
+    "saveJoinSettings": "Qo‘shilish sozlamalarini saqlash",
+    "deleteHeading": "Klubni o‘chirish",
+    "deleteHint": "Xato bilan yaratilgan klub uchun: hali tadbirlari, postlari yoki boshqa a’zolari yo‘q klub. U butunlay o‘chiriladi. Boshqa klublarni faqat arxivlash mumkin, shunda a’zolarning yozuvlari saqlanadi.",
+    "deleteTitle": "Bu klub butunlay o‘chirilsinmi?",
+    "deleteBody": "Klub, uning sozlamalari va obunalar o‘chiriladi. Buni ortga qaytarib bo‘lmaydi.",
+    "delete": "O‘chirish",
+    "deleted": "Klub o‘chirildi.",
+    "deleteFailed": "Klubni o‘chirib bo‘lmadi. Qayta urinib ko‘ring."
   },
   "upload": {
     "failed": "Yuklab bo‘lmadi. Qaytadan urinib ko‘ring.",
@@ -854,19 +863,13 @@
     "reportPostTitle": "Bu postdan shikoyat qilasizmi?",
     "reportBody": "Admin uni tekshiradi. SUper’ni xavfsiz saqlashga yordam berganingiz uchun rahmat.",
     "reportPostFailed": "Shikoyat yuborib bo‘lmadi. Qaytadan urinib ko‘ring.",
-    "description": "Talabalar va klublarning postlari hamda jamoadosh izlash e’lonlari.",
-    "sharePrompt": "Biror narsa ulashing yoki jamoadosh toping…",
-    "sectionLabel": "Bo‘lim",
+    "sharePrompt": "Biror narsa ulashing…",
     "section": {
       "foryou": "Siz uchun",
-      "all": "Hammasi",
-      "Moment": "Postlar",
       "Collab": "Jamoadosh izlanmoqda"
     },
     "sectionHint": {
       "foryou": "Obuna bo‘lgan odamlar va klublarning postlari, siz uchun saralangan.",
-      "all": "Barcha postlar va jamoadosh izlash e’lonlari, eng yangisi birinchi.",
-      "Moment": "Talabalar va klublardan yangiliklar va rasmlar.",
       "Collab": "Jamoaga odam izlayotgan talabalar va klublar. Qisqa izoh bilan ariza bering."
     },
     "latest": "Eng yangi",
@@ -942,10 +945,7 @@
     "sendComment": "Izohni yuborish",
     "postHeld": "Postingizni xavfsizlik jamoamiz tekshirmoqda. Tasdiqlangach lentada chiqadi, hozircha uni profilingizda ko‘rishingiz mumkin.",
     "posted": "Joylandi!",
-    "momentHint": "Yangilik, xohlasangiz rasmlar bilan",
-    "collabHint": "Klub uchun odam toping",
     "newPost": "Yangi post",
-    "type": "Turi",
     "postAs": "Kim nomidan",
     "yourself": "O‘zim nomimdan",
     "momentPlaceholder": "Nima yangiliklar? Nima yaratdingiz, o‘rgandingiz yoki qayerga bordingiz?",
@@ -961,7 +961,11 @@
     "deletePostTitle": "Bu post o‘chirilsinmi?",
     "deletePostBody": "U hamma uchun yo‘qoladi. Buni ortga qaytarib bo‘lmaydi.",
     "postDeleted": "Post o‘chirildi.",
-    "oneMonth": "1 oy"
+    "oneMonth": "1 oy",
+    "collabPrompt": "Qanday jamoadosh izlayapsiz?",
+    "newCollab": "Yangi “Izlayapman”",
+    "emptyCollab": "Hozircha ochiq so‘rovlar yo‘q",
+    "emptyCollabHint": "Jamoadosh izlayapsizmi? So‘rov joylang, talabalar ariza topshirishi mumkin."
   },
   "thread": {
     "missing": "Bu muhokama mavjud emas. Ehtimol, u o‘chirilgan.",
@@ -986,7 +990,7 @@
     "skills": "Ko‘nikmalar",
     "languages": "Tillar",
     "unavailable": "Bu hisob mavjud emas",
-    "backToCommunity": "Hamjamiyatga qaytish",
+    "backToCommunity": "Bosh sahifaga qaytish",
     "noProjectsOther": "Hali hech qaysi klubda emas.",
     "posts": "Postlar",
     "noSuchUser": "Bunday foydalanuvchi nomli talaba yo‘q.",
@@ -1245,7 +1249,8 @@
       "budgetLineDecided": "SU moliya bo‘limi bu qator bo‘yicha allaqachon qaror qabul qilgan.",
       "budgetReasonRequired": "Nega rad etilganini yozing.",
       "budgetsOff": "Klub byudjetlari hali ochilmagan. SU ochilganini e’lon qiladi.",
-      "postEventInvalid": "Bu tadbir faol emas, uni postga qo‘shib bo‘lmaydi."
+      "postEventInvalid": "Bu tadbir faol emas, uni postga qo‘shib bo‘lmaydi.",
+      "clubHasHistory": "Bu klubda tadbirlar, postlar yoki boshqa a’zolar bor, shuning uchun uni faqat arxivlash mumkin."
     },
     "notifications": {
       "waitlistPromoted": "Joy bo‘shadi: siz “{title}” tadbiriga ro‘yxatdan o‘tdingiz!",
@@ -1663,11 +1668,11 @@
         "cta": "Klublarni ko‘rish"
       },
       "community": {
-        "title": "Hamjamiyatda yozing",
+        "title": "Bosh sahifada yozing",
         "p1": "Post va rasmlar ulashing, boshqalarnikiga like bosing yoki javob yozing.",
-        "p2": "Klub yoki musobaqa uchun jamoadosh topish uchun “Izlayapman” postidan foydalaning.",
+        "p2": "“Tarmoq” bo‘limida klub yoki musobaqa uchun jamoadosh topish uchun “Izlayapman” postidan foydalaning.",
         "p3": "Hammasi boshqalar ko‘rishidan oldin xavfsizlik uchun tekshiriladi.",
-        "cta": "Hamjamiyatni ochish"
+        "cta": "Bosh sahifani ochish"
       },
       "telegram": {
         "title": "Xabardor bo‘ling",
@@ -2174,9 +2179,6 @@
     "clubsCount": "Klublar",
     "ticketsCount": "Kelgusi",
     "shortcuts": "Tezkor havolalar",
-    "fromCommunity": "Hamjamiyatda yangi",
-    "openCommunity": "Hamjamiyatni ochish",
-    "photoPost": "Rasmlar ulashdi",
     "peopleYouMayKnow": "Tanishingiz mumkin bo‘lganlar",
     "findPeople": "Odamlarni topish"
   },

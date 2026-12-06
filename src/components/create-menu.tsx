@@ -12,7 +12,7 @@ export function CreateMenu({ collapsed = false }: { collapsed?: boolean }) {
   const items = [
     { href: "/events/create", icon: CalendarPlus, title: t("createMenu.event"), hint: t("createMenu.eventHint") },
     { href: "/clubs/create", icon: UsersRound, title: t("createMenu.club"), hint: t("createMenu.clubHint") },
-    { href: "/community?compose=1", icon: PenSquare, title: t("createMenu.post"), hint: t("createMenu.postHint") },
+    { href: "/dashboard?compose=1", icon: PenSquare, title: t("createMenu.post"), hint: t("createMenu.postHint") },
   ];
   return (
     <Popover open={open} onOpenChange={setOpen}>

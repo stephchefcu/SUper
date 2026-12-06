@@ -8,7 +8,7 @@ import { SectionTitle } from "@/components/section-title";
 import { ProfileCompletionCard } from "@/components/profile-completion";
 import Link from "next/link";
 import { useAuth } from "@/components/auth-provider";
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query, Timestamp, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { QRCodeSVG } from "qrcode.react";
@@ -18,7 +18,8 @@ import { intlLocale } from "@/i18n/translate";
 import { useLoad } from "@/lib/use-load";
 import { useNow } from "@/lib/use-now";
 import { TelegramPrompt } from "@/components/telegram-connect";
-import { CommunityPeek, HomeProfileCard, PeopleYouMayKnow } from "@/components/home-columns";
+import { HomeProfileCard, PeopleYouMayKnow } from "@/components/home-columns";
+import { CommunityFeed } from "@/components/community/feed";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
@@ -160,7 +161,8 @@ export default function DashboardPage() {
           )}
         </section>
 
-        <CommunityPeek />
+        {/* The community feed: posts from students and clubs (Looking for is on Network) */}
+        <Suspense fallback={null}><CommunityFeed variant="home" /></Suspense>
       </div>
 
       <aside className="min-w-0 space-y-10">

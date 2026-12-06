@@ -1,23 +1,16 @@
 "use client";
 
 // Home's side columns, as in the design: your profile card on the left (wide screens), and on the
-// right the newest community posts and people you may know from your branch.
-import { useEffect, useState } from "react";
+// right people you may know from your branch.
 import Link from "next/link";
-import { collection, getDocs, limit, orderBy, query, where } from "firebase/firestore";
 import { CalendarCheck, Settings, User, UsersRound } from "lucide-react";
-import { db } from "@/lib/firebase";
 import { PersonAvatar } from "@/components/person-avatar";
 import { SectionTitle } from "@/components/section-title";
 import { branchGradeLine } from "@/components/branch-grade";
-import { peopleApi, useBlockedIds, type PersonCard, type Relation } from "@/lib/people";
-import { postHref, COMMUNITY_TYPES } from "@/lib/post-types";
-import { timeAgo } from "@/lib/time";
+import { peopleApi, type PersonCard, type Relation } from "@/lib/people";
 import { t } from "@/i18n/translate";
 import { useLoad } from "@/lib/use-load";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Doc = { id: string; [key: string]: any };
 
 export function HomeProfileCard({ userData, name, photo, clubs, tickets }: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -57,41 +50,6 @@ export function HomeProfileCard({ userData, name, photo, clubs, tickets }: {
         ))}
       </nav>
     </div>
-  );
-}
-
-/** The three newest community posts, with a link to the full feed. */
-export function CommunityPeek() {
-  const [all, setAll] = useState<Doc[] | null>(null);
-  const blocked = useBlockedIds(); // like the feed: posts by people you blocked are hidden
-  const posts = all && all.filter((p) => !blocked.has(p.authorId)).slice(0, 3);
-  useEffect(() => {
-    getDocs(query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", false),
-      where("postType", "in", COMMUNITY_TYPES), orderBy("createdAt", "desc"), limit(6)))
-      .then((snap) => setAll(snap.docs.map((d) => ({ id: d.id, ...d.data() }))))
-      .catch(() => setAll([]));
-  }, []);
-  if (posts !== null && posts.length === 0) return null;
-  return (
-    <section>
-      <SectionTitle title={t("home.fromCommunity")} href="/community" link={t("home.openCommunity")} />
-      {posts === null ? <div className="h-28 animate-pulse rounded-2xl bg-secondary" /> : (
-        <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
-          {posts.map((p) => (
-            <li key={p.id}>
-              <Link href={postHref(p)} className="flex gap-3 px-4 py-3 hover:bg-muted">
-                <PersonAvatar name={p.authorName} src={p.authorAvatar} size={36} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm"><span className="font-semibold">{p.authorName}</span>
-                    <span className="text-muted-foreground"> · {p.createdAt?.toDate ? timeAgo(p.createdAt.toDate()) : ""}</span></span>
-                  <span className="line-clamp-2 block text-sm text-foreground/80">{p.title || p.content || t("home.photoPost")}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }
 

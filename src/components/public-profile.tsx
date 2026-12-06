@@ -152,7 +152,7 @@ export function PublicProfile({ uid }: { uid: string }) {
     return (
       <div className="mx-auto max-w-md space-y-4 py-24 text-center">
         <h1 className={`text-2xl ${TITLE_CLASS}`}>{t("profile.unavailable")}</h1>
-        <Link href="/community" className={buttonVariants({ variant: "outline" })}>{t("profile.backToCommunity")}</Link>
+        <Link href="/dashboard" className={buttonVariants({ variant: "outline" })}>{t("profile.backToCommunity")}</Link>
       </div>
     );
   }

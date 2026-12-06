@@ -4,8 +4,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { BackLink, MissingPage, TITLE_CLASS } from "@/components/page-header";
 import { DetailSkeleton } from "@/components/skeletons";
 import { ReviewStatus } from "@/components/review-status";
-import { CategoryTag, CoverArt, DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
-import { ProjectLogo } from "@/components/project-tile";
+import { CategoryTag, DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
+import { ClubCover, ProjectLogo } from "@/components/project-tile";
 import { PersonAvatar } from "@/components/person-avatar";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -239,7 +239,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
       {/* 1. Banner, logo and name */}
       <div>
         <div className="relative h-32 overflow-hidden rounded-3xl bg-secondary sm:h-44">
-          <CoverArt category={project.category} word={String(project.name || "").split(/\s+/)[0]} />
+          <ClubCover project={project} sizes="(max-width: 1280px) 100vw, 1100px" />
         </div>
         <div className="flex flex-col gap-4 px-1 sm:flex-row sm:items-end sm:px-6">
           <ProjectLogo project={project} size={104} className="relative -mt-12 border-4 border-background sm:-mt-14" />

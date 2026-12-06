@@ -1,3 +1,4 @@
+import { CoverArt } from "@/components/event-card";
 import Link from "next/link";
 import { StorageImage } from "@/components/storage-image";
 import { categoryStyle } from "@/lib/category-style";
@@ -50,3 +51,12 @@ export function ProjectTile({ project, subtitle }: { project: ProjectLike & { id
     </Link>
   );
 }
+
+// A club's banner: its cover image when it has one, else the category's color with the first word of
+// its name. Fills its positioned parent.
+export function ClubCover({ project, sizes }: { project: ProjectLike; sizes: string }) {
+  return project.coverImageUrl
+    ? <StorageImage src={project.coverImageUrl} alt="" sizes={sizes} />
+    : <CoverArt category={project.category} word={String(project.name || "").split(/\s+/)[0]} />;
+}
+

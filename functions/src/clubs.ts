@@ -1,5 +1,6 @@
 // Clubs (projects in the data): submission, joining and leaving, join settings, officers, role
-// applications, the roster, settings and reviewed edits, becoming official, archive and restore.
+// applications, the roster, settings and reviewed edits, becoming official, archive and restore, and
+// deleting a club with no history.
 import * as functions from 'firebase-functions/v1';
 import { FieldValue } from 'firebase-admin/firestore';
 import {
@@ -25,6 +26,8 @@ export const cleanupZombieProjects = fn.firestore
     const leadersQuery = membersRef.where('role', '==', 'Leader').limit(1);
     
     try {
+      // A deleted club (deleteProject) has nothing left to archive.
+      if (!(await db.collection('projects').doc(projectId).get()).exists) return null;
       const leadersSnap = await leadersQuery.get();
 
       // If no leaders remain, archive the project
@@ -69,6 +72,46 @@ export const archiveProject = fn.https.onCall(reported('archiveProject', async (
     archivedBy: 'Leader',
   });
   await runArchiveCascade(projectId);
+  return { success: true };
+}));
+
+// A club with no history can be deleted outright (one made by mistake, say): no events of its own or
+// co-hosted, no posts, and nobody in it but the officer asking. Any other club can only be archived:
+// members' records, certificates and event history point to it. The club document goes first, so the
+// member triggers below find no club to update or archive.
+export const deleteProject = fn.https.onCall(reported('deleteProject', async (data, context) => {
+  const uid = await requireActiveCaller(context);
+  await enforceRateLimit(uid, 'projectEdits');
+
+  const projectId = requireDocId(data?.projectId, 'projectId');
+  await requireLeader(projectId, uid);
+
+  const projectRef = db.doc(`projects/${projectId}`);
+  const [events, coHosted, posts, members] = await Promise.all([
+    db.collection('events').where('projectId', '==', projectId).limit(1).get(),
+    db.collection('events').where('coHostIds', 'array-contains', projectId).limit(1).get(),
+    db.collection('posts').where('linkedProjectId', '==', projectId).limit(1).get(),
+    projectRef.collection('members').limit(2).get(),
+  ]);
+  if (!events.empty || !coHosted.empty || !posts.empty || members.docs.some((m) => m.id !== uid)) {
+    throw userError('failed-precondition', 'clubHasHistory');
+  }
+
+  // Followers' own lists, open co-host invitations and budget lines go with it.
+  const [project, followers, invites, budget] = await Promise.all([
+    projectRef.get(),
+    projectRef.collection('followers').get(),
+    db.collection('events').where('coHostInvites', 'array-contains', projectId).get(),
+    db.collection('budget').where('projectId', '==', projectId).get(),
+  ]);
+  await projectRef.delete();
+  await commitInChunks([
+    ...followers.docs.map((f) => (b: FirebaseFirestore.WriteBatch) => { b.delete(db.doc(`users/${f.id}/following/project_${projectId}`)); }),
+    ...invites.docs.map((e) => (b: FirebaseFirestore.WriteBatch) => { b.update(e.ref, { coHostInvites: FieldValue.arrayRemove(projectId) }); }),
+    ...budget.docs.map((d) => (b: FirebaseFirestore.WriteBatch) => { b.delete(d.ref); }),
+  ]);
+  await db.recursiveDelete(projectRef);
+  await writeAudit(uid, 'deleteProject', 'project', projectId, { name: project.data()?.name || '', by: 'Leader' });
   return { success: true };
 }));
 
@@ -277,11 +320,12 @@ export const submitProject = fnWith(INTERACTIVE_AI).https.onCall(reported('submi
   const { joinPolicy, joinQuestions } = parseJoinSettings(data);
   if (clubType === 'group') await screenText([name, description, ...joinQuestions]);
   const logoUrl = requireUploadUrl(data?.logoUrl, 'logoUrl');
+  const coverImageUrl = requireUploadUrl(data?.coverImageUrl, 'coverImageUrl');
   const socialLinks: string[] = Array.isArray(data?.socialLinks) ? data.socialLinks : [];
   if (socialLinks.length > 10 || socialLinks.some((l) => typeof l !== 'string' || l.length > 500)) {
     throw new functions.https.HttpsError('invalid-argument', 'Invalid socialLinks.');
   }
-  await screenMedia([logoUrl], 'reviewed', uid);
+  await screenMedia([logoUrl, coverImageUrl], 'reviewed', uid);
 
   // Project + first Leader + private pitch in ONE batched write, so the project is never orphaned
   const batch = db.batch();
@@ -291,6 +335,7 @@ export const submitProject = fnWith(INTERACTIVE_AI).https.onCall(reported('submi
     description,
     category,
     logoUrl: logoUrl || null,
+    coverImageUrl: coverImageUrl || null,
     socialLinks,
     isRecruiting: false,
     openRoles: [],
@@ -435,6 +480,9 @@ export const onMemberWrite = fn.firestore
     await db.collection('projects').doc(context.params.projectId).update({
       memberCount: FieldValue.increment(memberDelta),
       leaderCount: FieldValue.increment(leaderDelta),
+    }).catch((e) => {
+      // NOT_FOUND: the club was deleted (deleteProject) along with its members.
+      if (e?.code !== 5) throw e;
     });
     return null;
   }));
@@ -635,13 +683,15 @@ export const editProject = fnWith(INTERACTIVE_AI).https.onCall(reported('editPro
   await enforceRateLimit(uid, 'projectEdits');
 
   const projectId = requireDocId(data?.projectId, 'projectId', 128);
-  const fields = {
+  const fields: { name: string; category: string; description: string; logoUrl: string | null; socialLinks: string[]; coverImageUrl?: string | null } = {
     name: requireString(data?.name, 'name', 100),
     category: requireString(data?.category, 'category', 100),
     description: requireString(data?.description, 'description', 20000),
     logoUrl: requireUploadUrl(data?.logoUrl, 'logoUrl') || null,
     socialLinks: requireStringArray(data?.socialLinks, 'socialLinks', 10, 500),
   };
+  // The cover: only when sent (older app versions don't, and must not clear it).
+  if (data?.coverImageUrl !== undefined) fields.coverImageUrl = requireUploadUrl(data.coverImageUrl, 'coverImageUrl') || null;
   await requireLeader(projectId, uid);
   // Structured social links may contain handles; free text may not.
   await screenText([fields.name, fields.description]);
@@ -650,7 +700,10 @@ export const editProject = fnWith(INTERACTIVE_AI).https.onCall(reported('editPro
   const projectRef = db.collection('projects').doc(projectId);
   const current = (await projectRef.get()).data();
   const status = current?.approvalStatus;
-  if (fields.logoUrl && fields.logoUrl !== current?.logoUrl) await screenMedia([fields.logoUrl], 'reviewed', uid);
+  // New images (logo, cover) are screened and wait for an admin, like event covers.
+  const newImages = [fields.logoUrl !== current?.logoUrl ? fields.logoUrl : null,
+    fields.coverImageUrl !== current?.coverImageUrl ? fields.coverImageUrl : null].filter((u): u is string => !!u);
+  if (newImages.length) await screenMedia(newImages, 'reviewed', uid);
 
   if (status === 'Pending') {
     // Before first approval: edit freely, stays in the queue (answers "Request Changes").

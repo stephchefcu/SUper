@@ -19,9 +19,10 @@ import { CoverArt, EventCard, eventPlace, eventStart, formatTime } from "@/compo
 import { StorageImage } from "@/components/storage-image";
 import { CategoryFilter } from "@/components/category-filter";
 import { toPlainText } from "@/components/rich-text";
-import { FilterSelect } from "@/components/filter-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { countryName, countryOptions } from "@/lib/countries";
+import { citySuggestions, sameCity } from "@/lib/cities";
+import { SearchSelect } from "@/components/search-select";
 import { useTranslations } from "next-intl";
 import { intlLocale } from "@/i18n/translate";
 
@@ -167,14 +168,18 @@ export default function EventsPage() {
   const placed: EventDoc[] | null = !place ? events
     : place === ONLINE ? onlineEvents
     : countryEvents && onlineEvents && events
-      ? [...new Map([...countryEvents.filter(e => !city || e.city === city), ...(city ? [] : unplaced), ...onlineEvents]
+      ? [...new Map([...countryEvents.filter(e => !city || sameCity(e.city, city)), ...(city ? [] : unplaced), ...onlineEvents]
           .map(e => [e.id, e])).values()].sort(byStart) // each event once
       : null;
   const shown = !ticketsKnown ? null : tab === "tickets" ? events : placed;
   const filtered = ofCategory(placed || []);
   const tickets = ofCategory(events || []).filter(e => myEventIds.has(e.id));
-  // The cities with events in the picked country (and a remembered one, so it stays selectable).
-  const cities = [...new Set([...(countryEvents || []).map(e => e.city as string), city, place === myCountry ? myCity : ""].filter(Boolean))].sort();
+  // The picked country's main cities, the cities its events use, and a remembered one (so it stays selectable).
+  const cities = place && place !== ONLINE ? citySuggestions(place, [...(countryEvents || []).map(e => e.city), city, place === myCountry ? myCity : ""]) : [];
+  // The place picker, typeable: Everywhere, Online only, then every country by name.
+  const placeLabel = (p: string) => (p === "" ? t("everywhere") : p === ONLINE ? t("onlineOnly") : countryName(p));
+  const pickPlace = (label: string) =>
+    choosePlace(label === "" || label === t("everywhere") ? "" : label === t("onlineOnly") ? ONLINE : countries.find(c => c.name === label)?.code || "");
   const placeName = place === ONLINE ? "" : city || (place ? countryName(place) : "");
 
   // The soonest event this week you don't have a ticket for leads the page.
@@ -225,11 +230,16 @@ export default function EventsPage() {
                 </button>
               } />
               <PopoverContent align="end" className="w-72 space-y-3 p-3">
-                <FilterSelect label={t("location")} value={place} onChange={(v) => choosePlace(v)} className="sm:w-full"
-                  options={[{ value: "", label: t("everywhere") }, { value: ONLINE, label: t("onlineOnly") }, ...countries.map(c => ({ value: c.code, label: c.name }))]} />
+                <div className="space-y-1.5">
+                  <label htmlFor="events-place" className="text-sm font-semibold">{t("location")}</label>
+                  <SearchSelect id="events-place" value={place ? placeLabel(place) : ""} onChange={pickPlace} placeholder={t("everywhere")}
+                    options={[t("everywhere"), t("onlineOnly"), ...countries.map(c => c.name)]} />
+                </div>
                 {place && place !== ONLINE && (
-                  <FilterSelect label={t("city")} value={city} onChange={(v) => choosePlace(place, v)} className="sm:w-full"
-                    options={[{ value: "", label: t("allCities") }, ...cities.map(c => ({ value: c, label: c }))]} />
+                  <div className="space-y-1.5">
+                    <label htmlFor="events-city" className="text-sm font-semibold">{t("city")}</label>
+                    <SearchSelect id="events-city" value={city} onChange={(v) => choosePlace(place, v)} placeholder={t("allCities")} options={cities} />
+                  </div>
                 )}
               </PopoverContent>
             </Popover>

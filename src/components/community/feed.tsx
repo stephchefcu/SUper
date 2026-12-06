@@ -11,7 +11,6 @@ import { MessageSquare, Clock, MoreHorizontal, PenSquare, Share2, Send, Users, F
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PersonAvatar } from "@/components/person-avatar";
 import { ProjectLogo } from "@/components/project-tile";
-import { FilterChips } from "@/components/category-filter";
 import { timeAgo } from "@/lib/time";
 import { type DocumentData, collection, collectionGroup, query, orderBy, onSnapshot, doc, limit, startAfter, QueryDocumentSnapshot, getDocs, where, getDoc, documentId, Timestamp } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
@@ -21,16 +20,14 @@ import { MultiImageUpload } from "@/components/image-upload";
 import { MediaCarousel } from "@/components/media-carousel";
 import { loadForYouPool } from "@/lib/for-you";
 import { EmptyState } from "@/components/empty-state";
-import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
 import { toast } from "sonner";
 import { confirmAction } from "@/components/app-dialogs";
 import type { AnyDoc } from "@/lib/types";
 import { errorText } from "@/lib/errors";
-import { postTypeName, postHref, COMMUNITY_SECTIONS, COMMUNITY_TYPES } from "@/lib/post-types";
-import { useRouter, useSearchParams } from "next/navigation";
+import { postTypeName, postHref } from "@/lib/post-types";
+import { useSearchParams } from "next/navigation";
 import { t } from "@/i18n/translate";
-import { SectionTitle } from "@/components/section-title";
 import { LikeButton } from "@/components/vote-control";
 import { useBlockedIds } from "@/lib/people";
 import { PostEventCard } from "@/components/post-event-card";
@@ -43,32 +40,62 @@ export interface PostData { id: string; [key: string]: any }
 // Lets a card (edit, close) update the post in the feed without refetching.
 export const PostUpdateContext = createContext<(id: string, changes: Partial<PostData>) => void>(() => {});
 
-/** The Community feed: posts (with photos) and "Looking for". */
-export function CommunityFeed() {
+type FeedView = "foryou" | "latest" | "trending";
+const VIEW_KEY = "home_feed_view"; // this browser's last pick on Home
+
+/**
+ * The feed of posts. On Home ("home"): posts (text and photos) as For you, Latest or Trending, with
+ * the share box and deep-linked posts (?post=id). On Network ("lookingFor"): open "Looking for"
+ * requests, newest first.
+ */
+export function CommunityFeed({ variant }: { variant: "home" | "lookingFor" }) {
   const { user } = useAuth();
   const blocked = useBlockedIds(); // posts by people I blocked are hidden
-  const router = useRouter();
-  const searchParams = useSearchParams();
+  const lookingFor = variant === "lookingFor";
+  const postType = lookingFor ? "Collab" : "Moment";
   // Latest first: with a small community, Trending keeps the same early posts on top.
-  const [activeSort, setActiveSort] = useState("latest");
-  const section = COMMUNITY_SECTIONS.find(s => s.slug === searchParams.get("section")) || COMMUNITY_SECTIONS[1];
-  const activeTab: string = section.tab;
-  const setSection = (slug: string) => router.replace(`/community?section=${slug}`, { scroll: false });
+  const [view, setViewState] = useState<FeedView>(() => {
+    if (lookingFor) return "latest";
+    try {
+      const saved = localStorage.getItem(VIEW_KEY);
+      if (saved === "foryou" || saved === "trending") return saved;
+    } catch { /* not saved */ }
+    return "latest";
+  });
+  const setView = (next: FeedView) => {
+    setViewState(next);
+    try { localStorage.setItem(VIEW_KEY, next); } catch { /* not saved */ }
+  };
+  const activeTab: string = view === "foryou" ? "foryou" : postType;
+  const activeSort = view === "trending" ? "trending" : "latest";
   const [posts, setPosts] = useState<PostData[]>([]);
   const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);
-  // The composer, opened from the share bar (with a type picked) or the phone button.
-  const defaultType = activeTab === "Collab" ? "Collab" : "Moment";
-  // /community?compose=1[&type=Collab][&as=clubId] opens the composer straight away: the sidebar's
-  // Create → Post, or a club's Manage page → "Post a Looking for" (as the club). App pages render only
-  // in the browser, after sign-in, so the address can be read when the page starts.
-  const [asked] = useState(() => {
-    const q = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
-    return q.get("compose") === "1" ? { type: q.get("type") === "Collab" ? "Collab" : "Moment", as: q.get("as") || undefined } : null;
-  });
-  const [composer, setComposer] = useState<{ open: boolean; type: string }>(() => asked ? { open: true, type: asked.type } : { open: false, type: defaultType });
-  const composeAs = asked?.as;
+  // ?compose=1[&as=clubId] opens the composer: the sidebar's Create → Post (Home), or a club's
+  // "Post a Looking for" (Network), as the club. Watched, so it also works when already on the page.
+  const searchParams = useSearchParams();
+  const composeParam = searchParams.get("compose") === "1" ? searchParams.get("as") || "" : null;
+  const [seenCompose, setSeenCompose] = useState<string | null>(null);
+  const [composerOpen, setComposerOpenState] = useState(false);
+  const [composeAs, setComposeAs] = useState<string | undefined>();
+  if (composeParam !== seenCompose) {
+    setSeenCompose(composeParam);
+    if (composeParam !== null) {
+      setComposerOpenState(true);
+      setComposeAs(composeParam || undefined);
+    }
+  }
+  const setComposerOpen = (open: boolean) => {
+    setComposerOpenState(open);
+    // Closing clears ?compose from the address, so the same link opens it again.
+    if (!open && composeParam !== null) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("compose");
+      url.searchParams.delete("as");
+      window.history.replaceState(null, "", url.pathname + url.search);
+    }
+  };
 
   const observerTarget = useRef<HTMLDivElement>(null);
   const forYouPool = useRef<PostData[] | null>(null);
@@ -86,7 +113,7 @@ export function CommunityFeed() {
         // Personalized Feed: build and rank the candidate pool once, then page through it.
         if (!isNextPage || !forYouPool.current) {
           forYouPool.current = (user ? await loadForYouPool(user.uid, user.userData || {}) : [])
-            .filter(p => COMMUNITY_TYPES.includes(p.postType));
+            .filter(p => p.postType === postType);
         }
         const offset = isNextPage ? forYouOffset.current : 0;
         newPosts = forYouPool.current.slice(offset, offset + 20);
@@ -95,11 +122,8 @@ export function CommunityFeed() {
       } else {
         // Public feeds only ever ask for visible posts: the rules refuse any query that could return
         // quarantined content (held posts are shown only to their author, on their profile).
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        let q = query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", false)) as any;
-        q = activeTab === "all"
-          ? query(q, where("postType", "in", COMMUNITY_TYPES))
-          : query(q, where("postType", "==", activeTab));
+        let q = query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", false),
+          where("postType", "==", activeTab));
         // Trending reads the precomputed trendingScore (posts that must not trend have none);
         // Latest is strictly chronological. Both page 20 at a time with a cursor.
         q = activeSort === "trending"
@@ -124,9 +148,9 @@ export function CommunityFeed() {
     } finally {
       setLoading(false);
     }
-  }, [activeSort, activeTab, lastDoc, loading, hasMore, user]);
+  }, [activeSort, activeTab, postType, lastDoc, loading, hasMore, user]);
 
-  // A new sort, section or account starts the list over (while rendering, before the first page loads).
+  // A new view or account starts the list over (while rendering, before the first page loads).
   const feedKey = `${activeSort}|${activeTab}|${user?.uid || ""}`;
   const [shownKey, setShownKey] = useState(feedKey);
   if (feedKey !== shownKey) {
@@ -169,43 +193,36 @@ export function CommunityFeed() {
   };
 
   const updatePost = (id: string, changes: Partial<PostData>) => setPosts(prev => prev.map(p => p.id === id ? { ...p, ...changes } : p));
+  const ShareIcon = lookingFor ? Users : ImageIcon;
 
   return (
-    // Wide screens: the feed, and beside it what's being discussed and who's looking for teammates.
-    <div className="max-w-2xl lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,42rem)_17rem] lg:justify-between lg:gap-12">
-    <div className="relative min-w-0 space-y-6">
-      <PageHeader title={t("nav.community")} description={t("community.description")} />
-
-      {/* Share something: opens the composer, already on the type you picked */}
-      <div className="flex items-center gap-3 rounded-2xl border border-border p-2.5 pl-3.5">
-        <PersonAvatar name={user?.displayName || user?.username} src={user?.photoURL} size={36} />
-        <button type="button" onClick={() => setComposer({ open: true, type: defaultType })}
-          className="min-w-0 flex-1 truncate py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground">
-          {t("community.sharePrompt")}
-        </button>
-        <div className="hidden items-center gap-0.5 sm:flex">
-          {([["Moment", ImageIcon], ["Collab", Users]] as const).map(([type, Icon]) => (
-            <Button key={type} variant="ghost" size="sm" onClick={() => setComposer({ open: true, type })} className="text-muted-foreground hover:text-foreground">
-              <Icon data-icon="inline-start" /> {postTypeName(type)}
-            </Button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <FilterChips label={t("community.sectionLabel")} value={section.slug} onChange={setSection}
-          options={COMMUNITY_SECTIONS.map(s => ({ value: s.slug, label: t(`community.section.${s.tab}`) }))} />
-        {/* For You is ranked by forYouScore, so it has no sort */}
-        {activeTab !== "foryou" && (
-          <Tabs value={activeSort} onValueChange={(v) => setActiveSort(String(v))}>
+    <section className="relative min-w-0 space-y-5">
+      {!lookingFor && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold tracking-tight">{t("nav.community")}</h2>
+          <Tabs value={view} onValueChange={(v) => setView(String(v) as FeedView)}>
             <TabsList>
+              <TabsTrigger value="foryou">{t("community.section.foryou")}</TabsTrigger>
               <TabsTrigger value="latest">{t("community.latest")}</TabsTrigger>
               <TabsTrigger value="trending">{t("community.trending")}</TabsTrigger>
             </TabsList>
           </Tabs>
-        )}
+        </div>
+      )}
+      {lookingFor && <p className="text-sm text-muted-foreground">{t("community.sectionHint.Collab")}</p>}
+
+      {/* Share something: opens the composer */}
+      <div className="flex items-center gap-3 rounded-2xl border border-border p-2.5 pl-3.5">
+        <PersonAvatar name={user?.displayName || user?.username} src={user?.photoURL} size={36} />
+        <button type="button" onClick={() => setComposerOpen(true)}
+          className="min-w-0 flex-1 truncate py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground">
+          {lookingFor ? t("community.collabPrompt") : t("community.sharePrompt")}
+        </button>
+        <Button variant="ghost" size="sm" onClick={() => setComposerOpen(true)} className="max-sm:hidden text-muted-foreground hover:text-foreground">
+          <ShareIcon data-icon="inline-start" /> {postTypeName(postType)}
+        </Button>
       </div>
-      <p className="-mt-3 text-sm text-muted-foreground">{t(`community.sectionHint.${section.tab}`)}</p>
+      {view === "foryou" && <p className="-mt-2 text-sm text-muted-foreground">{t("community.sectionHint.foryou")}</p>}
 
       <div>
         <PostUpdateContext.Provider value={updatePost}>
@@ -222,55 +239,20 @@ export function CommunityFeed() {
         )}
         {!loading && posts.length === 0 && (
           <EmptyState
-            title={activeTab === "foryou" ? t("community.emptyForYou") : t("community.empty")}
-            description={activeTab === "foryou" ? t("community.emptyForYouHint") : t("community.emptyHint")}
+            title={activeTab === "foryou" ? t("community.emptyForYou") : lookingFor ? t("community.emptyCollab") : t("community.empty")}
+            description={activeTab === "foryou" ? t("community.emptyForYouHint") : lookingFor ? t("community.emptyCollabHint") : t("community.emptyHint")}
           />
         )}
         <div ref={observerTarget} className="h-10" />
       </div>
 
       {/* Phones: a button to post that stays in reach */}
-      <Button size="icon-lg" aria-label={t("community.createPost")} onClick={() => setComposer({ open: true, type: defaultType })}
+      <Button size="icon-lg" aria-label={lookingFor ? t("community.newCollab") : t("community.createPost")} onClick={() => setComposerOpen(true)}
         className="fixed right-5 bottom-24 z-30 size-14 rounded-2xl shadow-lg shadow-primary/30 md:hidden">
         <Plus className="size-6" />
       </Button>
-      <CreatePostModal open={composer.open} initialType={composer.type} initialAs={composeAs} onOpenChange={(open) => setComposer(c => ({ ...c, open }))} />
+      <CreatePostModal open={composerOpen} postType={postType} initialAs={composeAs} onOpenChange={setComposerOpen} />
       <DeepLinkedPost />
-    </div>
-    <aside className="hidden lg:block">
-      <div className="sticky top-6 space-y-10">
-        <OpenLookingFor />
-      </div>
-    </aside>
-    </div>
-  );
-}
-
-// The newest "Looking for" posts that are still open, each opening like it does in the feed.
-function OpenLookingFor() {
-  const [posts, setPosts] = useState<PostData[] | null>(null);
-  const blocked = useBlockedIds();
-  useEffect(() => {
-    getDocs(query(collection(db, "posts"), where("isDeleted", "==", false), where("isQuarantined", "==", false),
-      where("postType", "==", "Collab"), orderBy("createdAt", "desc"), limit(10)))
-      .then((snap) => setPosts(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as PostData)
-        .filter((p) => p.collabStatus === "Open" && !(p.expiresAt && p.expiresAt.toMillis() < Date.now())).slice(0, 3)))
-      .catch(() => setPosts([]));
-  }, []);
-  if (!posts || posts.length === 0) return null;
-  return (
-    <section>
-      <SectionTitle title={t("community.section.Collab")} href="/community?section=looking-for" link={t("dashboard.seeAll")} />
-      <div className="divide-y divide-border">
-        {posts.filter((p) => !blocked.has(p.authorId)).map((p) => (
-          <SinglePostModal key={p.id} post={p}>
-            <button type="button" className="group block w-full py-3 text-left first:pt-0">
-              <span className="line-clamp-2 text-sm font-semibold leading-snug transition-colors group-hover:text-primary">{p.title}</span>
-              <span className="mt-1 block truncate text-sm text-muted-foreground">{p.authorName}</span>
-            </button>
-          </SinglePostModal>
-        ))}
-      </div>
     </section>
   );
 }
@@ -572,12 +554,12 @@ export function PostHeader({ post, onFlag, onDeleted }: { post: PostData, onFlag
   );
 }
 
-// Notification links (mentions, replies, Collab requests) point at /community?post={id}: open that
-// post here (old SUgram threads too).
+// Links to one post (?post={id}: notifications, mentions, a club's posts) open that post over the
+// feed (old SUgram threads too).
 function DeepLinkedPost() {
+  const id = useSearchParams().get("post");
   const [post, setPost] = useState<PostData | null>(null);
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("post");
     if (!id) return;
     getDoc(doc(db, "posts", id))
       .then(snap => {
@@ -585,7 +567,7 @@ function DeepLinkedPost() {
         setPost({ id: snap.id, ...snap.data() });
       })
       .catch(() => toast.error(t("community.postUnavailable")));
-  }, []);
+  }, [id]);
   return post ? <SinglePostModal key={post.id} post={post} defaultOpen /> : null;
 }
 
@@ -894,16 +876,9 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
 }
 
 // The composer: who posts, what kind of post, then the content for that kind.
-function CreatePostModal({ open, initialType, initialAs, onOpenChange }: { open: boolean; initialType: string; initialAs?: string; onOpenChange: (open: boolean) => void }) {
+// A post on Home ("Moment") or a "Looking for" on Network ("Collab"): each place writes its own kind.
+function CreatePostModal({ open, postType, initialAs, onOpenChange }: { open: boolean; postType: "Moment" | "Collab"; initialAs?: string; onOpenChange: (open: boolean) => void }) {
   const { user } = useAuth();
-  const [postType, setPostType] = useState(initialType);
-  // Each opening starts on the type it was opened with.
-  const openedAs = open ? initialType : null;
-  const [lastOpenedAs, setLastOpenedAs] = useState(openedAs);
-  if (openedAs !== lastOpenedAs) {
-    setLastOpenedAs(openedAs);
-    if (openedAs) setPostType(openedAs);
-  }
   const [authorType, setAuthorType] = useState("User");
   // An event to attach (shown as a card with Register): upcoming live events.
   const [eventId, setEventId] = useState("");
@@ -974,28 +949,13 @@ function CreatePostModal({ open, initialType, initialAs, onOpenChange }: { open:
   };
 
   const label = "text-sm font-semibold";
-  const TYPES = [
-    { value: "Moment", name: postTypeName("Moment"), icon: ImageIcon, hint: t("community.momentHint") },
-    { value: "Collab", name: postTypeName("Collab"), icon: Users, hint: t("community.collabHint") },
-  ];
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-lg font-bold">{t("community.newPost")}</DialogTitle>
+          <DialogTitle className="text-lg font-bold">{postType === "Collab" ? t("community.newCollab") : t("community.newPost")}</DialogTitle>
         </DialogHeader>
         <div className="space-y-5 pt-1">
-          <div role="radiogroup" aria-label={t("community.type")} className="grid grid-cols-2 gap-2">
-            {TYPES.map(({ value, name, icon: Icon, hint }) => (
-              <button key={value} type="button" role="radio" aria-checked={postType === value} onClick={() => setPostType(value)}
-                className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors ${postType === value ? "border-primary bg-primary/5" : "border-border hover:border-foreground/30"}`}>
-                <Icon className={`size-5 ${postType === value ? "text-primary" : "text-muted-foreground"}`} />
-                <span className="text-sm font-semibold">{name}</span>
-                <span className="hidden text-xs leading-snug text-muted-foreground sm:block">{hint}</span>
-              </button>
-            ))}
-          </div>
-
           {ledProjects.length > 0 && (
             <div className="space-y-2">
               <label className={label}>{t("community.postAs")}</label>

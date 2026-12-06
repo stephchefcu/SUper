@@ -22,6 +22,7 @@ import { BackLink, PageHeader } from "@/components/page-header";
 import { toPlainText } from "@/components/rich-text";
 import { errorText } from "@/lib/errors";
 import { countryName, countryOptions } from "@/lib/countries";
+import { citySuggestions } from "@/lib/cities";
 import { gradeLabel } from "@/components/branch-grade";
 import {
   ChipGroup, ClashWarning, EventPreview, FaqEditor, ListEditor, MoreOptions, StepBar, WIZARD_STEPS, useClashes, whenLine,
@@ -163,10 +164,10 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
     }).catch(console.error);
   }, [editEventId]);
 
-  // Cities other events in the picked country used, offered as suggestions.
+  // The country's main cities and the cities other events there used, offered as suggestions.
   const knownCities = useLoad(country || null, () =>
     getDocs(query(collection(db, "events"), where("approvalStatus", "==", "Approved"), where("country", "==", country), limit(200)))
-      .then(snap => [...new Set(snap.docs.map(d => d.data().city as string).filter(Boolean))].sort())) ?? NO_CITIES;
+      .then(snap => citySuggestions(country, snap.docs.map(d => d.data().city)))) ?? NO_CITIES;
 
   const startMs = dateStr ? new Date(dateStr).getTime() : null;
   const endMs = endDateStr ? new Date(endDateStr).getTime() : null;
