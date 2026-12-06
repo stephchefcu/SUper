@@ -59,7 +59,7 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
   }, [data, q]);
 
   if (error) return <PageMessage>{error}</PageMessage>;
-  if (!data) return <div className="mx-auto max-w-4xl space-y-6"><RowsSkeleton count={6} /></div>;
+  if (!data) return <div className="max-w-4xl space-y-6"><RowsSkeleton count={6} /></div>;
 
   const all = data.attendees;
   const going = all.filter((a) => a.status === "Registered" || a.status === "CheckedIn");
@@ -81,7 +81,7 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
 
   const rows = lists[tab];
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="max-w-4xl space-y-6">
       <BackLink href={`/events/${id}`} label={t("eventForm.backToEvent")} />
       <PageHeader title={t("attendees.title")} description={t("attendees.intro")} />
 

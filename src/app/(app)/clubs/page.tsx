@@ -86,7 +86,7 @@ export default function ProjectsPage() {
   });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
+    <div className="max-w-6xl space-y-8">
       <PageHeader
         title={t("nav.projects")}
         description={t("projects.intro")}
@@ -108,7 +108,7 @@ export default function ProjectsPage() {
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("clubs.kind")}>
             {(["all", "official", "group", ...(myBranch ? ["branch"] as const : [])] as const).map((k) => (
               <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
-                className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors ${kind === k ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+                className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors ${kind === k ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
                 {k === "branch" ? t("branch.myBranch", { branch: myBranch }) : t(`clubs.kinds.${k}`)}
               </button>
             ))}

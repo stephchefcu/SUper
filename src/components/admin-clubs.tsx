@@ -82,7 +82,7 @@ export function AdminClubTracker() {
       <div className="flex flex-wrap gap-2">
         {(["all", "official", "group", "unchecked", "byHand"] as const).map((k) => (
           <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k}
-            className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${kind === k ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}>
+            className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${kind === k ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:text-foreground"}`}>
             {k === "official" ? "Official clubs" : k === "group" ? "Student groups" : k === "unchecked" ? `Not checked yet (${unchecked})` : k === "byHand" ? `Mostly by hand (${byHand})` : "All clubs"}
           </button>
         ))}
@@ -179,7 +179,7 @@ function ClubEditor({ club, onClose, onSaved }: { club: TrackerRow; onClose: () 
             <div className="flex gap-2">
               {(["official", "group"] as const).map((k) => (
                 <button key={k} type="button" onClick={() => setClubType(k)} aria-pressed={clubType === k}
-                  className={`h-9 rounded-full border px-3.5 text-sm font-semibold ${clubType === k ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground"}`}>
+                  className={`h-9 rounded-full border px-3.5 text-sm font-semibold ${clubType === k ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground"}`}>
                   {k === "official" ? "Official club" : "Student group"}
                 </button>
               ))}

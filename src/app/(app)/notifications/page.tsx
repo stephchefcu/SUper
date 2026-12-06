@@ -77,7 +77,7 @@ export default function NotificationsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="max-w-3xl space-y-6">
       <PageHeader title={t("notifications.title")} description={t("notificationsPage.intro")}
         actions={<Link href="/settings#notifications" className={buttonVariants({ variant: "outline", size: "sm" })}><Settings data-icon="inline-start" /> {t("notificationsPage.settings")}</Link>} />
 

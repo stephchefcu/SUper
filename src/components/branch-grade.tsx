@@ -23,7 +23,7 @@ function Chips({ label, options, value, onChange, name }: {
         const on = value === o.value;
         return (
           <button key={o.value} type="button" role="radio" aria-checked={on} name={name} onClick={() => onChange(on ? "" : o.value)}
-            className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${on ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+            className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${on ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
             {o.label}
           </button>
         );

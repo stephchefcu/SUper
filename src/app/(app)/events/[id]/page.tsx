@@ -7,7 +7,7 @@ import { DetailSkeleton } from "@/components/skeletons";
 import { CategoryTag, CoverArt, eventCityCountry, eventPlace, formatTime } from "@/components/event-card";
 import { toast } from "sonner";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon, BarChart3, MoreHorizontal, NotebookPen, X, DoorOpen, ListChecks, Share2, Wallet, Hourglass } from "lucide-react";
+import { Calendar as CalendarIcon, MapPin, Users, Scan, QrCode, XCircle, Video, CheckCircle2, User as UserIcon, BarChart3, MoreHorizontal, NotebookPen, X, DoorOpen, ListChecks, Share2, Wallet, Hourglass, Pencil } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import Link from "next/link";
 import { use, useState, useEffect, useEffectEvent, useRef, type ReactElement } from "react";
@@ -44,6 +44,9 @@ const AfterEventCard = dynamic(() => import("@/components/after-event").then((m)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
 
+// A row in the event's "…" menu.
+const MENU_ROW = "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-muted";
+
 export default function EventDetailsPage(props: { params: Promise<{ id: string }> }) {
   const params = use(props.params);
   const { user } = useAuth();
@@ -58,6 +61,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   const [showMomentModal, setShowMomentModal] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [scanResult, setScanResult] = useState<{ success: boolean; message: string; at: number } | null>(null);
   const [hasPendingEdit, setHasPendingEdit] = useState(false);
   const now = useNow();
@@ -239,6 +243,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
 
   // Event report: open to the host's Leaders any time after a held event ends.
   const ended = (event.endDateTime?.toMillis?.() ?? Infinity) < now;
+  const canShareKit = canOrganize && event.approvalStatus === "Approved" && event.status !== "Cancelled";
+  const canCancelHere = isOrganizer && event.status !== "Cancelled";
   const canReport = isOrganizer && ended && event.approvalStatus === "Approved" && event.status !== "Cancelled";
 
   // QR code payload for the attendee ticket: the random ticketId only, never the user ID
@@ -393,7 +399,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   };
 
   return (
-    <div className="relative mx-auto max-w-6xl space-y-6">
+    <div className="relative max-w-6xl space-y-6">
       <BackLink href="/events" label={t("nav.events")} />
 
       {isOrganizer && event.approvalStatus === "Rejected" && (
@@ -430,8 +436,9 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         )}
       </div>
 
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-12">
-        <div className="min-w-0 space-y-9">
+      {/* Without the registering panel (organizers), the page is one readable column. */}
+      <div className={`grid gap-10 ${showActions ? "lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-12" : ""}`}>
+        <div className={`min-w-0 space-y-9 ${showActions ? "" : "max-w-3xl"}`}>
           <div className="space-y-3">
             {event.category && <CategoryTag category={event.category} />}
             <h1 className={`text-3xl leading-tight md:text-4xl ${TITLE_CLASS}`}>{event.title}</h1>
@@ -491,9 +498,9 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                     {(event.appliedCount || 0) > 0 && <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{event.appliedCount}</span>}
                   </Link>
                 )}
-                {canOrganize && event.approvalStatus === "Approved" && event.status !== "Cancelled" && (
-                  <Dialog>
-                    <DialogTrigger render={<Button variant="outline" size="sm"><Share2 data-icon="inline-start" /> {t("eventPage.share")}</Button>} />
+                {canShareKit && (
+                  <Dialog open={shareOpen} onOpenChange={setShareOpen}>
+                    <DialogTrigger render={<Button variant="outline" size="sm" className="max-sm:hidden"><Share2 data-icon="inline-start" /> {t("eventPage.share")}</Button>} />
                     <DialogContent className="sm:max-w-2xl">
                       <DialogHeader><DialogTitle>{t("wizard.shareKit")}</DialogTitle></DialogHeader>
                       <ShareKit eventId={event.id} title={event.title} startMs={dateObj.getTime()} endMs={endObj?.getTime() ?? null}
@@ -502,7 +509,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                   </Dialog>
                 )}
                 {isOrganizer && canEdit && (
-                  <Link href={`/events/${event.id}/edit`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  <Link href={`/events/${event.id}/edit`} className={buttonVariants({ variant: "outline", size: "sm", className: "max-sm:hidden" })}>
                     {event.approvalStatus === "Rejected" ? t("eventPage.editResubmit") : t("eventPage.edit")}
                   </Link>
                 )}
@@ -512,23 +519,39 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                   </Link>
                 )}
                 {event.approvalStatus === "Approved" && (
-                  <Link href={`/events/${event.id}/insights`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  <Link href={`/events/${event.id}/insights`} className={buttonVariants({ variant: "outline", size: "sm", className: "max-sm:hidden" })}>
                     <BarChart3 data-icon="inline-start" /> {t("eventPage.insights")}
                   </Link>
                 )}
-                {isOrganizer && event.status !== "Cancelled" && (
+                {/* Phones: Share, Edit and Insights move into this menu so the row stays short. */}
+                {(canCancelHere || canShareKit || (isOrganizer && canEdit) || event.approvalStatus === "Approved") && (
                   <Popover open={menuOpen} onOpenChange={setMenuOpen}>
-                    <PopoverTrigger render={<Button variant="outline" size="icon-sm" className="size-9" aria-label={t("eventPage.moreActions")}>
+                    <PopoverTrigger render={<Button variant="outline" size="icon-sm" className={`size-9 ${canCancelHere ? "" : "sm:hidden"}`} aria-label={t("eventPage.moreActions")}>
                         <MoreHorizontal />
                       </Button>} />
                     <PopoverContent align="end" className="w-52 p-1">
-                      <button
+                      {canShareKit && (
+                        <button type="button" onClick={() => { setMenuOpen(false); setShareOpen(true); }} className={`${MENU_ROW} sm:hidden`}>
+                          <Share2 className="size-4" /> {t("eventPage.share")}
+                        </button>
+                      )}
+                      {isOrganizer && canEdit && (
+                        <Link href={`/events/${event.id}/edit`} onClick={() => setMenuOpen(false)} className={`${MENU_ROW} sm:hidden`}>
+                          <Pencil className="size-4" /> {event.approvalStatus === "Rejected" ? t("eventPage.editResubmit") : t("eventPage.edit")}
+                        </Link>
+                      )}
+                      {event.approvalStatus === "Approved" && (
+                        <Link href={`/events/${event.id}/insights`} onClick={() => setMenuOpen(false)} className={`${MENU_ROW} sm:hidden`}>
+                          <BarChart3 className="size-4" /> {t("eventPage.insights")}
+                        </Link>
+                      )}
+                      {canCancelHere && <button
                         type="button"
                         onClick={() => { setMenuOpen(false); handleCancelEvent(); }}
                         className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10"
                       >
                         <XCircle className="size-4" /> {t("eventPage.cancelEvent")}
-                      </button>
+                      </button>}
                     </PopoverContent>
                   </Popover>
                 )}

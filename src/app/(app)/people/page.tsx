@@ -56,7 +56,7 @@ function People() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="max-w-6xl space-y-6">
       <PageHeader title={t("people.title")} description={t("people.subtitle")} />
       <Segmented<Tab> value={tab} onChange={switchTab} className="max-w-sm"
         options={[
@@ -134,20 +134,20 @@ function FindPeople() {
           const on = filters.goal === g;
           return (
             <button key={g} type="button" aria-pressed={on} onClick={() => set({ goal: on ? undefined : g })}
-              className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${on ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+              className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${on ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
               {t(`people.goals.${g}`)}
             </button>
           );
         })}
         {myBranch && (
           <button type="button" aria-pressed={filters.branch === myBranch} onClick={() => set({ branch: filters.branch === myBranch ? undefined : myBranch })}
-            className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${filters.branch === myBranch ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+            className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${filters.branch === myBranch ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
             {t("branch.people", { branch: myBranch })}
           </button>
         )}
         {mySatMonth && (
           <button type="button" aria-pressed={filters.satMonth === mySatMonth} onClick={() => set({ satMonth: filters.satMonth ? undefined : mySatMonth })}
-            className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${filters.satMonth ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+            className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${filters.satMonth ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
             {t("people.sameSat", { month: satMonthLabel(mySatMonth) })}
           </button>
         )}

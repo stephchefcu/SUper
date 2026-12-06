@@ -21,7 +21,7 @@ const FAQ = ["free", "cancel", "who", "minor", "lost"];
 
 export default function GuidePage() {
   return (
-    <div className="mx-auto max-w-4xl space-y-10">
+    <div className="max-w-4xl space-y-10">
       <PageHeader title={t("guide.title")} description={t("guide.intro")} />
 
       <ol className="grid gap-4 md:grid-cols-2">

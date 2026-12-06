@@ -60,7 +60,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-10">
+    <div className="max-w-3xl space-y-10">
       <PageHeader title={t("settingsPage.title")} description={t("settingsPage.intro")} />
 
       <section className="space-y-4">

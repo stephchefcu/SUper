@@ -172,7 +172,7 @@ export function CommunityFeed() {
 
   return (
     // Wide screens: the feed, and beside it what's being discussed and who's looking for teammates.
-    <div className="mx-auto max-w-2xl lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,42rem)_17rem] lg:justify-between lg:gap-12">
+    <div className="max-w-2xl lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,42rem)_17rem] lg:justify-between lg:gap-12">
     <div className="relative min-w-0 space-y-6">
       <PageHeader title={t("nav.community")} description={t("community.description")} />
 

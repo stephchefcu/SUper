@@ -41,6 +41,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import type { AnyDoc } from "@/lib/types";
 import { errorText } from "@/lib/errors";
+import { confirmAction } from "@/components/app-dialogs";
 import { t } from "@/i18n/translate";
 import { ClubBadge } from "@/components/club-settings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -184,6 +185,8 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
 
   const handleLeave = async () => {
     if (!user) return;
+    if (!await confirmAction({ title: t("project.leaveTitle", { name: project?.name || "" }), description: t("project.leaveBody"),
+      confirmLabel: t("project.leave"), destructive: true })) return;
     try {
       await httpsCallable(functions, "leaveProject")({ projectId: params.id });
 
@@ -225,7 +228,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
   );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8 pb-16">
+    <div className="max-w-6xl space-y-8 pb-16">
       <BackLink href="/clubs" label={t("nav.projects")} />
 
       {userRole === "Leader" && (
@@ -303,7 +306,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
             </Button>
           )}
           {userRole === "Member" && (
-            <Button onClick={handleLeave} variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">{t("project.leave")}</Button>
+            <Button onClick={handleLeave} variant="ghost" className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive">{t("project.leave")}</Button>
           )}
           {(userRole === "Leader" || user?.role === "SuperAdmin") && project.approvalStatus === "Approved" && (
             <Link href={`/clubs/${params.id}/insights`} className={buttonVariants({ variant: "outline" })}>
@@ -340,7 +343,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
             <>
               <Link href={`/clubs/${params.id}/manage`} className={buttonVariants()}>{t("project.manage")}</Link>
               {(project?.leaderCount || 0) > 1 ? (
-                <Button onClick={handleLeave} variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">{t("project.leave")}</Button>
+                <Button onClick={handleLeave} variant="ghost" className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive">{t("project.leave")}</Button>
               ) : (
                 // The only Leader can't leave: hand over or archive instead.
                 <>

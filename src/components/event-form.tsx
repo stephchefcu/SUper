@@ -267,7 +267,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
 
   if (published) {
     return (
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="max-w-3xl space-y-6">
         <PageHeader title={published.live ? t("wizard.liveTitle") : t("wizard.sentTitle")}
           description={[published.live ? t("wizard.liveBody") : t("wizard.sentBody"), published.count > 1 ? t("wizard.seriesCreated", { n: published.count }) : ""].filter(Boolean).join(" ")} />
         <section className="rounded-3xl border border-border bg-card p-5 sm:p-6">
@@ -287,7 +287,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const coHostOptions = allClubs.filter((c) => c.id !== hostProjectId && !coHostIds.includes(c.id)).map((c) => c.name);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="max-w-6xl space-y-6">
       <BackLink href={editEventId ? `/events/${editEventId}` : "/events"} label={editEventId ? t("eventForm.backToEvent") : t("nav.events")} />
       <PageHeader
         title={editEventId ? t("eventForm.editTitle") : t("eventForm.createTitle")}
@@ -448,7 +448,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                     return (
                       <button key={tag} type="button" aria-pressed={on}
                         onClick={() => setTags(prev => on ? prev.filter(x => x !== tag) : prev.length < 10 ? [...prev, tag] : prev)}
-                        className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"}`}>
+                        className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${on ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:text-foreground"}`}>
                         {tag}
                       </button>
                     );

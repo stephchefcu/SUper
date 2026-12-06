@@ -55,7 +55,7 @@ export function JoinSettings({ policy, questions, branch, onPolicy, onQuestions,
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("clubs.whoCanJoin")}>
           {(["open", "approve", "invite"] as const).map((p) => (
             <button key={p} type="button" role="radio" aria-checked={policy === p} onClick={() => onPolicy(p)}
-              className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${policy === p ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+              className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${policy === p ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
               {t(`clubs.policy.${p}`)}
             </button>
           ))}

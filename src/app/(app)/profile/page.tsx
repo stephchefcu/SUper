@@ -203,7 +203,7 @@ export default function ProfilePage() {
   const label = "text-sm font-semibold";
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
+    <div className="max-w-4xl space-y-8">
       <ProfileHeader
         name={displayName || user.username || ""}
         username={user.username}
@@ -232,11 +232,18 @@ export default function ProfilePage() {
       <ProfileCompletionCard score={completionScore} onAction={() => setTab("settings")} />
 
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="w-full gap-8">
-        <TabsList className="w-full justify-start overflow-x-auto no-scrollbar sm:w-fit">
-          <TabsTrigger value="overview" className="flex-none">{t("profile.overview")}</TabsTrigger>
-          <TabsTrigger value="tickets" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><QrCode /> {t("eventsPage.ticketsTab")}</TabsTrigger>
-          <TabsTrigger value="settings" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><Pencil /> {t("profile.editTab")}</TabsTrigger>
-        </TabsList>
+        {/* Editing opens from the header's "Edit profile"; while editing, a title and Close replace the tabs. */}
+        {tab === "settings" ? (
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-bold tracking-tight">{t("profile.edit")}</h2>
+            <Button variant="ghost" onClick={() => setTab("overview")}>{t("common.close")}</Button>
+          </div>
+        ) : (
+          <TabsList className="w-full justify-start overflow-x-auto no-scrollbar sm:w-fit">
+            <TabsTrigger value="overview" className="flex-none">{t("profile.overview")}</TabsTrigger>
+            <TabsTrigger value="tickets" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><QrCode /> {t("eventsPage.ticketsTab")}</TabsTrigger>
+          </TabsList>
+        )}
 
         {/* Overview: what others see, plus your own posts with their review status */}
         <TabsContent value="overview" className="space-y-10 outline-hidden">
@@ -387,7 +394,7 @@ export default function ProfilePage() {
                 return (
                   <button key={g} type="button" aria-pressed={on} disabled={!on && goals.length >= GOALS_MAX}
                     onClick={() => setGoals((list) => (on ? list.filter((x) => x !== g) : [...list, g]))}
-                    className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors disabled:opacity-40 ${on ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+                    className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors disabled:opacity-40 ${on ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
                     {t(`people.goals.${g}`)}
                   </button>
                 );

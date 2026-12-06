@@ -226,7 +226,7 @@ export function AdminFinanceView() {
       <div className="flex gap-2">
         {(["Pending", "Decided"] as const).map((s) => (
           <button key={s} type="button" onClick={() => { setStatus(s); setLines(null); }} aria-pressed={status === s}
-            className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${status === s ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}>
+            className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${status === s ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:text-foreground"}`}>
             {s === "Pending" ? "Waiting" : "Decided"}
           </button>
         ))}

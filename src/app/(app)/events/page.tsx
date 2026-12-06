@@ -2,7 +2,7 @@
 
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, Clock, MapPin, Plus, Video } from "lucide-react";
+import { ChevronDown, Clock, MapPin, Plus, SlidersHorizontal, Video } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
@@ -59,6 +59,9 @@ export default function EventsPage() {
   const [branchOnly, setBranchOnly] = useState(false);
   // Quick filters, as in the design: this week, this weekend, free, drop-in.
   const [quick, setQuick] = useState<"" | "week" | "weekend" | "free" | "dropin">("");
+  // Phones: the quick filters fold behind a "Filters" chip so events show sooner.
+  const [moreFilters, setMoreFilters] = useState(false);
+  const tPeople = useTranslations("people");
   // "My tickets" from the dashboard opens that tab (/events?tab=tickets); ?tab=saved opens Saved.
   // (App pages render only in the browser, after sign-in, so the address and storage can be read here.)
   const [tab, setTab] = useState(() => {
@@ -191,7 +194,7 @@ export default function EventsPage() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
+    <div className="max-w-6xl space-y-8">
       <PageHeader
         title={t("title")}
         description={t("description")}
@@ -207,6 +210,7 @@ export default function EventsPage() {
               <TabsTrigger value="saved">{t("savedTab")}{saved?.length ? ` (${saved.length})` : ""}</TabsTrigger>
             </TabsList>
           </Tabs>
+          <div className="flex items-center gap-2">
           {/* Where: one chip ("Uzbekistan · All cities") that opens the country and city pickers */}
           {tab === "all" && (
             <Popover>
@@ -230,17 +234,23 @@ export default function EventsPage() {
               </PopoverContent>
             </Popover>
           )}
+          <button type="button" aria-expanded={moreFilters} onClick={() => setMoreFilters((v) => !v)}
+            className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors md:hidden ${moreFilters ? "border-foreground bg-foreground text-background" : "border-border hover:border-foreground/30"}`}>
+            <SlidersHorizontal className="size-4" />
+            {(branchOnly ? 1 : 0) + (quick ? 1 : 0) ? tPeople("filtersCount", { n: (branchOnly ? 1 : 0) + (quick ? 1 : 0) }) : tPeople("filters")}
+          </button>
+          </div>
         </div>
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar md:mx-0 md:flex-wrap md:px-0" role="group" aria-label={t("quickFilters")}>
+        <div className={`-mx-4 gap-2 overflow-x-auto px-4 no-scrollbar md:mx-0 md:flex md:flex-wrap md:px-0 ${moreFilters ? "flex" : "hidden"}`} role="group" aria-label={t("quickFilters")}>
           {myBranch && (
             <button type="button" aria-pressed={branchOnly} onClick={() => setBranchOnly((v) => !v)}
-              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${branchOnly ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${branchOnly ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
               {t("myBranch", { branch: myBranch })}
             </button>
           )}
           {(["week", "weekend", "free", "dropin"] as const).map((q) => (
             <button key={q} type="button" aria-pressed={quick === q} onClick={() => setQuick((v) => (v === q ? "" : q))}
-              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${quick === q ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${quick === q ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
               {t(`quick.${q}`)}
             </button>
           ))}

@@ -99,7 +99,7 @@ export function ChipGroup<T extends string>({ label, options, value, onChange }:
         const on = value.includes(o.value);
         return (
           <button key={o.value} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter((v) => v !== o.value) : [...value, o.value])}
-            className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${on ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-secondary"}`}>
+            className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${on ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
             {o.label}
           </button>
         );
