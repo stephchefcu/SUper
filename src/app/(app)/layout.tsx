@@ -16,6 +16,7 @@ import { functions } from "@/lib/firebase";
 import { toast } from "sonner";
 import { errorText } from "@/lib/errors";
 import { Wordmark, WORDMARK_CLASS } from "@/components/auth-shell";
+import { TITLE_FONT } from "@/components/page-header";
 import { useTranslations } from "next-intl";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { useUsageTracking } from "@/lib/usage";
@@ -122,7 +123,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return (
       <div className="flex h-screen flex-col items-center justify-center bg-background p-4 text-center">
         <ShieldAlert className="w-16 h-16 text-destructive mb-4" />
-        <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-2">{t("gate.suspendedTitle")}</h1>
+        <h1 className={`mb-2 text-3xl md:text-4xl ${TITLE_FONT}`}>{t("gate.suspendedTitle")}</h1>
         {suspensionReason && (
           <p className="text-foreground font-medium max-w-md mb-2">
             {t("gate.suspendedReason", { reason: suspensionReason })}
@@ -156,7 +157,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return (
       <div className="flex h-screen flex-col items-center justify-center bg-background p-4 text-center">
         <Clock className="w-16 h-16 text-warning mb-4" />
-        <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-2">{t("gate.deletionTitle")}</h1>
+        <h1 className={`mb-2 text-3xl md:text-4xl ${TITLE_FONT}`}>{t("gate.deletionTitle")}</h1>
         <p className="text-muted-foreground max-w-md">
           {deletionDate ? t("gate.deletionOn", { date: deletionDate }) : t("gate.deletionSoon")}
         </p>
@@ -181,7 +182,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (gateState === "needs_terms") {
     return (
       <div className="flex h-screen flex-col items-center justify-center bg-background p-4 text-center">
-        <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-2">{t("gate.termsTitle")}</h1>
+        <h1 className={`mb-2 text-3xl md:text-4xl ${TITLE_FONT}`}>{t("gate.termsTitle")}</h1>
         <p className="text-muted-foreground max-w-md">
           {t.rich("gate.termsBody", {
             terms: (chunks) => <Link href="/terms" target="_blank" className="text-primary font-bold underline">{chunks}</Link>,
@@ -355,11 +356,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <nav aria-label={t("nav.mainMobile")} className="fixed right-0 bottom-0 left-0 z-40 flex items-center justify-around gap-0.5 border-t border-border bg-background px-1.5 pt-2 pb-safe shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)] md:hidden print:hidden">
         <MobileNavItem href="/dashboard" icon={<LayoutDashboard size={24} />} label={t("nav.homeShort")} active={isActive("/dashboard")} />
         <MobileNavItem href="/events" icon={<Calendar size={24} />} label={t("nav.events")} active={isActive("/events")} />
-        <MobileNavItem href="/community" icon={<Users size={24} />} label={t("nav.communityShort")} active={isActive("/community")} />
-        <MobileNavItem href="/people" icon={<UserSearch size={24} />} label={t("nav.people")} active={isActive("/people")} />
         <MobileNavItem href="/clubs" icon={<Folder size={24} />} label={t("nav.projects")} active={isActive("/clubs")} />
+        <MobileNavItem href="/community" icon={<Users size={24} />} label={t("nav.community")} active={isActive("/community")} />
+        <MobileNavItem href="/people" icon={<UserSearch size={24} />} label={t("nav.people")} active={isActive("/people")} />
         <button type="button" onClick={() => setMobileMenuOpen(true)}
-          className={`flex h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-2xl transition-all btn-spring ${ACCOUNT_PATHS.some((p) => pathname.startsWith(p)) ? "text-primary" : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"}`}>
+          className={`flex h-14 min-w-0 flex-auto flex-col items-center justify-center rounded-2xl transition-all btn-spring ${ACCOUNT_PATHS.some((p) => pathname.startsWith(p)) ? "text-primary" : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"}`}>
           <div className="mb-1"><Menu size={24} /></div>
           <span className="text-[10px] leading-none font-bold">{t("nav.more")}</span>
         </button>
@@ -381,7 +382,7 @@ function FullScreenLoader() {
 function MobileNavItem({ href, icon, label, active }: { href: string; icon: React.ReactNode; label: string; active: boolean }) {
   return (
     <Link href={href} aria-current={active ? "page" : undefined}
-      className={`flex h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-2xl transition-all btn-spring ${active ? "text-primary" : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"}`}>
+      className={`flex h-14 min-w-0 flex-auto flex-col items-center justify-center rounded-2xl transition-all btn-spring ${active ? "text-primary" : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"}`}>
       <div className={`mb-1 transition-transform ${active ? "scale-110" : ""}`}>{icon}</div>
       <span className="max-w-full truncate text-[10px] leading-none font-bold">{label}</span>
     </Link>

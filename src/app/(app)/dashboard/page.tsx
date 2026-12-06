@@ -102,9 +102,9 @@ export default function DashboardPage() {
   const completion: number = user?.userData?.profileCompletion ?? 0;
 
   return (
-    <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[240px_minmax(0,1fr)_300px] xl:gap-8">
+    <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[240px_minmax(0,1fr)_300px] 2xl:gap-8">
       {/* Left (wide screens): who you are and your shortcuts, as in the design */}
-      <aside className="hidden min-w-0 space-y-6 xl:block">
+      <aside className="hidden min-w-0 space-y-6 2xl:block">
         <div className="sticky top-24 space-y-6">
           <HomeProfileCard userData={user?.userData || {}} name={user?.displayName || user?.username || ""} photo={user?.userData?.avatarUrl || user?.photoURL}
             clubs={projects ? projects.length : null} tickets={tickets ? tickets.length : null} />
@@ -202,7 +202,7 @@ export default function DashboardPage() {
 
         <PeopleYouMayKnow branch={myBranch} grade={typeof user?.userData?.grade === "string" ? user.userData.grade : ""} />
 
-        <div className="xl:hidden"><ProfileCompletionCard score={completion} href="/profile" /></div>
+        <div className="2xl:hidden"><ProfileCompletionCard score={completion} href="/profile" /></div>
       </aside>
     </div>
   );

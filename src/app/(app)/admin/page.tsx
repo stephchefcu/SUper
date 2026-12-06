@@ -140,7 +140,7 @@ export default function AdminDashboardPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="max-w-6xl space-y-6">
       <PageHeader title="Admin" description="Every action here is recorded in the audit log." />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[13rem_1fr]">
@@ -582,7 +582,7 @@ function UsersAndModerationView({ counts, onChange }: { counts: AttentionCounts;
       <div className="flex gap-2 overflow-x-auto border-b border-border p-3 no-scrollbar">
         {subs.map(s => (
           <button key={s.id} type="button" onClick={() => setSub(s.id)} aria-pressed={sub === s.id}
-            className={`flex shrink-0 h-9 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition-colors ${sub === s.id ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground"}`}>
+            className={`flex shrink-0 h-9 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition-colors ${sub === s.id ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground"}`}>
             {s.label}
             <CountBadge n={s.n} onPrimary={sub === s.id} />
           </button>
@@ -1076,7 +1076,7 @@ function SystemSettingsView() {
       <div className="flex flex-wrap gap-2">
         {tabs.map(t => (
           <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-pressed={tab === t.id}
-            className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${tab === t.id ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground"}`}>
+            className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${tab === t.id ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground"}`}>
             {t.label}
           </button>
         ))}

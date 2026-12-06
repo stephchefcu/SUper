@@ -177,7 +177,7 @@ export function PublicProfile({ uid }: { uid: string }) {
   const projects = [...led, ...joined];
 
   return (
-    <div className="mx-auto max-w-4xl space-y-10">
+    <div className="max-w-4xl space-y-10">
       <ProfileHeader
         name={profile.fullName || profile.username}
         username={profile.username}

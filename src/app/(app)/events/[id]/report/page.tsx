@@ -67,7 +67,7 @@ export default function EventReportPage(props: { params: Promise<{ id: string }>
 
   const editing = !!event.report;
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="max-w-2xl space-y-6">
       <BackLink href={`/events/${id}`} label={event.title} />
       <PageHeader
         title={editing ? t("eventReport.editTitle") : t("eventReport.title")}

@@ -139,7 +139,7 @@ export default function EventInsightsPage(props: { params: Promise<{ id: string 
   const who = data.audienceBasis === "checkedIn" ? t("eventInsights.whoCame") : t("eventInsights.whoComing");
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8">
+    <div className="max-w-5xl space-y-8">
       <BackLink href={`/events/${event.id}`} label={event.title || t("eventInsights.event")} />
       <PageHeader
         title={t("eventInsights.title")}

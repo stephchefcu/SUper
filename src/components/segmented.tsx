@@ -16,7 +16,7 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
           role="radio"
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`flex-1 rounded-lg px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${value === o.value ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+          className={`flex-1 rounded-lg px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${value === o.value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
         >
           {o.label}
         </button>

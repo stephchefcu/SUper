@@ -52,7 +52,7 @@ function SearchResults() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="max-w-3xl space-y-6">
       <PageHeader title={t("searchPage.title")} description={t("searchPage.intro")} />
       <form onSubmit={submit} role="search" className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground" />
