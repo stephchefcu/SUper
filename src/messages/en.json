@@ -45,10 +45,6 @@
     "main": "Main",
     "mainMobile": "Main (mobile)",
     "people": "Network",
-    "appearance": "Appearance",
-    "themeLight": "Light",
-    "themeDark": "Dark",
-    "themeAuto": "Auto",
     "guide": "How SUper works",
     "settings": "Settings"
   },
@@ -2148,14 +2144,7 @@
   },
   "settingsPage": {
     "title": "Settings",
-    "intro": "How SUper looks and what it tells you.",
-    "appearance": "Appearance",
-    "theme": {
-      "light": "Light",
-      "dark": "Dark",
-      "auto": "Auto"
-    },
-    "thisDevice": "Saved on this device. Auto follows your phone or computer.",
+    "intro": "Your language and what SUper tells you.",
     "language": "Language",
     "notifications": "Notifications",
     "notificationsHint": "Choose what you hear about, in SUper and in Telegram.",

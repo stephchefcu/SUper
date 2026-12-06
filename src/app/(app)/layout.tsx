@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LayoutDashboard, Calendar, Folder, Users, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronsUpDown, FileText, UserSearch, BookOpen, Sun, Moon, Monitor, PanelLeftClose, Settings as SettingsIcon } from "lucide-react";
+import { LayoutDashboard, Calendar, Folder, Users, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronsUpDown, FileText, UserSearch, BookOpen, PanelLeftClose, Settings as SettingsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -16,7 +16,6 @@ import { functions } from "@/lib/firebase";
 import { toast } from "sonner";
 import { errorText } from "@/lib/errors";
 import { Wordmark, WORDMARK_CLASS } from "@/components/auth-shell";
-import { useTheme } from "@/lib/theme";
 import { useTranslations } from "next-intl";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { useUsageTracking } from "@/lib/usage";
@@ -219,15 +218,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   ];
   const ACCOUNT_PATHS = ["/profile", "/admin", "/settings"];
 
-  // You: profile, settings, appearance, language, feedback, legal and log out, in the sidebar's
+  // You: profile, settings, language, feedback, legal and log out, in the sidebar's
   // account menu and the More sheet (phones, which also lists Admin).
   const accountMenu = (close: () => void, withAdmin: boolean) => (
     <>
       <AccountMenuItem href="/profile" icon={<User />} onClick={close}>{t("nav.myProfile")}</AccountMenuItem>
       <AccountMenuItem href="/settings" icon={<SettingsIcon />} onClick={close}>{t("nav.settings")}</AccountMenuItem>
       {withAdmin && role === "SuperAdmin" && <AccountMenuItem href="/admin" icon={<ShieldAlert />} onClick={close}>{t("nav.adminPortal")}</AccountMenuItem>}
-      <div className="my-1 h-px bg-border" />
-      <AppearancePicker />
       <div className="my-1 h-px bg-border" />
       <LanguageSwitcher onPicked={close} />
       <div className="my-1 h-px bg-border" />
@@ -398,31 +395,6 @@ function NavItem({ href, icon, label, active, collapsed }: { href: string; icon:
       <span className="shrink-0">{icon}</span>
       <span className={`transition-opacity ${collapsed ? "opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>{label}</span>
     </Link>
-  );
-}
-
-// Light, Dark or Auto (match the device), saved on this device.
-function AppearancePicker() {
-  const t = useTranslations("nav");
-  const [theme, setTheme] = useTheme();
-  const options = [
-    { value: "light", icon: Sun, label: t("themeLight") },
-    { value: "dark", icon: Moon, label: t("themeDark") },
-    { value: "auto", icon: Monitor, label: t("themeAuto") },
-  ] as const;
-  return (
-    <div className="px-3 py-1.5">
-      <p className="pb-1.5 text-xs font-semibold text-muted-foreground">{t("appearance")}</p>
-      <div role="radiogroup" aria-label={t("appearance")} className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
-        {options.map(({ value, icon: Icon, label }) => (
-          <button key={value} type="button" role="radio" aria-checked={theme === value} onClick={() => setTheme(value)}
-            className={`flex flex-col items-center gap-0.5 rounded-lg py-1.5 text-xs font-semibold transition-colors ${theme === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
-            <Icon className="size-4" />
-            {label}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 

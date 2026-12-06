@@ -23,8 +23,6 @@ import { LanguageProvider } from "@/i18n/provider";
 import { Toaster } from "@/components/ui/sonner";
 import { AppDialogs } from "@/components/app-dialogs";
 import { AppCheckNotice } from "@/components/app-check-notice";
-import { ThemeWatcher } from "@/lib/theme";
-import { THEME_SCRIPT } from "@/lib/theme-script";
 
 export default function RootLayout({
   children,
@@ -32,11 +30,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    // suppressHydrationWarning: the theme script sets the .dark class before React hydrates.
-    <html lang="en" className={cn("font-sans", sans.variable, brand.variable)} suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-      </head>
+    <html lang="en" className={cn("font-sans", sans.variable, brand.variable)}>
       <body className="antialiased min-h-screen bg-background text-foreground selection:bg-primary/20">
         <AuthProvider>
           <LanguageProvider>
@@ -44,7 +38,6 @@ export default function RootLayout({
             <Toaster />
             <AppCheckNotice />
             <AppDialogs />
-            <ThemeWatcher />
           </LanguageProvider>
         </AuthProvider>
       </body>

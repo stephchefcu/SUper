@@ -45,10 +45,6 @@
     "main": "Основное меню",
     "mainMobile": "Основное меню (мобильное)",
     "people": "Сеть",
-    "appearance": "Оформление",
-    "themeLight": "Светлая",
-    "themeDark": "Тёмная",
-    "themeAuto": "Авто",
     "guide": "Как устроен SUper",
     "settings": "Настройки"
   },
@@ -2148,14 +2144,7 @@
   },
   "settingsPage": {
     "title": "Настройки",
-    "intro": "Как выглядит SUper и о чём он сообщает.",
-    "appearance": "Оформление",
-    "theme": {
-      "light": "Светлая",
-      "dark": "Тёмная",
-      "auto": "Авто"
-    },
-    "thisDevice": "Сохраняется на этом устройстве. «Авто» следует настройкам телефона или компьютера.",
+    "intro": "Язык и то, о чём вам сообщает SUper.",
     "language": "Язык",
     "notifications": "Уведомления",
     "notificationsHint": "Выберите, о чём сообщать в SUper и в Telegram.",

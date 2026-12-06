@@ -1,13 +1,13 @@
 "use client";
 
-// Settings: appearance and language (this device), notifications (each kind in SUper and in
+// Settings: language (this device), notifications (each kind in SUper and in
 // Telegram, quiet hours for Telegram, the Saturday digest), and where privacy and the account live.
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { doc, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { toast } from "sonner";
-import { ChevronRight, Monitor, Moon, Sun } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
@@ -18,7 +18,6 @@ import { RowsSkeleton } from "@/components/skeletons";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { TelegramConnect, useTelegramLink } from "@/components/telegram-connect";
 import { AccountSection, BlockedSection, PrivacySection } from "@/components/account-settings";
-import { useTheme, type ThemeChoice } from "@/lib/theme";
 import { errorText } from "@/lib/errors";
 import { t } from "@/i18n/translate";
 
@@ -29,7 +28,6 @@ const ALL_ON = Object.fromEntries(KINDS.map((k) => [k, true])) as Flags;
 
 export default function SettingsPage() {
   const { user } = useAuth();
-  const [theme, setTheme] = useTheme();
   const { linked } = useTelegramLink();
   const [inApp, setInApp] = useState<Flags | null>(null);
   const [telegram, setTelegram] = useState<Flags>(ALL_ON);
@@ -61,24 +59,9 @@ export default function SettingsPage() {
     }
   };
 
-  const themes: { value: ThemeChoice; icon: typeof Sun }[] = [{ value: "light", icon: Sun }, { value: "dark", icon: Moon }, { value: "auto", icon: Monitor }];
-
   return (
     <div className="mx-auto max-w-3xl space-y-10">
       <PageHeader title={t("settingsPage.title")} description={t("settingsPage.intro")} />
-
-      <section className="space-y-4">
-        <h2 className="text-lg font-bold tracking-tight">{t("settingsPage.appearance")}</h2>
-        <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label={t("settingsPage.appearance")}>
-          {themes.map(({ value, icon: Icon }) => (
-            <button key={value} type="button" role="radio" aria-checked={theme === value} onClick={() => setTheme(value)}
-              className={`flex flex-col items-center gap-2 rounded-2xl border-2 p-4 text-sm font-semibold transition-colors ${theme === value ? "border-primary bg-primary/5" : "border-border hover:bg-muted"}`}>
-              <Icon className="size-5" /> {t(`settingsPage.theme.${value}`)}
-            </button>
-          ))}
-        </div>
-        <p className="text-xs text-muted-foreground">{t("settingsPage.thisDevice")}</p>
-      </section>
 
       <section className="space-y-4">
         <h2 className="text-lg font-bold tracking-tight">{t("settingsPage.language")}</h2>
