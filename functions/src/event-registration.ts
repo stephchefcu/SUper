@@ -799,7 +799,22 @@ export const doorCheckIn = fn.https.onCall(reported('doorCheckIn', async (data, 
 export const onAttendeeWrite = fn.firestore
   .document('events/{eventId}/attendees/{userId}')
   .onWrite(reported('onAttendeeWrite', async (change, context) => {
+    // Most writes can't change the faces, so they stop here without reading anything else: a
+    // check-in (Registered to CheckedIn, both shown), a waitlist or application change, answers.
+    const going = (d: FirebaseFirestore.DocumentSnapshot) => d.exists && ['Registered', 'CheckedIn'].includes(d.data()?.status);
+    const was = going(change.before);
+    const is = going(change.after);
+    if (was === is) return null;
+
     const eventRef = db.collection('events').doc(context.params.eventId);
+    const event = (await eventRef.get()).data();
+    if (!event) return null;
+    const current: Array<{ userId: string; avatarUrl: string }> = Array.isArray(event.attendeePreview) ? event.attendeePreview : [];
+    // Five faces already shown: one more person going changes nothing. Someone who stops going
+    // matters only if they're one of the faces.
+    if (is && current.length >= 5) return null;
+    if (!is && !current.some((p) => p.userId === context.params.userId)) return null;
+
     // Up to 5 faces, only of people who show the events they go to to everyone (privacy.showGoing).
     const attendeesSnap = await eventRef.collection('attendees')
       .where('status', 'in', ['Registered', 'CheckedIn'])
@@ -818,6 +833,9 @@ export const onAttendeeWrite = fn.firestore
       .slice(0, 5)
       .map((p) => ({ userId: p.id, avatarUrl: p.data()?.avatarUrl || '' }));
 
+    // Unchanged (the newcomer keeps their events private): no write, so open event pages aren't
+    // sent an update for nothing.
+    if (JSON.stringify(attendeePreview) === JSON.stringify(current)) return null;
     await eventRef.update({ attendeePreview });
     return null;
   }));

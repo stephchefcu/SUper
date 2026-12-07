@@ -1,5 +1,13 @@
-import { functions } from './firebase';
+import { db, functions } from './firebase';
 import { httpsCallable } from 'firebase/functions';
+import { collectionGroup, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
+
+// A student's most recent tickets (attendee docs), newest registration first. Past tickets are
+// never deleted, so reading them all grows with every event; an upcoming ticket is always among
+// the latest registrations. Needs the attendees (userId, joinedAt desc) collection-group index.
+export function recentTickets(uid: string, max: number) {
+  return getDocs(query(collectionGroup(db, 'attendees'), where('userId', '==', uid), orderBy('joinedAt', 'desc'), limit(max)));
+}
 
 export async function joinEvent(userId: string, eventId: string) {
   const joinEventFn = httpsCallable<{ eventId: string }, { status: 'registered' | 'waitlisted' | 'applied'; ticketId?: string }>(functions, 'joinEvent');

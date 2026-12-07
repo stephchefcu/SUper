@@ -12,6 +12,7 @@ import { useAuth } from "@/components/auth-provider";
 import { Suspense, useState, useEffect } from "react";
 import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query, Timestamp, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { recentTickets } from "@/lib/events";
 import { QRCodeSVG } from "qrcode.react";
 import { useTranslations } from "next-intl";
 import { GettingStarted, useGettingStarted } from "@/components/getting-started";
@@ -56,14 +57,14 @@ export default function DashboardPage() {
 
     (async () => {
       const [attendees, events, memberships] = await Promise.all([
-        getDocs(query(collectionGroup(db, "attendees"), where("userId", "==", uid))).catch(() => null),
+        recentTickets(uid, 20).catch(() => null),
         getDocs(query(collection(db, "events"), where("approvalStatus", "==", "Approved"),
           where("startDateTime", ">=", Timestamp.now()), orderBy("startDateTime", "asc"), limit(12))).catch(() => null),
         getDocs(query(collectionGroup(db, "members"), where("userId", "==", uid))).catch(() => null),
       ]);
 
       // Your tickets: the events behind them, upcoming only, soonest first.
-      const mine = (attendees?.docs || []).slice(0, 20).map((a) => ({ eventId: a.ref.parent.parent?.id, status: String(a.data().status || ""), ticketId: a.data().ticketId as string | undefined }));
+      const mine = (attendees?.docs || []).map((a) => ({ eventId: a.ref.parent.parent?.id, status: String(a.data().status || ""), ticketId: a.data().ticketId as string | undefined }));
       const ticketEvents = await Promise.all(mine.map((t) => (t.eventId ? getDoc(doc(db, "events", t.eventId)).catch(() => null) : null)));
       const found: Ticket[] = [];
       ticketEvents.forEach((snap, i) => {
