@@ -765,7 +765,9 @@
     "pitch": "Pitch to the admins",
     "pitchHint": "Only the SUper admins see this. Tell them why this club should be approved.",
     "pitchPlaceholder": "How does this help students? Are you replacing an inactive club?",
-    "submitting": "Submitting…"
+    "submitting": "Submitting…",
+    "cover": "Cover image",
+    "coverHint": "Shown across the top of your club page and on its card. A wide image (16:9), up to 5 MB. Without one, the category’s color is shown."
   },
   "manage": {
     "leadersOnly": "Only club officers can open club settings.",
@@ -825,7 +827,14 @@
     "archiveHint": "Freezes the club right away: it becomes read-only and leaves Discover. Its events are cancelled.",
     "restore": "Restore club",
     "archivedByAdmin": "An admin or the system archived this club. Contact an admin to restore it.",
-    "saveJoinSettings": "Save join settings"
+    "saveJoinSettings": "Save join settings",
+    "deleteHeading": "Delete club",
+    "deleteHint": "For a club made by mistake: one with no events, posts or other members yet. It is removed for good. Any other club can only be archived, so members keep their records.",
+    "deleteTitle": "Delete this club for good?",
+    "deleteBody": "The club, its settings and its followers' lists are removed. This can't be undone.",
+    "delete": "Delete",
+    "deleted": "Club deleted.",
+    "deleteFailed": "Couldn't delete the club. Try again."
   },
   "upload": {
     "failed": "Upload failed. Try again.",
@@ -854,19 +863,13 @@
     "reportPostTitle": "Report this post?",
     "reportBody": "An admin reviews it. Thanks for keeping SUper safe.",
     "reportPostFailed": "Couldn't report the post. Try again.",
-    "description": "Posts and teammate requests from students and clubs.",
-    "sharePrompt": "Share something or find teammates…",
-    "sectionLabel": "Section",
+    "sharePrompt": "Share something…",
     "section": {
       "foryou": "For you",
-      "all": "Everything",
-      "Moment": "Posts",
       "Collab": "Looking for"
     },
     "sectionHint": {
       "foryou": "Posts from people and clubs you follow, ranked for you.",
-      "all": "Every post and teammate request, newest first.",
-      "Moment": "Updates and photos from students and clubs.",
       "Collab": "Students and clubs looking for teammates. Apply with a short note."
     },
     "latest": "Latest",
@@ -942,10 +945,7 @@
     "sendComment": "Send comment",
     "postHeld": "Your post is being checked by our safety team. It appears in the feed once approved; until then you can see it on your profile.",
     "posted": "Posted!",
-    "momentHint": "An update, with photos if you like",
-    "collabHint": "Find people for a club",
     "newPost": "New post",
-    "type": "Type",
     "postAs": "Post as",
     "yourself": "Yourself",
     "momentPlaceholder": "What's new? What did you make, learn or go to?",
@@ -961,7 +961,11 @@
     "deletePostTitle": "Delete this post?",
     "deletePostBody": "It disappears for everyone. This can’t be undone.",
     "postDeleted": "Post deleted.",
-    "oneMonth": "1 month"
+    "oneMonth": "1 month",
+    "collabPrompt": "What kind of teammate are you looking for?",
+    "newCollab": "New Looking for",
+    "emptyCollab": "No open requests yet",
+    "emptyCollabHint": "Looking for teammates? Post a request and students can apply."
   },
   "thread": {
     "missing": "This thread isn't available. It may have been removed.",
@@ -986,7 +990,7 @@
     "skills": "Skills",
     "languages": "Languages",
     "unavailable": "This account is unavailable",
-    "backToCommunity": "Back to Community",
+    "backToCommunity": "Back to Home",
     "noProjectsOther": "Not in any clubs yet.",
     "posts": "Posts",
     "noSuchUser": "No student with that username.",
@@ -1245,7 +1249,8 @@
       "budgetLineDecided": "SU Finance has already decided on this line.",
       "budgetReasonRequired": "Say why it's declined.",
       "budgetsOff": "Club budgets aren't open yet. SU will announce when they are.",
-      "postEventInvalid": "That event isn't live, so it can't be added to a post."
+      "postEventInvalid": "That event isn't live, so it can't be added to a post.",
+      "clubHasHistory": "This club has events, posts or other members, so it can only be archived."
     },
     "notifications": {
       "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
@@ -1663,11 +1668,11 @@
         "cta": "Explore clubs"
       },
       "community": {
-        "title": "Post in Community",
+        "title": "Post on Home",
         "p1": "Share posts and photos, and like or reply to others.",
-        "p2": "Use a “Looking for” post to find teammates for a club or competition.",
+        "p2": "On Network, use “Looking for” to find teammates for a club or competition.",
         "p3": "Everything is checked for safety before others see it.",
-        "cta": "Open Community"
+        "cta": "Open Home"
       },
       "telegram": {
         "title": "Stay in the loop",
@@ -2174,9 +2179,6 @@
     "clubsCount": "Clubs",
     "ticketsCount": "Upcoming",
     "shortcuts": "Shortcuts",
-    "fromCommunity": "New in Community",
-    "openCommunity": "Open Community",
-    "photoPost": "Shared photos",
     "peopleYouMayKnow": "People you may know",
     "findPeople": "Find people"
   },

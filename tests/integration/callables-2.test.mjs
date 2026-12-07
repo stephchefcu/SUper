@@ -849,3 +849,41 @@ describe("event extras: +1 guests, deadline, who's going, teams", () => {
     assert.equal((await call("eventTeam", { eventId, action: "invite", teamId, username: other.uid }, { token: cap.token })).error?.details?.messageKey, "playerNotFound");
   });
 });
+
+// ---------------------------------------------------------------------------------------
+describe("deleting a club", () => {
+  test("a club with no history is deleted with its followers' lists; one with history can only be archived", async () => {
+    const leader = id("leader");
+    const fan = id("fan");
+    const token = await createTestUser(leader);
+    const empty = await makeProject(leader, { approvalStatus: "Pending" });
+    await db.doc(`projects/${empty}/followers/${fan}`).set({ uid: fan });
+    await db.doc(`users/${fan}/following/project_${empty}`).set({ targetType: "project", targetId: empty });
+    const res = await call("deleteProject", { projectId: empty }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    assert.equal((await db.doc(`projects/${empty}`).get()).exists, false);
+    assert.equal((await db.doc(`projects/${empty}/members/${leader}`).get()).exists, false);
+    assert.equal((await db.doc(`users/${fan}/following/project_${empty}`).get()).exists, false);
+
+    const withEvent = await makeProject(leader);
+    await makeEvent(withEvent);
+    const withMember = await makeProject(leader);
+    await db.doc(`projects/${withMember}/members/${fan}`).set({ userId: fan, projectId: withMember, role: "Member" });
+    for (const projectId of [withEvent, withMember]) {
+      const refused = await call("deleteProject", { projectId }, { token });
+      assert.equal(refused.error?.status, "FAILED_PRECONDITION", JSON.stringify(refused));
+      assert.equal((await db.doc(`projects/${projectId}`).get()).exists, true);
+    }
+  });
+
+  test("only an officer of the club can delete it", async () => {
+    const leader = id("leader");
+    const other = id("other");
+    await createTestUser(leader);
+    const otherToken = await createTestUser(other);
+    const projectId = await makeProject(leader);
+    const res = await call("deleteProject", { projectId }, { token: otherToken });
+    assert.ok(res.error, "a non-officer was allowed to delete");
+    assert.equal((await db.doc(`projects/${projectId}`).get()).exists, true);
+  });
+});

@@ -169,7 +169,8 @@
     "budgetLineDecided": "SU Finance has already decided on this line.",
     "budgetReasonRequired": "Say why it's declined.",
     "budgetsOff": "Club budgets aren't open yet. SU will announce when they are.",
-    "postEventInvalid": "That event isn't live, so it can't be added to a post."
+    "postEventInvalid": "That event isn't live, so it can't be added to a post.",
+    "clubHasHistory": "This club has events, posts or other members, so it can only be archived."
   },
   "notifications": {
     "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",

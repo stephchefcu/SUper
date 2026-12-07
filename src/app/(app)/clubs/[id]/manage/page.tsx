@@ -56,6 +56,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
+  const [coverImageUrl, setCoverImageUrl] = useState("");
   const [socialLinks, setSocialLinks] = useState<string[]>([]);
 
   // Recruitment Engine State
@@ -95,6 +96,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
         setDescription(pData.description);
         setCategory(pData.category || "");
         setLogoUrl(pData.logoUrl || "");
+        setCoverImageUrl(pData.coverImageUrl || "");
         setSocialLinks(pData.socialLinks || []);
         setJoinPolicy(pData.joinPolicy || "approve");
         setJoinQuestions(pData.joinQuestions || []);
@@ -153,6 +155,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
       description,
       category,
       logoUrl,
+      coverImageUrl,
       socialLinks: socialLinks.filter(l => l.trim() !== ""),
     });
     if (!ok) return;
@@ -276,6 +279,18 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
     }
   };
 
+  // Only a club with no history (no events, posts or other members); the server checks and says so.
+  const deleteProject = async () => {
+    if (!await confirmAction({ title: t("manage.deleteTitle"), description: t("manage.deleteBody"), confirmLabel: t("manage.delete"), destructive: true })) return;
+    try {
+      await httpsCallable(functions, "deleteProject")({ projectId: params.id });
+      toast.success(t("manage.deleted"));
+      router.push("/clubs");
+    } catch (e) {
+      toast.error(errorText(e, t("manage.deleteFailed")));
+    }
+  };
+
   if (loading || !project) return <FormSkeleton />;
 
   return (
@@ -338,7 +353,13 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
 
               <div>
                 <label className="mb-2 block text-sm font-semibold">{t("projectForm.logo")}</label>
-                <ImageUpload value={logoUrl} onChange={setLogoUrl} />
+                <div className="size-32"><ImageUpload value={logoUrl} onChange={setLogoUrl} aspectRatio="1:1" maxSizeMB={2} /></div>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold">{t("projectForm.cover")}</label>
+                <ImageUpload value={coverImageUrl} onChange={setCoverImageUrl} aspectRatio="16:9" />
+                <p className="mt-2 text-xs text-muted-foreground">{t("projectForm.coverHint")}</p>
               </div>
               
               <div>
@@ -498,6 +519,16 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
                 <Button onClick={archiveProject} variant="outline" className="border-destructive text-destructive hover:bg-destructive hover:text-white">{t("project.archive")}</Button>
               )}
             </div>
+            {/* Clubs with other members can't be deleted, so it isn't offered (the server checks the rest) */}
+            {(project.memberCount || 0) <= 1 && (
+            <div className="max-w-2xl space-y-3 rounded-2xl border border-destructive/30 p-5">
+              <div>
+                <h2 className="text-lg font-bold tracking-tight text-destructive">{t("manage.deleteHeading")}</h2>
+                <p className="text-sm text-muted-foreground">{t("manage.deleteHint")}</p>
+              </div>
+              <Button onClick={deleteProject} variant="outline" className="border-destructive text-destructive hover:bg-destructive hover:text-white">{t("manage.deleteHeading")}</Button>
+            </div>
+            )}
           </TabsContent>
         </div>
       </Tabs>

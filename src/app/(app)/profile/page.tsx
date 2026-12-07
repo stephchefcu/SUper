@@ -271,7 +271,7 @@ export default function ProfilePage() {
           <section>
             <SectionTitle title={t("profile.yourPosts")} />
             {loading ? <ListSkeleton /> : activityFeed.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("profile.nothingPosted")} <Link href="/community" className="font-semibold text-primary hover:underline">{t("profile.shareInCommunity")}</Link></p>
+              <p className="text-sm text-muted-foreground">{t("profile.nothingPosted")} <Link href="/dashboard?compose=1" className="font-semibold text-primary hover:underline">{t("profile.shareInCommunity")}</Link></p>
             ) : (
               <div className="space-y-6">
                 {activityFeed.map(post => (

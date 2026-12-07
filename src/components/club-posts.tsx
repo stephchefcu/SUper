@@ -10,7 +10,7 @@ import { db } from "@/lib/firebase";
 import { buttonVariants } from "@/components/ui/button";
 import { StorageImage } from "@/components/storage-image";
 import { PostEventCard } from "@/components/post-event-card";
-import { postHref, postTypeName } from "@/lib/post-types";
+import { LOOKING_FOR_HREF, postHref, postTypeName } from "@/lib/post-types";
 import { timeAgo } from "@/lib/time";
 import { t } from "@/i18n/translate";
 
@@ -57,7 +57,7 @@ export function ClubLookingFor({ posts, canPost, projectId }: { posts: ClubPost[
         ))}
       </div>
       {canPost && (
-        <Link href={`/community?compose=1&type=Collab&as=${projectId}`} className={`${buttonVariants({ variant: "outline", size: "sm" })} mt-3`}>
+        <Link href={`${LOOKING_FOR_HREF}&compose=1&as=${projectId}`} className={`${buttonVariants({ variant: "outline", size: "sm" })} mt-3`}>
           <UserPlus data-icon="inline-start" /> {t("clubPosts.postRole")}
         </Link>
       )}
@@ -71,7 +71,7 @@ export function ClubPostsList({ posts, canPost, projectId }: { posts: ClubPost[]
   return (
     <div className="space-y-4">
       {canPost && (
-        <Link href={`/community?compose=1&as=${projectId}`} className={buttonVariants({ size: "sm" })}>{t("clubPosts.newPost")}</Link>
+        <Link href={`/dashboard?compose=1&as=${projectId}`} className={buttonVariants({ size: "sm" })}>{t("clubPosts.newPost")}</Link>
       )}
       {posts.length === 0 ? <p className="text-sm text-muted-foreground">{t("clubPosts.none")}</p> : (
         <ul className="divide-y divide-border">

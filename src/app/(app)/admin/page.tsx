@@ -402,6 +402,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
                     <p className="font-medium whitespace-pre-wrap">{detail?.pitch || "Loading…"}</p>
                   </div>
                   {selected.logoUrl && <ImageRow label="Logo" src={selected.logoUrl} square />}
+                  {selected.coverImageUrl && <ImageRow label="Cover image" src={selected.coverImageUrl} />}
                   <DetailRow label="Category" value={selected.category} />
                   <DetailRow label="Description" value={selected.description} html />
                   <DetailRow label="Social links" value={(selected.socialLinks || []).join("\n")} />

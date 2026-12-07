@@ -4,8 +4,7 @@ import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { CategoryFilter } from "@/components/category-filter";
-import { CoverArt } from "@/components/event-card";
-import { ProjectLogo } from "@/components/project-tile";
+import { ClubCover, ProjectLogo } from "@/components/project-tile";
 import { toPlainText } from "@/components/rich-text";
 import { Input } from "@/components/ui/input";
 import { Search, Plus } from "lucide-react";
@@ -184,7 +183,7 @@ function ProjectCard({ project }: { project: ProjectData }) {
   return (
     <Link href={`/clubs/${project.id}`} className="group flex min-w-0 flex-col">
       <div className="relative aspect-[16/7] overflow-hidden rounded-2xl bg-secondary">
-        <CoverArt category={project.category} word={String(project.name || "").split(/\s+/)[0]} />
+        <ClubCover project={project} sizes="(max-width: 768px) 100vw, 400px" />
         {project.isRecruiting && (project.openRoles || []).length > 0 && (
           <span className="absolute top-3 right-3 rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground shadow-sm">{t("projects.recruiting")}</span>
         )}

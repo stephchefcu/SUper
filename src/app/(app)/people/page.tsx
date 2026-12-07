@@ -1,6 +1,7 @@
 "use client";
 
-// People: find students to build with (findPeople: name, skill, goal, studies, language, city,
+// Network: "Looking for" requests (students and clubs looking for teammates, with applications),
+// find students to build with (findPeople: name, skill, goal, studies, language, city,
 // open to projects) and manage contacts (listContacts: requests waiting for me, requests I sent,
 // my contacts with the links they share). Contact requests replace direct messages: accepted, the
 // two students see each other's social links.
@@ -31,9 +32,11 @@ import { useAuth } from "@/components/auth-provider";
 import { branchGradeLine, gradeLabel } from "@/components/branch-grade";
 import { STUDENT_GRADES } from "@/lib/useSettings";
 import { FilterSelect } from "@/components/filter-select";
+import { CommunityFeed } from "@/components/community/feed";
+import { LOOKING_FOR_HREF } from "@/lib/post-types";
 
 const LANGUAGES = ["Uzbek", "Russian", "English", "Karakalpak", "Tajik", "Kazakh", "Turkish", "Korean", "German", "French", "Chinese", "Arabic", "Spanish", "Japanese"];
-type Tab = "find" | "contacts";
+type Tab = "find" | "lookingFor" | "contacts";
 
 export default function PeoplePage() {
   return (
@@ -46,24 +49,26 @@ export default function PeoplePage() {
 function People() {
   const router = useRouter();
   const params = useSearchParams();
-  const initialTab: Tab = params.get("tab") === "requests" || params.get("tab") === "contacts" ? "contacts" : "find";
+  const asked = params.get("tab");
+  const initialTab: Tab = asked === "requests" || asked === "contacts" ? "contacts" : asked === "looking-for" ? "lookingFor" : "find";
   const [tab, setTab] = useState<Tab>(initialTab);
   const [requestCount, setRequestCount] = useState(0);
 
   const switchTab = (next: Tab) => {
     setTab(next);
-    router.replace(next === "contacts" ? "/people?tab=contacts" : "/people", { scroll: false });
+    router.replace(next === "contacts" ? "/people?tab=contacts" : next === "lookingFor" ? LOOKING_FOR_HREF : "/people", { scroll: false });
   };
 
   return (
     <div className="max-w-6xl space-y-6">
       <PageHeader title={t("people.title")} description={t("people.subtitle")} />
-      <Segmented<Tab> value={tab} onChange={switchTab} className="max-w-sm"
+      <Segmented<Tab> value={tab} onChange={switchTab} className="max-w-md"
         options={[
           { value: "find", label: t("people.findTab") },
+          { value: "lookingFor", label: t("community.section.Collab") },
           { value: "contacts", label: requestCount ? t("people.contactsTabCount", { n: requestCount }) : t("people.contactsTab") },
         ]} />
-      {tab === "find" ? <FindPeople /> : <Contacts onRequests={setRequestCount} />}
+      {tab === "find" ? <FindPeople /> : tab === "lookingFor" ? <div className="max-w-2xl"><CommunityFeed variant="lookingFor" /></div> : <Contacts onRequests={setRequestCount} />}
     </div>
   );
 }

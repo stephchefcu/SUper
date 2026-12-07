@@ -6,6 +6,7 @@ export async function startProject(userId: string, projectData: {
   description: string;
   category: string;
   logoUrl?: string;
+  coverImageUrl?: string;
   socialLinks?: string[];
   adminPitch: string;
   clubType: "group" | "official";
@@ -16,7 +17,7 @@ export async function startProject(userId: string, projectData: {
   // submitProject writes the club, its President and the private pitch in one server-side batch.
   // A student group is live at once; an official club waits for SU approval.
   const submitProject = httpsCallable<typeof projectData, { projectId: string; live: boolean }>(functions, 'submitProject');
-  const result = await submitProject({ ...projectData, logoUrl: projectData.logoUrl || '', socialLinks: projectData.socialLinks || [] });
+  const result = await submitProject({ ...projectData, logoUrl: projectData.logoUrl || '', coverImageUrl: projectData.coverImageUrl || '', socialLinks: projectData.socialLinks || [] });
   return result.data;
 }
 

@@ -27,6 +27,7 @@ export default function CreateProjectPage() {
   const [socialLinks, setSocialLinks] = useState([""]);
   const [name, setName] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
+  const [coverImageUrl, setCoverImageUrl] = useState("");
   const [category, setCategory] = useState("");
   const [description, setDescription] = useState("");
   const [adminPitch, setAdminPitch] = useState("");
@@ -74,6 +75,7 @@ export default function CreateProjectPage() {
         description,
         adminPitch: clubType === "official" ? adminPitch : "",
         logoUrl,
+        coverImageUrl,
         socialLinks: socialLinks.filter(l => l.trim() !== ""),
         clubType, branch, joinPolicy,
         joinQuestions: joinQuestions.map((q) => q.trim()).filter(Boolean),
@@ -131,6 +133,12 @@ export default function CreateProjectPage() {
                 />
               </div>
               <p className="mt-2 text-xs text-muted-foreground">{t("projectForm.logoHint")}</p>
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm font-semibold">{t("projectForm.cover")}</label>
+              <ImageUpload value={coverImageUrl} onChange={setCoverImageUrl} aspectRatio="16:9" />
+              <p className="mt-2 text-xs text-muted-foreground">{t("projectForm.coverHint")}</p>
             </div>
           </div>
         </section>
