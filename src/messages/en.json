@@ -312,7 +312,7 @@
     "browseEvents": "Browse events",
     "comingUp": "Coming up for you",
     "allEvents": "All events",
-    "noUpcoming": "No other events coming up right now. New ones from clubs show up here.",
+    "noUpcoming": "New events from clubs show up here. Follow a few clubs to hear about theirs first.",
     "yourProjects": "Your clubs",
     "noProjects": "You haven't joined a club yet. Their news and events show up here once you do.",
     "leader": "Officer",
@@ -328,7 +328,10 @@
     "writeReport": "Write the report",
     "seeAll": "See all",
     "atBranch": "At {branch}",
-    "atBranchEmpty": "Nothing coming up at {branch} yet."
+    "atBranchEmpty": "Nothing coming up at {branch} yet.",
+    "noTicketTitle": "No tickets yet",
+    "noUpcomingTitle": "Nothing new right now",
+    "seeClubs": "Explore clubs"
   },
   "eventsPage": {
     "title": "Events",
@@ -370,7 +373,9 @@
       "weekend": "This weekend",
       "free": "Free",
       "dropin": "Drop-in"
-    }
+    },
+    "browseEvents": "Browse events",
+    "allCategories": "Show all categories"
   },
   "eventPage": {
     "missing": "This event doesn't exist or was removed.",
@@ -834,7 +839,9 @@
     "deleteBody": "The club, its settings and its followers' lists are removed. This can't be undone.",
     "delete": "Delete",
     "deleted": "Club deleted.",
-    "deleteFailed": "Couldn't delete the club. Try again."
+    "deleteFailed": "Couldn't delete the club. Try again.",
+    "transferHint": "To leave the club, open Members and choose Make President next to another member. You'll stay on as a Member.",
+    "openRoster": "Open Members"
   },
   "upload": {
     "failed": "Upload failed. Try again.",
@@ -1386,7 +1393,6 @@
     "emptyText": "Try another search or fewer filters.",
     "found": "{n, plural, one {# student} other {# students}}",
     "more": "Show more",
-    "viewProfile": "Profile",
     "isContact": "Contact",
     "requested": "Requested",
     "accept": "Accept",

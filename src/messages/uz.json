@@ -312,7 +312,7 @@
     "browseEvents": "Tadbirlarni ko‘rish",
     "comingUp": "Siz uchun yaqinda",
     "allEvents": "Barcha tadbirlar",
-    "noUpcoming": "Hozircha boshqa yaqin tadbirlar yo‘q. Klublarning yangilari shu yerda chiqadi.",
+    "noUpcoming": "Klublarning yangi tadbirlari shu yerda chiqadi. Ular haqida birinchi bo‘lib bilish uchun bir nechta klubni kuzating.",
     "yourProjects": "Klublaringiz",
     "noProjects": "Hali hech qaysi klubga qo‘shilmagansiz. Qo‘shilganingizda yangiliklari va tadbirlari shu yerda chiqadi.",
     "leader": "Ofitser",
@@ -328,7 +328,10 @@
     "writeReport": "Hisobot yozish",
     "seeAll": "Hammasi",
     "atBranch": "{branch} filialida",
-    "atBranchEmpty": "{branch} filialida hozircha tadbir yo‘q."
+    "atBranchEmpty": "{branch} filialida hozircha tadbir yo‘q.",
+    "noTicketTitle": "Hozircha chiptalar yo‘q",
+    "noUpcomingTitle": "Hozircha yangi narsa yo‘q",
+    "seeClubs": "Klublarni ko‘rish"
   },
   "eventsPage": {
     "title": "Tadbirlar",
@@ -370,7 +373,9 @@
       "weekend": "Dam olish kunlari",
       "free": "Bepul",
       "dropin": "Erkin kirish"
-    }
+    },
+    "browseEvents": "Tadbirlarni ko‘rish",
+    "allCategories": "Barcha toifalarni ko‘rsatish"
   },
   "eventPage": {
     "missing": "Bu tadbir mavjud emas yoki o‘chirilgan.",
@@ -834,7 +839,9 @@
     "deleteBody": "Klub, uning sozlamalari va obunalar o‘chiriladi. Buni ortga qaytarib bo‘lmaydi.",
     "delete": "O‘chirish",
     "deleted": "Klub o‘chirildi.",
-    "deleteFailed": "Klubni o‘chirib bo‘lmadi. Qayta urinib ko‘ring."
+    "deleteFailed": "Klubni o‘chirib bo‘lmadi. Qayta urinib ko‘ring.",
+    "transferHint": "Klubdan chiqish uchun “A’zolar”ni oching va boshqa a’zo yonidagi “Prezident qilish”ni bosing. Siz klubda a’zo sifatida qolasiz.",
+    "openRoster": "“A’zolar”ni ochish"
   },
   "upload": {
     "failed": "Yuklab bo‘lmadi. Qaytadan urinib ko‘ring.",
@@ -1386,7 +1393,6 @@
     "emptyText": "Boshqacha qidirib ko‘ring yoki filtrlarni kamaytiring.",
     "found": "{n, plural, other {# ta talaba}}",
     "more": "Yana ko‘rsatish",
-    "viewProfile": "Profil",
     "isContact": "Kontakt",
     "requested": "So‘ralgan",
     "accept": "Qabul qilish",

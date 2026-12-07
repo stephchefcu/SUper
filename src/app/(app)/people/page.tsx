@@ -249,11 +249,12 @@ function PersonTile({ person: p, onRequest, onAccepted }: {
     }
   };
   return (
-    <article className="flex flex-col gap-3 rounded-2xl border border-border p-4">
+    // The whole card opens the profile (the name link stretches over it); the contact button sits above that.
+    <article className="relative flex flex-col gap-3 rounded-2xl border border-border p-4 transition-colors hover:border-foreground/20 hover:bg-secondary/40">
       <div className="flex items-start gap-3">
         <PersonAvatar name={p.name} src={p.avatarUrl} size={48} />
         <div className="min-w-0 flex-1">
-          <Link href={`/profile/${p.uid}`} className="block truncate font-semibold hover:text-primary">{p.name}</Link>
+          <Link href={`/profile/${p.uid}`} className="block truncate font-semibold after:absolute after:inset-0 after:rounded-2xl hover:text-primary">{p.name}</Link>
           <p className="truncate text-sm text-muted-foreground">@{p.username}</p>
           {p.available && <span className="mt-1 inline-block rounded-full bg-success/10 px-2 py-0.5 text-xs font-semibold text-success">{t("profile.open")}</span>}
         </div>
@@ -275,8 +276,7 @@ function PersonTile({ person: p, onRequest, onAccepted }: {
           {p.skills.slice(0, 4).map((s) => <span key={s} className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium">{s}</span>)}
         </div>
       )}
-      <div className="mt-auto flex gap-2 pt-1">
-        <Link href={`/profile/${p.uid}`} className={buttonVariants({ variant: "outline", size: "sm", className: "flex-1" })}>{t("people.viewProfile")}</Link>
+      <div className="relative mt-auto flex gap-2 pt-1">
         {p.relation === "contact" ? (
           <span className={buttonVariants({ variant: "ghost", size: "sm", className: "pointer-events-none flex-1 text-success" })}><Check data-icon="inline-start" /> {t("people.isContact")}</span>
         ) : p.relation === "sent" ? (
@@ -284,7 +284,7 @@ function PersonTile({ person: p, onRequest, onAccepted }: {
         ) : p.relation === "received" ? (
           <Button size="sm" className="flex-1" disabled={busy} onClick={accept}><Check data-icon="inline-start" /> {t("people.accept")}</Button>
         ) : (
-          <Button size="sm" className="flex-1" onClick={onRequest}><Contact data-icon="inline-start" /> {t("people.addContact")}</Button>
+          <Button size="sm" variant="outline" className="flex-1" onClick={onRequest}><Contact data-icon="inline-start" /> {t("people.addContact")}</Button>
         )}
       </div>
     </article>

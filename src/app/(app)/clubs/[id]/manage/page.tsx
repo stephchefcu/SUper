@@ -502,6 +502,16 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
           </TabsContent>
 
           <TabsContent value="danger" className="mt-0 outline-hidden space-y-6">
+            {/* Handing over is done from the roster (Make leader); this points there for leaders who want to leave. */}
+            {(project.memberCount || 0) > 1 && project.approvalStatus !== "Archived" && (
+            <div className="max-w-2xl space-y-3 rounded-2xl border border-border p-5">
+              <div>
+                <h2 className="text-lg font-bold tracking-tight">{t("project.transfer")}</h2>
+                <p className="text-sm text-muted-foreground">{t("manage.transferHint")}</p>
+              </div>
+              <Button variant="outline" onClick={() => setActiveTab("roster")}>{t("manage.openRoster")}</Button>
+            </div>
+            )}
             <div className="max-w-2xl space-y-3 rounded-2xl border border-destructive/30 p-5">
               <div>
                 <h2 className="text-lg font-bold tracking-tight text-destructive">{t("project.archive")}</h2>
