@@ -11,10 +11,11 @@ export type ClubType = "group" | "official";
 export type JoinPolicy = "open" | "approve" | "invite";
 
 /** The badge on a club: Official club or Student group (older clubs without a type are official). */
+// Official clubs in the ruby accent, as a soft tint so a page of club cards isn't a wall of solid ruby.
 export function ClubBadge({ clubType, className = "" }: { clubType?: string; className?: string }) {
   const official = clubType !== "group";
   return (
-    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${official ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"} ${className}`}>
+    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${official ? "bg-primary/10 text-primary" : "bg-secondary text-secondary-foreground"} ${className}`}>
       {official ? t("clubs.official") : t("clubs.group")}
     </span>
   );

@@ -1,19 +1,22 @@
 "use client";
 
-// All notifications, in tabs (all, unread, events, clubs, people), with what can be done right there:
-// accept or decline a contact request, open the thing, mark read or unread. The bell shows the latest;
-// this page keeps the rest (they expire after 90 days, 30 once read).
+// All notifications, in tabs (all, unread, events, clubs, people), grouped by day (today, this week,
+// earlier). Each row says what it's about with its icon (ruby while unread), opens its page when
+// tapped, and keeps the few actions that belong right there: accept or decline a contact request,
+// mark read or unread. The bell shows the latest; this page keeps the rest (they expire after 90
+// days, 30 once read).
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { collection, doc, limit, onSnapshot, orderBy, query, updateDoc, where, writeBatch } from "firebase/firestore";
 import { toast } from "sonner";
-import { Bell, CalendarDays, Check, Settings, Users, UsersRound } from "lucide-react";
+import { Bell, CalendarDays, Check, CheckCircle2, Circle, CircleDot, Clock, FileText, MessageCircle, MessageSquare, Pencil, Settings, Star, UserPlus, Users, UsersRound, XCircle, type LucideIcon } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { RowsSkeleton } from "@/components/skeletons";
+import { EmptyState } from "@/components/empty-state";
 import { notificationText } from "@/lib/server-text";
 import { peopleApi } from "@/lib/people";
 import { errorText } from "@/lib/errors";
@@ -32,7 +35,30 @@ function noteGroup(type: string): "events" | "clubs" | "people" | "other" {
   if (/^(Contact|Mention|Comment|Collab|Follow)/.test(type)) return "people";
   return "other";
 }
-const ICON = { events: CalendarDays, clubs: UsersRound, people: Users, other: Bell };
+const GROUP_ICON = { events: CalendarDays, clubs: UsersRound, people: Users, other: Bell };
+
+/** An icon for what happened, so rows can be told apart at a glance (falls back to the group's). */
+function noteIcon(type: string): LucideIcon {
+  if (/Cancel|Rejected|Declined/.test(type)) return XCircle;
+  if (/Approved|Accepted|Promoted|Live/.test(type)) return CheckCircle2;
+  if (/Reminder/.test(type)) return Clock;
+  if (/Mention|Comment/.test(type)) return MessageCircle;
+  if (/Feedback/.test(type)) return MessageSquare;
+  if (/^(Contact|Follow)/.test(type)) return UserPlus;
+  if (/Rate/.test(type)) return Star;
+  if (/Report/.test(type)) return FileText;
+  if (/edit$/i.test(type)) return Pencil;
+  return GROUP_ICON[noteGroup(type)];
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+/** Today, this week (the last 7 days) or earlier. */
+function dayGroup(date: Date | null): "today" | "thisWeek" | "earlier" {
+  if (!date) return "today";
+  const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+  if (date >= startOfToday) return "today";
+  return date.getTime() >= startOfToday.getTime() - 6 * DAY ? "thisWeek" : "earlier";
+}
 
 export default function NotificationsPage() {
   const { user } = useAuth();
@@ -94,47 +120,60 @@ export default function NotificationsPage() {
       </div>
 
       {notes === null ? <RowsSkeleton count={6} /> : list.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border p-10 text-center">
-          <p className="font-semibold">{tab === "unread" ? t("notificationsPage.allRead") : t("notifications.empty")}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{t("notifications.emptyHint")}</p>
-        </div>
+        <EmptyState icon={tab === "unread" ? Check : Bell} title={tab === "unread" ? t("notificationsPage.allRead") : t("notifications.empty")} description={t("notifications.emptyHint")} />
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-          {list.map((n) => {
-            const group = noteGroup(String(n.type || ""));
-            const Icon = ICON[group];
-            const created: Date | null = n.createdAt?.toDate?.() ?? null;
+        <div className="space-y-6">
+          {(["today", "thisWeek", "earlier"] as const).map((day) => {
+            const rows = list.filter((n) => dayGroup(n.createdAt?.toDate?.() ?? null) === day);
+            if (!rows.length) return null;
             return (
-              <li key={n.id} className={`flex gap-3 px-4 py-3.5 ${n.isRead ? "" : "bg-primary/[0.04]"}`}>
-                <span className="relative mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground">
-                  <Icon className="size-4" />
-                  {!n.isRead && <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-card bg-primary" aria-label={t("notificationsPage.unread")} />}
-                </span>
-                <div className="min-w-0 flex-1 space-y-2">
-                  <button type="button" onClick={() => open(n)} className="block text-left">
-                    <span className={`block text-sm ${n.isRead ? "text-foreground/80" : "font-semibold"}`}>{notificationText(n)}</span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">{created ? timeAgo(created) : t("time.justNow")}</span>
-                  </button>
-                  <div className="flex flex-wrap gap-2">
-                    {n.type === "ContactRequest" && !answered[n.id] && (
-                      <>
-                        <Button size="sm" loading={busy === n.id} onClick={() => answerContact(n, true)}>{t("notificationsPage.accept")}</Button>
-                        <Button size="sm" variant="outline" disabled={busy === n.id} onClick={() => answerContact(n, false)}>{t("notificationsPage.decline")}</Button>
-                      </>
-                    )}
-                    {answered[n.id] && <span className="text-sm font-semibold text-muted-foreground">{t(`notificationsPage.${answered[n.id]}`)}</span>}
-                    {n.linkUrl && n.type !== "ContactRequest" && (
-                      <Button size="sm" variant="outline" onClick={() => open(n)}>{t(n.type === "JoinRequest" || n.type === "RoleApplication" ? "notificationsPage.review" : "notificationsPage.open")}</Button>
-                    )}
-                    <Button size="sm" variant="ghost" onClick={() => setRead(n, !n.isRead)} className="text-muted-foreground">
-                      {n.isRead ? t("notificationsPage.markUnread") : t("notificationsPage.markRead")}
-                    </Button>
-                  </div>
-                </div>
-              </li>
+              <section key={day}>
+                <h2 className="mb-2 text-sm font-semibold text-muted-foreground">{t(`notificationsPage.${day}`)}</h2>
+                <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+                  {rows.map((n) => {
+                    const type = String(n.type || "");
+                    const Icon = noteIcon(type);
+                    const created: Date | null = n.createdAt?.toDate?.() ?? null;
+                    const contactAsk = type === "ContactRequest" && !answered[n.id];
+                    return (
+                      <li key={n.id} className="group relative flex gap-3 px-4 py-3.5 transition-colors hover:bg-muted/60">
+                        <span className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full ${n.isRead ? "bg-secondary text-muted-foreground" : "bg-primary/10 text-primary"}`}>
+                          <Icon className="size-[18px]" />
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-2">
+                          {/* The text opens the notification; its link stretches over the whole row */}
+                          <button type="button" onClick={() => open(n)} className="block text-left after:absolute after:inset-0">
+                            <span className={`block text-sm ${n.isRead ? "text-foreground/75" : "font-semibold"}`}>{notificationText(n)}</span>
+                            <span className={`mt-0.5 block text-xs ${n.isRead ? "text-muted-foreground" : "font-semibold text-primary"}`}>{created ? timeAgo(created) : t("time.justNow")}</span>
+                          </button>
+                          {(contactAsk || answered[n.id]) && (
+                            <div className="relative flex flex-wrap gap-2">
+                              {contactAsk ? (
+                                <>
+                                  <Button size="sm" loading={busy === n.id} onClick={() => answerContact(n, true)}>{t("notificationsPage.accept")}</Button>
+                                  <Button size="sm" variant="outline" disabled={busy === n.id} onClick={() => answerContact(n, false)}>{t("notificationsPage.decline")}</Button>
+                                </>
+                              ) : (
+                                <span className="text-sm font-semibold text-muted-foreground">{t(`notificationsPage.${answered[n.id]}`)}</span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        {/* Read / unread: the dot itself (shown on hover on laptops, always on phones) */}
+                        <Button type="button" variant="ghost" size="icon-sm" onClick={() => setRead(n, !n.isRead)}
+                          aria-label={n.isRead ? t("notificationsPage.markUnread") : t("notificationsPage.markRead")}
+                          title={n.isRead ? t("notificationsPage.markUnread") : t("notificationsPage.markRead")}
+                          className={`relative shrink-0 self-center ${n.isRead ? "text-muted-foreground md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100" : "text-primary"}`}>
+                          {n.isRead ? <Circle className="size-3.5" /> : <CircleDot className="size-3.5 fill-primary/20" />}
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
             );
           })}
-        </ul>
+        </div>
       )}
       {notes && notes.length >= max && (
         <div className="text-center"><Button variant="outline" onClick={() => setMax((m) => m + 100)}>{t("notificationsPage.more")}</Button></div>
