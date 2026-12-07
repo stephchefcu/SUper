@@ -5,7 +5,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { httpsCallable } from "firebase/functions";
-import { updatePassword, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider, GoogleAuthProvider } from "firebase/auth";
+import { updatePassword, reauthenticateWithCredential, reauthenticateWithPopup, browserPopupRedirectResolver, EmailAuthProvider, GoogleAuthProvider } from "firebase/auth";
 import { toast } from "sonner";
 import { auth, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
@@ -163,7 +163,7 @@ export function AccountSection() {
       if (usesPassword) {
         await reauthenticateWithCredential(current, EmailAuthProvider.credential(current.email || "", deletePassword));
       } else {
-        await reauthenticateWithPopup(current, new GoogleAuthProvider());
+        await reauthenticateWithPopup(current, new GoogleAuthProvider(), browserPopupRedirectResolver);
       }
       await current.getIdToken(true);
       await httpsCallable(functions, "requestDeletion")({ confirmUsername: deleteConfirm.trim(), deletePosts });

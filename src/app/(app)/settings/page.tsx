@@ -14,7 +14,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { RowsSkeleton } from "@/components/skeletons";
+import { SwitchTableSkeleton } from "@/components/skeletons";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { TelegramConnect, useTelegramLink } from "@/components/telegram-connect";
 import { AccountSection, BlockedSection, PrivacySection } from "@/components/account-settings";
@@ -74,7 +74,7 @@ export default function SettingsPage() {
           <p className="text-sm text-muted-foreground">{t("settingsPage.notificationsHint")}</p>
         </div>
         <TelegramConnect />
-        {!inApp ? <RowsSkeleton count={4} /> : (
+        {!inApp ? <SwitchTableSkeleton count={KINDS.length} /> : (
           <>
             <div className="overflow-hidden rounded-2xl border border-border">
               <div className="grid grid-cols-[1fr_4.5rem_4.5rem] items-center gap-2 bg-muted/50 px-4 py-2 text-xs font-semibold text-muted-foreground">

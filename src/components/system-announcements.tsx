@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { AlertTriangle, Info, Wrench, X } from "lucide-react";
@@ -12,14 +12,43 @@ import { t } from "@/i18n/translate";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Announcement = { id: string; [key: string]: any };
 
+// The last announcements this person saw, kept on this device so a page opens with them already in
+// place instead of pushing everything down when the query returns. Only the fields shown are kept.
+const CACHE_KEY = "systemAnnouncements";
+type Cached = { uid: string; items: (Announcement & { until: number })[] };
+
+function readCache(uid?: string): Announcement[] {
+  if (!uid) return [];
+  try {
+    const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null") as Cached | null;
+    if (cached?.uid !== uid) return [];
+    return cached.items.filter((a) => a.until > Date.now());
+  } catch {
+    return [];
+  }
+}
+
+function writeCache(uid: string, list: Announcement[]) {
+  const items = list.map((a) => ({
+    id: a.id, title: a.title, message: a.message, type: a.type, linkUrl: a.linkUrl,
+    isDismissible: a.isDismissible, until: a.activeUntil?.toMillis?.() ?? a.until ?? 0,
+  }));
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ uid, items } satisfies Cached)); } catch { /* storage unavailable */ }
+}
+
 // System Announcements Schema: one O(1) query per user on startup. Dismissals are stored in
 // /users/{uid}/private/account.dismissedAnnouncements (max 50) so they sync across devices.
 export function SystemAnnouncements() {
   const { user } = useAuth();
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const uid = user?.uid;
+  const [announcements, setAnnouncements] = useState<Announcement[]>(() => readCache(uid));
+  // The latest dismissals, read when the query returns (the user object changes with every profile update)
+  const dismissed = user?.userData?.dismissedAnnouncements;
+  const dismissedRef = useRef<string[]>(dismissed || []);
+  useEffect(() => { dismissedRef.current = dismissed || []; }, [dismissed]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!uid) return;
 
     const fetchAnnouncements = async () => {
       try {
@@ -31,23 +60,29 @@ export function SystemAnnouncements() {
           limit(5)
         );
         const snap = await getDocs(q);
-        const dismissed: string[] = user.userData?.dismissedAnnouncements || [];
+        const dismissed = dismissedRef.current;
 
-        setAnnouncements(snap.docs
+        const list = snap.docs
           .map(d => ({ id: d.id, ...d.data() }) as Announcement)
           .filter(a => !a.activeFrom || a.activeFrom.toMillis() <= now.toMillis())
-          .filter(a => !(a.isDismissible && dismissed.includes(a.id))));
+          .filter(a => !(a.isDismissible && dismissed.includes(a.id)));
+        setAnnouncements(list);
+        writeCache(uid, list);
       } catch (e) {
         console.error("Failed to fetch announcements:", e);
       }
     };
 
     fetchAnnouncements();
-  }, [user]);
+  }, [uid]);
 
   const dismiss = async (id: string) => {
     if (!user) return;
-    setAnnouncements(prev => prev.filter(a => a.id !== id));
+    setAnnouncements(prev => {
+      const next = prev.filter(a => a.id !== id);
+      writeCache(user.uid, next);
+      return next;
+    });
     try {
       const dismissed: string[] = user.userData?.dismissedAnnouncements || [];
       // Keep the list bounded (rules allow at most 50 ids)

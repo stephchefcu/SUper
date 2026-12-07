@@ -35,8 +35,14 @@ async function needsVerifying() {
   return !verified;
 }
 
+/** What Firebase already knows, without asking the server: lets the banner appear with the page. */
+function lastKnownUnverified() {
+  const current = auth.currentUser;
+  return !!current && !current.emailVerified && current.providerData.some(p => p.providerId === "password");
+}
+
 export function EmailVerificationBanner() {
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(lastKnownUnverified);
   const [sending, setSending] = useState(false);
 
   const refresh = useCallback(() => needsVerifying().then(setVisible), []);

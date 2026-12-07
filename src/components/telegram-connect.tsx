@@ -147,7 +147,8 @@ export function TelegramConnect() {
         <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"><Send className="size-4" /></span>
         <div className="min-w-0">
           <p className="text-sm font-semibold">{linked ? t("telegram.connectedTitle") : t("telegram.title")}</p>
-          <p className="text-sm text-muted-foreground">
+          {/* While loading: two lines on phones, like the hint that usually replaces it */}
+          <p className={`text-sm text-muted-foreground ${linked === undefined ? "min-h-[2lh] sm:min-h-0" : ""}`}>
             {linked === undefined ? t("common.loading")
               : linked ? (who ? t("telegram.connectedAs", { who }) : t("telegram.connectedHint"))
               : link ? t("telegram.pressStart")
@@ -155,7 +156,10 @@ export function TelegramConnect() {
           </p>
         </div>
       </div>
-      {linked === undefined ? null : linked ? (
+      {/* While loading: an invisible button holds the button's place, so nothing moves when it appears */}
+      {linked === undefined ? (
+        <Button size="sm" tabIndex={-1} aria-hidden className="invisible shrink-0">{t("telegram.connect")}</Button>
+      ) : linked ? (
         <Button variant="outline" size="sm" onClick={disconnect} disabled={busy} className="shrink-0">{t("telegram.disconnect")}</Button>
       ) : link ? (
         <OpenTelegramLink href={link} />

@@ -49,12 +49,12 @@ export function CoverArt({ category, word, color }: { category?: string; word?: 
   const text = (word || style.word).toUpperCase();
   return (
     <div aria-hidden className="@container absolute inset-0 overflow-hidden" style={{ background: color || style.color }}>
+      {/* The word is drawn by CSS (::before), not as text: it's decoration, so contrast checks skip it */}
       <span
-        className="absolute -bottom-[0.22em] -left-[0.04em] font-brand leading-none font-bold tracking-[-0.06em] whitespace-nowrap text-white/[0.17] select-none"
+        data-word={text}
+        className="absolute -bottom-[0.22em] -left-[0.04em] font-brand leading-none font-bold tracking-[-0.06em] whitespace-nowrap text-white/[0.17] select-none before:content-[attr(data-word)]"
         style={{ fontSize: `${Math.min(40, 122 / Math.max(3, text.length))}cqw` }}
-      >
-        {text}
-      </span>
+      />
     </div>
   );
 }

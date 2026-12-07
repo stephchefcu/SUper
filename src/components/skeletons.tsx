@@ -108,3 +108,25 @@ export function FormSkeleton() {
     </Loading>
   );
 }
+
+// A table of on/off switches (Settings → Notifications): a header row, then rows of two text lines
+// and two switches, the same height as the real rows.
+export function SwitchTableSkeleton({ count = 7 }: { count?: number }) {
+  return (
+    <Loading className="overflow-hidden rounded-2xl border border-border">
+      <div className="h-8 bg-muted/50" />
+      <div className="divide-y divide-border">
+        {Array.from({ length: count }, (_, i) => (
+          <div key={i} className="grid grid-cols-[1fr_4.5rem_4.5rem] items-center gap-2 px-4 py-3">
+            <div className="space-y-1.5 py-0.5">
+              <Bone className="h-3.5 w-1/3 rounded-md" />
+              <Bone className="h-3 w-2/3 rounded-md" />
+            </div>
+            <Bone className="mx-auto h-[1.15rem] w-8 rounded-full" />
+            <Bone className="mx-auto h-[1.15rem] w-8 rounded-full" />
+          </div>
+        ))}
+      </div>
+    </Loading>
+  );
+}
