@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { httpsCallable } from "firebase/functions";
 import { toast } from "sonner";
-import { Receipt, Trash2 } from "lucide-react";
+import { Receipt, Trash2, Wallet } from "lucide-react";
 import { functions } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ImageUpload } from "@/components/image-upload";
 import { StorageImage } from "@/components/storage-image";
 import { RowsSkeleton } from "@/components/skeletons";
+import { EmptyState } from "@/components/empty-state";
 import { confirmAction } from "@/components/app-dialogs";
 import { errorText } from "@/lib/errors";
 import { formatUzs } from "@/lib/money";
@@ -230,7 +231,8 @@ export function AdminFinanceView() {
         ))}
       </div>
       {!lines ? <RowsSkeleton count={4} /> : lines.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{status === "Pending" ? "Nothing waiting." : "No decisions yet."}</p>
+        <EmptyState compact icon={Wallet} title={status === "Pending" ? "Nothing waiting" : "No decisions yet"}
+          description={status === "Pending" ? "Budget requests and expenses that clubs send show up here." : "Requests you approve or decline are listed here."} />
       ) : (
         <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border">
           {lines.map((l) => (

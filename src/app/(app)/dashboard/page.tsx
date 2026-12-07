@@ -14,7 +14,7 @@ import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, quer
 import { db } from "@/lib/firebase";
 import { QRCodeSVG } from "qrcode.react";
 import { useTranslations } from "next-intl";
-import { GettingStarted } from "@/components/getting-started";
+import { GettingStarted, useGettingStarted } from "@/components/getting-started";
 import { intlLocale } from "@/i18n/translate";
 import { useLoad } from "@/lib/use-load";
 import { useNow } from "@/lib/use-now";
@@ -37,6 +37,7 @@ export default function DashboardPage() {
   const [projects, setProjects] = useState<Doc[] | null>(null);
   // Ever registered for an event (any ticket, past too): the "Register for an event" step.
   const [everRegistered, setEverRegistered] = useState<boolean | null>(null);
+  const gettingStarted = useGettingStarted(user?.userData || {}, everRegistered);
   // "At your branch": the next events at the student's branch.
   const myBranch: string = typeof user?.userData?.branch === "string" ? user.userData.branch : "";
   const branchEvents = useLoad(myBranch || null, () =>
@@ -127,7 +128,7 @@ export default function DashboardPage() {
         </div>
 
         {/* New here: six first steps that tick themselves off, and the guide */}
-        <GettingStarted userData={user?.userData || {}} hasTickets={everRegistered} />
+        <GettingStarted state={gettingStarted} />
 
         {reportsDue.length > 0 && (
           <div className="space-y-2">
@@ -135,7 +136,8 @@ export default function DashboardPage() {
           </div>
         )}
 
-        <TelegramPrompt />
+        {/* The checklist has its own Telegram step: one ask at a time */}
+        {everRegistered !== null && !gettingStarted.shown && <TelegramPrompt />}
 
         <section>
           <SectionTitle title={t("nextEvent")} href="/events?tab=tickets" link={t("myTickets")} />

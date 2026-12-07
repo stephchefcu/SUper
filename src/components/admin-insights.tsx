@@ -22,12 +22,12 @@ export function AdminInsightsView() {
 
   return (
     <div className="space-y-6 p-5 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold tracking-tight">Insights</h2>
           <p className="text-sm text-muted-foreground">Attendance across every approved event.</p>
         </div>
-        <Segmented value={days} onChange={pickDays} options={[{ value: "30", label: "30 days" }, { value: "90", label: "90 days" }, { value: "365", label: "1 year" }]} />
+        <Segmented value={days} onChange={pickDays} className="shrink-0" options={[{ value: "30", label: "30 days" }, { value: "90", label: "90 days" }, { value: "365", label: "1 year" }]} />
       </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}
@@ -38,11 +38,12 @@ export function AdminInsightsView() {
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <StatTile label="Events held" value={data.eventsHeld} hint={`${data.cancelled} cancelled · ${data.upcoming} in the next 30 days`} />
             <StatTile label="Registrations" value={data.registrations} hint="At events held" />
-            <StatTile label="Check-ins" value={data.checkIns} hint={data.registrations ? `${percent(data.checkIns, data.registrations)}% of registrations` : "-"} />
+            <StatTile label="Check-ins" value={data.checkIns} hint={data.registrations ? `${percent(data.checkIns, data.registrations)}% of registrations` : "No registrations yet"} />
             <StatTile
               label="Turnout"
-              value={data.turnout === null ? "-" : `${Math.round(data.turnout * 100)}%`}
-              hint={data.eventsWithoutCheckIn ? `${data.eventsWithoutCheckIn} event(s) without check-in left out` : "Events with check-in"}
+              value={data.turnout === null ? "–" : `${Math.round(data.turnout * 100)}%`}
+              hint={data.turnout === null ? "No check-ins yet"
+                : data.eventsWithoutCheckIn ? `${data.eventsWithoutCheckIn} event${data.eventsWithoutCheckIn === 1 ? "" : "s"} without check-in left out` : "Events with check-in"}
             />
           </div>
 

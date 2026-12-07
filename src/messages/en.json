@@ -277,7 +277,7 @@
     "whereLive": "Where do you live?",
     "whereLiveHint": "Only you can see this. Events near you show first.",
     "study": "What do you want to study?",
-    "studyPlaceholder": "Type to search, or leave empty if you're not sure yet",
+    "studyPlaceholder": "Type to search, or leave empty",
     "skills": "What are you good at, or want to learn?",
     "skillsPlaceholder": "Type a skill, e.g. Python, design, debate",
     "addAnother": "Add another",
