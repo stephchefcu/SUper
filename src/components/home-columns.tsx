@@ -1,7 +1,7 @@
 "use client";
 
 // Home's side columns, as in the design: your profile card on the left (wide screens), and on the
-// right people you may know from your branch.
+// right people you may know from your branch (or country).
 import Link from "next/link";
 import { CalendarCheck, Settings, User, UsersRound } from "lucide-react";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -10,6 +10,7 @@ import { branchGradeLine } from "@/components/branch-grade";
 import { peopleApi, type PersonCard, type Relation } from "@/lib/people";
 import { t } from "@/i18n/translate";
 import { useLoad } from "@/lib/use-load";
+import { sameCity } from "@/lib/cities";
 
 
 export function HomeProfileCard({ userData, name, photo, clubs, tickets }: {
@@ -53,20 +54,22 @@ export function HomeProfileCard({ userData, name, photo, clubs, tickets }: {
   );
 }
 
-/** Up to three students from your branch (and grade first) you're not connected with yet. */
-export function PeopleYouMayKnow({ branch, grade }: { branch: string; grade: string }) {
+/** Up to three students from your branch (or, without one, your country; your city and grade first)
+ *  you're not connected with yet. */
+export function PeopleYouMayKnow({ branch, grade, country, city }: { branch: string; grade: string; country: string; city: string }) {
   // One small lookup a day (40 profiles at most), kept on this device: Home opens often.
-  const key = branch ? `pymk:${branch}:${grade}:${new Date().toDateString()}` : null;
+  const key = branch || country ? `pymk:${branch || country}:${city}:${grade}:${new Date().toDateString()}` : null;
   const people = useLoad(key, async (): Promise<(PersonCard & { relation: Relation })[]> => {
     try {
       const cached = sessionStorage.getItem(key!);
       if (cached) return JSON.parse(cached);
     } catch { /* storage unavailable: just ask */ }
-    const res = await peopleApi.find({ branch, suggest: true }).catch(() => null);
+    const res = await peopleApi.find(branch ? { branch, suggest: true } : { country, suggest: true }).catch(() => null);
     if (!res) return [];
-    // Same grade first, then the rest of the branch; only people you're not connected with.
+    // Same city, then same grade, first; only people you're not connected with.
+    const near = (p: PersonCard) => (city && sameCity(p.place?.city, city) ? 2 : 0) + (grade && p.grade === grade ? 1 : 0);
     const list = res.people.filter((p) => p.relation === "none")
-      .sort((a, b) => Number(b.grade === grade) - Number(a.grade === grade))
+      .sort((a, b) => near(b) - near(a))
       .slice(0, 3);
     try { sessionStorage.setItem(key!, JSON.stringify(list)); } catch { /* not saved */ }
     return list;

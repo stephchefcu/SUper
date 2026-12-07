@@ -84,7 +84,7 @@ export function GoingFriends({ eventId, list = false }: { eventId: string; list?
 // ---- Save ----
 
 /** ♡ Save: a private bookmark (users/{uid}/savedEvents), listed under Events → Saved. */
-export function SaveEventButton({ eventId, className = "" }: { eventId: string; className?: string }) {
+export function SaveEventButton({ eventId, className = "", compact = false }: { eventId: string; className?: string; compact?: boolean }) {
   const { user } = useAuth();
   const [saved, setSaved] = useState(false);
   useEffect(() => {
@@ -102,7 +102,7 @@ export function SaveEventButton({ eventId, className = "" }: { eventId: string; 
     }
   };
   return (
-    <Button type="button" variant="outline" onClick={toggle} aria-pressed={saved} className={className}>
+    <Button type="button" variant="outline" size={compact ? "sm" : "default"} onClick={toggle} aria-pressed={saved} className={className}>
       <Heart data-icon="inline-start" className={saved ? "fill-primary text-primary" : ""} />
       {saved ? t("eventExtras.saved") : t("eventExtras.save")}
     </Button>

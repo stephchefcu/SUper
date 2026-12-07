@@ -444,12 +444,13 @@ export const findPeople = fn.https.onCall(reported('findPeople', async (data, co
   const city = requireString(data?.city, 'city', 80, false).toLowerCase();
   const availableOnly = data?.available === true;
   const page = Number.isInteger(data?.page) && data.page >= 0 && data.page < 20 ? data.page : 0;
-  // Home's "People you may know": a few students from your branch, so a small read (not a search).
-  const suggest = data?.suggest === true && !!branch;
+  // Home's "People you may know": a few students from your branch (or, without one, your country),
+  // so a small read (not a search).
+  const suggest = data?.suggest === true && !!(branch || country);
 
   const words = queryWords(q.replace(/^@/, ''));
   const users = db.collection('users');
-  const candidates = suggest ? users.where('branch', '==', branch).limit(SUGGEST_SCAN)
+  const candidates = suggest ? (branch ? users.where('branch', '==', branch) : users.where('place.country', '==', country)).limit(SUGGEST_SCAN)
     : words.length
     ? users.where('searchTerms', 'array-contains', words.reduce((a, b) => (b.length > a.length ? b : a)))
     : skill ? users.where('skills', 'array-contains', skill)

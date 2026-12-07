@@ -8,6 +8,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Chip, ChipRow } from "@/components/category-filter";
 import { Check, Clock, Contact, ExternalLink, Search, SlidersHorizontal, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -134,29 +135,20 @@ function FindPeople() {
         </Button>
       </div>
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t("people.lookingFor")}>
+      <ChipRow label={t("people.lookingFor")}>
         {GOALS.map((g) => {
           const on = filters.goal === g;
-          return (
-            <button key={g} type="button" aria-pressed={on} onClick={() => set({ goal: on ? undefined : g })}
-              className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${on ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
-              {t(`people.goals.${g}`)}
-            </button>
-          );
+          return <Chip key={g} label={t(`people.goals.${g}`)} active={on} onClick={() => set({ goal: on ? undefined : g })} />;
         })}
         {myBranch && (
-          <button type="button" aria-pressed={filters.branch === myBranch} onClick={() => set({ branch: filters.branch === myBranch ? undefined : myBranch })}
-            className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${filters.branch === myBranch ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
-            {t("branch.people", { branch: myBranch })}
-          </button>
+          <Chip label={t("branch.people", { branch: myBranch })} active={filters.branch === myBranch}
+            onClick={() => set({ branch: filters.branch === myBranch ? undefined : myBranch })} />
         )}
         {mySatMonth && (
-          <button type="button" aria-pressed={filters.satMonth === mySatMonth} onClick={() => set({ satMonth: filters.satMonth ? undefined : mySatMonth })}
-            className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${filters.satMonth ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
-            {t("people.sameSat", { month: satMonthLabel(mySatMonth) })}
-          </button>
+          <Chip label={t("people.sameSat", { month: satMonthLabel(mySatMonth) })} active={!!filters.satMonth}
+            onClick={() => set({ satMonth: filters.satMonth ? undefined : mySatMonth })} />
         )}
-      </div>
+      </ChipRow>
 
       {showFilters && (
         <section className="space-y-4 rounded-2xl border border-border p-4">

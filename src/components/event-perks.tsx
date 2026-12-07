@@ -21,17 +21,24 @@ import { addEventPhoto, deleteEventPhoto, downloadIcs, googleCalendarUrl } from 
 
 // ---- Add to calendar ----
 
-export function AddToCalendar({ event, className = "" }: {
-  event: { id: string; title: string; startMs: number; endMs: number; place: string }; className?: string;
+/** compact: just the icon (phones, next to Save and Share), with the words as its label. */
+export function AddToCalendar({ event, className = "", compact = false }: {
+  event: { id: string; title: string; startMs: number; endMs: number; place: string }; className?: string; compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const url = typeof window === "undefined" ? "" : `${window.location.origin}/events/${event.id}`;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={
-        <Button type="button" variant="outline" className={className}>
-          <CalendarPlus data-icon="inline-start" /> {t("eventPerks.addToCalendar")}
-        </Button>
+        compact ? (
+          <Button type="button" variant="outline" size="icon" className={`size-9 rounded-lg ${className}`} aria-label={t("eventPerks.addToCalendar")} title={t("eventPerks.addToCalendar")}>
+            <CalendarPlus />
+          </Button>
+        ) : (
+          <Button type="button" variant="outline" className={className}>
+            <CalendarPlus data-icon="inline-start" /> {t("eventPerks.addToCalendar")}
+          </Button>
+        )
       } />
       <PopoverContent align="center" className="w-56 p-1">
         <a href={googleCalendarUrl({ ...event, url })} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}

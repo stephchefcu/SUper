@@ -159,7 +159,8 @@ export function HostCard({ projectId, coHostIds = [] }: { projectId: string; coH
   return (
     <section className="rounded-3xl border border-border p-5">
       <p className="mb-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("eventMore.hostedBy")}</p>
-      <div className="flex items-center gap-4">
+      {/* On phones Follow goes on its own line, so the club's name isn't squeezed to a few letters */}
+      <div className="flex flex-wrap items-center gap-4 sm:flex-nowrap">
         <Link href={`/clubs/${host.id}`} className="shrink-0">
           <ProjectLogo project={host.data} size={56} />
         </Link>
@@ -171,7 +172,7 @@ export function HostCard({ projectId, coHostIds = [] }: { projectId: string; coH
           </p>
         </div>
         {user && (
-          <Button variant={following ? "secondary" : "outline"} size="sm" onClick={toggle}>
+          <Button variant={following ? "secondary" : "outline"} size="sm" className="w-full sm:w-auto" onClick={toggle}>
             {following ? <><Check data-icon="inline-start" /> {t("eventMore.following")}</> : t("eventMore.follow")}
           </Button>
         )}
@@ -286,18 +287,36 @@ export function SimilarEvents({ event }: { event: AnyEvent }) {
   );
 }
 
-export function ShareButtons({ eventId, title, block = false }: { eventId: string; title: string; block?: boolean }) {
+/** block: full-width buttons; compact: icons only (phones), with the words as their labels. */
+export function ShareButtons({ eventId, title, block = false, compact = false }: { eventId: string; title: string; block?: boolean; compact?: boolean }) {
   const [copied, setCopied] = useState(false);
   const link = typeof window === "undefined" ? "" : `${window.location.origin}/events/${eventId}`;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* blocked */ }
+  };
+  if (compact) {
+    const icon = "size-9 rounded-lg";
+    return (
+      <>
+        <a className={buttonVariants({ variant: "outline", size: "icon", className: icon })} target="_blank" rel="noreferrer"
+          href={`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(title)}`}
+          aria-label={t("wizard.shareTelegram")} title={t("wizard.shareTelegram")}>
+          <Send />
+        </a>
+        <Button variant="outline" size="icon" className={icon} onClick={copy}
+          aria-label={copied ? t("wizard.copied") : t("eventMore.copyLink")} title={t("eventMore.copyLink")}>
+          {copied ? <Check /> : <Copy />}
+        </Button>
+      </>
+    );
+  }
   return (
     <div className={block ? "grid gap-2 [&>*]:w-full" : "flex flex-wrap gap-2"}>
       <a className={buttonVariants({ variant: "outline", size: block ? "default" : "sm" })} target="_blank" rel="noreferrer"
         href={`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(title)}`}>
         <Send data-icon="inline-start" /> {t("wizard.shareTelegram")}
       </a>
-      <Button variant="outline" size={block ? "default" : "sm"} onClick={async () => {
-        try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* blocked */ }
-      }}>
+      <Button variant="outline" size={block ? "default" : "sm"} onClick={copy}>
         {copied ? <Check data-icon="inline-start" /> : <Copy data-icon="inline-start" />} {copied ? t("wizard.copied") : t("eventMore.copyLink")}
       </Button>
     </div>
