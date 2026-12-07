@@ -30,7 +30,9 @@ export function useGettingStarted(userData: Record<string, any>, hasTickets: boo
     { key: "people", href: "/profile?tab=settings#looking-for", done: Array.isArray(userData.goals) && userData.goals.length > 0 },
   ];
   const done = steps.filter((s) => s.done).length;
-  const shown = !hidden && hasTickets !== null && done < steps.length;
+  // Shown right away, not after the ticket check: appearing late pushed the rest of Home down. Until
+  // that check answers, "Register for an event" shows as not done yet.
+  const shown = !hidden && done < steps.length;
 
   const close = () => {
     setHidden(true);

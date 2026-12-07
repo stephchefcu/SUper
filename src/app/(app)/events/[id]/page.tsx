@@ -293,7 +293,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                 <X />
               </DialogClose>
             </div>
-            <p className="mt-6 text-xs font-bold tracking-wider text-white/75 uppercase">{checkedIn ? t("eventPage.ticketCheckedIn") : t("eventPage.ticket")}</p>
+            <p className="mt-6 text-xs font-bold tracking-wider text-white/85 uppercase">{checkedIn ? t("eventPage.ticketCheckedIn") : t("eventPage.ticket")}</p>
             <DialogTitle className="mt-1 font-brand text-2xl leading-tight font-bold tracking-tight text-white">{event.title}</DialogTitle>
             <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
               <div><dt className="text-xs text-white/70">{t("eventPage.date")}</dt><dd className="font-semibold">{shortDate}</dd></div>
@@ -313,7 +313,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           <div aria-hidden className="relative h-0 border-t-2 border-dashed border-white/40" />
           <div className="flex flex-1 flex-col items-center justify-center gap-4 bg-white px-6 py-8 text-center text-[#0A0A0A]">
             <div className="relative">
-              <QRCodeSVG value={qrPayload} size={232} level="H" includeMargin={false} bgColor="#FFFFFF" fgColor="#000000" className={checkedIn ? "opacity-25" : ""} />
+              <QRCodeSVG value={qrPayload} size={232} level="H" includeMargin={false} bgColor="#FFFFFF" fgColor="#000000" className={checkedIn ? "opacity-25" : ""} title={t("eventPage.ticketQr")} />
               {checkedIn && (
                 <span className="absolute inset-0 m-auto flex h-fit w-fit -rotate-6 items-center gap-2 rounded-2xl border-4 border-[#1D7A46] bg-white px-4 py-2 font-brand text-lg font-bold text-[#1D7A46]">
                   <CheckCircle2 className="size-5" /> {t("events.checkedIn")}
