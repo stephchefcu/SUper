@@ -25,8 +25,9 @@ const PAGE = 24;
 
 export default function ProjectsPage() {
   const { user } = useAuth();
-  const [projects, setProjects] = useState<ProjectDoc[]>([]);
-  const [myProjects, setMyProjects] = useState<ProjectDoc[]>([]);
+  // null while loading: the empty messages ("No clubs yet") only show once the list has arrived.
+  const [projects, setProjects] = useState<ProjectDoc[] | null>(null);
+  const [myProjects, setMyProjects] = useState<ProjectDoc[] | null>(null);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const { settings } = useSettings();
@@ -52,23 +53,27 @@ export default function ProjectsPage() {
   useEffect(() => {
     async function fetchMyProjects() {
       if (!user?.uid) return;
-      
-      const q = query(collectionGroup(db, "members"), where("userId", "==", user.uid));
-      const membershipsSnap = await getDocs(q);
-      
-      const projectPromises = membershipsSnap.docs.map(docSnap => {
-        const projectRef = docSnap.ref.parent.parent;
-        return projectRef ? getDoc(projectRef) : null;
-      });
-      
-      const projectDocs = await Promise.all(projectPromises);
-      const validProjects = projectDocs
-        .filter(d => d && d.exists())
-        .map(d => ({ id: d!.id, ...d!.data() }))
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .sort((a: any, b: any) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
-        
-      setMyProjects(validProjects);
+      try {
+        const q = query(collectionGroup(db, "members"), where("userId", "==", user.uid));
+        const membershipsSnap = await getDocs(q);
+
+        const projectPromises = membershipsSnap.docs.map(docSnap => {
+          const projectRef = docSnap.ref.parent.parent;
+          return projectRef ? getDoc(projectRef) : null;
+        });
+
+        const projectDocs = await Promise.all(projectPromises);
+        const validProjects = projectDocs
+          .filter(d => d && d.exists())
+          .map(d => ({ id: d!.id, ...d!.data() }))
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          .sort((a: any, b: any) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+
+        setMyProjects(validProjects);
+      } catch (err) {
+        console.error(err);
+        setMyProjects([]);
+      }
     }
     fetchMyProjects();
   }, [user]);
@@ -76,7 +81,7 @@ export default function ProjectsPage() {
   // Kind of club and branch: Official clubs, Student groups, or the student's own branch.
   const [kind, setKind] = useState<"all" | "official" | "group" | "branch">("all");
   const myBranch: string = typeof user?.userData?.branch === "string" ? user.userData.branch : "";
-  const filteredProjects = projects.filter(p => {
+  const filteredProjects = (projects || []).filter(p => {
     const needle = search.trim().toLowerCase();
     const kindOk = kind === "all" || (kind === "official" && p.clubType !== "group") || (kind === "group" && p.clubType === "group")
       || (kind === "branch" && !!myBranch && p.branch === myBranch);
@@ -97,7 +102,7 @@ export default function ProjectsPage() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <TabsList className="w-full sm:w-auto">
               <TabsTrigger value="discover">{t("projects.discover")}</TabsTrigger>
-              <TabsTrigger value="my-projects">{t("projects.mine")}{myProjects.length > 0 ? ` (${myProjects.length})` : ""}</TabsTrigger>
+              <TabsTrigger value="my-projects">{t("projects.mine")}{myProjects?.length ? ` (${myProjects.length})` : ""}</TabsTrigger>
             </TabsList>
             <div className="relative w-full sm:w-72">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -117,7 +122,7 @@ export default function ProjectsPage() {
 
         <TabsContent value="discover" className="space-y-8">
           {/* Your clubs first, as in the design (when not searching) */}
-          {myProjects.length > 0 && !search && !category && kind === "all" && (
+          {!!myProjects?.length && !search && !category && kind === "all" && (
             <section aria-labelledby="your-clubs">
               <h2 id="your-clubs" className="mb-3 text-lg font-bold tracking-tight">{t("clubs.yours")}</h2>
               <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 no-scrollbar sm:mx-0 sm:px-0">
@@ -133,7 +138,7 @@ export default function ProjectsPage() {
               </div>
             </section>
           )}
-          {filteredProjects.length === 0 ? (
+          {projects === null ? <CardsSkeleton /> : filteredProjects.length === 0 ? (
             <EmptyState
               title={search || category ? t("projects.noMatch") : t("projects.none")}
               description={search || category ? t("projects.noMatchHint") : t("projects.noneHint")}
@@ -154,7 +159,7 @@ export default function ProjectsPage() {
         </TabsContent>
 
         <TabsContent value="my-projects">
-          {myProjects.length === 0 ? (
+          {myProjects === null ? <CardsSkeleton /> : myProjects.length === 0 ? (
             <EmptyState
               title={t("projects.notInOne")}
               description={t("projects.notInOneHint")}
@@ -198,5 +203,20 @@ function ProjectCard({ project }: { project: ProjectData }) {
         <p className="line-clamp-2 text-sm text-foreground/75">{toPlainText(project.description)}</p>
       </div>
     </Link>
+  );
+}
+
+// Club cards while the list loads: banner, logo and two lines, like ProjectCard.
+function CardsSkeleton() {
+  return (
+    <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="space-y-3">
+          <div className="aspect-[16/7] animate-pulse rounded-2xl bg-secondary" />
+          <div className="h-4 w-2/3 animate-pulse rounded-lg bg-secondary" />
+          <div className="h-3 w-1/2 animate-pulse rounded-lg bg-secondary" />
+        </div>
+      ))}
+    </div>
   );
 }
