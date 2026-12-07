@@ -1186,7 +1186,7 @@
       "contactUnavailable": "Bu talaba mavjud emas.",
       "contactRequestsOff": "Bu talaba kontakt so‘rovlarini qabul qilmaydi.",
       "alreadyContacts": "Siz allaqachon kontaktlarsiz.",
-      "contactRequestWaiting": "Bu talaba sizga allaqachon so‘rov yuborgan. Uni «Odamlar» sahifasida qabul qiling.",
+      "contactRequestWaiting": "Bu talaba sizga allaqachon so‘rov yuborgan. Uni «Tarmoq» bo‘limidagi «Kontaktlar»da qabul qiling.",
       "contactRequestPending": "So‘rovingiz javob kutmoqda.",
       "contactRequestWait": "{days} kundan keyin qayta so‘rashingiz mumkin.",
       "contactRequestsLimit": "Sizda javob kutayotgan {n} ta so‘rov bor. Avval ba’zilariga javob kelishini kuting.",
@@ -1450,7 +1450,7 @@
       "contactRequests": "Kontakt so‘rovlariga ruxsat berish"
     },
     "privacyHints": {
-      "discoverable": "Talabalar sizni qidiruvda va «Odamlar» sahifasida topa oladi.",
+      "discoverable": "Talabalar sizni qidiruvda va «Tarmoq» bo‘limida topa oladi.",
       "showCity": "Shahringiz profilingizda ko‘rinadi va talabalar sizni joy bo‘yicha topa oladi.",
       "contactRequests": "Istalgan talaba sizga kontakt so‘rovi yubora oladi."
     },
@@ -1654,8 +1654,8 @@
         "cta": "Faoliyat yozuvimni ochish"
       },
       "people": {
-        "title": "Odamlar bilan tanishing",
-        "p1": "Odamlar bo‘limi ko‘nikma, til va maqsadlar bo‘yicha jamoadosh, o‘quv sherigi va murabbiy topishga yordam beradi.",
+        "title": "Tarmoqda tanishing",
+        "p1": "«Tarmoq» bo‘limi ko‘nikma, til va maqsadlar bo‘yicha jamoadosh, o‘quv sherigi va murabbiy topishga yordam beradi. “Izlayapman” bo‘limida jamoadosh izlayotgan talabalar va klublar bor.",
         "p2": "Xuddi shu oyda topshiradiganlarni topish uchun keyingi SAT oyingizni qo‘shing.",
         "p3": "Havolalar bilan almashish uchun kontakt so‘rovi yuboring. Tadbir sahifalarida qaysi kontaktlaringiz borishi ko‘rinadi.",
         "cta": "Odamlarni topish"

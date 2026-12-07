@@ -32,6 +32,9 @@ export function useClubPosts(projectId: string) {
 const isOpen = (p: ClubPost) => p.postType === "Collab" && p.collabStatus === "Open"
   && (!p.expiresAt?.toDate || p.expiresAt.toDate().getTime() > Date.now());
 
+/** Whether the club is looking for anyone right now (an open "Looking for" post). */
+export const hasOpenRoles = (posts: ClubPost[] | null) => (posts || []).some(isOpen);
+
 /** Overview: the roles the club is looking for, each applied for on its post. */
 export function ClubLookingFor({ posts, canPost, projectId }: { posts: ClubPost[] | null; canPost: boolean; projectId: string }) {
   const open = (posts || []).filter(isOpen);
