@@ -345,14 +345,9 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
           {userRole === "Leader" && (
             <>
               <Link href={`/clubs/${params.id}/manage`} className={buttonVariants()}>{t("project.manage")}</Link>
-              {(project?.leaderCount || 0) > 1 ? (
+              {/* The only Leader can't leave: handing over and archiving live in Manage → Danger zone. */}
+              {(project?.leaderCount || 0) > 1 && (
                 <Button onClick={handleLeave} variant="ghost" className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive">{t("project.leave")}</Button>
-              ) : (
-                // The only Leader can't leave: hand over or archive instead.
-                <>
-                  <Link href={`/clubs/${params.id}/manage#roster`} className={buttonVariants({ variant: "outline" })}>{t("project.transfer")}</Link>
-                  <Link href={`/clubs/${params.id}/manage#danger`} className={buttonVariants({ variant: "ghost", className: "text-destructive hover:bg-destructive/10 hover:text-destructive" })}>{t("project.archive")}</Link>
-                </>
               )}
             </>
           )}

@@ -1,6 +1,7 @@
 import { CoverArt } from "@/components/event-card";
 import Link from "next/link";
-import { StorageImage } from "@/components/storage-image";
+import { isShownImage, StorageImage } from "@/components/storage-image";
+import { LogoImage } from "@/components/logo-image";
 import { categoryStyle } from "@/lib/category-style";
 import { t } from "@/i18n/translate";
 
@@ -9,12 +10,13 @@ type ProjectLike = { id?: string; [key: string]: any };
 
 // A project's logo, or its first letter on its category's color.
 export function ProjectLogo({ project, size = 40, className = "" }: { project: ProjectLike; size?: number; className?: string }) {
+  const initial = (project.name || "?").charAt(0).toUpperCase();
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden font-brand font-bold text-white ${className}`}
-      style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), fontSize: Math.round(size * 0.42), background: project.logoUrl ? "var(--secondary)" : categoryStyle(project.category).color }}
+      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden font-brand font-bold text-white ${className}`}
+      style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), fontSize: Math.round(size * 0.42), background: project.logoUrl && isShownImage(project.logoUrl) ? "var(--secondary)" : categoryStyle(project.category).color }}
     >
-      {project.logoUrl ? <StorageImage src={project.logoUrl} alt="" size={size} /> : (project.name || "?").charAt(0).toUpperCase()}
+      {project.logoUrl && isShownImage(project.logoUrl) ? <LogoImage src={project.logoUrl} size={size} letter={initial} /> : initial}
     </span>
   );
 }

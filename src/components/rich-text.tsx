@@ -11,11 +11,14 @@ const ALLOWED_TAGS = ["p", "br", "strong", "b", "em", "i", "u", "s", "a", "ul", 
 // Plain text of stored rich text, for card previews.
 export function toPlainText(html: string) {
   return String(html || "").replace(/<(br|\/p|\/li|\/h[1-3])\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
+    .replace(/&nbsp;|\u00A0/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
     .trim();
 }
 
 function sanitize(value: string) {
+  // Text pasted from other apps often joins every word with non-breaking spaces; with wrapping
+  // allowed anywhere, lines then break inside words. Plain spaces wrap between words.
+  value = value.replace(/&nbsp;|\u00A0/g, " ");
   // data-list: Quill 2 writes every list as <ol> and marks bullet items with data-list="bullet".
   const sanitized = DOMPurify.sanitize(value, { ALLOWED_TAGS, ALLOWED_ATTR: ["href", "target", "rel", "data-list"] });
   // Links open in a new tab and can't reach back into the app.

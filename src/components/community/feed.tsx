@@ -583,7 +583,8 @@ export function ClampedText({ text, lines, className = "" }: { text?: string; li
   return (
     <div>
       <p ref={ref} className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${expanded ? "" : lines === 3 ? "line-clamp-3" : "line-clamp-4"} ${className}`}>
-        <MentionText text={text} />
+        {/* Non-breaking spaces from pasted text would make lines break inside words. */}
+        <MentionText text={text?.replace(/\u00A0/g, " ")} />
       </p>
       {(overflows || expanded) && (
         <button type="button" onClick={() => setExpanded((e) => !e)} className="mt-0.5 text-sm font-semibold text-muted-foreground hover:text-foreground">

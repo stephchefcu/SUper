@@ -3,7 +3,8 @@
 import { TITLE_CLASS } from "@/components/page-header";
 import { DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
 import { ProjectLogo } from "@/components/project-tile";
-import { ChevronRight, Clock, MapPin, Video } from "lucide-react";
+import { CalendarDays, ChevronRight, Clock, MapPin, Ticket, Video } from "lucide-react";
+import { EmptyState } from "@/components/empty-state";
 import { SectionTitle } from "@/components/section-title";
 import { ProfileCompletionCard } from "@/components/profile-completion";
 import Link from "next/link";
@@ -141,10 +142,7 @@ export default function DashboardPage() {
           ) : next ? (
             <NextTicket ticket={next} />
           ) : (
-            <p className="text-sm text-muted-foreground">
-              {t("noTicketsHint")}{" "}
-              <Link href="/events" className="font-semibold text-primary hover:underline">{t("browseEvents")}</Link>
-            </p>
+            <EmptyState compact icon={Ticket} title={t("noTicketTitle")} description={t("noTicketsHint")} action={{ label: t("browseEvents"), href: "/events" }} />
           )}
         </section>
 
@@ -153,7 +151,7 @@ export default function DashboardPage() {
           {upcoming === null ? (
             <RowsSkeleton />
           ) : upcoming.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("noUpcoming")}</p>
+            <EmptyState compact icon={CalendarDays} title={t("noUpcomingTitle")} description={t("noUpcoming")} action={{ label: t("seeClubs"), href: "/clubs" }} />
           ) : (
             <div className="divide-y divide-border">
               {upcoming.map((e) => <EventRow key={e.id} event={e} hosting={ledIds.has(e.projectId)} />)}
@@ -202,9 +200,11 @@ export default function DashboardPage() {
           <Link href="/clubs" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">{t("findProjects")}</Link>
         </section>
 
-        <PeopleYouMayKnow branch={myBranch} grade={typeof user?.userData?.grade === "string" ? user.userData.grade : ""} />
-
-        <div className="2xl:hidden"><ProfileCompletionCard score={completion} href="/profile" /></div>
+        {/* Stays in view while the feed scrolls, so the column doesn't end in blank space */}
+        <div className="space-y-10 lg:sticky lg:top-24">
+          <PeopleYouMayKnow branch={myBranch} grade={typeof user?.userData?.grade === "string" ? user.userData.grade : ""} />
+          <div className="2xl:hidden"><ProfileCompletionCard score={completion} href="/profile" /></div>
+        </div>
       </aside>
     </div>
   );

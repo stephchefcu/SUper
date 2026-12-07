@@ -7,7 +7,7 @@ import { fullSizeGooglePhoto, isShownImage, optimizableImage } from "@/lib/image
 // Images from anywhere else render nothing (see lib/images.ts).
 export { isShownImage };
 
-export function StorageImage({ src: original, alt, sizes, size, className = "", priority }: {
+export function StorageImage({ src: original, alt, sizes, size, className = "", priority, onLoad, onError }: {
   src: string;
   alt: string;
   /** Rendered width hint for responsive images (fills the positioned parent). */
@@ -16,12 +16,15 @@ export function StorageImage({ src: original, alt, sizes, size, className = "", 
   size?: number;
   className?: string;
   priority?: boolean;
+  /** Only from client components (LogoImage uses them to keep a placeholder until the image is in). */
+  onLoad?: () => void;
+  onError?: () => void;
 }) {
   if (!isShownImage(original)) return null;
   const src = fullSizeGooglePhoto(original);
   const unoptimized = !optimizableImage(src);
   if (size) {
-    return <Image src={src} alt={alt} width={size} height={size} unoptimized={unoptimized} priority={priority} className={`size-full object-cover ${className}`} />;
+    return <Image src={src} alt={alt} width={size} height={size} unoptimized={unoptimized} priority={priority} onLoad={onLoad} onError={onError} className={`size-full object-cover ${className}`} />;
   }
-  return <Image src={src} alt={alt} fill sizes={sizes || "100vw"} unoptimized={unoptimized} priority={priority} className={`object-cover ${className}`} />;
+  return <Image src={src} alt={alt} fill sizes={sizes || "100vw"} unoptimized={unoptimized} priority={priority} onLoad={onLoad} onError={onError} className={`object-cover ${className}`} />;
 }

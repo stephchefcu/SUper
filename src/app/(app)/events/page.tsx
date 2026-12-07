@@ -2,7 +2,7 @@
 
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, Clock, MapPin, Plus, SlidersHorizontal, Video } from "lucide-react";
+import { Bookmark, CalendarDays, ChevronDown, Clock, MapPin, Plus, SlidersHorizontal, Ticket, Video } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
@@ -136,8 +136,8 @@ export default function EventsPage() {
   }, [user]);
 
   // Only Leaders of an approved project can host (memberships are derived from /members).
-  const handleCreateEventClick = async (e: React.MouseEvent) => {
-    e.preventDefault();
+  const handleCreateEventClick = async (e?: React.MouseEvent) => {
+    e?.preventDefault();
     if (!user) return;
     const memberships = await getDocs(query(collectionGroup(db, "members"), where("userId", "==", user.uid)));
     const led = memberships.docs.filter(m => m.data().role === "Leader").map(m => m.data().projectId as string);
@@ -274,21 +274,25 @@ export default function EventsPage() {
         </div>
       ) : tab === "saved" ? (
         !saved ? null : saved.length === 0 ? (
-          <EmptyState title={t("noSaved")} description={t("noSavedHint")} />
+          <EmptyState icon={Bookmark} title={t("noSaved")} description={t("noSavedHint")} action={{ label: t("browseEvents"), onClick: () => setTab("all") }} />
         ) : (
           <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">{ofCategory(saved).map(card)}</div>
         )
       ) : tab === "tickets" ? (
         tickets.length === 0 ? (
-          <EmptyState title={t("noTickets")} description={t("noTicketsHint")} />
+          <EmptyState icon={Ticket} title={t("noTickets")} description={t("noTicketsHint")} action={{ label: t("browseEvents"), onClick: () => setTab("all") }} />
         ) : (
           <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">{tickets.map(card)}</div>
         )
       ) : filtered.length === 0 ? (
         <EmptyState
+          icon={CalendarDays}
           title={place === ONLINE ? t("noneOnline", { category: category || "none" }) : placeName ? t("noneIn", { category: category || "none", place: placeName }) : t("none", { category: category || "none" })}
           description={category ? t("tryCategory") : place ? t("tryPlace") : t("checkBack")}
-          action={place ? { label: t("showEverywhere"), onClick: () => choosePlace("") } : undefined}
+          // Widen the search if a filter is on; with none, leaders can start the next event themselves.
+          action={place ? { label: t("showEverywhere"), onClick: () => choosePlace("") }
+            : category ? { label: t("allCategories"), onClick: () => setCategory("") }
+            : { label: t("create"), onClick: () => handleCreateEventClick() }}
         />
       ) : (
         <div className="space-y-12">
