@@ -93,10 +93,10 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex gap-1 rounded-xl bg-secondary p-1" role="tablist">
+        <div className="flex gap-1 overflow-x-auto rounded-xl bg-secondary p-1 no-scrollbar" role="tablist">
           {TABS.map((x) => (
             <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)}
-              className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${tab === x ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+              className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${tab === x ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
               {t(`attendees.${x}`)} <span className="text-muted-foreground tabular-nums">{lists[x].length}</span>
             </button>
           ))}
@@ -117,7 +117,8 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
             return (
               <li key={a.uid} className="space-y-3 p-4">
                 <div className="flex flex-wrap items-center gap-3">
-                  <Link href={`/profile/${a.uid}`} className="flex min-w-0 flex-1 items-center gap-3 hover:underline">
+                  {/* Phones: the name gets its own line, the badges and buttons wrap below it */}
+                  <Link href={`/profile/${a.uid}`} className="flex min-w-0 flex-1 basis-full items-center gap-3 hover:underline sm:basis-0">
                     <PersonAvatar name={a.name} src={a.avatarUrl} size={40} />
                     <span className="min-w-0">
                       <span className="block truncate font-semibold">{a.name || a.username || a.uid}</span>
@@ -131,7 +132,8 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
                       {t("attendees.inAt", { time: a.checkedInAtMs ? time(a.checkedInAtMs) : "" })}
                     </span>
                   )}
-                  {hasAnswers && (
+                  {/* Requests show the answers already */}
+                  {hasAnswers && tab !== "requests" && (
                     <Button variant="ghost" size="sm" onClick={() => setOpen(expanded ? null : a.uid)} aria-expanded={expanded}>
                       {t("attendees.answers")} <ChevronDown data-icon="inline-end" className={expanded ? "rotate-180" : ""} />
                     </Button>

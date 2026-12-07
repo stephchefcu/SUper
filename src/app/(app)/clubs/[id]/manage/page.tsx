@@ -443,9 +443,10 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
 
           <TabsContent value="roster" className="mt-0 outline-hidden space-y-6">
             <h2 className="text-lg font-bold tracking-tight">{t("manage.members")}</h2>
+            {/* Phones: each member is a card (name and role, then the actions), so nothing is cut off */}
             <div className="border border-border rounded-2xl overflow-hidden">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-secondary/60 text-xs font-semibold text-muted-foreground">
+              <table className="w-full text-sm text-left max-md:block">
+                <thead className="bg-secondary/60 text-xs font-semibold text-muted-foreground max-md:hidden">
                   <tr>
                     <th className="px-4 py-3">{t("projects.member")}</th>
                     <th className="px-4 py-3">{t("project.role")}</th>
@@ -453,14 +454,14 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
                     <th className="px-4 py-3 text-right">{t("manage.actions")}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border">
+                <tbody className="divide-y divide-border max-md:block">
                   {members.map(m => (
-                    <tr key={m.id}>
-                      <td className="flex items-center gap-3 px-4 py-3 font-semibold">
+                    <tr key={m.id} className="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-2 max-md:px-4 max-md:py-3">
+                      <td className="flex items-center gap-3 px-4 py-3 font-semibold max-md:min-w-0 max-md:flex-1 max-md:p-0">
                         <PersonAvatar name={usersCache[m.id]?.fullName || usersCache[m.id]?.username} src={usersCache[m.id]?.avatarUrl} size={32} />
                         {(usersCache[m.id]?.fullName || usersCache[m.id]?.username) || m.id}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3 max-md:p-0">
                         {m.role === "Leader" && amPresident && m.id !== user?.uid ? (
                           <FilterSelect label={t("clubs.officerTitle")} value={officerTitleOf(m, members)} onChange={(v) => setOfficerTitle(m.id, v)}
                             className="h-8 w-40 text-xs font-semibold sm:w-40"
@@ -469,8 +470,8 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
                           <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${m.role === "Leader" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>{m.role === "Leader" ? t(`clubs.titles.${officerTitleKey(officerTitleOf(m, members))}`) : t("projects.member")}</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-muted-foreground">{m.roleTitle || "–"}</td>
-                      <td className="px-4 py-3 text-right">
+                      <td className={`px-4 py-3 text-muted-foreground max-md:w-full max-md:p-0 max-md:text-xs ${m.roleTitle ? "" : "max-md:hidden"}`}>{m.roleTitle || "–"}</td>
+                      <td className="px-4 py-3 text-right max-md:w-full max-md:p-0 max-md:text-left">
                         {m.id === user?.uid ? (
                           amPresident ? (
                             <span className="text-xs text-muted-foreground">{t("clubs.presidentHint")}</span>
@@ -481,13 +482,13 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
                           )
                         ) : m.role === "Leader" ? (
                           amPresident ? (
-                            <div className="flex justify-end gap-2">
+                            <div className="flex flex-wrap gap-2 md:justify-end">
                               <Button onClick={() => transferLeadership(m.id)} variant="outline" size="sm">{t("clubs.makePresident")}</Button>
                               <Button onClick={() => demoteOfficer(m.id)} variant="ghost" size="sm">{t("clubs.makeMember")}</Button>
                             </div>
                           ) : <span className="text-xs text-muted-foreground">{t("manage.coLeader")}</span>
                         ) : (
-                          <div className="flex justify-end gap-2">
+                          <div className="flex flex-wrap gap-2 md:justify-end">
                             {amPresident && <Button onClick={() => promoteLeader(m.id)} variant="outline" size="sm">{t("clubs.makeOfficer")}</Button>}
                             {amPresident && <Button onClick={() => transferLeadership(m.id)} variant="outline" size="sm">{t("clubs.makePresident")}</Button>}
                             <Button onClick={() => removeMember(m.id)} variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive">{t("manage.remove")}</Button>
