@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
-import { Search, Loader2, CornerDownLeft } from "lucide-react";
+import { Search, Loader2, CornerDownLeft, CalendarDays, Folder, Ticket, UserSearch, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { searchAll, type SearchResult } from "@/lib/search";
 import { useBlockedIds } from "@/lib/people";
@@ -17,6 +17,29 @@ const GROUPS: { type: SearchResult["type"]; label: string }[] = [
   { type: "user", label: "search.people" },
   { type: "project", label: "search.projects" },
   { type: "event", label: "search.events" },
+];
+
+// What was opened from search lately, kept on this device (no extra reads): shown when the box is empty.
+const RECENT_KEY = "super.recentSearch";
+function loadRecent(): SearchResult[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    return Array.isArray(list) ? list.filter((r) => r && r.id && r.title && ["user", "project", "event"].includes(r.type)).slice(0, 6) : [];
+  } catch { return []; }
+}
+function saveRecent(r: SearchResult) {
+  try {
+    const list = [r, ...loadRecent().filter((x) => !(x.type === r.type && x.id === r.id))].slice(0, 6);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch { /* storage unavailable: nothing remembered */ }
+}
+
+// One tap to the main places, for when you open search without knowing what to type.
+const JUMP_TO: { href: string; label: string; icon: LucideIcon }[] = [
+  { href: "/events", label: "nav.events", icon: CalendarDays },
+  { href: "/clubs", label: "nav.projects", icon: Folder },
+  { href: "/people", label: "nav.people", icon: UserSearch },
+  { href: "/events?tab=tickets", label: "search.myTickets", icon: Ticket },
 ];
 
 export const hrefFor = (r: SearchResult) => r.type === "project" ? `/clubs/${r.id}` : r.type === "event" ? `/events/${r.id}` : `/profile/${r.id}`;
@@ -54,10 +77,14 @@ export function GlobalSearchModal() {
   }, []);
 
   // Each time it opens, it starts empty: closing clears what was typed and drops any search in flight.
+  const [recent, setRecent] = useState<SearchResult[]>([]);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (!open) {
+    if (open) {
+      setRecent(loadRecent());
+      setActive(0);
+    } else {
       setQueryText("");
       setResults([]);
       setLoading(false);
@@ -91,10 +118,14 @@ export function GlobalSearchModal() {
     }, 250);
   };
 
-  // Results in the order they're shown (grouped), so arrow keys follow the screen.
-  const ordered = GROUPS.flatMap((g) => results.filter((r) => r.type === g.type));
+  // Results in the order they're shown (grouped), so arrow keys follow the screen. With nothing
+  // typed, the recent ones (in the order they were opened).
+  const typed = !!queryText.trim();
+  const shownRecent = recent.filter((r) => r.type !== "user" || !blocked.has(r.id));
+  const ordered = typed ? GROUPS.flatMap((g) => results.filter((r) => r.type === g.type)) : shownRecent;
 
   const go = (r: SearchResult) => {
+    saveRecent(r);
     setOpen(false);
     router.push(hrefFor(r));
   };
@@ -110,6 +141,31 @@ export function GlobalSearchModal() {
       e.preventDefault();
       go(ordered[active] || ordered[0]);
     }
+  };
+
+  // One result row (search results and recent ones look the same).
+  const option = (r: SearchResult) => {
+    const index = ordered.indexOf(r);
+    const on = index === active;
+    return (
+      <button
+        key={`${r.type}-${r.id}`}
+        id={`search-result-${index}`}
+        data-index={index}
+        role="option"
+        aria-selected={on}
+        onMouseMove={() => setActive(index)}
+        onClick={() => go(r)}
+        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${on ? "bg-muted" : ""}`}
+      >
+        <ResultPicture r={r} />
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate font-semibold">{r.title}</span>
+          <span className="block truncate text-sm text-muted-foreground">{subtitle(r)}</span>
+        </span>
+        {on && <CornerDownLeft className="size-4 shrink-0 text-muted-foreground" />}
+      </button>
+    );
   };
 
   return (
@@ -134,7 +190,7 @@ export function GlobalSearchModal() {
           <kbd className="hidden rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground sm:inline-flex">Esc</kbd>
         </div>
 
-        {ordered.length > 0 ? (
+        {typed && ordered.length > 0 ? (
           <div ref={listRef} id="search-results" role="listbox" className="max-h-[60vh] overflow-y-auto p-2">
             {GROUPS.map((g) => {
               const items = results.filter((r) => r.type === g.type);
@@ -142,40 +198,40 @@ export function GlobalSearchModal() {
               return (
                 <div key={g.type} className="pb-1">
                   <p className="px-3 pt-2 pb-1 text-xs font-semibold text-muted-foreground">{t(g.label)}</p>
-                  {items.map((r) => {
-                    const index = ordered.indexOf(r);
-                    const on = index === active;
-                    return (
-                      <button
-                        key={`${r.type}-${r.id}`}
-                        id={`search-result-${index}`}
-                        data-index={index}
-                        role="option"
-                        aria-selected={on}
-                        onMouseMove={() => setActive(index)}
-                        onClick={() => go(r)}
-                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${on ? "bg-muted" : ""}`}
-                      >
-                        <ResultPicture r={r} />
-                        <span className="min-w-0 flex-1 leading-tight">
-                          <span className="block truncate font-semibold">{r.title}</span>
-                          <span className="block truncate text-sm text-muted-foreground">{subtitle(r)}</span>
-                        </span>
-                        {on && <CornerDownLeft className="size-4 shrink-0 text-muted-foreground" />}
-                      </button>
-                    );
-                  })}
+                  {items.map((r) => option(r))}
                 </div>
               );
             })}
           </div>
-        ) : queryText.trim() && !loading ? (
+        ) : typed && !loading ? (
           <div className="px-6 py-10 text-center">
             <p className="font-semibold">{t("search.noMatch", { query: queryText.trim() })}</p>
             <p className="mt-1 text-sm text-muted-foreground">{t("search.noMatchHint")}</p>
           </div>
-        ) : !queryText.trim() ? (
-          <p className="px-6 py-8 text-center text-sm text-muted-foreground">{t("search.hint")}</p>
+        ) : !typed ? (
+          <div className="max-h-[60vh] overflow-y-auto p-2">
+            {shownRecent.length > 0 && (
+              <div ref={listRef} id="search-results" role="listbox" aria-label={t("search.recent")} className="pb-2">
+                <div className="flex items-center justify-between px-3 pt-2 pb-1">
+                  <p className="text-xs font-semibold text-muted-foreground">{t("search.recent")}</p>
+                  <button type="button" onClick={() => { try { localStorage.removeItem(RECENT_KEY); } catch { /* ignore */ } setRecent([]); }}
+                    className="text-xs font-semibold text-muted-foreground hover:text-foreground">{t("search.clearRecent")}</button>
+                </div>
+                {shownRecent.map((r) => option(r))}
+              </div>
+            )}
+            <p className="px-3 pt-2 pb-1 text-xs font-semibold text-muted-foreground">{t("search.jumpTo")}</p>
+            <div className="grid grid-cols-2 gap-1.5 p-1 sm:grid-cols-4">
+              {JUMP_TO.map(({ href, label, icon: Icon }) => (
+                <button key={href} type="button" onClick={() => { setOpen(false); router.push(href); }}
+                  className="flex flex-col items-center gap-1.5 rounded-xl border border-border px-2 py-3 text-xs font-semibold transition-colors hover:border-primary/30 hover:bg-primary/5 hover:text-primary">
+                  <Icon className="size-5" />
+                  {t(label)}
+                </button>
+              ))}
+            </div>
+            {!shownRecent.length && <p className="px-3 pt-3 pb-1 text-center text-sm text-muted-foreground">{t("search.hint")}</p>}
+          </div>
         ) : null}
         {queryText.trim() && (
           <button type="button" onClick={() => { setOpen(false); router.push(`/search?q=${encodeURIComponent(queryText.trim())}`); }}

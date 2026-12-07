@@ -137,7 +137,11 @@
     "noMatch": "No clubs, events or people match “{query}”",
     "noMatchHint": "Try another word, or a username.",
     "hint": "Type a name, a username, a club or an event.",
-    "seeAll": "See all results for “{query}”"
+    "seeAll": "See all results for “{query}”",
+    "recent": "Recent",
+    "clearRecent": "Clear",
+    "jumpTo": "Go to",
+    "myTickets": "My tickets"
   },
   "feedback": {
     "thanks": "Thanks for your feedback!",
@@ -707,7 +711,8 @@
     "notInOne": "You're not in a club yet",
     "notInOneHint": "Join one from Discover, or start your own.",
     "recruiting": "Recruiting",
-    "members": "{count, plural, one {# member} other {# members}}"
+    "members": "{count, plural, one {# member} other {# members}}",
+    "archived": "Archived"
   },
   "review": {
     "editResubmit": "Edit and resubmit",
@@ -2146,11 +2151,12 @@
     "decline": "Decline",
     "accepted": "Accepted",
     "declined": "Declined",
-    "open": "Open",
-    "review": "Review",
     "markRead": "Mark read",
     "more": "Show older",
-    "markUnread": "Mark unread"
+    "markUnread": "Mark unread",
+    "today": "Today",
+    "thisWeek": "This week",
+    "earlier": "Earlier"
   },
   "settingsPage": {
     "title": "Settings",

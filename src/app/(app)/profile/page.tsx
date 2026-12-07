@@ -196,7 +196,10 @@ export default function ProfilePage() {
   const heroAvatar = userData.avatarUrl || user.photoURL;
   const isAdmin = userData.role === "SuperAdmin" || user.role === "SuperAdmin";
 
-  const projects = [...ledProjects.map(p => ({ ...p, role: "Leader" })), ...joinedProjects.map(p => ({ ...p, role: "Member" }))];
+  // Active clubs first; archived ones (grayed out in the list) after them.
+  const isArchived = (p: GenericDoc) => !!p.archivedAt || p.approvalStatus === "Archived";
+  const projects: GenericDoc[] = [...ledProjects.map(p => ({ ...p, role: "Leader" })), ...joinedProjects.map(p => ({ ...p, role: "Member" }))]
+    .sort((a, b) => Number(isArchived(a)) - Number(isArchived(b)));
   const externalLinks = Object.entries(userData.externalLinks || {})
     .map(([key, value]) => [key, typeof value === "string" ? profileLinkHref(key, value) : null] as const)
     .filter((l): l is readonly [string, string] => !!l[1]);
@@ -217,7 +220,8 @@ export default function ProfilePage() {
           </button>
         }
         stats={[
-          { key: "projects", value: projects.length },
+          // Active clubs only, the same count Home shows (archived ones stay in the list below)
+          { key: "projects", value: projects.filter((p) => !isArchived(p)).length },
           { key: "followers", value: userData.followersCount || 0 },
         ]}
         actions={<>

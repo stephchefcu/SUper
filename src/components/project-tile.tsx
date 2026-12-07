@@ -22,18 +22,24 @@ export function ProjectLogo({ project, size = 40, className = "" }: { project: P
 }
 
 // A project in a list: logo, name and category, and the person's role on the right (Leader in ruby).
+// An archived club is grayed out (logo, name and role), so the active ones stand out.
 export function ProjectRow({ project, role, roleTitle }: { project: ProjectLike & { id: string }; role?: string; roleTitle?: string }) {
+  const archived = project.approvalStatus === "Archived" || !!project.archivedAt;
+  const status = archived ? t("projects.archived")
+    : project.approvalStatus === "Pending" ? t("projects.inReview")
+    : project.approvalStatus === "Rejected" ? t("projects.rejected")
+    : project.approvalStatus && project.approvalStatus !== "Approved" ? project.approvalStatus : "";
   return (
     <Link href={`/clubs/${project.id}`} className="group flex items-center gap-3.5 py-3 first:pt-0">
-      <ProjectLogo project={project} size={44} />
+      <ProjectLogo project={project} size={44} className={archived ? "opacity-50 grayscale" : ""} />
       <span className="min-w-0 flex-1 leading-tight">
-        <span className="block truncate font-semibold transition-colors group-hover:text-primary">{project.name}</span>
+        <span className={`block truncate font-semibold transition-colors group-hover:text-primary ${archived ? "text-muted-foreground" : ""}`}>{project.name}</span>
         <span className="block truncate text-sm text-muted-foreground">
-          {project.category}{project.approvalStatus && project.approvalStatus !== "Approved" ? ` · ${project.approvalStatus === "Pending" ? t("projects.inReview") : project.approvalStatus === "Rejected" ? t("projects.rejected") : project.approvalStatus}` : ""}
+          {[project.category, status].filter(Boolean).join(" · ")}
         </span>
       </span>
       {role && (
-        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${role === "Leader" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>
+        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${role === "Leader" && !archived ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>
           {role === "Leader" ? t("projects.leader") : roleTitle || t("projects.member")}
         </span>
       )}

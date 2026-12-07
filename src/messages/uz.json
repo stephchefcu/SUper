@@ -137,7 +137,11 @@
     "noMatch": "“{query}” bo‘yicha klub, tadbir yoki odam topilmadi",
     "noMatchHint": "Boshqa so‘z yoki foydalanuvchi nomini sinab ko‘ring.",
     "hint": "Ism, foydalanuvchi nomi, klub yoki tadbirni yozing.",
-    "seeAll": "“{query}” bo‘yicha barcha natijalar"
+    "seeAll": "“{query}” bo‘yicha barcha natijalar",
+    "recent": "Yaqinda",
+    "clearRecent": "Tozalash",
+    "jumpTo": "O‘tish",
+    "myTickets": "Chiptalarim"
   },
   "feedback": {
     "thanks": "Fikringiz uchun rahmat!",
@@ -707,7 +711,8 @@
     "notInOne": "Siz hali hech qaysi klubda emassiz",
     "notInOneHint": "“Ko‘rib chiqish” bo‘limidan biriga qo‘shiling yoki o‘zingiznikini boshlang.",
     "recruiting": "Qabul ochiq",
-    "members": "{count} a’zo"
+    "members": "{count} a’zo",
+    "archived": "Arxivda"
   },
   "review": {
     "editResubmit": "Tahrirlab qayta yuborish",
@@ -2146,11 +2151,12 @@
     "decline": "Rad etish",
     "accepted": "Qabul qilindi",
     "declined": "Rad etildi",
-    "open": "Ochish",
-    "review": "Ko‘rib chiqish",
     "markRead": "O‘qildi deb belgilash",
     "more": "Eskilarini ko‘rsatish",
-    "markUnread": "O‘qilmagan deb belgilash"
+    "markUnread": "O‘qilmagan deb belgilash",
+    "today": "Bugun",
+    "thisWeek": "Shu hafta",
+    "earlier": "Avvalroq"
   },
   "settingsPage": {
     "title": "Sozlamalar",
