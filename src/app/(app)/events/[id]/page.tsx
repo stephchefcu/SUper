@@ -645,7 +645,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         {/* 3. Registering: one panel that stays in view on wide screens */}
         {showActions && (
           <aside className="hidden lg:block">
-            <div className="sticky top-6 space-y-4 rounded-3xl border border-border bg-card p-6 shadow-xl shadow-black/5">
+            <div className="sticky top-8 space-y-4 rounded-3xl border border-border bg-card p-6 shadow-xl shadow-black/5">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="font-brand text-2xl font-bold tracking-tight text-primary">{price ? formatUzs(price.amount) : t("eventPage.free")}</span>
                 <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">

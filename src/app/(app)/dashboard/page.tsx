@@ -107,7 +107,9 @@ export default function DashboardPage() {
     <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[240px_minmax(0,1fr)_300px] 2xl:gap-8">
       {/* Left (wide screens): who you are and your shortcuts, as in the design */}
       <aside className="hidden min-w-0 space-y-6 2xl:col-start-1 2xl:row-span-2 2xl:row-start-1 2xl:block">
-        <div className="sticky top-24 space-y-6">
+        {/* top-8 = the page's own top padding, so the card starts level with the greeting (a larger
+            offset pushes it down before you've scrolled at all) */}
+        <div className="sticky top-8 space-y-6">
           <HomeProfileCard userData={user?.userData || {}} name={user?.displayName || user?.username || ""} photo={user?.userData?.avatarUrl || user?.photoURL}
             clubs={projects ? projects.length : null} tickets={tickets ? tickets.length : null} />
           <ProfileCompletionCard score={completion} href="/profile" />
@@ -201,7 +203,7 @@ export default function DashboardPage() {
         </section>
 
         {/* Stays in view while the feed scrolls, so the column doesn't end in blank space */}
-        <div className="space-y-10 lg:sticky lg:top-24">
+        <div className="space-y-10 lg:sticky lg:top-8">
           <PeopleYouMayKnow branch={myBranch} grade={typeof user?.userData?.grade === "string" ? user.userData.grade : ""}
             country={typeof user?.userData?.place?.country === "string" ? user.userData.place.country : ""}
             city={typeof user?.userData?.place?.city === "string" ? user.userData.place.city : ""} />
