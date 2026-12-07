@@ -1,5 +1,8 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator } from 'firebase/auth';
+import {
+  getAuth, initializeAuth, connectAuthEmulator, type Auth,
+  indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence,
+} from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider, type AppCheck } from 'firebase/app-check';
@@ -15,7 +18,18 @@ const firebaseConfig = {
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 
-const auth = getAuth(app);
+// Auth starts without Google's sign-in helper. With getAuth(), phones and Safari load that helper
+// (a frame from apis.google.com) first and wait for it before saying who's signed in, so every page
+// sat on the splash for it. Google sign-in passes it in when it's used (auth-provider, account-settings).
+function startAuth(): Auth {
+  if (typeof window === 'undefined') return getAuth(app);
+  try {
+    return initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] });
+  } catch {
+    return getAuth(app); // already started (hot reload in development)
+  }
+}
+const auth = startAuth();
 const db = getFirestore(app);
 // The region the functions are deployed to (FUNCTIONS_REGION on the server); us-central1 when unset.
 const functions = getFunctions(app, process.env.NEXT_PUBLIC_FUNCTIONS_REGION || 'us-central1');

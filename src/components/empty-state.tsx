@@ -22,7 +22,7 @@ export function EmptyState({ title, description, icon: Icon, action, compact = f
           <Icon className={compact ? "size-5" : "size-6"} aria-hidden />
         </span>
       )}
-      <h3 className="font-semibold">{title}</h3>
+      <h2 className="font-semibold">{title}</h2>
       <p className="mt-1 max-w-sm text-sm text-muted-foreground">{description}</p>
       {action && ("href" in action
         ? <Link href={action.href} className={button}>{action.label}</Link>

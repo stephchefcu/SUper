@@ -7,6 +7,7 @@ import {
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
+  browserPopupRedirectResolver,
   signInWithEmailAndPassword,
   setPersistence,
   browserLocalPersistence,
@@ -92,6 +93,23 @@ const AuthContext = createContext<AuthContextType>({
   logOut: async () => {},
   reloadUser: async () => {},
 });
+
+
+// Set just before a phone leaves for Google's sign-in page, so the page it comes back to knows to
+// finish the sign-in (and only then loads Google's helper). Kept for this tab only.
+const GOOGLE_REDIRECT_KEY = "googleRedirectPending";
+function markGoogleRedirect() {
+  try { sessionStorage.setItem(GOOGLE_REDIRECT_KEY, "1"); } catch { /* storage unavailable */ }
+}
+function takeGoogleRedirect() {
+  try {
+    const pending = sessionStorage.getItem(GOOGLE_REDIRECT_KEY) === "1";
+    sessionStorage.removeItem(GOOGLE_REDIRECT_KEY);
+    return pending;
+  } catch {
+    return true; // can't tell: check, as before
+  }
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
@@ -248,23 +266,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [user?.isSuspended, computeGateState]);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser) {
-        await fetchUserData(firebaseUser);
-        setupUserDocListener(firebaseUser.uid);
-      } else {
-        setUser(null);
-        setGateState("unauthenticated");
-        // Cleanup listener
-        if (unsubUserDocRef.current) {
-          unsubUserDocRef.current();
-          unsubUserDocRef.current = null;
+    let unsubscribe = () => {};
+    let cancelled = false;
+    // A phone's Google sign-in comes back here by redirect: finish it first, so the sign-in page
+    // doesn't flash before the user arrives. Only then is Google's sign-in helper loaded.
+    const redirect = takeGoogleRedirect()
+      ? getRedirectResult(auth, browserPopupRedirectResolver).then(() => {}, (err) => setGoogleError(googleSignInError(err)))
+      : Promise.resolve();
+    redirect.finally(() => {
+      if (cancelled) return;
+      unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+        if (firebaseUser) {
+          await fetchUserData(firebaseUser);
+          setupUserDocListener(firebaseUser.uid);
+        } else {
+          setUser(null);
+          setGateState("unauthenticated");
+          // Cleanup listener
+          if (unsubUserDocRef.current) {
+            unsubUserDocRef.current();
+            unsubUserDocRef.current = null;
+          }
         }
-      }
-      setLoading(false);
+        setLoading(false);
+      });
     });
 
     return () => {
+      cancelled = true;
       unsubscribe();
       if (unsubUserDocRef.current) {
         unsubUserDocRef.current();
@@ -272,11 +301,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // A phone's redirect sign-in comes back here; the user itself arrives through onAuthStateChanged.
-  useEffect(() => {
-    getRedirectResult(auth).catch((err) => setGoogleError(googleSignInError(err)));
   }, []);
 
   // Phones and tablets: a full-page redirect. Their "pop-up" is a separate tab that often never
@@ -287,8 +311,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setGoogleError("");
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
-    if (window.matchMedia("(pointer: coarse)").matches) await signInWithRedirect(auth, provider);
-    else await signInWithPopup(auth, provider);
+    if (window.matchMedia("(pointer: coarse)").matches) {
+      markGoogleRedirect();
+      await signInWithRedirect(auth, provider, browserPopupRedirectResolver);
+    } else await signInWithPopup(auth, provider, browserPopupRedirectResolver);
   };
 
   // "Remember me" off: the session ends when the browser closes.

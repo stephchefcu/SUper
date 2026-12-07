@@ -57,7 +57,7 @@ export function AuthShell({ title, subtitle, children, footer = true, switcher }
             {PREVIEW.map((p) => (
               <div key={p.key} className={`w-36 rounded-2xl bg-white p-2 text-[#0A0A0A] shadow-xl shadow-black/20 ${p.tilt}`}>
                 <div className="@container relative aspect-[16/10] overflow-hidden rounded-xl" style={{ background: p.color }}>
-                  <span className={`absolute -bottom-[0.22em] -left-[0.04em] text-[26cqw] leading-none text-white/40 ${WORDMARK_CLASS}`}>{p.word}</span>
+                  <span data-word={p.word} className={`absolute -bottom-[0.22em] -left-[0.04em] text-[26cqw] leading-none text-white/40 before:content-[attr(data-word)] ${WORDMARK_CLASS}`} />
                 </div>
                 <p className="mt-2 px-1 text-sm leading-tight font-bold">{t(`preview.${p.key}.label`)}</p>
                 <p className="mb-1 px-1 text-xs text-[#0A0A0A]/70">{t(`preview.${p.key}.note`)}</p>
