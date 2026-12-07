@@ -26,6 +26,7 @@ import { PersonAvatar } from "@/components/person-avatar";
 import { RowsSkeleton } from "@/components/skeletons";
 import { errorText } from "@/lib/errors";
 import dynamic from "next/dynamic";
+import { FilterSelect } from "@/components/filter-select";
 
 
 // Each Admin section loads when it is opened (charts, trackers and editors aren't needed up front).
@@ -825,18 +826,16 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
 
         {/* Grade or role on the profile: Staff and Mentor can only be set here. */}
         <div className="space-y-1.5 border-t border-border pt-3">
-          <label htmlFor="admin-grade" className="text-sm font-semibold">Grade or role</label>
-          <select id="admin-grade" defaultValue={user.grade || ""} disabled={busy}
-            onChange={async (e) => {
+          <p className="text-sm font-semibold">Grade or role</p>
+          <FilterSelect label="Grade or role" value={user.grade || ""} className="sm:w-full"
+            onChange={async (grade) => {
+              if (busy) return;
               setBusy(true);
-              const res = await callAdmin("adminSetGrade", { uid: user.id, grade: e.target.value });
+              const res = await callAdmin("adminSetGrade", { uid: user.id, grade });
               setBusy(false);
-              if (res) { toast.success("Saved."); onChanged(user.id, { grade: e.target.value || null }); }
+              if (res) { toast.success("Saved."); onChanged(user.id, { grade: grade || null }); }
             }}
-            className="h-10 w-full rounded-xl border border-input bg-card px-3 text-sm">
-            <option value="">Not set</option>
-            {[["9", "Grade 9"], ["10", "Grade 10"], ["11", "Grade 11"], ["gap", "Gap year"], ["alumni", "Alumni"], ["staff", "Staff"], ["mentor", "Mentor"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
+            options={[["", "Not set"], ["9", "Grade 9"], ["10", "Grade 10"], ["11", "Grade 11"], ["gap", "Gap year"], ["alumni", "Alumni"], ["staff", "Staff"], ["mentor", "Mentor"]].map(([value, label]) => ({ value, label }))} />
           <p className="text-xs text-muted-foreground">Staff and Mentor can only be set here; students choose the rest themselves.</p>
         </div>
 

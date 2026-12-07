@@ -19,6 +19,7 @@ import { confirmAction } from "@/components/app-dialogs";
 import { errorText } from "@/lib/errors";
 import { formatUzs } from "@/lib/money";
 import { intlLocale, t } from "@/i18n/translate";
+import { FilterSelect } from "@/components/filter-select";
 
 export interface BudgetLine {
   id: string; projectId: string; clubName: string; kind: "request" | "expense"; title: string; amount: number; note: string;
@@ -131,11 +132,8 @@ export function ClubBudgetPanel({ projectId }: { projectId: string }) {
         </div>
         {events.length > 0 && (
           <label className="block text-sm font-semibold">{t("budget.forEvent")}
-            <select value={eventId} onChange={(e) => setEventId(e.target.value)}
-              className="mt-1.5 h-10 w-full rounded-xl border border-input bg-background px-3 text-sm font-normal">
-              <option value="">{t("budget.noEvent")}</option>
-              {events.map((e) => <option key={e.id} value={e.id}>{e.title}{e.startMs ? ` · ${day(e.startMs)}` : ""}</option>)}
-            </select>
+            <FilterSelect label={t("budget.forEvent")} value={eventId} onChange={setEventId} className="mt-1.5 font-normal sm:w-full"
+              options={[{ value: "", label: t("budget.noEvent") }, ...events.map((e) => ({ value: e.id, label: `${e.title}${e.startMs ? ` · ${day(e.startMs)}` : ""}` }))]} />
           </label>
         )}
         <label className="block text-sm font-semibold">{t("budget.note")}

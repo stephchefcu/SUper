@@ -106,7 +106,7 @@
     "contactUnavailable": "This student isn't available.",
     "contactRequestsOff": "This student doesn't accept contact requests.",
     "alreadyContacts": "You're already contacts.",
-    "contactRequestWaiting": "This student already sent you a request. Accept it on the People page.",
+    "contactRequestWaiting": "This student already sent you a request. Accept it on Network, under Contacts.",
     "contactRequestPending": "Your request is waiting for a reply.",
     "contactRequestWait": "You can ask again in {days} days.",
     "contactRequestsLimit": "You have {n} requests waiting for a reply. Wait for some answers first.",

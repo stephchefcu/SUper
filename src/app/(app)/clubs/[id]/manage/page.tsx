@@ -27,6 +27,7 @@ import dynamic from "next/dynamic";
 
 import { ClubLookingFor, useClubPosts } from "@/components/club-posts";
 import { OFFICER_TITLES, officerTitleKey, officerTitleOf, presidentIdOf } from "@/lib/projects";
+import { FilterSelect } from "@/components/filter-select";
 
 // The Standing and Budget tabs load when opened.
 const ClubStandingPanel = dynamic(() => import("@/components/club-standing").then((m) => m.ClubStandingPanel), { ssr: false });
@@ -461,10 +462,9 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
                       </td>
                       <td className="px-4 py-3">
                         {m.role === "Leader" && amPresident && m.id !== user?.uid ? (
-                          <select aria-label={t("clubs.officerTitle")} value={officerTitleOf(m, members)} onChange={(e) => setOfficerTitle(m.id, e.target.value)}
-                            className="h-8 rounded-lg border border-input bg-card px-2 text-xs font-semibold">
-                            {OFFICER_TITLES.filter((x) => x !== "President").map((x) => <option key={x} value={x}>{t(`clubs.titles.${officerTitleKey(x)}`)}</option>)}
-                          </select>
+                          <FilterSelect label={t("clubs.officerTitle")} value={officerTitleOf(m, members)} onChange={(v) => setOfficerTitle(m.id, v)}
+                            className="h-8 w-40 text-xs font-semibold sm:w-40"
+                            options={OFFICER_TITLES.filter((x) => x !== "President").map((x) => ({ value: x, label: t(`clubs.titles.${officerTitleKey(x)}`) }))} />
                         ) : (
                           <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${m.role === "Leader" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>{m.role === "Leader" ? t(`clubs.titles.${officerTitleKey(officerTitleOf(m, members))}`) : t("projects.member")}</span>
                         )}

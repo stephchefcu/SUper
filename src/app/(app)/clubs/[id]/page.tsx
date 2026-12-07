@@ -46,7 +46,7 @@ import { t } from "@/i18n/translate";
 import { ClubBadge } from "@/components/club-settings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { officerTitleKey, officerTitleOf, presidentIdOf } from "@/lib/projects";
-import { ClubLookingFor, ClubPostsList, useClubPosts } from "@/components/club-posts";
+import { ClubLookingFor, ClubPostsList, hasOpenRoles, useClubPosts } from "@/components/club-posts";
 import { useNow } from "@/lib/use-now";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -202,6 +202,9 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
   const shownEvents = events.filter(ev => ev.status !== "Cancelled" && (ev.approvalStatus === "Approved" || isLeader));
   const endMs = (ev: AnyDoc) => ev.endDateTime?.toMillis?.() ?? eventStart(ev)?.getTime() ?? 0;
   const upcomingEvents = shownEvents.filter(ev => endMs(ev) >= now).reverse(); // soonest first
+  // What the club is looking for: its open "Looking for" posts (apply there).
+  const recruiting = hasOpenRoles(clubPosts);
+  const lookingFor = <ClubLookingFor posts={clubPosts} canPost={isLeader && project?.approvalStatus === "Approved"} projectId={params.id} />;
   const pastEvents = shownEvents.filter(ev => endMs(ev) < now).slice(0, 3);   // most recent first
   const memberCount: number = project.memberCount || 1;
   const followerCount: number = project.followerCount || 0;
@@ -372,6 +375,8 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
               <ProjectEventRow ev={upcomingEvents[0]} highlight />
             </section>
           )}
+          {/* Open roles come before About when there are any, so visitors see the club is recruiting */}
+          {recruiting && lookingFor}
           <section>
             <h2 className="mb-3 text-lg font-bold tracking-tight">{t("project.about")}</h2>
             <RichText html={project.description} className="max-w-prose text-foreground/80" />
@@ -387,8 +392,8 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
             )}
           </section>
 
-          {/* 3. What the club is looking for: its open "Looking for" posts (apply there) */}
-          <ClubLookingFor posts={clubPosts} canPost={isLeader && project.approvalStatus === "Approved"} projectId={params.id} />
+          {/* Officers with nothing open: the prompt to post a Looking for stays at the end */}
+          {!recruiting && lookingFor}
 
         </TabsContent>
         <TabsContent value="events" className="min-w-0 space-y-10 outline-hidden">
