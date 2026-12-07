@@ -3,7 +3,7 @@
 // First day: right after sign-up, three short steps so the dashboard and the For You feed have
 // something in them from the start. 1) where you live, what you study and are good at, 2) follow a few projects,
 // 3) a look at what's coming up. Every step can be skipped; nothing here is required.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { collection, getDocs, limit, orderBy, query, Timestamp, where } from "firebase/firestore";
@@ -45,6 +45,14 @@ export default function WelcomePage() {
   const router = useRouter();
   const t = useTranslations("welcome");
   const [step, setStep] = useState(0);
+  // Each new step starts at the top: Continue sits at the bottom of a long step on phones.
+  const topRef = useRef<HTMLDivElement>(null);
+  const shownStep = useRef(step);
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    topRef.current?.scrollIntoView({ block: "start" });
+  }, [step]);
   const data = user?.userData || {};
 
   // Step 1
@@ -132,7 +140,7 @@ export default function WelcomePage() {
   const finish = () => router.push("/dashboard");
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8 pb-12">
+    <div ref={topRef} className="mx-auto max-w-3xl scroll-mt-4 space-y-8 pb-12">
       {/* Where you are: three steps */}
       <ol className="flex items-center gap-2" aria-label={t("stepsAria")}>
         {STEPS.map((key, i) => (
@@ -140,7 +148,7 @@ export default function WelcomePage() {
             <span className={`flex size-7 shrink-0 items-center justify-center rounded-full font-brand text-xs font-bold ${i < step ? "bg-primary text-primary-foreground" : i === step ? "bg-primary text-primary-foreground ring-4 ring-primary/15" : "bg-secondary text-muted-foreground"}`}>
               {i < step ? <Check className="size-3.5" /> : i + 1}
             </span>
-            <span className={`hidden text-sm font-semibold sm:inline ${i === step ? "text-foreground" : "text-muted-foreground"}`}>{t(`steps.${key}`)}</span>
+            <span className={`whitespace-nowrap text-sm font-semibold ${i === step ? "text-foreground" : "hidden text-muted-foreground sm:inline"}`}>{t(`steps.${key}`)}</span>
             {i < STEPS.length - 1 && <span className={`h-0.5 flex-1 rounded-full ${i < step ? "bg-primary" : "bg-border"}`} />}
           </li>
         ))}
@@ -197,7 +205,7 @@ export default function WelcomePage() {
                     <ProjectLogo project={p} size={48} />
                     <div className="min-w-0 flex-1 leading-tight">
                       <p className="truncate font-semibold">{p.name}</p>
-                      <p className="truncate text-sm text-muted-foreground">{[p.category, t("members", { count: members })].filter(Boolean).join(" · ")}</p>
+                      <p className="truncate text-sm text-muted-foreground">{[t("members", { count: members }), p.category].filter(Boolean).join(" · ")}</p>
                     </div>
                     <Button size="sm" variant={on ? "secondary" : "outline"} onClick={() => toggleFollow(p.id)} loading={busy === p.id} aria-pressed={on}>
                       {on ? <><Check data-icon="inline-start" /> {t("following")}</> : <><Plus data-icon="inline-start" /> {t("follow")}</>}
@@ -221,17 +229,18 @@ export default function WelcomePage() {
             <p className="mt-2 max-w-prose text-muted-foreground">{t("comingIntro")}</p>
           </div>
           {events === null ? (
-            <div className="grid gap-5 sm:grid-cols-3">{[1, 2, 3].map((i) => <div key={i} className="aspect-[16/10] animate-pulse rounded-2xl bg-secondary" />)}</div>
+            <div className="grid gap-4 sm:grid-cols-3 sm:gap-5">{[1, 2, 3].map((i) => <div key={i} className="h-28 animate-pulse rounded-2xl bg-secondary sm:h-auto sm:aspect-[16/10]" />)}</div>
           ) : events.length === 0 ? (
             <p className="rounded-2xl bg-secondary p-5 text-sm text-muted-foreground">{t("noEvents")}</p>
           ) : (
-            <div className="grid gap-x-5 gap-y-8 sm:grid-cols-3">
+            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-3 sm:gap-y-8">
               {events.map((e) => <EventCard key={e.id} event={e} />)}
             </div>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <button type="button" onClick={() => setStep(1)} className="text-sm font-semibold text-muted-foreground hover:text-foreground">{t("back")}</button>
-            <div className="flex flex-wrap gap-2">
+          {/* Phones: the dashboard button on top, full width; Back last. */}
+          <div className="flex flex-col-reverse gap-4 pt-2 sm:flex-row sm:items-center sm:justify-between">
+            <button type="button" onClick={() => setStep(1)} className="self-start text-sm font-semibold text-muted-foreground hover:text-foreground sm:self-auto">{t("back")}</button>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap">
               <Link href="/guide" className={buttonVariants({ variant: "ghost", size: "lg" })}>{t("guide")}</Link>
               <Link href="/events" className={buttonVariants({ variant: "outline", size: "lg" })}>{t("allEvents")}</Link>
               <Button size="lg" onClick={finish}>{t("toDashboard")}</Button>

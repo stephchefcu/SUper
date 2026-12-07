@@ -74,7 +74,7 @@ export function SearchMultiSelect({ id, values, onChange, options, placeholder, 
         setQuery("");
       }}
     >
-      <ComboboxChips ref={anchor} className="min-h-11 w-full rounded-xl bg-card px-2 py-1.5">
+      <ComboboxChips ref={anchor} className="min-h-11 w-full rounded-xl bg-card px-2 py-1.5 [&_input]:px-1.5 [&_input]:text-base md:[&_input]:text-sm">
         <ComboboxValue>
           {(selected: string[]) => (
             <>

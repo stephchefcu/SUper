@@ -12,8 +12,10 @@ import { t } from "@/i18n/translate";
 
 const HIDDEN_KEY = "gettingStartedHidden";
 
+// Whether the checklist shows, and its steps. Home uses `shown` to leave out the separate Telegram
+// card while the checklist (which has its own Telegram step) is up.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function GettingStarted({ userData, hasTickets }: { userData: Record<string, any>; hasTickets: boolean | null }) {
+export function useGettingStarted(userData: Record<string, any>, hasTickets: boolean | null) {
   // Remembered on this device (Home renders only in the browser, after sign-in).
   const [hidden, setHidden] = useState(() => {
     try { return localStorage.getItem(HIDDEN_KEY) === "1"; } catch { return false; }
@@ -21,19 +23,25 @@ export function GettingStarted({ userData, hasTickets }: { userData: Record<stri
 
   const steps = [
     { key: "about", href: "/welcome", done: !!userData.branch && !!userData.grade },
-    { key: "photo", href: "/profile", done: !!(userData.avatarUrl || userData.photoURL) },
-    { key: "telegram", href: "/profile", done: !!userData.telegram?.chatId },
+    { key: "photo", href: "/profile?tab=settings", done: !!(userData.avatarUrl || userData.photoURL) },
+    { key: "telegram", href: "/settings#notifications", done: !!userData.telegram?.chatId },
     { key: "follow", href: "/clubs", done: (userData.followingCount || 0) > 0 },
     { key: "event", href: "/events", done: hasTickets === true },
-    { key: "people", href: "/people", done: Array.isArray(userData.goals) && userData.goals.length > 0 },
+    { key: "people", href: "/profile?tab=settings#looking-for", done: Array.isArray(userData.goals) && userData.goals.length > 0 },
   ];
   const done = steps.filter((s) => s.done).length;
-  if (hidden || hasTickets === null || done === steps.length) return null;
+  const shown = !hidden && hasTickets !== null && done < steps.length;
 
   const close = () => {
     setHidden(true);
     try { localStorage.setItem(HIDDEN_KEY, "1"); } catch { /* not saved: shows again next visit */ }
   };
+  return { steps, done, shown, close };
+}
+
+export function GettingStarted({ state }: { state: ReturnType<typeof useGettingStarted> }) {
+  const { steps, done, shown, close } = state;
+  if (!shown) return null;
 
   return (
     <section aria-labelledby="getting-started" className="relative rounded-3xl border border-border bg-card p-5 sm:p-6">
@@ -53,7 +61,7 @@ export function GettingStarted({ userData, hasTickets }: { userData: Record<stri
           <li key={s.key}>
             <Link href={s.href} aria-disabled={s.done}
               className={`group flex items-center gap-3 rounded-xl p-2.5 transition-colors ${s.done ? "pointer-events-none" : "hover:bg-muted"}`}>
-              <span className={`flex size-7 shrink-0 items-center justify-center rounded-full border-2 ${s.done ? "border-success bg-success text-white" : "border-border"}`}>
+              <span className={`flex size-7 shrink-0 items-center justify-center rounded-full border-2 ${s.done ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>
                 {s.done && <Check className="size-4" strokeWidth={3} />}
               </span>
               <span className="min-w-0 flex-1 leading-tight">

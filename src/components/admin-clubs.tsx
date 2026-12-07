@@ -60,7 +60,7 @@ export function AdminClubTracker() {
   const byHand = data.clubs.filter(mostlyByHand).length;
 
   return (
-    <div className="space-y-5 p-6">
+    <div className="space-y-5 p-5 md:p-6">
       <div>
         <h2 className="text-lg font-bold tracking-tight">Club standing · {semesterName(data.semester)}</h2>
         <p className="text-sm text-muted-foreground">
@@ -79,24 +79,25 @@ export function AdminClubTracker() {
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      {/* One scrolling row on phones, wrapping from tablet up */}
+      <div className="-mx-5 flex gap-2 overflow-x-auto px-5 no-scrollbar md:mx-0 md:flex-wrap md:px-0">
         {(["all", "official", "group", "unchecked", "byHand"] as const).map((k) => (
           <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k}
-            className={`h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${kind === k ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:text-foreground"}`}>
+            className={`h-9 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold transition-colors ${kind === k ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:text-foreground"}`}>
             {k === "official" ? "Official clubs" : k === "group" ? "Student groups" : k === "unchecked" ? `Not checked yet (${unchecked})` : k === "byHand" ? `Mostly by hand (${byHand})` : "All clubs"}
           </button>
         ))}
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-border">
-        <table className="w-full min-w-[640px] text-sm">
-          <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+        <table className="w-full min-w-[560px] text-sm">
+          <thead className="bg-muted/50 text-left text-xs whitespace-nowrap text-muted-foreground">
             <tr>
               <th scope="col" className="px-4 py-2.5 font-semibold">Club</th>
               <th scope="col" className="px-4 py-2.5 font-semibold">Counted</th>
-              <th scope="col" className="px-4 py-2.5 font-semibold">Held</th>
               <th scope="col" className="px-4 py-2.5 font-semibold">Check-ins</th>
-              <th scope="col" className="px-4 py-2.5 font-semibold">Last event</th>
+              {/* Least needed: only on wide screens, so Standing and Check stay in view on a laptop */}
+              <th scope="col" className="hidden px-4 py-2.5 font-semibold 2xl:table-cell">Last event</th>
               <th scope="col" className="px-4 py-2.5 font-semibold">Standing</th>
               <th scope="col" className="px-4 py-2.5"><span className="sr-only">Edit</span></th>
             </tr>
@@ -106,19 +107,21 @@ export function AdminClubTracker() {
               <tr key={c.projectId}>
                 <td className="px-4 py-2.5">
                   <Link href={`/clubs/${c.projectId}`} className="font-semibold hover:underline">{c.name}</Link>
-                  <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <ClubBadge clubType={c.clubType} /> {c.members} members{c.branch ? ` · ${c.branch}` : ""}
                   </span>
                 </td>
-                <td className="px-4 py-2.5 font-semibold">{c.counted} / {rules.good}</td>
-                <td className="px-4 py-2.5">{c.held}</td>
-                <td className="px-4 py-2.5">
+                <td className="px-4 py-2.5 whitespace-nowrap">
+                  <span className="font-semibold">{c.counted} / {rules.good}</span>
+                  <span className="block text-xs text-muted-foreground">{c.held} held</span>
+                </td>
+                <td className="px-4 py-2.5 whitespace-nowrap">
                   {c.checkIns}
                   {c.manual > 0 && (
                     <span className={`block text-xs ${mostlyByHand(c) ? "font-semibold text-warning" : "text-muted-foreground"}`}>{c.manual} by hand</span>
                   )}
                 </td>
-                <td className="px-4 py-2.5 text-muted-foreground">
+                <td className="hidden px-4 py-2.5 whitespace-nowrap text-muted-foreground 2xl:table-cell">
                   {c.lastMs ? new Date(c.lastMs).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "None yet"}
                 </td>
                 <td className="px-4 py-2.5"><StandingPill status={c.status} /></td>
@@ -127,7 +130,7 @@ export function AdminClubTracker() {
                 </td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={7} className="p-4 text-muted-foreground">No clubs here.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={6} className="p-4 text-muted-foreground">No clubs here.</td></tr>}
           </tbody>
         </table>
       </div>

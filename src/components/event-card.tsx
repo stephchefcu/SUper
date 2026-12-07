@@ -75,9 +75,9 @@ export function CoverPlaceholder({ category }: { label?: string; category?: stri
 }
 
 // White date chip on a cover: "FRI / 9".
-function DateChip({ date }: { date: Date }) {
+function DateChip({ date, row = false }: { date: Date; row?: boolean }) {
   return (
-    <div className="absolute top-3 left-3 rounded-xl bg-card px-2.5 py-1.5 text-center leading-none text-foreground shadow-sm">
+    <div className={`absolute rounded-xl bg-card px-2.5 py-1.5 text-center leading-none text-foreground shadow-sm ${row ? "top-2 left-2 sm:top-3 sm:left-3" : "top-3 left-3"}`}>
       <span className="block text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
         {date.toLocaleDateString(intlLocale(), { weekday: "short" })}
       </span>
@@ -118,23 +118,26 @@ export function EventCard({ event, ticketStatus, waitlistPosition, compact = fal
   const virtual = event.locationType === "Virtual";
   const start = eventStart(event);
   const going = event.registeredCount || 0;
+  // In lists on phones a card is a row (square picture, details beside it), so several fit on one
+  // screen; from sm up, and in sideways strips (compact), it's the picture-on-top card.
+  const row = !compact;
   return (
-    <Link href={`/events/${event.id}`} className={`group flex min-w-0 flex-col gap-3 ${compact ? "w-72 shrink-0 snap-start" : ""}`}>
-      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-secondary">
+    <Link href={`/events/${event.id}`} className={`group flex min-w-0 ${compact ? "w-72 shrink-0 snap-start flex-col gap-3" : "flex-row items-center gap-3.5 sm:flex-col sm:items-stretch sm:gap-3"}`}>
+      <div className={`relative overflow-hidden rounded-2xl bg-secondary ${row ? "aspect-square w-28 shrink-0 sm:aspect-[16/10] sm:w-full" : "aspect-[16/10] w-full"}`}>
         {event.coverImageUrl ? (
           <StorageImage src={event.coverImageUrl} alt="" sizes="(max-width: 768px) 100vw, 400px" className="transition-transform duration-500 group-hover:scale-[1.03]" />
         ) : (
           <CoverArt category={event.category} />
         )}
-        {start && <DateChip date={start} />}
+        {start && <DateChip date={start} row={row} />}
         {event.category && (
-          <span className="absolute top-3 right-3 max-w-[55%] truncate rounded-full bg-black/30 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-sm">
+          <span className="absolute top-3 right-3 hidden max-w-[55%] truncate sm:block rounded-full bg-black/30 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-sm">
             {event.category}
           </span>
         )}
       </div>
 
-      <div className="flex flex-col gap-1 px-0.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 px-0.5">
         <h3 className="line-clamp-2 text-base leading-snug font-bold transition-colors group-hover:text-primary">{event.title}</h3>
         <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
           {start && <span>{formatTime(start)}</span>}

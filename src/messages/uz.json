@@ -277,7 +277,7 @@
     "whereLive": "Qayerda yashaysiz?",
     "whereLiveHint": "Buni faqat siz ko‘rasiz. Yaqiningizdagi tadbirlar birinchi chiqadi.",
     "study": "Qaysi yo‘nalishda o‘qimoqchisiz?",
-    "studyPlaceholder": "Qidirish uchun yozing yoki hali bilmasangiz bo‘sh qoldiring",
+    "studyPlaceholder": "Yozing yoki bo‘sh qoldiring",
     "skills": "Nimani yaxshi bilasiz yoki o‘rganmoqchisiz?",
     "skillsPlaceholder": "Ko‘nikma yozing, masalan Python, dizayn, munozara",
     "addAnother": "Yana qo‘shish",

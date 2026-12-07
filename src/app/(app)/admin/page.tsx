@@ -24,6 +24,7 @@ import { confirmAction } from "@/components/app-dialogs";
 import { StorageImage } from "@/components/storage-image";
 import { PersonAvatar } from "@/components/person-avatar";
 import { RowsSkeleton } from "@/components/skeletons";
+import { EmptyState } from "@/components/empty-state";
 import { errorText } from "@/lib/errors";
 import dynamic from "next/dynamic";
 import { FilterSelect } from "@/components/filter-select";
@@ -355,7 +356,7 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[70vh]">
           {loading && items.length === 0 && <RowsSkeleton count={4} className="p-1" />}
-          {!loading && items.length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">Nothing waiting for review.</p>}
+          {!loading && items.length === 0 && <EmptyState compact icon={ShieldCheck} title="All caught up" description="New clubs, events and edits that need a review show up here." />}
           {items.map(item => (
             <button
               key={`${item.kind}-${item.id}`}
@@ -705,8 +706,9 @@ function UserDirectory() {
         <table className="w-full text-left whitespace-nowrap text-sm">
           <thead className="bg-secondary/50">
             <tr>
-              {["User", "Email", "Role", "Created", "Status"].map(h => (
-                <th key={h} className="px-4 py-3 text-xs font-semibold text-muted-foreground">{h}</th>
+              {/* Created is the least needed: it shows only on wide screens, so Status stays in view. */}
+              {["User", "Email", "Role", "Status", "Created"].map(h => (
+                <th key={h} className={`px-4 py-3 text-xs font-semibold text-muted-foreground ${h === "Created" ? "hidden 2xl:table-cell" : ""}`}>{h}</th>
               ))}
             </tr>
           </thead>
@@ -714,7 +716,9 @@ function UserDirectory() {
             {loading && <tr><td colSpan={5} className="p-4"><RowsSkeleton count={4} /></td></tr>}
             {!loading && users.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-muted-foreground">No users found.</td></tr>}
             {!loading && users.map(u => (
-              <tr key={u.id} onClick={() => setSelected(u)} className="hover:bg-secondary/20 cursor-pointer">
+              <tr key={u.id} onClick={() => setSelected(u)} tabIndex={0} aria-label={`Manage ${u.fullName || u.username || "user"}`}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelected(u); } }}
+                className="cursor-pointer outline-none hover:bg-secondary/20 focus-visible:bg-secondary/40">
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-3">
                     <PersonAvatar name={u.fullName || u.displayName || u.username} src={u.avatarUrl || u.photoURL} size={36} />
@@ -726,13 +730,13 @@ function UserDirectory() {
                 </td>
                 <td className="px-4 py-3 text-muted-foreground">{privateData[u.id]?.email || "-"}</td>
                 <td className="px-4 py-3"><Badge variant="outline" className="font-bold text-[10px]">{privateData[u.id]?.role || "Student"}</Badge></td>
-                <td className="px-4 py-3 text-muted-foreground">{fmtDate(u.createdAt)}</td>
                 <td className="px-4 py-3">
                   {u.isSuspended
                     ? <Badge variant="outline" className="bg-destructive/10 text-destructive border-0 font-bold">Suspended</Badge>
                     : u.isDeleted ? <Badge variant="outline" className="font-bold">Deleted</Badge>
                     : <Badge variant="outline" className="bg-success/10 text-success border-0 font-bold">Active</Badge>}
                 </td>
+                <td className="hidden px-4 py-3 text-muted-foreground 2xl:table-cell">{fmtDate(u.createdAt)}</td>
               </tr>
             ))}
           </tbody>
@@ -986,7 +990,9 @@ function FeedbackInboxView({ onChange }: { onChange: () => void }) {
           <Segmented value={filter} onChange={switchFilter} options={[{ value: "Open", label: "Open" }, { value: "Resolved", label: "Resolved" }]} />
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[70vh]">
-          {tickets.length === 0 && <p className="text-center font-bold text-muted-foreground p-4">Queue is empty!</p>}
+          {tickets.length === 0 && (filter === "Open"
+            ? <EmptyState compact icon={MessageSquare} title="No open feedback" description="Feedback students send from the app shows up here." />
+            : <EmptyState compact icon={MessageSquare} title="Nothing resolved yet" description="Feedback you mark resolved moves here." />)}
           {tickets.map(t => (
             <button key={t.id} onClick={() => setSelected(t)} className={`w-full rounded-xl border p-3.5 text-left transition-colors ${selected?.id === t.id ? "border-primary/40 bg-primary/5" : "border-border bg-card hover:border-foreground/20"}`}>
               <div className="flex justify-between items-start mb-1">
@@ -1301,10 +1307,10 @@ function BroadcastCenterView() {
 
   return (
     <div className="flex flex-col">
-      <div className="max-w-2xl p-8 space-y-5">
+      <div className="max-w-2xl space-y-5 p-5 md:p-6">
         <div>
-          <h2 className="mb-1 text-lg font-bold tracking-tight">Global broadcasts</h2>
-          <p className="text-muted-foreground font-medium text-sm">One announcement document that every app reads on startup.</p>
+          <h2 className="text-lg font-bold tracking-tight">Broadcasts</h2>
+          <p className="text-sm text-muted-foreground">One announcement at a time, shown to everyone at the top of SUper.</p>
         </div>
         <Segmented value={type} onChange={setType} options={[{ value: "FeatureUpdate", label: "Update" }, { value: "Maintenance", label: "Maintenance" }, { value: "Alert", label: "Alert" }]} />
         <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={120} placeholder="Headline" />

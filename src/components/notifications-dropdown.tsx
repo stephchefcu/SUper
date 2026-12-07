@@ -12,6 +12,8 @@ import { timeAgo } from "@/lib/time";
 import { t } from "@/i18n/translate";
 import { notificationText } from "@/lib/server-text";
 import { TelegramBellLink } from "@/components/telegram-connect";
+import { NotificationIcon } from "@/components/notification-icon";
+import { dayGroup } from "@/lib/notification-style";
 
 // How long ago, in the app's language ("3h", "Hozir", "2 д").
 function formatTimeAgo(date: { toDate(): Date } | Date | string | number | null | undefined) {
@@ -95,21 +97,33 @@ export function NotificationsDropdown() {
               <p className="mt-1 text-xs text-muted-foreground">{t("notifications.emptyHint")}</p>
             </div>
           ) : (
-            notifications.map((n) => (
-              <div
-                key={n.id}
-                onClick={() => markAsReadAndNavigate(n)}
-                className="flex cursor-pointer gap-3 border-b border-border px-4 py-3 transition-colors last:border-b-0 hover:bg-muted"
-              >
-                <span className={`mt-1.5 size-2 shrink-0 rounded-full ${n.isRead ? "bg-border" : "bg-primary"}`} />
-                <div>
-                  <p className={`text-sm ${n.isRead ? "text-foreground/80" : "font-medium"}`}>{notificationText(n)}</p>
-                  <p className={`mt-0.5 text-xs ${!n.isRead ? 'font-semibold text-primary' : 'text-muted-foreground'}`}>
-                    {formatTimeAgo(n.createdAt)}
-                  </p>
+            // The latest 50, grouped by day like the notifications page, each with its icon.
+            (["today", "thisWeek", "earlier"] as const).map((day) => {
+              const rows = notifications.filter((n) => dayGroup(n.createdAt?.toDate?.() ?? null) === day);
+              if (!rows.length) return null;
+              return (
+                <div key={day}>
+                  <p className="bg-muted/50 px-4 pt-2.5 pb-1.5 text-xs font-semibold text-muted-foreground">{t(`notificationsPage.${day}`)}</p>
+                  {rows.map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => markAsReadAndNavigate(n)}
+                      className="flex w-full gap-3 border-b border-border px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-muted"
+                    >
+                      <NotificationIcon type={String(n.type || "")} isRead={!!n.isRead} small />
+                      <span className="min-w-0 flex-1">
+                        <span className={`block text-sm ${n.isRead ? "text-foreground/75" : "font-semibold"}`}>{notificationText(n)}</span>
+                        <span className={`mt-0.5 block text-xs ${!n.isRead ? "font-semibold text-primary" : "text-muted-foreground"}`}>
+                          {formatTimeAgo(n.createdAt)}
+                        </span>
+                      </span>
+                      {!n.isRead && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" aria-label={t("notificationsPage.unread")} />}
+                    </button>
+                  ))}
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
         <button type="button" onClick={() => { setOpen(false); router.push("/notifications"); }}

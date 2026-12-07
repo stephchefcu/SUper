@@ -276,13 +276,13 @@ export default function EventsPage() {
         !saved ? null : saved.length === 0 ? (
           <EmptyState icon={Bookmark} title={t("noSaved")} description={t("noSavedHint")} action={{ label: t("browseEvents"), onClick: () => setTab("all") }} />
         ) : (
-          <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">{ofCategory(saved).map(card)}</div>
+          <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:gap-y-8 md:grid-cols-2 lg:grid-cols-3">{ofCategory(saved).map(card)}</div>
         )
       ) : tab === "tickets" ? (
         tickets.length === 0 ? (
           <EmptyState icon={Ticket} title={t("noTickets")} description={t("noTicketsHint")} action={{ label: t("browseEvents"), onClick: () => setTab("all") }} />
         ) : (
-          <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">{tickets.map(card)}</div>
+          <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:gap-y-8 md:grid-cols-2 lg:grid-cols-3">{tickets.map(card)}</div>
         )
       ) : filtered.length === 0 ? (
         <EmptyState
@@ -302,7 +302,7 @@ export default function EventsPage() {
               <h2 className="mb-4 text-lg font-bold tracking-tight">
                 {t(label)} <span className="ml-1.5 font-sans text-base font-medium text-muted-foreground">{list.length}</span>
               </h2>
-              <div className="grid grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 lg:grid-cols-3">{list.map(card)}</div>
+              <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:gap-y-8 md:grid-cols-2 lg:grid-cols-3">{list.map(card)}</div>
             </section>
           ))}
         </div>

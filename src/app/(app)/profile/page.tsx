@@ -62,6 +62,13 @@ export default function ProfilePage() {
   // /profile?tab=settings (from Settings → Privacy / Account) opens the settings tab.
   const [tab, setTab] = useState(() =>
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "settings" ? "settings" : "overview");
+  // /profile?tab=settings#looking-for (Home's Getting started): the section shows only once the
+  // profile has loaded, so the browser's own jump to it misses; scroll there when it appears.
+  const signedIn = !!user;
+  useEffect(() => {
+    const id = signedIn && tab === "settings" ? window.location.hash.slice(1) : "";
+    if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" }));
+  }, [signedIn, tab]);
   // What the student is looking for (people finder), and who sees what (updatePrivacy).
   const [goals, setGoals] = useState<string[]>([]);
   const [satMonth, setSatMonth] = useState("");
@@ -387,7 +394,7 @@ export default function ProfilePage() {
             </div>
           </section>
 
-          <section className="space-y-4">
+          <section id="looking-for" className="scroll-mt-8 space-y-4">
             <div>
               <SectionTitle title={t("people.lookingFor")} className="mb-1" />
               <p className="text-sm text-muted-foreground">{t("people.goalsHint", { max: GOALS_MAX })}</p>

@@ -43,7 +43,7 @@ const STATUS_CLASS: Record<StandingStatus, string> = {
 };
 
 export function StandingPill({ status }: { status: StandingStatus }) {
-  return <span className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_CLASS[status]}`}>{t(`standing.status.${status}`)}</span>;
+  return <span className={`inline-flex shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_CLASS[status]}`}>{t(`standing.status.${status}`)}</span>;
 }
 
 export const semesterName = (s: Semester) => t(`standing.season.${s.season}`, { year: s.year });

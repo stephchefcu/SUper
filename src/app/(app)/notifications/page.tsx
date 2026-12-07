@@ -10,7 +10,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { collection, doc, limit, onSnapshot, orderBy, query, updateDoc, where, writeBatch } from "firebase/firestore";
 import { toast } from "sonner";
-import { Bell, CalendarDays, Check, CheckCircle2, Circle, CircleDot, Clock, FileText, MessageCircle, MessageSquare, Pencil, Settings, Star, UserPlus, Users, UsersRound, XCircle, type LucideIcon } from "lucide-react";
+import { Bell, Check, Circle, CircleDot, Settings } from "lucide-react";
+import { dayGroup, noteGroup } from "@/lib/notification-style";
+import { NotificationIcon } from "@/components/notification-icon";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
@@ -27,38 +29,6 @@ import { t } from "@/i18n/translate";
 interface Note { id: string; [key: string]: any }
 const TABS = ["all", "unread", "events", "clubs", "people"] as const;
 type Tab = (typeof TABS)[number];
-
-/** Which tab a notification type belongs to. */
-function noteGroup(type: string): "events" | "clubs" | "people" | "other" {
-  if (/^(Event|Waitlist|RateEvent|CoHost|NewClubEvent|Team)/.test(type)) return "events";
-  if (/^(Application|Join|Role|Project|Official|Budget)/.test(type)) return "clubs";
-  if (/^(Contact|Mention|Comment|Collab|Follow)/.test(type)) return "people";
-  return "other";
-}
-const GROUP_ICON = { events: CalendarDays, clubs: UsersRound, people: Users, other: Bell };
-
-/** An icon for what happened, so rows can be told apart at a glance (falls back to the group's). */
-function noteIcon(type: string): LucideIcon {
-  if (/Cancel|Rejected|Declined/.test(type)) return XCircle;
-  if (/Approved|Accepted|Promoted|Live/.test(type)) return CheckCircle2;
-  if (/Reminder/.test(type)) return Clock;
-  if (/Mention|Comment/.test(type)) return MessageCircle;
-  if (/Feedback/.test(type)) return MessageSquare;
-  if (/^(Contact|Follow)/.test(type)) return UserPlus;
-  if (/Rate/.test(type)) return Star;
-  if (/Report/.test(type)) return FileText;
-  if (/edit$/i.test(type)) return Pencil;
-  return GROUP_ICON[noteGroup(type)];
-}
-
-const DAY = 24 * 60 * 60 * 1000;
-/** Today, this week (the last 7 days) or earlier. */
-function dayGroup(date: Date | null): "today" | "thisWeek" | "earlier" {
-  if (!date) return "today";
-  const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
-  if (date >= startOfToday) return "today";
-  return date.getTime() >= startOfToday.getTime() - 6 * DAY ? "thisWeek" : "earlier";
-}
 
 export default function NotificationsPage() {
   const { user } = useAuth();
@@ -132,14 +102,11 @@ export default function NotificationsPage() {
                 <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
                   {rows.map((n) => {
                     const type = String(n.type || "");
-                    const Icon = noteIcon(type);
                     const created: Date | null = n.createdAt?.toDate?.() ?? null;
                     const contactAsk = type === "ContactRequest" && !answered[n.id];
                     return (
                       <li key={n.id} className="group relative flex gap-3 px-4 py-3.5 transition-colors hover:bg-muted/60">
-                        <span className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full ${n.isRead ? "bg-secondary text-muted-foreground" : "bg-primary/10 text-primary"}`}>
-                          <Icon className="size-[18px]" />
-                        </span>
+                        <NotificationIcon type={type} isRead={!!n.isRead} />
                         <div className="min-w-0 flex-1 space-y-2">
                           {/* The text opens the notification; its link stretches over the whole row */}
                           <button type="button" onClick={() => open(n)} className="block text-left after:absolute after:inset-0">
