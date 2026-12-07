@@ -167,7 +167,8 @@
   "picker": {
     "noMatches": "No matches. Try another word.",
     "full": "Up to {max}. Remove one to add another.",
-    "add": "Add “{item}”"
+    "add": "Add “{item}”",
+    "remove": "Remove"
   },
   "place": {
     "country": "Country",

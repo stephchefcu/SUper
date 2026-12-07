@@ -172,6 +172,7 @@ export default function CreateProjectPage() {
                       variant="outline" 
                       size="icon" 
                       onClick={() => handleRemoveLink(idx)}
+                      aria-label={t("manage.removeLink")}
                       className="shrink-0 text-muted-foreground hover:text-destructive"
                     >
                       <Trash2 className="h-4 w-4" />

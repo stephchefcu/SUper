@@ -8,11 +8,11 @@ rules_version = '2';
 //   notifications, usernames, reports, ...) are written only by Cloud Functions (Admin SDK bypasses rules).
 // - Every remaining client update is field-whitelisted with affectedKeys().hasOnly([...]).
 //
-// The only direct client writes are the ones the canvas allows (votes, isRead flips, own
-// private-account prefs, renaming your own MindSpark session).
+// The only direct client writes are the ones the canvas allows (likes, isRead flips, own
+// private-account prefs, saved events).
 // SuperAdmins get READ access where the Admin Portal needs it; every admin write goes through an
-// audit-logged SuperAdmin callable. Admins can never read MindSpark chats, and safety alerts are
-// read only through adminOpenSafetyAlert so every opening is audit-logged.
+// audit-logged SuperAdmin callable. Collections with no rule here (old MindSpark chats, safety
+// alerts, Telegram links, usage counters) are closed to every client.
 service cloud.firestore {
   match /databases/{database}/documents {
 

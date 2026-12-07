@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
 import { useNow } from "@/lib/use-now";
 import { collection, query, orderBy, onSnapshot, limit, where, collectionGroup, getDocs, getDoc, doc, Timestamp } from "firebase/firestore";
-import { getWaitlistPositions } from "@/lib/events";
+import { getWaitlistPositions, recentTickets } from "@/lib/events";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { EmptyState } from "@/components/empty-state";
@@ -120,8 +120,8 @@ export default function EventsPage() {
   useEffect(() => {
     async function fetchMyTickets() {
       if (!user?.uid) return setTicketsKnown(true);
-      const q = query(collectionGroup(db, 'attendees'), where('userId', '==', user.uid));
-      const snap = await getDocs(q).catch(() => null);
+      // Only upcoming events are listed here, so the latest registrations are enough.
+      const snap = await recentTickets(user.uid, 50).catch(() => null);
       const eventStatusMap = new Map<string, string>();
       snap?.docs.forEach(d => {
         const eventId = d.ref.parent.parent?.id;
@@ -174,6 +174,8 @@ export default function EventsPage() {
   const shown = !ticketsKnown ? null : tab === "tickets" ? events : placed;
   const filtered = ofCategory(placed || []);
   const tickets = ofCategory(events || []).filter(e => myEventIds.has(e.id));
+  // The tab counts upcoming tickets (the list it opens), not every ticket the student ever had.
+  const upcomingTickets = (events || []).filter(e => myEventIds.has(e.id)).length;
   // The picked country's main cities, the cities its events use, and a remembered one (so it stays selectable).
   const cities = place && place !== ONLINE ? citySuggestions(place, [...(countryEvents || []).map(e => e.city), city, place === myCountry ? myCity : ""]) : [];
   // The place picker, typeable: Everywhere, Online only, then every country by name.
@@ -211,7 +213,7 @@ export default function EventsPage() {
           <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
             <TabsList className="w-full sm:w-auto">
               <TabsTrigger value="all">{t("allTab")}</TabsTrigger>
-              <TabsTrigger value="tickets">{t("ticketsTab")}{myEventIds.size > 0 ? ` (${myEventIds.size})` : ""}</TabsTrigger>
+              <TabsTrigger value="tickets">{t("ticketsTab")}{upcomingTickets > 0 ? ` (${upcomingTickets})` : ""}</TabsTrigger>
               <TabsTrigger value="saved">{t("savedTab")}{saved?.length ? ` (${saved.length})` : ""}</TabsTrigger>
             </TabsList>
           </Tabs>

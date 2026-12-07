@@ -21,7 +21,7 @@ import { collection, query, where, getDocs, orderBy, limit as dbLimit, collectio
 
 import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
-import { getWaitlistPositions } from "@/lib/events";
+import { getWaitlistPositions, recentTickets } from "@/lib/events";
 
 import { ImageUpload } from "@/components/image-upload";
 import { toast } from "sonner";
@@ -121,7 +121,7 @@ export default function ProfilePage() {
 
     // Upcoming tickets only (not ended, not cancelled), with the attendee status
     const loadTickets = async () => {
-      const attendeesSnap = await getDocs(query(collectionGroup(db, 'attendees'), where('userId', '==', uid)));
+      const attendeesSnap = await recentTickets(uid, 20);
       const myEventsList: GenericDoc[] = [];
       await Promise.all(attendeesSnap.docs.map(async (docSnap) => {
         const eventRef = docSnap.ref.parent.parent;

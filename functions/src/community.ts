@@ -427,7 +427,7 @@ export async function notifyComment(postId: string, commentId: string, comment: 
 
 
 // --- TRENDING SCORE (Architecture: Pagination & Feed Performance, 4-5) ---
-// Firestore can't sort by "velocity", so a job precomputes trendingScore every 10 minutes (Phase 1:
+// Firestore can't sort by "velocity", so a job precomputes trendingScore every hour (Phase 1:
 // posts from the last 7 days plus still-open Collabs). Posts that must not trend (deleted, held for
 // review, closed or expired Collabs) lose the field, so the Trending query (orderBy trendingScore)
 // leaves them out. Latest ignores trendingScore entirely.
@@ -455,7 +455,10 @@ function trendingScoreOf(post: FirebaseFirestore.DocumentData, now: number): num
 }
 
 export const recalculateTrendingScores = fnWith({ timeoutSeconds: 540 })
-  .pubsub.schedule('every 10 minutes').onRun(reported('recalculateTrendingScores', async () => {
+  // Hourly, not every 10 minutes: every run reads each post of the week and rewrites most of them (the
+  // score decays with time), so this keeps reads and writes inside the free daily quota as posts grow.
+  // A new post starts at 0 and gets its real score on the next run.
+  .pubsub.schedule('every 60 minutes').onRun(reported('recalculateTrendingScores', async () => {
     const started = Date.now();
     const [recent, openCollabs] = await Promise.all([
       db.collection('posts').where('createdAt', '>=', Timestamp.fromMillis(started - TRENDING_WINDOW_MS)).get(),

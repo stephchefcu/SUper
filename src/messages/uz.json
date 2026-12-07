@@ -167,7 +167,8 @@
   "picker": {
     "noMatches": "Hech narsa topilmadi. Boshqa so‘z bilan urinib ko‘ring.",
     "full": "Ko‘pi bilan {max} ta. Boshqasini qo‘shish uchun bittasini olib tashlang.",
-    "add": "“{item}” qo‘shish"
+    "add": "“{item}” qo‘shish",
+    "remove": "Olib tashlash"
   },
   "place": {
     "country": "Mamlakat",
