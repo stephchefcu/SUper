@@ -48,15 +48,25 @@ export function CategoryFilter({ categories, value, onChange }: { categories: st
 
 // Any one-of-a-few filter as the same chips (feed types, games…).
 export function FilterChips({ options, value, onChange, label }: { options: { value: string; label: string }[]; value: string; onChange: (value: string) => void; label: string }) {
+  return (
+    <ChipRow label={label}>
+      {options.map(o => <Chip key={o.value} label={o.label} active={value === o.value} onClick={() => onChange(o.value)} />)}
+    </ChipRow>
+  );
+}
+
+// A row of chips: one sideways-scrolling line on phones (fading where more are hidden), wrapping
+// from md up. For chips that toggle on their own (Network's goals, branch, SAT month).
+export function ChipRow({ label, children }: { label: string; children: React.ReactNode }) {
   const fade = useEdgeFade();
   return (
     <div role="group" aria-label={label} {...fade} className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
-      {options.map(o => <Chip key={o.value} label={o.label} active={value === o.value} onClick={() => onChange(o.value)} />)}
+      {children}
     </div>
   );
 }
 
-function Chip({ label, color, active, onClick }: { label: string; color?: string; active: boolean; onClick: () => void }) {
+export function Chip({ label, color, active, onClick }: { label: string; color?: string; active: boolean; onClick: () => void }) {
   return (
     <button
       type="button"

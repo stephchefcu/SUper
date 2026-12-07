@@ -620,7 +620,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
         </form>
 
         <aside className="hidden lg:block" aria-label={t("wizard.preview")}>
-          <div className="sticky top-24 space-y-2">
+          <div className="sticky top-8 space-y-2">
             <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("wizard.preview")}</p>
             <EventPreview title={title} category={category} coverImageUrl={coverImageUrl} startMs={startMs} endMs={endMs} place={place}
               clubName={hostName} registration={registration} price={priceAmount} perks={perks} weeks={weeks} />

@@ -106,15 +106,17 @@ export default function DashboardPage() {
   return (
     <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[240px_minmax(0,1fr)_300px] 2xl:gap-8">
       {/* Left (wide screens): who you are and your shortcuts, as in the design */}
-      <aside className="hidden min-w-0 space-y-6 2xl:block">
-        <div className="sticky top-24 space-y-6">
+      <aside className="hidden min-w-0 space-y-6 2xl:col-start-1 2xl:row-span-2 2xl:row-start-1 2xl:block">
+        {/* top-8 = the page's own top padding, so the card starts level with the greeting (a larger
+            offset pushes it down before you've scrolled at all) */}
+        <div className="sticky top-8 space-y-6">
           <HomeProfileCard userData={user?.userData || {}} name={user?.displayName || user?.username || ""} photo={user?.userData?.avatarUrl || user?.photoURL}
             clubs={projects ? projects.length : null} tickets={tickets ? tickets.length : null} />
           <ProfileCompletionCard score={completion} href="/profile" />
         </div>
       </aside>
 
-      <div className="min-w-0 space-y-10">
+      <div className="min-w-0 space-y-10 lg:col-start-1 lg:row-start-1 2xl:col-start-2">
         <div>
           <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>
             {t.rich(`greeting.${greetingKey}`, { name: firstName || t("there"), highlight: (chunks) => <span className="text-primary">{chunks}</span> })}
@@ -159,11 +161,11 @@ export default function DashboardPage() {
           )}
         </section>
 
-        {/* The community feed: posts from students and clubs (Looking for is on Network) */}
-        <Suspense fallback={null}><CommunityFeed variant="home" /></Suspense>
       </div>
 
-      <aside className="min-w-0 space-y-10">
+      {/* Right column. On phones it comes before the feed (which keeps loading), so your clubs and
+          people you may know aren't buried under it; from lg it sits beside both. */}
+      <aside className="min-w-0 space-y-10 lg:col-start-2 lg:row-span-2 lg:row-start-1 2xl:col-start-3">
         {myBranch && branchEvents && (
           <section>
             <SectionTitle title={t("atBranch", { branch: myBranch })} href="/events" link={t("allEvents")} />
@@ -201,11 +203,18 @@ export default function DashboardPage() {
         </section>
 
         {/* Stays in view while the feed scrolls, so the column doesn't end in blank space */}
-        <div className="space-y-10 lg:sticky lg:top-24">
-          <PeopleYouMayKnow branch={myBranch} grade={typeof user?.userData?.grade === "string" ? user.userData.grade : ""} />
+        <div className="space-y-10 lg:sticky lg:top-8">
+          <PeopleYouMayKnow branch={myBranch} grade={typeof user?.userData?.grade === "string" ? user.userData.grade : ""}
+            country={typeof user?.userData?.place?.country === "string" ? user.userData.place.country : ""}
+            city={typeof user?.userData?.place?.city === "string" ? user.userData.place.city : ""} />
           <div className="2xl:hidden"><ProfileCompletionCard score={completion} href="/profile" /></div>
         </div>
       </aside>
+
+      {/* The community feed: posts from students and clubs (Looking for is on Network) */}
+      <div className="min-w-0 lg:col-start-1 lg:row-start-2 2xl:col-start-2">
+        <Suspense fallback={null}><CommunityFeed variant="home" /></Suspense>
+      </div>
     </div>
   );
 }

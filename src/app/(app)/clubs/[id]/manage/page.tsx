@@ -243,7 +243,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
   // in one transaction (updateMember transferLeadership).
   const transferLeadership = async (memberId: string) => {
     const name = (usersCache[memberId]?.fullName || usersCache[memberId]?.username) || t("manage.thisMember");
-    if (!await confirmAction({ title: t("manage.transferTitle", { name }), description: t("manage.staysMember"), confirmLabel: t("manage.makeLeader") })) return;
+    if (!await confirmAction({ title: t("manage.transferTitle", { name }), description: t("manage.staysMember"), confirmLabel: t("clubs.makePresident") })) return;
     if (await callFn("updateMember", { projectId: params.id, memberId, action: "transferLeadership" })) {
       toast.success(t("manage.transferred", { name }));
       router.push(`/clubs/${params.id}`);

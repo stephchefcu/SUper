@@ -448,9 +448,9 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             {/* Phones: Save sits under the title (the side panel has it on wide screens) */}
             {showActions && (
               <div className="flex flex-wrap gap-2 lg:hidden">
-                <SaveEventButton eventId={event.id} />
-                {!ended && <AddToCalendar event={calendarEvent} />}
-                {event.approvalStatus === "Approved" && <ShareButtons eventId={event.id} title={event.title} />}
+                <SaveEventButton eventId={event.id} compact />
+                {!ended && <AddToCalendar event={calendarEvent} compact />}
+                {event.approvalStatus === "Approved" && <ShareButtons eventId={event.id} title={event.title} compact />}
               </div>
             )}
             {/* Organizer tools: check-in first, then edit and insights; cancelling sits in the menu. */}
@@ -645,7 +645,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         {/* 3. Registering: one panel that stays in view on wide screens */}
         {showActions && (
           <aside className="hidden lg:block">
-            <div className="sticky top-6 space-y-4 rounded-3xl border border-border bg-card p-6 shadow-xl shadow-black/5">
+            <div className="sticky top-8 space-y-4 rounded-3xl border border-border bg-card p-6 shadow-xl shadow-black/5">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="font-brand text-2xl font-bold tracking-tight text-primary">{price ? formatUzs(price.amount) : t("eventPage.free")}</span>
                 <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
@@ -656,9 +656,12 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
               {teamSettings && <p className="text-sm font-semibold">{t("eventExtras.teamsCount", { n: teamCount, total: teamSettings.maxTeams })}</p>}
               {event.approvalStatus === "Approved" && <GoingFriends eventId={event.id} />}
               {renderActions(false)}
-              <SaveEventButton eventId={event.id} className="w-full" />
-              {!ended && <AddToCalendar event={calendarEvent} className="w-full" />}
-              {event.approvalStatus === "Approved" && <ShareButtons eventId={event.id} title={event.title} block />}
+              {/* One main action; saving, calendar and sharing share a quieter row under it */}
+              <div className="flex gap-2">
+                <SaveEventButton eventId={event.id} compact className="flex-1" />
+                {!ended && <AddToCalendar event={calendarEvent} compact />}
+                {event.approvalStatus === "Approved" && <ShareButtons eventId={event.id} title={event.title} compact />}
+              </div>
               {userContext === "standard" && !isSoldOut && !teamSettings && <p className="text-center text-xs text-muted-foreground">{t("eventPage.qrHint")}</p>}
               {closesLabel && <p className="text-center text-xs font-semibold text-muted-foreground">{t("eventExtras.closesAt", { when: closesLabel })}</p>}
             </div>
@@ -670,9 +673,10 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
       {showActions && (
         <div className="sticky bottom-20 z-20 flex items-center gap-3 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4 lg:hidden">
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate text-sm font-semibold">{shortDate} · {timeStr}</p>
+            {/* Date on its own line and the time below, so neither is cut off next to a long button */}
+            <p className="truncate text-sm font-semibold">{shortDate}</p>
             <p className="truncate text-xs text-muted-foreground">
-              {waitlistStatus ? (waitlistPosition ? t("eventPage.waitlistN", { n: waitlistPosition }) : t("eventPage.onWaitlist")) : registeredAttendees > 0 ? `${price ? formatUzs(price.amount) : t("eventPage.free")} · ${t("events.going", { count: registeredAttendees })}` : price ? formatUzs(price.amount) : t("eventPage.free")}
+              {timeStr} · {waitlistStatus ? (waitlistPosition ? t("eventPage.waitlistN", { n: waitlistPosition }) : t("eventPage.onWaitlist")) : registeredAttendees > 0 ? `${price ? formatUzs(price.amount) : t("eventPage.free")} · ${t("events.going", { count: registeredAttendees })}` : price ? formatUzs(price.amount) : t("eventPage.free")}
             </p>
           </div>
           {renderActions(true)}

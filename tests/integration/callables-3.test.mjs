@@ -561,6 +561,19 @@ describe("audit 2026-11 fixes", () => {
     assert.ok(res.data, JSON.stringify(res.error));
     assert.deepEqual(res.data.people.map((p) => p.uid).sort(), [...others].sort());
   });
+
+  test("People you may know falls back to the student's country when they have no branch", async () => {
+    const me = id("me"); const token = await createTestUser(me);
+    const country = "TM"; // a country no other test uses for profiles
+    const near = id("p"); const far = id("p");
+    await createTestUser(near); await createTestUser(far);
+    await db.doc(`users/${near}`).set({ place: { country, city: "Ashgabat" } }, { merge: true });
+    await db.doc(`users/${far}`).set({ place: { country: "KZ", city: "Almaty" } }, { merge: true });
+    const res = await call("findPeople", { country, suggest: true }, { token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    const uids = res.data.people.map((p) => p.uid);
+    assert.ok(uids.includes(near) && !uids.includes(far), JSON.stringify(uids));
+  });
 });
 
 // ---------------------------------------------------------------------------------------
