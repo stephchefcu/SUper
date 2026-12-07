@@ -233,9 +233,9 @@ function NextTicket({ ticket }: { ticket: Ticket }) {
     <Link href={`/events/${e.id}`} className="group flex flex-col overflow-hidden rounded-3xl bg-primary text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:-translate-y-0.5 sm:flex-row">
       <div className="flex min-w-0 flex-1 items-start gap-4 p-5 sm:items-center sm:p-6">
         <div className="w-16 shrink-0 rounded-xl bg-white/12 py-2.5 text-center leading-none">
-          <span className="block text-[10px] font-bold tracking-wider text-white/75 uppercase">{start?.toLocaleDateString(intlLocale(), { month: "short" })}</span>
+          <span className="block text-[10px] font-bold tracking-wider text-white/85 uppercase">{start?.toLocaleDateString(intlLocale(), { month: "short" })}</span>
           <span className="my-1 block font-brand text-2xl font-bold tracking-tight">{start?.getDate()}</span>
-          <span className="block text-[10px] font-bold tracking-wider text-white/75 uppercase">{start?.toLocaleDateString(intlLocale(), { weekday: "short" })}</span>
+          <span className="block text-[10px] font-bold tracking-wider text-white/85 uppercase">{start?.toLocaleDateString(intlLocale(), { weekday: "short" })}</span>
         </div>
         <div className="min-w-0">
           {e.category && <span className="inline-block max-w-full truncate rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold">{e.category}</span>}
@@ -250,7 +250,7 @@ function NextTicket({ ticket }: { ticket: Ticket }) {
       <div className="relative flex shrink-0 items-center gap-3 border-t-2 border-dashed border-white/35 px-5 py-4 sm:w-40 sm:flex-col sm:justify-center sm:border-t-0 sm:border-l-2 sm:py-5">
         {ticket.ticketId && (
           <span className="rounded-lg bg-white p-1.5">
-            <QRCodeSVG value={ticket.ticketId} size={68} level="M" bgColor="#FFFFFF" fgColor="#000000" />
+            <QRCodeSVG value={ticket.ticketId} size={68} level="M" bgColor="#FFFFFF" fgColor="#000000" title={t("ticketQr")} />
           </span>
         )}
         <span className="text-sm font-semibold">{ticket.status === "CheckedIn" ? t("checkedIn") : t("showTicket")}</span>

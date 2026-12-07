@@ -336,7 +336,8 @@
     "atBranchEmpty": "Nothing coming up at {branch} yet.",
     "noTicketTitle": "No tickets yet",
     "noUpcomingTitle": "Nothing new right now",
-    "seeClubs": "Explore clubs"
+    "seeClubs": "Explore clubs",
+    "ticketQr": "Ticket QR code"
   },
   "eventsPage": {
     "title": "Events",
@@ -511,7 +512,8 @@
     "alsoShare": "Also share in Community",
     "addToAlbum": "Add to the album",
     "addedToAlbum": "Added to the event's album.",
-    "addedAndShared": "Added to the album and shared in Community."
+    "addedAndShared": "Added to the album and shared in Community.",
+    "ticketQr": "Ticket QR code"
   },
   "eventForm": {
     "signIn": "Sign in first.",

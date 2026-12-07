@@ -278,12 +278,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         {/* You: profile, settings, feedback, legal and log out live in one account menu. */}
         <Popover open={accountOpen} onOpenChange={setAccountOpen}>
           <PopoverTrigger render={
-            <button type="button" title={collapsed ? t("nav.account") : undefined} aria-label={t("nav.accountMenu")}
+            <button type="button" title={collapsed ? t("nav.account") : undefined}
               className={`flex w-full items-center gap-3 rounded-xl py-2 text-left transition-colors hover:bg-muted ${collapsed ? "px-[7px]" : "px-2"} ${pathname.startsWith("/profile") || pathname.startsWith("/settings") ? "bg-muted" : ""}`}>
-              <PersonAvatar name={user.displayName || user.username} src={user.photoURL} size={34} />
+              {/* Named by the visible name and handle (the initials are left out) plus "Account menu" */}
+              <span aria-hidden className="shrink-0"><PersonAvatar name={user.displayName || user.username} src={user.photoURL} size={34} /></span>
               <span className={`min-w-0 flex-1 leading-tight transition-opacity ${fade}`}>
                 <span className="block truncate text-sm font-semibold">{user.displayName || user.username}</span>
                 <span className="block truncate text-xs text-muted-foreground">@{user.username}</span>
+                <span className="sr-only">{t("nav.accountMenu")}</span>
               </span>
               <ChevronsUpDown className={`size-4 shrink-0 text-muted-foreground transition-opacity ${collapsed ? "opacity-0" : "opacity-100"}`} />
             </button>

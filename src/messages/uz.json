@@ -336,7 +336,8 @@
     "atBranchEmpty": "{branch} filialida hozircha tadbir yo‘q.",
     "noTicketTitle": "Hozircha chiptalar yo‘q",
     "noUpcomingTitle": "Hozircha yangi narsa yo‘q",
-    "seeClubs": "Klublarni ko‘rish"
+    "seeClubs": "Klublarni ko‘rish",
+    "ticketQr": "Chipta QR kodi"
   },
   "eventsPage": {
     "title": "Tadbirlar",
@@ -511,7 +512,8 @@
     "alsoShare": "Hamjamiyatda ham ulashish",
     "addToAlbum": "Albomga qo‘shish",
     "addedToAlbum": "Tadbir albomiga qo‘shildi.",
-    "addedAndShared": "Albomga qo‘shildi va Hamjamiyatda ulashildi."
+    "addedAndShared": "Albomga qo‘shildi va Hamjamiyatda ulashildi.",
+    "ticketQr": "Chipta QR kodi"
   },
   "eventForm": {
     "signIn": "Avval hisobingizga kiring.",

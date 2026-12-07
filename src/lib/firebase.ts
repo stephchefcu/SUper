@@ -1,7 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
-import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider, type AppCheck } from 'firebase/app-check';
 
@@ -18,7 +17,6 @@ const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 
 const auth = getAuth(app);
 const db = getFirestore(app);
-const storage = getStorage(app);
 // The region the functions are deployed to (FUNCTIONS_REGION on the server); us-central1 when unset.
 const functions = getFunctions(app, process.env.NEXT_PUBLIC_FUNCTIONS_REGION || 'us-central1');
 
@@ -29,7 +27,6 @@ if (useEmulators && typeof window !== 'undefined' && !(globalThis as { __superEm
   (globalThis as { __superEmulators?: boolean }).__superEmulators = true;
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
-  connectStorageEmulator(storage, '127.0.0.1', 9199);
   connectFunctionsEmulator(functions, '127.0.0.1', 5001);
 }
 
@@ -51,4 +48,15 @@ if (typeof window !== 'undefined' && !useEmulators && process.env.NEXT_PUBLIC_RE
   console.warn('App Check is not configured (NEXT_PUBLIC_RECAPTCHA_SITE_KEY missing): every callable will reject requests.');
 }
 
-export { app, auth, db, storage, functions, appCheck };
+// Storage is used only to upload photos, so its SDK loads on the first upload instead of with every page.
+let storagePromise: Promise<import('firebase/storage').FirebaseStorage> | null = null;
+export function getStorageClient() {
+  storagePromise ??= import('firebase/storage').then(({ getStorage, connectStorageEmulator }) => {
+    const storage = getStorage(app);
+    if (useEmulators) connectStorageEmulator(storage, '127.0.0.1', 9199);
+    return storage;
+  });
+  return storagePromise;
+}
+
+export { app, auth, db, functions, appCheck };

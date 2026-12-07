@@ -4,8 +4,7 @@ import { useEffect, useState, useRef } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ImageIcon, X, Loader2, Plus } from "lucide-react";
-import { auth, storage } from "@/lib/firebase";
-import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
+import { auth, getStorageClient } from "@/lib/firebase";
 import { StorageImage } from "@/components/storage-image";
 import { t } from "@/i18n/translate";
 
@@ -31,6 +30,7 @@ export async function uploadImage(file: File, { maxSizeMB, maxDimension, folder 
     ...(keep ? {} : { fileType: file.type === "image/gif" ? "image/png" : "image/jpeg" }),
   });
   const fileName = `${Date.now()}_${compressed.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+  const [storage, { ref, uploadBytesResumable, getDownloadURL }] = await Promise.all([getStorageClient(), import("firebase/storage")]);
   const task = uploadBytesResumable(ref(storage, `${folder}/${uid}/${fileName}`), compressed);
   return new Promise<string>((resolve, reject) => {
     task.on("state_changed",

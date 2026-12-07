@@ -222,7 +222,7 @@ export default function EventsPage() {
           {tab === "all" && (
             <Popover>
               <PopoverTrigger render={
-                <button type="button" aria-label={t("location")}
+                <button type="button" aria-label={`${t("location")}: ${place === "" ? t("everywhere") : place === ONLINE ? t("onlineOnly") : `${countryName(place)} · ${city || t("allCities")}`}`}
                   className="inline-flex h-9 max-w-full items-center gap-1.5 self-start rounded-full border border-border px-3.5 text-sm font-medium transition-colors hover:border-foreground/30 sm:self-auto">
                   <MapPin className="size-4 shrink-0 text-primary" />
                   <span className="truncate">
