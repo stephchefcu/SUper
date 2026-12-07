@@ -7,7 +7,7 @@ import { t } from "@/i18n/translate";
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     // Loaded on demand (see instrumentation-client.ts); init() is a no-op if it already ran.
-    import("@sentry/nextjs").then((Sentry) => Sentry.captureException(error)).catch(() => {});
+    import("@/lib/sentry-browser").then((Sentry) => Sentry.captureException(error)).catch(() => {});
   }, [error]);
 
   return (

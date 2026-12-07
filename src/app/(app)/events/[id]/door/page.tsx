@@ -103,9 +103,12 @@ function DoorScreen({ id }: { id: string }) {
             {t("door.checkedIn", { n: event.checkedInCount, total: event.registeredCount })}
           </p>
         )}
-        <Button variant="outline" onClick={() => box.current?.requestFullscreen?.().catch(() => {})}>
-          <Expand data-icon="inline-start" /> {t("door.fullScreen")}
-        </Button>
+        {/* iPhones can't show a page element full screen: no button there */}
+        {typeof document !== "undefined" && document.fullscreenEnabled && (
+          <Button variant="outline" onClick={() => box.current?.requestFullscreen?.().catch(() => {})}>
+            <Expand data-icon="inline-start" /> {t("door.fullScreen")}
+          </Button>
+        )}
       </div>
       <p className="text-center text-sm text-muted-foreground">{t("door.hint")}</p>
     </div>

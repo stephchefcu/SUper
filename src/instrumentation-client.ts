@@ -10,7 +10,7 @@ import { SENTRY_DATA_COLLECTION } from "@/lib/sentry-options";
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 
 if (dsn && typeof window !== "undefined") {
-  const start = () => import("@sentry/nextjs").then((Sentry) => Sentry.init({
+  const start = () => import("@/lib/sentry-browser").then((Sentry) => Sentry.init({
     dsn,
     enabled: true,
     environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT || process.env.NEXT_PUBLIC_VERCEL_ENV || "development",

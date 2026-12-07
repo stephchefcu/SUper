@@ -32,6 +32,13 @@ const nextConfig = {
       ],
     }];
   },
+  // Browser builds: the Firestore SDK's regex engine (re2js, ~144 kB) is used only by its Pipelines
+  // API, which the app doesn't use, so a stub stands in (src/lib/stubs/re2js.ts).
+  turbopack: {
+    resolveAlias: {
+      re2js: { browser: './src/lib/stubs/re2js.ts' },
+    },
+  },
   // Server-only Admin SDK (health check, server-rendered Terms pages) stays a Node dependency.
   serverExternalPackages: ['firebase-admin'],
   // Shareable vanity URL (profileUrl = super.satashkent.uz/@username). A folder named @... would be a

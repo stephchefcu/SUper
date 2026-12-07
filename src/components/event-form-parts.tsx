@@ -2,7 +2,7 @@
 
 // Pieces of the create-event wizard: the step bar, small list editors (perks, questions, FAQ), the
 // live preview card and the "something else is on then" check. (The share kit is in share-kit.tsx.)
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { collection, getDocs, limit, query, Timestamp, where } from "firebase/firestore";
 import { AlertTriangle, Check, ChevronDown, Plus, Trash2 } from "lucide-react";
@@ -20,17 +20,24 @@ export type WizardStep = (typeof WIZARD_STEPS)[number];
 export type RegistrationChoice = "rsvp" | "team" | "dropin" | "apply";
 
 export function StepBar({ step, onStep, canJump }: { step: number; onStep: (i: number) => void; canJump: (i: number) => boolean }) {
+  // Phones: the steps don't all fit, so the bar scrolls and keeps the current step in view.
+  const bar = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const ol = bar.current;
+    const li = ol?.children[step] as HTMLElement | undefined;
+    if (ol && li && ol.scrollWidth > ol.clientWidth) ol.scrollTo({ left: li.offsetLeft - 16, behavior: "smooth" });
+  }, [step]);
   return (
-    <ol className="-mx-4 flex gap-1 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:px-0" aria-label={t("wizard.steps")}>
+    <ol ref={bar} className="relative -mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:px-0" aria-label={t("wizard.steps")}>
       {WIZARD_STEPS.map((s, i) => {
         const done = i < step;
         const on = i === step;
         return (
-          <li key={s} className="min-w-0 flex-1">
+          <li key={s} className="min-w-max flex-1">
             <button type="button" disabled={!canJump(i)} onClick={() => onStep(i)} aria-current={on ? "step" : undefined}
-              className="group flex w-full min-w-28 flex-col gap-2 text-left disabled:cursor-default">
+              className="group flex w-full flex-col gap-2 text-left disabled:cursor-default">
               <span className={`h-1.5 w-full rounded-full transition-colors ${on || done ? "bg-primary" : "bg-muted"}`} />
-              <span className={`flex items-center gap-1.5 text-xs font-semibold ${on ? "text-heading" : "text-muted-foreground"} ${canJump(i) && !on ? "group-hover:text-foreground" : ""}`}>
+              <span className={`flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${on ? "text-heading" : "text-muted-foreground"} ${canJump(i) && !on ? "group-hover:text-foreground" : ""}`}>
                 {done ? <Check className="size-3.5 text-primary" strokeWidth={3} /> : <span className="tabular-nums">{i + 1}.</span>}
                 {t(`wizard.step.${s}`)}
               </span>

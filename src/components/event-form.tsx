@@ -605,7 +605,10 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
             </div>
             <div className="flex gap-2">
               {editEventId && step < WIZARD_STEPS.length - 1 && (
-                <Button type="button" variant="outline" onClick={next}>{t("wizard.next")} <ArrowRight data-icon="inline-end" /></Button>
+                // Phones: just the arrow here, so Save changes fits beside it
+                <Button type="button" variant="outline" onClick={next} aria-label={t("wizard.next")}>
+                  <span className="max-sm:hidden">{t("wizard.next")}</span> <ArrowRight data-icon="inline-end" className="max-sm:m-0" />
+                </Button>
               )}
               {step < WIZARD_STEPS.length - 1 && !editEventId ? (
                 <Button type="submit">{t("wizard.next")} <ArrowRight data-icon="inline-end" /></Button>

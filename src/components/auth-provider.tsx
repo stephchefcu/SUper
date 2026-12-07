@@ -17,7 +17,7 @@ import {
   signOut,
   getIdTokenResult,
 } from "firebase/auth";
-import { doc, getDoc, onSnapshot } from "firebase/firestore";
+import { doc, getDoc, onSnapshot, Timestamp } from "firebase/firestore";
 import { auth, db, functions } from "@/lib/firebase";
 import { httpsCallable } from "firebase/functions";
 import { t } from "@/i18n/translate";
@@ -111,6 +111,60 @@ function takeGoogleRedirect() {
   }
 }
 
+
+// The signed-in person's profile, kept on this device so the app opens with it (header, greeting,
+// the gate) as soon as Firebase confirms who's signed in, instead of waiting for the database (and,
+// on the live site, for App Check's reCAPTCHA first). The database copy replaces it moments later.
+// Cleared on sign-out and ignored for any other account. Dates are stored as markers and revived,
+// so code that calls .toDate() on profile fields keeps working.
+const USER_CACHE_KEY = "signedInUser";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toStorable(value: any): any {
+  if (value instanceof Timestamp) return { __ts: value.toMillis() };
+  if (value instanceof Date) return { __date: value.getTime() };
+  if (Array.isArray(value)) return value.map(toStorable);
+  if (value && typeof value === "object") {
+    if (Object.getPrototypeOf(value) !== Object.prototype) return undefined; // references, points: not needed early
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, toStorable(v)]));
+  }
+  return value;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function fromStorable(value: any): any {
+  if (Array.isArray(value)) return value.map(fromStorable);
+  if (value && typeof value === "object") {
+    if (typeof value.__ts === "number") return Timestamp.fromMillis(value.__ts);
+    if (typeof value.__date === "number") return new Date(value.__date);
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fromStorable(v)]));
+  }
+  return value;
+}
+
+// "Remember me" off keeps Firebase's sign-in in sessionStorage; the profile copy follows it there,
+// so it's gone when the browser closes (a shared computer keeps nothing).
+function profileStore(): Storage {
+  return Object.keys(sessionStorage).some((k) => k.startsWith("firebase:authUser:")) ? sessionStorage : localStorage;
+}
+
+function saveCachedUser(appUser: AppUser) {
+  try { profileStore().setItem(USER_CACHE_KEY, JSON.stringify(toStorable(appUser))); } catch { /* storage unavailable or full */ }
+}
+
+function readCachedUser(uid: string): AppUser | null {
+  try {
+    const cached = fromStorable(JSON.parse(profileStore().getItem(USER_CACHE_KEY) || "null")) as AppUser | null;
+    return cached?.uid === uid ? cached : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearCachedUser() {
+  try { localStorage.removeItem(USER_CACHE_KEY); sessionStorage.removeItem(USER_CACHE_KEY); } catch { /* storage unavailable */ }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -194,6 +248,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       setUser(appUser);
       setGateState(computeGateState(appUser));
+      saveCachedUser(appUser);
       return appUser;
     } else {
       // New OAuth user without a pre-created doc -- push basic info
@@ -260,6 +315,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           userData: { ...prev.userData, ...data },
         };
         setGateState(computeGateState(updated));
+        saveCachedUser(updated);
         return updated;
       });
     });
@@ -277,9 +333,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (cancelled) return;
       unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
         if (firebaseUser) {
+          const cached = readCachedUser(firebaseUser.uid);
+          if (cached) {
+            setUser(cached);
+            setGateState(computeGateState(cached));
+            setLoading(false);
+          }
           await fetchUserData(firebaseUser);
           setupUserDocListener(firebaseUser.uid);
         } else {
+          clearCachedUser();
           setUser(null);
           setGateState("unauthenticated");
           // Cleanup listener
@@ -346,6 +409,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logOut = async () => {
+    clearCachedUser();
     await signOut(auth);
   };
 
