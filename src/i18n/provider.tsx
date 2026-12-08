@@ -12,12 +12,17 @@ import { useAuth } from "@/components/auth-provider";
 import en from "@/messages/en.json";
 import { DEFAULT_LOCALE, LANGUAGE_HOLD_ID, isLocale, type Locale } from "./locales";
 import { setActiveMessages } from "./translate";
+import { setUzbekCountryNames } from "@/lib/countries";
 
 type Messages = typeof en;
 const STORAGE_KEY = "super.locale";
 const loaders: Record<Locale, () => Promise<Messages>> = {
   en: async () => en,
-  uz: () => import("@/messages/uz.json").then((m) => m.default as Messages),
+  // Uzbek also brings its own country names: some browsers have none (see lib/countries).
+  uz: () => Promise.all([import("@/messages/uz.json"), import("./uz-countries")]).then(([m, c]) => {
+    setUzbekCountryNames(c.UZBEK_COUNTRY_NAMES);
+    return m.default as Messages;
+  }),
   ru: () => import("@/messages/ru.json").then((m) => m.default as Messages),
 };
 

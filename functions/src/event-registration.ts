@@ -125,6 +125,8 @@ export const leaveEvent = fn.https.onCall(reported('leaveEvent', async (data, co
   }
   const mine = (await db.doc(`events/${eventId}/attendees/${uid}`).get()).data();
   if (mine?.teamId) throw userError('failed-precondition', 'leaveViaTeam');
+  // Check-in opens 2 hours before the start; once scanned in, the attendance record stays.
+  if (mine?.status === 'CheckedIn') throw userError('failed-precondition', 'leaveAfterCheckIn');
   if (mine?.status === 'Applied') {
     await db.doc(`events/${eventId}/attendees/${uid}`).delete();
     await db.collection('events').doc(eventId).update({ appliedCount: FieldValue.increment(-1) });

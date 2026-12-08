@@ -123,6 +123,21 @@ describe("cancelRegistration (leaveEvent)", () => {
     assert.equal((await attendee(eventId, b)).status, "Waitlisted");
   });
 
+  test("once checked in (before the start) the registration stays, with a reason instead of a silent no-op", async () => {
+    const leader = id("leader");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader));
+    const a = id("s");
+    const ta = await createTestUser(a);
+    await call("joinEvent", { eventId }, { token: ta });
+    await db.doc(`events/${eventId}/attendees/${a}`).update({ status: "CheckedIn", checkedInAt: Timestamp.now() });
+
+    const res = await call("leaveEvent", { eventId }, { token: ta });
+    assert.equal(res.error?.status, "FAILED_PRECONDITION");
+    assert.equal(res.error?.details?.messageKey, "leaveAfterCheckIn");
+    assert.equal((await attendee(eventId, a)).status, "CheckedIn");
+  });
+
   test("event IDs must be plain IDs", async () => {
     for (const eventId of [undefined, 42, { a: 1 }, "x/attendees/y"]) {
       const token = await createTestUser(id("s")); // one student per try: both calls are rate limited

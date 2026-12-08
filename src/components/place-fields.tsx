@@ -27,7 +27,8 @@ export function PlaceFields({ idPrefix, country, city, onCountry, onCity, cityOp
       <div className="space-y-2">
         <label htmlFor={`${idPrefix}-country`} className={label}>{t("country")}</label>
         <SearchSelect id={`${idPrefix}-country`} value={country ? countryName(country) : ""} placeholder={t("countryPlaceholder")}
-          onChange={(name) => onCountry(countries.find((c) => c.name === name)?.code || "")} options={countries.map((c) => c.name)} />
+          onChange={(name) => onCountry(countries.find((c) => c.name === name)?.code || "")} options={countries.map((c) => c.name)}
+          searchText={(name) => countries.find((c) => c.name === name)?.searchText || ""} />
       </div>
       <div className="space-y-2">
         <label htmlFor={`${idPrefix}-city`} className={label}>{t("city")}</label>

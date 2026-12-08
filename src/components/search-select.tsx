@@ -9,22 +9,30 @@ import {
   ComboboxInput, ComboboxItem, ComboboxList, ComboboxValue, useComboboxAnchor,
 } from "@/components/ui/combobox";
 import { t } from "@/i18n/translate";
+import { matchesSearch } from "@/lib/search-text";
 
 const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** One value from a list. `value` "" means nothing chosen; the clear button sets it back to "". */
-export function SearchSelect({ id, value, onChange, options, placeholder, invalid }: {
+// Case, accents and apostrophes don't count when matching what's typed ("ozbek" finds "O‘zbekiston").
+const byText = (item: unknown, query: string) => matchesSearch(String(item), query);
+
+/** One value from a list. `value` "" means nothing chosen; the clear button sets it back to "".
+ *  `searchText` adds words an option can also be found by (a country's names in other languages). */
+export function SearchSelect({ id, value, onChange, options, placeholder, invalid, searchText }: {
   id?: string;
   value: string;
   onChange: (value: string) => void;
   options: readonly string[];
   placeholder?: string;
   invalid?: boolean;
+  searchText?: (option: string) => string;
 }) {
   // A saved value no longer in the list (retired by an admin) still shows as selected.
   const items = useMemo(() => (value && !options.includes(value) ? [value, ...options] : [...options]), [options, value]);
   return (
-    <Combobox autoHighlight items={items} value={value || null} onValueChange={(v) => onChange((v as string | null) ?? "")}>
+    <Combobox autoHighlight items={items} value={value || null}
+      filter={searchText ? (item, query) => matchesSearch(`${item} ${searchText(String(item))}`, query) : byText}
+      onValueChange={(v) => onChange((v as string | null) ?? "")}>
       <ComboboxInput id={id} placeholder={placeholder} showClear={!!value} aria-invalid={invalid || undefined}
         className="h-11 w-full rounded-xl bg-card [&_input]:text-base md:[&_input]:text-sm" />
       <ComboboxContent>
@@ -65,6 +73,7 @@ export function SearchMultiSelect({ id, values, onChange, options, placeholder, 
       multiple
       autoHighlight
       items={items}
+      filter={byText}
       value={values}
       inputValue={query}
       onInputValueChange={setQuery}

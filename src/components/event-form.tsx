@@ -410,7 +410,8 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                   <div>
                     <label htmlFor="event-country" className={field}>{t("place.country")} *</label>
                     <SearchSelect id="event-country" value={country ? countryName(country) : ""} placeholder={t("place.countryPlaceholder")}
-                      onChange={name => setCountry(countries.find(c => c.name === name)?.code || "")} options={countries.map(c => c.name)} />
+                      onChange={name => setCountry(countries.find(c => c.name === name)?.code || "")} options={countries.map(c => c.name)}
+                      searchText={name => countries.find(c => c.name === name)?.searchText || ""} />
                   </div>
                   <div>
                     <label htmlFor="event-city" className={field}>{t("place.city")} *</label>

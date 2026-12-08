@@ -1132,6 +1132,7 @@
       "requestPending": "Your request is waiting for an officer.",
       "rejoinWait": "You can ask to join this club again 7 days after a decline.",
       "leaveAfterStart": "This event has already started, so the registration stays.",
+      "leaveAfterCheckIn": "You've already been checked in, so the registration stays.",
       "notMember": "Not a member.",
       "onlyLeaderLeave": "The only officer cannot leave. Transfer leadership or archive the club.",
       "eventTimes": "The event must start in the future and end after it starts.",
