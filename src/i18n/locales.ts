@@ -11,4 +11,7 @@ export const LOCALE_NAMES: Record<Locale, string> = {
   ru: "Русский",
 };
 
+// The <style> the root layout adds to hide the page until a saved Uzbek or Russian choice has loaded.
+export const LANGUAGE_HOLD_ID = "language-hold";
+
 export const isLocale = (v: unknown): v is Locale => typeof v === "string" && (LOCALES as readonly string[]).includes(v);

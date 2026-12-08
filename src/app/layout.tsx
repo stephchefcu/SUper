@@ -23,6 +23,12 @@ import { LanguageProvider } from "@/i18n/provider";
 import { Toaster } from "@/components/ui/sonner";
 import { AppDialogs } from "@/components/app-dialogs";
 import { AppCheckNotice } from "@/components/app-check-notice";
+import { LANGUAGE_HOLD_ID } from "@/i18n/locales";
+
+// Pages are built in English. A student who chose Uzbek or Russian on this device would see English
+// until their language loads, so the page stays hidden until then (LanguageProvider shows it), or
+// for 2 seconds at most, after which it shows in English and switches when the language arrives.
+const HOLD_FOR_LANGUAGE = `try{var l=localStorage.getItem("super.locale");if(l==="uz"||l==="ru"){var s=document.createElement("style");s.id="${LANGUAGE_HOLD_ID}";s.textContent="body{visibility:hidden}";document.head.appendChild(s);setTimeout(function(){s.remove()},2000)}}catch(e){}`;
 
 export default function RootLayout({
   children,
@@ -31,6 +37,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={cn("font-sans", sans.variable, brand.variable)}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: HOLD_FOR_LANGUAGE }} />
+      </head>
       <body className="antialiased min-h-screen bg-background text-foreground selection:bg-primary/20">
         <AuthProvider>
           <LanguageProvider>

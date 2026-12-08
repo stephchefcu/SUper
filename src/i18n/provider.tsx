@@ -10,7 +10,7 @@ import { doc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import en from "@/messages/en.json";
-import { DEFAULT_LOCALE, isLocale, type Locale } from "./locales";
+import { DEFAULT_LOCALE, LANGUAGE_HOLD_ID, isLocale, type Locale } from "./locales";
 import { setActiveMessages } from "./translate";
 
 type Messages = typeof en;
@@ -36,6 +36,17 @@ function stored(): Locale | null {
   }
 }
 
+// Start downloading this device's saved language as soon as this code runs, not after the page has
+// started up: the page is hidden until it arrives (see the root layout). import() is cached, so the
+// load below picks up the same download.
+if (typeof window !== "undefined") {
+  const saved = stored();
+  if (saved && saved !== DEFAULT_LOCALE) loaders[saved]().catch(() => {});
+}
+
+// Show the page the root layout hid while the saved language loaded.
+const showPage = () => document.getElementById(LANGUAGE_HOLD_ID)?.remove();
+
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const [state, setState] = useState<{ locale: Locale; messages: Messages }>({ locale: DEFAULT_LOCALE, messages: en });
@@ -47,11 +58,16 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     try { localStorage.setItem(STORAGE_KEY, locale); } catch { /* storage unavailable */ }
   }), []);
 
-  // This browser's last choice, on first load.
+  // This browser's last choice, on first load. The page shows once it's drawn in that language, or
+  // straight away in English (also if the language fails to load).
   useEffect(() => {
     const saved = stored();
-    if (saved && saved !== DEFAULT_LOCALE) apply(saved).catch(console.error);
+    if (saved && saved !== DEFAULT_LOCALE) apply(saved).catch((e) => { console.error(e); showPage(); });
+    else showPage();
   }, [apply]);
+  useEffect(() => {
+    if (state.locale !== DEFAULT_LOCALE) showPage();
+  }, [state.locale]);
 
   // Signed in on another device with a language chosen there: use it here too.
   const accountLocale = user?.userData?.language;
