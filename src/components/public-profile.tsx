@@ -25,7 +25,8 @@ import { SectionTitle } from "@/components/section-title";
 import { MediaCarousel } from "@/components/media-carousel";
 import { errorText } from "@/lib/errors";
 import { LINK_LABELS, profileLinkHref } from "@/lib/links";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
@@ -260,7 +261,7 @@ export function PublicProfile({ uid }: { uid: string }) {
                   </div>
                 )}
                 {m.createdAt?.toDate && (
-                  <p className="mt-1.5 text-xs text-muted-foreground">{m.createdAt.toDate().toLocaleDateString(intlLocale(), { day: "numeric", month: "short", year: "numeric" })}</p>
+                  <p className="mt-1.5 text-xs text-muted-foreground">{formatDate(m.createdAt.toDate(), { day: "numeric", month: "short", year: "numeric" })}</p>
                 )}
               </article>
             ))}

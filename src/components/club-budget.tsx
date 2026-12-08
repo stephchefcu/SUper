@@ -19,7 +19,8 @@ import { EmptyState } from "@/components/empty-state";
 import { confirmAction } from "@/components/app-dialogs";
 import { errorText } from "@/lib/errors";
 import { formatUzs } from "@/lib/money";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 import { FilterSelect } from "@/components/filter-select";
 
 export interface BudgetLine {
@@ -33,7 +34,7 @@ const STATUS_CLASS = {
   Approved: "bg-success/15 text-success",
   Declined: "bg-destructive/10 text-destructive",
 };
-const day = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(intlLocale(), { day: "numeric", month: "short" }) : "");
+const day = (ms: number | null) => (ms ? formatDate(new Date(ms), { day: "numeric", month: "short" }) : "");
 
 interface FeeRow { eventId: string; title: string; startMs: number | null; price: number; paid: number; total: number }
 

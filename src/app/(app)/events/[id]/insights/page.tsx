@@ -10,12 +10,13 @@ import { BarList, Columns, InsightCard, SplitBar, StatTile } from "@/components/
 import { downloadCheckInCsv, getEventInsights, percent, reportEventRating, type EventInsights } from "@/lib/insights";
 import { confirmAction } from "@/components/app-dialogs";
 import { errorText } from "@/lib/errors";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 import { useNow } from "@/lib/use-now";
 
 const DAY = 24 * 60 * 60 * 1000;
-const day = (ms: number) => new Date(ms).toLocaleDateString(intlLocale(), { month: "short", day: "numeric" });
-const time = (ms: number) => new Date(ms).toLocaleTimeString(intlLocale(), { hour: "numeric", minute: "2-digit" });
+const day = (ms: number) => formatDate(new Date(ms), { month: "short", day: "numeric" });
+const time = (ms: number) => formatDate(new Date(ms), { hour: "numeric", minute: "2-digit" });
 
 // Registrations per day from publishing to the start (per week when that's longer than three weeks).
 function registrationBins(d: EventInsights) {
@@ -104,7 +105,7 @@ function RatingsCard({ eventId, ratings, ended }: { eventId: string; ratings: Ev
             <li key={c.id} className="text-sm">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <span className="font-semibold text-foreground">{c.score}/5</span>
-                <span>{new Date(c.day).toLocaleDateString(intlLocale(), { dateStyle: "medium" })}</span>
+                <span>{formatDate(new Date(c.day), { dateStyle: "medium" })}</span>
                 <button type="button" onClick={() => report(c.id)} className="ml-auto hover:text-destructive">{t("eventInsights.report")}</button>
               </div>
               <p className="mt-1 whitespace-pre-wrap">{c.comment}</p>
@@ -143,7 +144,7 @@ export default function EventInsightsPage(props: { params: Promise<{ id: string 
       <BackLink href={`/events/${event.id}`} label={event.title || t("eventInsights.event")} />
       <PageHeader
         title={t("eventInsights.title")}
-        description={`${event.title} · ${new Date(event.startMs).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" })}`}
+        description={`${event.title} · ${formatDate(new Date(event.startMs), { dateStyle: "medium", timeStyle: "short" })}`}
         actions={data.checkedInList.length > 0 && (
           <Button variant="outline" onClick={() => downloadCheckInCsv(event.title, data.checkedInList)}>
             <Download data-icon="inline-start" /> {t("eventInsights.csv")}

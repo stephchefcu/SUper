@@ -16,7 +16,7 @@ import { recentTickets } from "@/lib/events";
 import { QRCodeSVG } from "qrcode.react";
 import { useTranslations } from "next-intl";
 import { GettingStarted, useGettingStarted } from "@/components/getting-started";
-import { intlLocale } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 import { useLoad } from "@/lib/use-load";
 import { useNow } from "@/lib/use-now";
 import { TelegramPrompt } from "@/components/telegram-connect";
@@ -94,7 +94,7 @@ export default function DashboardPage() {
   const hour = new Date().getHours();
   const greetingKey = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
   const thisWeek = (tickets || []).filter((t) => (eventStart(t.event)?.getTime() ?? Infinity) < now + WEEK).length;
-  const today = new Date().toLocaleDateString(intlLocale(), { weekday: "long", day: "numeric", month: "long" });
+  const today = formatDate(new Date(), { weekday: "long", day: "numeric", month: "long" });
   const next = (tickets || []).find((t) => t.status !== "Waitlisted");
   const ledIds = new Set((projects || []).filter((p) => p.role === "Leader").map((p) => p.id));
   const ledKey = [...ledIds].sort().join(",");
@@ -233,9 +233,9 @@ function NextTicket({ ticket }: { ticket: Ticket }) {
     <Link href={`/events/${e.id}`} className="group flex flex-col overflow-hidden rounded-3xl bg-primary text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:-translate-y-0.5 sm:flex-row">
       <div className="flex min-w-0 flex-1 items-start gap-4 p-5 sm:items-center sm:p-6">
         <div className="w-16 shrink-0 rounded-xl bg-white/12 py-2.5 text-center leading-none">
-          <span className="block text-[10px] font-bold tracking-wider text-white/85 uppercase">{start?.toLocaleDateString(intlLocale(), { month: "short" })}</span>
+          <span className="block text-[10px] font-bold tracking-wider text-white/85 uppercase">{start && formatDate(start, { month: "short" })}</span>
           <span className="my-1 block font-brand text-2xl font-bold tracking-tight">{start?.getDate()}</span>
-          <span className="block text-[10px] font-bold tracking-wider text-white/85 uppercase">{start?.toLocaleDateString(intlLocale(), { weekday: "short" })}</span>
+          <span className="block text-[10px] font-bold tracking-wider text-white/85 uppercase">{start && formatDate(start, { weekday: "short" })}</span>
         </div>
         <div className="min-w-0">
           {e.category && <span className="inline-block max-w-full truncate rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold">{e.category}</span>}

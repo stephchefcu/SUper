@@ -28,7 +28,8 @@ import { GoingFriends, GuestRow, RegisterDialog, SaveEventButton, TeamSection } 
 import { AlsoThisWeek, NextSteps } from "@/components/registered-screen";
 import { AddToCalendar, CertificateLink, EventAlbum } from "@/components/event-perks";
 import type { Guest } from "@/lib/events";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 import { serverText } from "@/lib/server-text";
 import { ImageUpload } from "@/components/image-upload";
 import { CoHostInviteBanner, EventFaq, HostCard, MapLinks, PerksAndAudience, SeriesStrip, ShareButtons, SimilarEvents } from "@/components/event-more";
@@ -252,8 +253,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
 
   const dateObj = event.startDateTime?.toDate ? event.startDateTime.toDate() : new Date();
   const endObj: Date | null = event.endDateTime?.toDate ? event.endDateTime.toDate() : null;
-  const dateStr = dateObj.toLocaleDateString(intlLocale(), { weekday: 'long', month: 'long', day: 'numeric' });
-  const shortDate = dateObj.toLocaleDateString(intlLocale(), { weekday: 'short', day: 'numeric', month: 'short' });
+  const dateStr = formatDate(dateObj, { weekday: 'long', month: 'long', day: 'numeric' });
+  const shortDate = formatDate(dateObj, { weekday: 'short', day: 'numeric', month: 'short' });
   const timeStr = formatTime(dateObj);
   const showActions = userContext !== "organizer" && event.status !== "Cancelled";
   // Registering and cancelling close when the event starts (the server enforces the same);
@@ -263,7 +264,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   const deadlinePassed = closesMs !== null && closesMs <= now;
   const registrationClosed = started || deadlinePassed;
   const closesLabel = closesMs && !deadlinePassed
-    ? new Date(closesMs).toLocaleString(intlLocale(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+    ? formatDate(new Date(closesMs), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
     : null;
   const teamSettings = event.team as { min: number; max: number; maxTeams: number } | null | undefined;
   const teamCount: number = event.teamCount || 0;

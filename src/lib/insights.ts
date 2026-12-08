@@ -1,6 +1,7 @@
 import { httpsCallable } from "firebase/functions";
 import { functions } from "./firebase";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 
 // Attendance insights (project Leaders for their own events and projects; SuperAdmins for all).
 export interface EventInsights {
@@ -93,7 +94,7 @@ export function downloadCheckInCsv(title: string, rows: EventInsights["checkedIn
   const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
   const lines = [
     [t("insights.csvName"), t("insights.csvUsername"), t("insights.csvCheckedIn")].map(cell).join(","),
-    ...rows.map((r) => [r.name, r.username ? `@${r.username}` : "", r.checkedInAt ? new Date(r.checkedInAt).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" }) : ""].map(cell).join(",")),
+    ...rows.map((r) => [r.name, r.username ? `@${r.username}` : "", r.checkedInAt ? formatDate(new Date(r.checkedInAt), { dateStyle: "medium", timeStyle: "short" }) : ""].map(cell).join(",")),
   ];
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);

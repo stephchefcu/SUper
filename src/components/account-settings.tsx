@@ -17,7 +17,8 @@ import { PersonAvatar } from "@/components/person-avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { peopleApi, privacyFrom, useBlockedPeople, type LinkVisibility, type PrivacySettings } from "@/lib/people";
 import { errorText } from "@/lib/errors";
-import { intlLocale, t, tRich } from "@/i18n/translate";
+import { t, tRich } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 
 const H2 = "text-lg font-bold tracking-tight";
 
@@ -202,7 +203,7 @@ export function AccountSection() {
         {userData.termsVersion && (
           <p className="text-sm text-muted-foreground">
             {userData.termsAcceptedAt?.toDate
-              ? t("profile.acceptedOn", { version: userData.termsVersion, date: userData.termsAcceptedAt.toDate().toLocaleDateString(intlLocale(), { dateStyle: "medium" }) })
+              ? t("profile.acceptedOn", { version: userData.termsVersion, date: formatDate(userData.termsAcceptedAt.toDate(), { dateStyle: "medium" }) })
               : t("profile.accepted", { version: userData.termsVersion })}
           </p>
         )}

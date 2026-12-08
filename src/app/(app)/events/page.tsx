@@ -24,7 +24,7 @@ import { countryName, countryOptions } from "@/lib/countries";
 import { citySuggestions, sameCity } from "@/lib/cities";
 import { SearchSelect } from "@/components/search-select";
 import { useTranslations } from "next-intl";
-import { intlLocale } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface EventDoc { id: string; [key: string]: any }
@@ -319,7 +319,7 @@ function FeaturedEvent({ event }: { event: EventDoc }) {
   const start = eventStart(event);
   const end = event.endDateTime?.toDate?.() as Date | undefined;
   const days = start ? Math.floor((new Date(start).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / DAY) : null;
-  const when = days === 0 ? t("today") : days === 1 ? t("tomorrow") : start?.toLocaleDateString(intlLocale(), { weekday: "long", day: "numeric", month: "long" });
+  const when = days === 0 ? t("today") : days === 1 ? t("tomorrow") : start && formatDate(start, { weekday: "long", day: "numeric", month: "long" });
   const capacity = event.capacity || 0;
   const spotsLeft = capacity > 0 ? capacity - (event.registeredCount || 0) : null;
   const virtual = event.locationType === "Virtual";

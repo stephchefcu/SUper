@@ -4,7 +4,8 @@ import { MapPin, QrCode, Video } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { categoryStyle } from "@/lib/category-style";
 import { countryName } from "@/lib/countries";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 import { formatUzs } from "@/lib/money";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -18,13 +19,13 @@ export function eventStart(event: EventLike): Date | null {
 export function formatEventWhen(event: EventLike) {
   const d = eventStart(event);
   if (!d) return t("events.dateTba");
-  const day = d.toLocaleDateString(intlLocale(), { weekday: "short", month: "short", day: "numeric" });
-  const time = d.toLocaleTimeString(intlLocale(), { hour: "numeric", minute: "2-digit" });
+  const day = formatDate(d, { weekday: "short", month: "short", day: "numeric" });
+  const time = formatDate(d, { hour: "numeric", minute: "2-digit" });
   return `${day} · ${time}`;
 }
 
 export function formatTime(d: Date) {
-  return d.toLocaleTimeString(intlLocale(), { hour: "numeric", minute: "2-digit" });
+  return formatDate(d, { hour: "numeric", minute: "2-digit" });
 }
 
 // "Room 204, Main Building · Tashkent" (the city only when the address doesn't already name it)
@@ -79,7 +80,7 @@ function DateChip({ date, row = false }: { date: Date; row?: boolean }) {
   return (
     <div className={`absolute rounded-xl bg-card px-2.5 py-1.5 text-center leading-none text-foreground shadow-sm ${row ? "top-2 left-2 sm:top-3 sm:left-3" : "top-3 left-3"}`}>
       <span className="block text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
-        {date.toLocaleDateString(intlLocale(), { weekday: "short" })}
+        {formatDate(date, { weekday: "short" })}
       </span>
       <span className="mt-1 block font-brand text-lg font-bold tracking-tight">{date.getDate()}</span>
     </div>
@@ -93,11 +94,11 @@ export function DateBlock({ date, highlight = false }: { date: Date | null; high
       {date ? (
         <>
           <span className={`block text-[10px] font-bold tracking-wider uppercase ${highlight ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
-            {date.toLocaleDateString(intlLocale(), { month: "short" })}
+            {formatDate(date, { month: "short" })}
           </span>
           <span className="my-1 block font-brand text-xl font-bold tracking-tight">{date.getDate()}</span>
           <span className={`block text-[10px] font-bold tracking-wider uppercase ${highlight ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
-            {date.toLocaleDateString(intlLocale(), { weekday: "short" })}
+            {formatDate(date, { weekday: "short" })}
           </span>
         </>
       ) : (

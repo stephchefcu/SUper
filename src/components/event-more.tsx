@@ -18,7 +18,8 @@ import { EventCard, formatTime } from "@/components/event-card";
 import { gradeLabel } from "@/components/branch-grade";
 import { joinEvent } from "@/lib/events";
 import { errorText } from "@/lib/errors";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 import { useNow } from "@/lib/use-now";
 import { useLoad } from "@/lib/use-load";
 
@@ -261,7 +262,7 @@ export function SeriesStrip({ event }: { event: AnyEvent }) {
 
 const when = (e: AnyEvent) => {
   const d: Date | null = e.startDateTime?.toDate?.() ?? null;
-  return d ? `${d.toLocaleDateString(intlLocale(), { weekday: "short", day: "numeric", month: "short" })} · ${formatTime(d)}` : "";
+  return d ? `${formatDate(d, { weekday: "short", day: "numeric", month: "short" })} · ${formatTime(d)}` : "";
 };
 
 /** Up to three upcoming events in the same category. */

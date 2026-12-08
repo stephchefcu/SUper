@@ -15,7 +15,8 @@ import { RowsSkeleton } from "@/components/skeletons";
 import { branchGradeLine } from "@/components/branch-grade";
 import { officerTitleKey } from "@/lib/projects";
 import { errorText } from "@/lib/errors";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 import { useNow } from "@/lib/use-now";
 
 export type StandingStatus = "good" | "minimum" | "below";
@@ -48,7 +49,7 @@ export function StandingPill({ status }: { status: StandingStatus }) {
 
 export const semesterName = (s: Semester) => t(`standing.season.${s.season}`, { year: s.year });
 
-const shortDate = (ms: number) => new Date(ms).toLocaleDateString(intlLocale(), { day: "numeric", month: "short" });
+const shortDate = (ms: number) => formatDate(new Date(ms), { day: "numeric", month: "short" });
 
 export function ClubStandingPanel({ projectId }: { projectId: string }) {
   const now = useNow();

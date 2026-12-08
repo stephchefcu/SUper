@@ -17,7 +17,8 @@ import { PersonAvatar } from "@/components/person-avatar";
 import { branchGradeLine } from "@/components/branch-grade";
 import { errorText } from "@/lib/errors";
 import { formatUzs } from "@/lib/money";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 
 interface Attendee {
   uid: string; name: string; username: string | null; avatarUrl: string | null; grade: string | null; branch: string | null;
@@ -28,7 +29,7 @@ interface AttendeeList { questions: string[]; price: { amount: number; note: str
 
 const TABS = ["going", "requests", "waitlist"] as const;
 type Tab = (typeof TABS)[number];
-const time = (ms: number) => new Date(ms).toLocaleTimeString(intlLocale(), { hour: "numeric", minute: "2-digit" });
+const time = (ms: number) => formatDate(new Date(ms), { hour: "numeric", minute: "2-digit" });
 
 export default function EventAttendeesPage(props: { params: Promise<{ id: string }> }) {
   const { id } = use(props.params);
