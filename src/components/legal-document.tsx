@@ -11,7 +11,8 @@ import { ArrowLeft } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Wordmark } from "@/components/auth-shell";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 
 export type LegalKind = "terms" | "privacy";
 export const LEGAL_TITLES: Record<LegalKind, string> = { terms: "Terms of Service", privacy: "Privacy Policy" };
@@ -60,7 +61,7 @@ export function LegalDocument({ kind, initial }: { kind: LegalKind; initial?: Le
           </nav>
           {data?.version && (
             <p className="text-sm text-muted-foreground">
-              {t("legal.version", { version: data.version })}{data.lastUpdated ? ` · ${t("legal.updated", { date: data.lastUpdated.toLocaleDateString(intlLocale(), { dateStyle: "medium" }) })}` : ""}
+              {t("legal.version", { version: data.version })}{data.lastUpdated ? ` · ${t("legal.updated", { date: formatDate(data.lastUpdated, { dateStyle: "medium" }) })}` : ""}
             </p>
           )}
         </header>

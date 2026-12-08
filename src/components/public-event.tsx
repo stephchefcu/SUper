@@ -13,7 +13,8 @@ import { Wordmark } from "@/components/auth-shell";
 import { CategoryTag, formatTime } from "@/components/event-card";
 import { EventFaq, MapLinks, PerksAndAudience } from "@/components/event-more";
 import { formatUzs } from "@/lib/money";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 
 interface PublicEvent {
   id: string; title: string; category: string; startMs: number | null; endMs: number | null; virtual: boolean;
@@ -79,7 +80,7 @@ export function PublicEventView({ id }: { id: string }) {
                 </div>
 
                 <ul className="space-y-4">
-                  <Row icon={<CalendarIcon />} title={start ? start.toLocaleDateString(intlLocale(), { weekday: "long", month: "long", day: "numeric" }) : "—"}
+                  <Row icon={<CalendarIcon />} title={start ? formatDate(start, { weekday: "long", month: "long", day: "numeric" }) : "—"}
                     detail={start ? `${formatTime(start)}${end ? ` – ${formatTime(end)}` : ""}` : ""} />
                   <Row icon={event.virtual ? <Video /> : <MapPin />}
                     title={event.virtual ? t("events.online") : event.location || event.city || t("events.locationTba")}

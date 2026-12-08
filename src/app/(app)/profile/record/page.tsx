@@ -12,9 +12,10 @@ import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
 import { DetailSkeleton } from "@/components/skeletons";
 import { errorText } from "@/lib/errors";
 import { getActivityRecord, type ActivityRecord } from "@/lib/events";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 
-const day = (ms: number | null) => ms ? new Date(ms).toLocaleDateString(intlLocale(), { day: "numeric", month: "short", year: "numeric" }) : "";
+const day = (ms: number | null) => ms ? formatDate(new Date(ms), { day: "numeric", month: "short", year: "numeric" }) : "";
 
 export default function ActivityRecordPage() {
   const [record, setRecord] = useState<ActivityRecord | null | undefined>(undefined);

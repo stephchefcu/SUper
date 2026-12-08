@@ -4,7 +4,8 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { percent, turnoutLabel, type InsightsEventRow } from "@/lib/insights";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 import { useNow } from "@/lib/use-now";
 
 export function StatTile({ label, value, hint }: { label: string; value: React.ReactNode; hint?: React.ReactNode }) {
@@ -88,7 +89,7 @@ export function SplitBar({ a, b }: { a: { label: string; count: number }; b: { l
   );
 }
 
-const date = (ms: number) => new Date(ms).toLocaleDateString(intlLocale(), { dateStyle: "medium" });
+const date = (ms: number) => formatDate(new Date(ms), { dateStyle: "medium" });
 
 // One event: registered vs checked in, turnout, link to its insights.
 export function EventRow({ e, showProject = false }: { e: InsightsEventRow; showProject?: boolean }) {

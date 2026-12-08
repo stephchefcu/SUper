@@ -10,7 +10,8 @@ import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { BackLink, PageMessage } from "@/components/page-header";
 import { DetailSkeleton } from "@/components/skeletons";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 
 type Kind = "participation" | "organization";
 
@@ -42,7 +43,8 @@ export default function CertificatePage(props: { params: Promise<{ id: string }>
   if (!event || !kind) return <PageMessage>{t("certificate.unavailable")}</PageMessage>;
 
   const name = user?.userData?.fullName || user?.displayName || user?.username || "";
-  const date = event.startDateTime?.toDate?.().toLocaleDateString(intlLocale(), { day: "numeric", month: "long", year: "numeric" }) || "";
+  const startDate = event.startDateTime?.toDate?.();
+  const date = startDate ? formatDate(startDate, { day: "numeric", month: "long", year: "numeric" }) : "";
   const code = `SU-${id.slice(0, 4)}-${(user?.uid || "").slice(0, 4)}`.toUpperCase();
 
   return (

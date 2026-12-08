@@ -11,7 +11,8 @@ import { ProjectLogo } from "@/components/project-tile";
 import { CoverArt } from "@/components/event-card";
 import { categoryStyle } from "@/lib/category-style";
 import { StorageImage } from "@/components/storage-image";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 
 const GROUPS: { type: SearchResult["type"]; label: string }[] = [
   { type: "user", label: "search.people" },
@@ -247,7 +248,7 @@ export function GlobalSearchModal() {
 export function subtitle(r: SearchResult) {
   if (r.type !== "event") return r.subtitle;
   if (r.subtitle === "Online") r = { ...r, subtitle: t("events.online") };
-  const when = r.startMs ? new Date(r.startMs).toLocaleDateString(intlLocale(), { weekday: "short", day: "numeric", month: "short" }) : "";
+  const when = r.startMs ? formatDate(new Date(r.startMs), { weekday: "short", day: "numeric", month: "short" }) : "";
   return [when, r.subtitle].filter(Boolean).join(" · ");
 }
 
@@ -259,7 +260,7 @@ export function ResultPicture({ r }: { r: SearchResult }) {
     <span className="relative size-10 shrink-0 overflow-hidden rounded-xl bg-secondary">
       {r.image ? <StorageImage src={r.image} alt="" sizes="40px" /> : r.startMs ? (
         <span className="flex size-full flex-col items-center justify-center leading-none text-white" style={{ background: categoryStyle(r.category).color }}>
-          <span className="text-[9px] font-bold tracking-wider uppercase opacity-80">{new Date(r.startMs).toLocaleDateString(intlLocale(), { month: "short" })}</span>
+          <span className="text-[9px] font-bold tracking-wider uppercase opacity-80">{formatDate(new Date(r.startMs), { month: "short" })}</span>
           <span className="mt-0.5 font-brand text-base font-bold">{new Date(r.startMs).getDate()}</span>
         </span>
       ) : <CoverArt category={r.category} />}

@@ -29,7 +29,8 @@ import { errorText } from "@/lib/errors";
 import { LINK_LABELS, profileLinkHref } from "@/lib/links";
 import { SearchSelect, SearchMultiSelect } from "@/components/search-select";
 import { PlaceFields } from "@/components/place-fields";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 import { postTypeName } from "@/lib/post-types";
 import { GOALS, GOALS_MAX } from "@/lib/people";
 
@@ -290,7 +291,7 @@ export default function ProfilePage() {
                     <p className="text-xs font-semibold tracking-wide text-primary uppercase">{postTypeName(post.postType || post.type)}</p>
                     <p className="mt-1 line-clamp-3 whitespace-pre-line">{post.content || post.title}</p>
                     <p className="mt-1.5 text-xs text-muted-foreground">
-                      {post.createdAt?.toDate ? post.createdAt.toDate().toLocaleDateString(intlLocale(), { day: "numeric", month: "short", year: "numeric" }) : t("profile.justNow")}
+                      {post.createdAt?.toDate ? formatDate(post.createdAt.toDate(), { day: "numeric", month: "short", year: "numeric" }) : t("profile.justNow")}
                       {post.isQuarantined && !post.isDeleted && <span className="font-semibold text-primary"> · {t("community.heldPost")}</span>}
                       {post.isDeleted && <span className="font-semibold"> · {t("profile.removed")}</span>}
                     </p>

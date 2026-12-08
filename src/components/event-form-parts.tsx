@@ -12,7 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { StorageImage } from "@/components/storage-image";
 import { CoverArt, formatTime } from "@/components/event-card";
-import { intlLocale, t } from "@/i18n/translate";
+import { t } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 import { formatUzs } from "@/lib/money";
 
 export const WIZARD_STEPS = ["basics", "when", "details", "registration", "publish"] as const;
@@ -119,7 +120,7 @@ export function ChipGroup<T extends string>({ label, options, value, onChange }:
 export function whenLine(startMs: number | null, endMs: number | null) {
   if (!startMs) return t("wizard.previewNoDate");
   const s = new Date(startMs);
-  const day = s.toLocaleDateString(intlLocale(), { weekday: "short", day: "numeric", month: "short" });
+  const day = formatDate(s, { weekday: "short", day: "numeric", month: "short" });
   return `${day} · ${formatTime(s)}${endMs ? `–${formatTime(new Date(endMs))}` : ""}`;
 }
 

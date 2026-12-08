@@ -1,9 +1,10 @@
 // Front-end helpers that decide what students see: which links are safe to open, how scores and
-// game days work. Run: node --experimental-strip-types --test tests/lib.test.mjs
+// game days work, Uzbek dates. Run: node --experimental-strip-types --test tests/lib.test.mjs
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { externalHref, profileLinkHref } from "../src/lib/links.ts";
 import { isShownImage } from "../src/lib/images.ts";
+import { formatUzbekDate } from "../src/i18n/uz-dates.ts";
 
 describe("links", () => {
   test("only http(s) links are ever used as an href", () => {
@@ -72,6 +73,28 @@ describe("images", () => {
       assert.ok(isShownImage("http://127.0.0.1:9199/v0/b/demo/o/uploads%2Fu1%2Fa.jpg"));
     } finally {
       delete process.env.NEXT_PUBLIC_USE_EMULATORS;
+    }
+  });
+});
+
+describe("Uzbek dates", () => {
+  // Every set of options the app formats dates with. Node carries full Uzbek date data, so its output is
+  // the standard to match; browsers without that data get the hand-written version.
+  const options = [
+    { day: "numeric", month: "short", year: "numeric" }, { day: "numeric", month: "long", year: "numeric" },
+    { weekday: "long", day: "numeric", month: "long" }, { weekday: "short", day: "numeric", month: "short" },
+    { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
+    { month: "short", day: "numeric" }, { day: "numeric", month: "long" }, { month: "short" }, { month: "long" },
+    { weekday: "short" }, { weekday: "long" }, { hour: "numeric", minute: "2-digit" }, { hour: "2-digit", minute: "2-digit" },
+    { dateStyle: "medium" }, { dateStyle: "long" }, { dateStyle: "medium", timeStyle: "short" },
+    { month: "long", year: "numeric", timeZone: "UTC" },
+  ];
+  test("match the standard Uzbek forms for every month, weekday and hour", () => {
+    for (let m = 0; m < 12; m++) {
+      for (const [day, hour] of [[1, 0], [9, 7], [23, 23]]) {
+        const d = new Date(2026, m, day, hour, 5);
+        for (const o of options) assert.equal(formatUzbekDate(d, o), d.toLocaleString("uz-Latn", o), JSON.stringify([d, o]));
+      }
     }
   });
 });

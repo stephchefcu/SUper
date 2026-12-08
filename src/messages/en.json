@@ -1414,7 +1414,7 @@
     "accepted": "You and {name} are now contacts",
     "declined": "Request declined",
     "noContactsTitle": "No contacts yet",
-    "noContactsText": "Find students on the Find people tab and send a contact request. Accepted Collab applicants and club teammates appear here too.",
+    "noContactsText": "Find students on the Find people tab and send a contact request. People you accept from your “Looking for” posts and club teammates appear here too.",
     "incomingTitle": "Requests for you ({n})",
     "contactsTitle": "Your contacts ({n})",
     "outgoingTitle": "Requests you sent ({n})",

@@ -180,7 +180,7 @@
     "done": "Profilingiz {score}% to‘ldirilgan",
     "aria": "Profil to‘ldirilganligi",
     "almost": "Klublar sizni topa olishi uchun yana bir oz ma’lumot qo‘shing.",
-    "reach60": "“Izlayapman” postlariga ariza berish uchun profilni 60% gacha to‘ldiring.",
+    "reach60": "“Jamoadosh izlanmoqda” postlariga ariza berish uchun profilni 60% gacha to‘ldiring.",
     "finish": "Profilni to‘ldirish"
   },
   "authShell": {
@@ -317,7 +317,7 @@
     "browseEvents": "Tadbirlarni ko‘rish",
     "comingUp": "Siz uchun yaqinda",
     "allEvents": "Barcha tadbirlar",
-    "noUpcoming": "Klublarning yangi tadbirlari shu yerda chiqadi. Ular haqida birinchi bo‘lib bilish uchun bir nechta klubni kuzating.",
+    "noUpcoming": "Klublarning yangi tadbirlari shu yerda chiqadi. Ular haqida birinchi bo‘lib bilish uchun bir nechta klubga obuna bo‘ling.",
     "yourProjects": "Klublaringiz",
     "noProjects": "Hali hech qaysi klubga qo‘shilmagansiz. Qo‘shilganingizda yangiliklari va tadbirlari shu yerda chiqadi.",
     "leader": "Ofitser",
@@ -977,7 +977,7 @@
     "postDeleted": "Post o‘chirildi.",
     "oneMonth": "1 oy",
     "collabPrompt": "Qanday jamoadosh izlayapsiz?",
-    "newCollab": "Yangi “Izlayapman”",
+    "newCollab": "Yangi “Jamoadosh izlanmoqda” posti",
     "emptyCollab": "Hozircha ochiq so‘rovlar yo‘q",
     "emptyCollabHint": "Jamoadosh izlayapsizmi? So‘rov joylang, talabalar ariza topshirishi mumkin."
   },
@@ -1045,7 +1045,7 @@
     "languagesPlaceholder": "Ingliz, o‘zbek",
     "commas": "Vergul bilan ajrating.",
     "links": "Havolalar",
-    "linksHint": "Kontaktlaringiz siz bilan shu orqali bog‘lanadi. Ularni kim ko‘rishini pastdagi «Maxfiylik» bo‘limida tanlaysiz. To‘liq havola yoki faqat nik.",
+    "linksHint": "Kontaktlaringiz siz bilan shu orqali bog‘lanadi. Ularni kim ko‘rishini pastdagi “Maxfiylik” bo‘limida tanlaysiz. To‘liq havola yoki faqat nik.",
     "usernamePlaceholder": "foydalanuvchi nomi",
     "notifications": "Bildirishnomalar",
     "prefs": {
@@ -1064,7 +1064,7 @@
       "mentions": "Kimdir sizni post yoki izohda @eslatganda.",
       "comments": "Kimdir postingizga izoh yozganda yoki izohingizga javob berganda.",
       "contacts": "Talaba sizga kontakt so‘rovi yuborganda yoki sizning so‘rovingizni qabul qilganda.",
-      "clubNews": "Kuzatayotgan yoki a’zo bo‘lgan klubingiz tadbir e’lon qilganda."
+      "clubNews": "Obuna bo‘lgan yoki a’zo bo‘lgan klubingiz tadbir e’lon qilganda."
     },
     "password": "Parol",
     "newPassword": "Yangi parol",
@@ -1200,7 +1200,7 @@
       "contactUnavailable": "Bu talaba mavjud emas.",
       "contactRequestsOff": "Bu talaba kontakt so‘rovlarini qabul qilmaydi.",
       "alreadyContacts": "Siz allaqachon kontaktlarsiz.",
-      "contactRequestWaiting": "Bu talaba sizga allaqachon so‘rov yuborgan. Uni «Tarmoq» bo‘limidagi «Kontaktlar»da qabul qiling.",
+      "contactRequestWaiting": "Bu talaba sizga allaqachon so‘rov yuborgan. Uni “Tarmoq” bo‘limidagi “Kontaktlar”da qabul qiling.",
       "contactRequestPending": "So‘rovingiz javob kutmoqda.",
       "contactRequestWait": "{days} kundan keyin qayta so‘rashingiz mumkin.",
       "contactRequestsLimit": "Sizda javob kutayotgan {n} ta so‘rov bor. Avval ba’zilariga javob kelishini kuting.",
@@ -1414,7 +1414,7 @@
     "accepted": "Siz va {name} endi kontaktsiz",
     "declined": "So‘rov rad etildi",
     "noContactsTitle": "Hali kontaktlar yo‘q",
-    "noContactsText": "«Odam topish» bo‘limida talabalarni toping va kontakt so‘rovi yuboring. Qabul qilingan Collab arizachilari va klubdagi jamoadoshlar ham shu yerda chiqadi.",
+    "noContactsText": "“Odam topish” bo‘limida talabalarni toping va kontakt so‘rovi yuboring. “Jamoadosh izlanmoqda” postlaringiz orqali qabul qilganlaringiz va klubdagi jamoadoshlar ham shu yerda chiqadi.",
     "incomingTitle": "Sizga kelgan so‘rovlar ({n})",
     "contactsTitle": "Kontaktlaringiz ({n})",
     "outgoingTitle": "Siz yuborgan so‘rovlar ({n})",
@@ -1434,7 +1434,7 @@
     "withdrawn": "So‘rov qaytarib olindi",
     "waitingReply": "Javob kutilmoqda",
     "blockTitle": "{name} bloklansinmi?",
-    "blockBody": "U profilingizni ko‘ra olmaydi, sizni kuzata olmaydi, kontakt so‘rovi yubora olmaydi va bildirishnoma jo‘nata olmaydi. Uning postlari, javoblari va chatdagi xabarlari sizga ko‘rinmaydi. Blokdan Sozlamalarda chiqarishingiz mumkin.",
+    "blockBody": "U profilingizni ko‘ra olmaydi, sizga obuna bo‘la olmaydi, kontakt so‘rovi yubora olmaydi va bildirishnoma jo‘nata olmaydi. Uning postlari, javoblari va chatdagi xabarlari sizga ko‘rinmaydi. Blokdan Sozlamalarda chiqarishingiz mumkin.",
     "block": "Bloklash",
     "blocked": "{name} bloklandi",
     "youBlocked": "Siz {name}ni bloklagansiz",
@@ -1463,7 +1463,7 @@
       "contactRequests": "Kontakt so‘rovlariga ruxsat berish"
     },
     "privacyHints": {
-      "discoverable": "Talabalar sizni qidiruvda va «Tarmoq» bo‘limida topa oladi.",
+      "discoverable": "Talabalar sizni qidiruvda va “Tarmoq” bo‘limida topa oladi.",
       "showCity": "Shahringiz profilingizda ko‘rinadi va talabalar sizni joy bo‘yicha topa oladi.",
       "contactRequests": "Istalgan talaba sizga kontakt so‘rovi yubora oladi."
     },
@@ -1474,14 +1474,14 @@
     "goingHint": {
       "nobody": "Qaysi tadbirlarga borishingizni hech kim ko‘rmaydi.",
       "connections": "Kontaktlaringiz sizni “tanishlaringiz boradi” qatorida ko‘radi.",
-      "everyone": "Sizni kuzatadigan hamma ko‘radi, rasmingiz tadbir sahifalarida chiqishi mumkin."
+      "everyone": "Sizga obuna bo‘lganlarning hammasi ko‘radi, rasmingiz tadbir sahifalarida chiqishi mumkin."
     },
     "sameSat": "Bir xil SAT: {month}",
     "satOn": "SAT: {month}",
     "any": "Istalgan",
     "followMeans": "Ularning postlarini lentangizda ko‘rasiz. Ular tasdiqlashi shart emas.",
     "contactMeans": "Havolalar (Telegram, Instagram…) almashishni so‘rang. Avval ular rozi bo‘ladi.",
-    "followVsContact": "Postlarini ko‘rish uchun kuzating. Telegram kabi havolalarni almashish uchun kontakt qo‘shing, ular rozi bo‘lgach."
+    "followVsContact": "Postlarini ko‘rish uchun obuna bo‘ling. Telegram kabi havolalarni almashish uchun kontakt qo‘shing, ular rozi bo‘lgach."
   },
   "eventExtras": {
     "oneFriendGoing": "{name} boradi",
@@ -1633,7 +1633,7 @@
         "hint": "Eslatmalar va javoblar odatiy joyingizda"
       },
       "follow": {
-        "title": "Klubni kuzating",
+        "title": "Klubga obuna bo‘ling",
         "hint": "Ularning tadbirlari haqida birinchi bo‘lib biling"
       },
       "event": {
@@ -1668,22 +1668,22 @@
       },
       "people": {
         "title": "Tarmoqda tanishing",
-        "p1": "«Tarmoq» bo‘limi ko‘nikma, til va maqsadlar bo‘yicha jamoadosh, o‘quv sherigi va murabbiy topishga yordam beradi. “Izlayapman” bo‘limida jamoadosh izlayotgan talabalar va klublar bor.",
+        "p1": "“Tarmoq” bo‘limi ko‘nikma, til va maqsadlar bo‘yicha jamoadosh, o‘quv sherigi va murabbiy topishga yordam beradi. “Jamoadosh izlanmoqda” bo‘limida jamoadosh izlayotgan talabalar va klublar bor.",
         "p2": "Xuddi shu oyda topshiradiganlarni topish uchun keyingi SAT oyingizni qo‘shing.",
         "p3": "Havolalar bilan almashish uchun kontakt so‘rovi yuboring. Tadbir sahifalarida qaysi kontaktlaringiz borishi ko‘rinadi.",
         "cta": "Odamlarni topish"
       },
       "projects": {
         "title": "Klublarga qo‘shiling",
-        "p1": "Klublar SU tadbirlarini o‘tkazadigan klub va jamoalardir. Tadbirlari haqida birinchi bo‘lib bilish uchun kuzating.",
-        "p2": "Qo‘shilishni so‘rang yoki klubning \"Jamoadosh izlanmoqda\" postiga ariza bering. Yangi a’zolarni rahbar tasdiqlaydi.",
+        "p1": "SU tadbirlarini klub va jamoalar o‘tkazadi. Tadbirlari haqida birinchi bo‘lib bilish uchun obuna bo‘ling.",
+        "p2": "Qo‘shilishni so‘rang yoki klubning “Jamoadosh izlanmoqda” postiga ariza bering. Yangi a’zolarni rahbar tasdiqlaydi.",
         "p3": "Rahbarlar o‘z klubini boshlashi va tasdiqlangach tadbir o‘tkazishi mumkin.",
         "cta": "Klublarni ko‘rish"
       },
       "community": {
         "title": "Bosh sahifada yozing",
         "p1": "Post va rasmlar ulashing, boshqalarnikiga like bosing yoki javob yozing.",
-        "p2": "“Tarmoq” bo‘limida klub yoki musobaqa uchun jamoadosh topish uchun “Izlayapman” postidan foydalaning.",
+        "p2": "“Tarmoq” bo‘limida klub yoki musobaqa uchun jamoadosh topish uchun “Jamoadosh izlanmoqda” postidan foydalaning.",
         "p3": "Hammasi boshqalar ko‘rishidan oldin xavfsizlik uchun tekshiriladi.",
         "cta": "Bosh sahifani ochish"
       },
@@ -2083,10 +2083,10 @@
     "faq": "Ko‘p beriladigan savollar",
     "hostedBy": "Tashkilotchi",
     "members": "{n} a’zo",
-    "follow": "Kuzatish",
-    "following": "Kuzatilmoqda",
+    "follow": "Obuna bo‘lish",
+    "following": "Obuna bo‘lgansiz",
     "followingNow": "Endi bu klub yangiliklari va tadbirlarini ko‘rasiz.",
-    "unfollowed": "Kuzatish to‘xtatildi.",
+    "unfollowed": "Obuna bekor qilindi.",
     "withCoHosts": "Hamkorlikda:",
     "series": "Haftalik turkum · {n} hafta",
     "nextOne": "Keyingisi:",
@@ -2175,7 +2175,7 @@
     "from": "Dan",
     "to": "gacha",
     "digest": "Haftalik xulosa",
-    "digestHint": "Har shanba 20:00 da Telegram’da: keyingi haftadagi tadbirlaringiz va kuzatayotgan klublaringiz rejalari.",
+    "digestHint": "Har shanba 20:00 da Telegram’da: keyingi haftadagi tadbirlaringiz va obuna bo‘lgan klublaringiz rejalari.",
     "save": "Bildirishnoma sozlamalarini saqlash",
     "saved": "Saqlandi.",
     "savePrivacy": "Maxfiylik sozlamalarini saqlash",

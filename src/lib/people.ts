@@ -6,7 +6,7 @@ import { collection, onSnapshot } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
-import { intlLocale } from "@/i18n/translate";
+import { formatDate } from "@/i18n/dates";
 
 /** What a student is looking for (profile field `goals`, at most GOALS_MAX). Labels: people.goals.* */
 export const GOALS = ["teammates", "cofounder", "studyPartner", "findMentor", "beMentor", "competition"] as const;
@@ -77,7 +77,7 @@ export interface PeopleFilters {
 export function satMonthLabel(month: string) {
   const [y, m] = month.split("-").map(Number);
   if (!y || !m) return month;
-  return new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString(intlLocale(), { month: "long", year: "numeric", timeZone: "UTC" });
+  return formatDate(new Date(Date.UTC(y, m - 1, 15)), { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 const call = <I, O>(name: string) => async (data: I) => (await httpsCallable<I, O>(functions, name)(data)).data;
