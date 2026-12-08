@@ -377,7 +377,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         {!compact && waitlistStatus && (
           <p className="text-center text-sm font-semibold">{waitlistPosition ? t("eventPage.youreOnWaitlistN", { n: waitlistPosition }) : t("eventPage.youreOnWaitlist")}</p>
         )}
-        {!compact && !ticketId && ticketStatus === "CheckedIn" && (
+        {!compact && ticketStatus === "CheckedIn" && (
           <p className="flex items-center justify-center gap-2 text-sm font-semibold text-success"><CheckCircle2 className="size-4" /> {t("eventPage.youreCheckedIn")}</p>
         )}
         {!waitlistStatus && ticketId && ticketDialog(
@@ -389,7 +389,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         {!compact && myGuest && (started || !event.allowGuests) && (
           <p className="text-center text-sm text-muted-foreground">{t("eventExtras.withGuest", { name: myGuest.name })}</p>
         )}
-        {!started && !myTeamId && (
+        {/* Once checked in (from 2 hours before the start) the registration stays. */}
+        {!started && !myTeamId && ticketStatus !== "CheckedIn" && (
           <Button size={compact ? "lg" : "default"} disabled={loading} variant={compact ? "outline" : "ghost"} onClick={handleLeaveEvent}
             className={compact ? "text-destructive" : "w-full text-destructive hover:bg-destructive/10 hover:text-destructive"}>
             {waitlistStatus ? t("eventPage.leaveWaitlist") : compact ? t("common.cancel") : t("eventPage.cancelReg")}

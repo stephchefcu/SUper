@@ -12,18 +12,37 @@ const CODES = (
   "TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW"
 ).split(" ");
 
-let names: { locale: string; display: Intl.DisplayNames } | null = null;
-export function countryName(code: string): string {
+let uzbek: Record<string, string> | null = null;
+/** Uzbek names, handed over by LanguageProvider when Uzbek loads (some browsers have none of their own). */
+export function setUzbekCountryNames(names: Record<string, string>) {
+  uzbek = names;
+}
+
+const displays = new Map<string, Intl.DisplayNames | null>();
+function nameIn(locale: string, code: string): string {
+  if (locale === "uz-Latn" && uzbek) return uzbek[code] || code;
+  if (!displays.has(locale)) {
+    try { displays.set(locale, new Intl.DisplayNames(locale, { type: "region" })); } catch { displays.set(locale, null); }
+  }
   try {
-    const locale = intlLocale();
-    if (names?.locale !== locale) names = { locale, display: new Intl.DisplayNames(locale, { type: "region" }) };
-    return names.display.of(code) || code;
+    return displays.get(locale)?.of(code) || code;
   } catch {
     return code;
   }
 }
 
-// [{ code, name }], alphabetical by name.
+export const countryName = (code: string) => nameIn(intlLocale(), code);
+
+// Most students live here, so it heads the list.
+const HOME = "UZ";
+
+/** [{ code, name, searchText }]: Uzbekistan first, then alphabetical by name. searchText adds the
+ *  English, Russian and Uzbek names, so a country is found whichever language the student types in. */
 export function countryOptions() {
-  return CODES.map((code) => ({ code, name: countryName(code) })).sort((a, b) => a.name.localeCompare(b.name, intlLocale()));
+  const locale = intlLocale();
+  return CODES.map((code) => ({
+    code,
+    name: nameIn(locale, code),
+    searchText: [nameIn("en", code), nameIn("ru", code), uzbek?.[code] || "", code].join(" "),
+  })).sort((a, b) => (a.code === HOME ? -1 : b.code === HOME ? 1 : a.name.localeCompare(b.name, locale)));
 }

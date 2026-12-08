@@ -235,7 +235,8 @@ export default function EventsPage() {
                 <div className="space-y-1.5">
                   <label htmlFor="events-place" className="text-sm font-semibold">{t("location")}</label>
                   <SearchSelect id="events-place" value={place ? placeLabel(place) : ""} onChange={pickPlace} placeholder={t("everywhere")}
-                    options={[t("everywhere"), t("onlineOnly"), ...countries.map(c => c.name)]} />
+                    options={[t("everywhere"), t("onlineOnly"), ...countries.map(c => c.name)]}
+                    searchText={name => countries.find(c => c.name === name)?.searchText || ""} />
                 </div>
                 {place && place !== ONLINE && (
                   <div className="space-y-1.5">
