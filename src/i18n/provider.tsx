@@ -10,7 +10,7 @@ import { doc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import en from "@/messages/en.json";
-import { DEFAULT_LOCALE, LANGUAGE_HOLD_ID, isLocale, type Locale } from "./locales";
+import { DEFAULT_LOCALE, LANGUAGE_HOLD_ID, isShownLocale, type Locale } from "./locales";
 import { setActiveMessages } from "./translate";
 import { setUzbekCountryNames } from "@/lib/countries";
 
@@ -35,7 +35,7 @@ export const useLanguage = () => useContext(LanguageContext);
 function stored(): Locale | null {
   try {
     const v = localStorage.getItem(STORAGE_KEY);
-    return isLocale(v) ? v : null;
+    return isShownLocale(v) ? v : null;
   } catch {
     return null;
   }
@@ -78,7 +78,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const accountLocale = user?.userData?.language;
   const synced = useRef<string | null>(null);
   useEffect(() => {
-    if (!isLocale(accountLocale) || synced.current === accountLocale) return;
+    if (!isShownLocale(accountLocale) || synced.current === accountLocale) return;
     synced.current = accountLocale;
     if (accountLocale !== state.locale) apply(accountLocale).catch(console.error);
   }, [accountLocale, state.locale, apply]);

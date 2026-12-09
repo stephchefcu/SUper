@@ -74,6 +74,10 @@ async function ensureTelegramWebhook() {
 
 export const botLanguage = (language: unknown): BotLanguage =>
   language === 'uz' || language === 'ru' ? language : 'en';
+// The language the bot writes in. Uzbek and Russian are hidden on the site for now (SHOWN_LOCALES in
+// src/i18n/locales.ts), so it writes English; set this to true when they come back.
+const OTHER_LANGUAGES_SHOWN = false;
+const replyLanguage = (language: unknown): BotLanguage => (OTHER_LANGUAGES_SHOWN ? botLanguage(language) : 'en');
 export const botText = (language: BotLanguage, key: BotTextKey, values: TextValues = {}) =>
   fillText(TELEGRAM_TEXT[language].bot[key] || TELEGRAM_TEXT.en.bot[key], values);
 
@@ -125,7 +129,7 @@ export const unlinkTelegram = fnWith({ secrets: TELEGRAM_BOT_SECRET }).https.onC
   const chatId = account?.telegram?.chatId as number | undefined;
   if (!chatId) return { success: true };
   await unlinkTelegramChat(uid, chatId);
-  await sendBotMessage(chatId, botText(botLanguage(account?.language), 'disconnected'));
+  await sendBotMessage(chatId, botText(replyLanguage(account?.language), 'disconnected'));
   return { success: true };
 }));
 
@@ -205,7 +209,7 @@ export const confirmTelegramLink = fnWith({ secrets: TELEGRAM_BOT_SECRET }).http
     });
     t.delete(codeRef);
     const p = profile.data() || {};
-    return { result: 'linked' as const, chatId, language: botLanguage(account.data()?.language), name: p.fullName || p.username || pending.firstName || '' };
+    return { result: 'linked' as const, chatId, language: replyLanguage(account.data()?.language), name: p.fullName || p.username || pending.firstName || '' };
   });
 
   if (outcome.result === 'wrong') throw userError('invalid-argument', 'telegramCodeWrong', { n: outcome.left });
@@ -223,8 +227,8 @@ async function handleTelegramUpdate(update: { message?: { chat?: { id: number; t
   const chatId = message.chat.id;
   const text = (message.text || '').trim();
   const linkedUid = (await db.collection('telegramChats').doc(String(chatId)).get()).data()?.uid as string | undefined;
-  const linkedLanguage = linkedUid ? botLanguage((await accountRef(linkedUid).get()).data()?.language) : null;
-  const language = linkedLanguage || botLanguage((message.from?.language_code || '').slice(0, 2));
+  const linkedLanguage = linkedUid ? replyLanguage((await accountRef(linkedUid).get()).data()?.language) : null;
+  const language = linkedLanguage || replyLanguage((message.from?.language_code || '').slice(0, 2));
 
   const [command, argument] = text.split(/\s+/, 2);
   if (command === '/start' && argument) {
@@ -314,7 +318,7 @@ export const sendQueuedTelegram = fnWith({ secrets: TELEGRAM_BOT_SECRET }).pubsu
         const notes = (await db.getAll(...items.map((i) => db.collection('notifications').doc(String(i.data().notifId)))))
           .filter((n) => n.exists && n.data()?.isRead !== true);
         if (chatId && !account?.deletionScheduledFor && notes.length && !inQuietHours(account?.quietHours)) {
-          const language = botLanguage(account?.language);
+          const language = replyLanguage(account?.language);
           const res = notes.length > 3
             ? await sendBotMessage(chatId, botText(language, 'heldSummary').replace('{n}', String(notes.length)), { text: botText(language, 'open'), url: `${SITE_URL}/notifications` })
             : null;
@@ -403,7 +407,7 @@ async function sendDigestTo(uid: string, chatId: number, events: FirebaseFiresto
   const yours = events.filter((e) => going.has(e.id));
   const fromClubs = events.filter((e) => !going.has(e.id) && followed.has(e.data().projectId)).slice(0, 5);
   if (!yours.length && !fromClubs.length) return;
-  const language = botLanguage(account.language);
+  const language = replyLanguage(account.language);
   const locale = ({ en: 'en-GB', uz: 'uz-UZ', ru: 'ru-RU' } as Record<string, string>)[language] || 'en-GB';
   const line = (e: FirebaseFirestore.QueryDocumentSnapshot) => `• ${new Date(millis(e.data().startDateTime) ?? 0).toLocaleString(locale, {
     timeZone: 'Asia/Tashkent', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
@@ -436,7 +440,7 @@ export const onNotificationCreated = fnWith({ secrets: TELEGRAM_BOT_SECRET }).fi
       await db.collection('telegramQueue').add({ uid: n.receiverId, notifId: snap.id, sendAfter: Timestamp.fromMillis(quietHoursEnd(account?.quietHours)) });
       return null;
     }
-    const language = botLanguage(account?.language);
+    const language = replyLanguage(account?.language);
     const res = await sendBotMessage(chatId, notificationTextIn(language, n),
       { text: botText(language, 'open'), url: `${SITE_URL}${typeof n.linkUrl === 'string' && n.linkUrl.startsWith('/') ? n.linkUrl : ''}` });
     if (!res.ok && res.error_code === 403) await unlinkTelegramChat(n.receiverId, chatId);

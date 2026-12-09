@@ -19,6 +19,7 @@ import { Wordmark, WORDMARK_CLASS } from "@/components/auth-shell";
 import { TITLE_FONT } from "@/components/page-header";
 import { useTranslations } from "next-intl";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { LANGUAGES_SHOWN } from "@/i18n/locales";
 import { useUsageTracking } from "@/lib/usage";
 import { CreateMenu } from "@/components/create-menu";
 import dynamic from "next/dynamic";
@@ -226,8 +227,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <AccountMenuItem href="/settings" icon={<SettingsIcon />} onClick={close}>{t("nav.settings")}</AccountMenuItem>
       {withAdmin && role === "SuperAdmin" && <AccountMenuItem href="/admin" icon={<ShieldAlert />} onClick={close}>{t("nav.adminPortal")}</AccountMenuItem>}
       <div className="my-1 h-px bg-border" />
-      <LanguageSwitcher onPicked={close} />
-      <div className="my-1 h-px bg-border" />
+      {LANGUAGES_SHOWN && <><LanguageSwitcher onPicked={close} /><div className="my-1 h-px bg-border" /></>}
       <AccountMenuItem href="/guide" icon={<BookOpen />} onClick={close}>{t("nav.guide")}</AccountMenuItem>
       <AccountMenuItem icon={<MessageSquare />} onClick={() => { close(); setFeedbackOpen(true); }}>{t("nav.sendFeedback")}</AccountMenuItem>
       <AccountMenuItem href="/terms" icon={<FileText />} onClick={close}>{t("nav.termsAndPrivacy")}</AccountMenuItem>
