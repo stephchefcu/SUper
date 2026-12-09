@@ -22,7 +22,8 @@ import { PlaceFields } from "@/components/place-fields";
 import { errorText } from "@/lib/errors";
 import { useTranslations } from "next-intl";
 import { LanguageSwitcher } from "@/components/language-switcher";
-import { BranchGradeFields } from "@/components/branch-grade";
+import { BranchGradeFields, branchGradeLine } from "@/components/branch-grade";
+import { PersonAvatar } from "@/components/person-avatar";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = { id: string; [key: string]: any };
@@ -140,7 +141,9 @@ export default function WelcomePage() {
   const finish = () => router.push("/dashboard");
 
   return (
-    <div ref={topRef} className="mx-auto max-w-3xl scroll-mt-4 space-y-8 pb-12">
+    // Laptops: the steps on the left and, on the right, how your profile looks so far (as in the design)
+    <div ref={topRef} className="mx-auto grid max-w-5xl scroll-mt-4 gap-10 pb-12 lg:grid-cols-[minmax(0,1fr)_280px]">
+    <div className="min-w-0 space-y-8">
       {/* Where you are: three steps */}
       <ol className="flex items-center gap-2" aria-label={t("stepsAria")}>
         {STEPS.map((key, i) => (
@@ -178,7 +181,7 @@ export default function WelcomePage() {
             <SearchMultiSelect id="welcome-skills" values={skills} onChange={setSkills} options={settings.skills} max={30} allowCustom
               placeholder={skills.length ? t("addAnother") : t("skillsPlaceholder")} />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 md:sticky md:bottom-0 md:z-10 md:border-t md:border-border md:bg-background/95 md:py-4 md:backdrop-blur-sm">
             <button type="button" onClick={() => setStep(1)} className="text-sm font-semibold text-muted-foreground hover:text-foreground">{t("skip")}</button>
             <Button size="lg" onClick={saveAboutYou} loading={saving}>{t("continue")}</Button>
           </div>
@@ -215,7 +218,7 @@ export default function WelcomePage() {
               })}
             </ul>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 md:sticky md:bottom-0 md:z-10 md:border-t md:border-border md:bg-background/95 md:py-4 md:backdrop-blur-sm">
             <button type="button" onClick={() => setStep(0)} className="text-sm font-semibold text-muted-foreground hover:text-foreground">{t("back")}</button>
             <Button size="lg" onClick={() => setStep(2)}>{followed.size ? t("continueFollowed", { count: followed.size }) : t("continue")}</Button>
           </div>
@@ -238,7 +241,7 @@ export default function WelcomePage() {
             </div>
           )}
           {/* Phones: the dashboard button on top, full width; Back last. */}
-          <div className="flex flex-col-reverse gap-4 pt-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col-reverse gap-4 pt-2 sm:flex-row sm:items-center sm:justify-between md:sticky md:bottom-0 md:z-10 md:border-t md:border-border md:bg-background/95 md:py-4 md:backdrop-blur-sm">
             <button type="button" onClick={() => setStep(1)} className="self-start text-sm font-semibold text-muted-foreground hover:text-foreground sm:self-auto">{t("back")}</button>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap">
               <Link href="/guide" className={buttonVariants({ variant: "ghost", size: "lg" })}>{t("guide")}</Link>
@@ -248,6 +251,30 @@ export default function WelcomePage() {
           </div>
         </section>
       )}
+    </div>
+
+    <aside className="hidden lg:block" aria-label={t("previewTitle")}>
+      <div className="sticky top-8 space-y-3">
+        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("previewTitle")}</p>
+        <div className="space-y-4 rounded-3xl border border-border bg-card p-5">
+          <div className="flex items-center gap-3">
+            <PersonAvatar name={user?.displayName || user?.username || ""} src={data.avatarUrl || user?.photoURL} size={48} />
+            <div className="min-w-0 leading-tight">
+              <p className="truncate font-semibold">{user?.displayName || user?.username}</p>
+              <p className="truncate text-sm text-muted-foreground">{branchGradeLine({ grade, branch })}</p>
+            </div>
+          </div>
+          {major && <p className="text-sm font-semibold">{major}</p>}
+          {skills.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {skills.slice(0, 8).map((s) => <span key={s} className="max-w-full truncate rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium">{s}</span>)}
+            </div>
+          )}
+          {followed.size > 0 && <p className="text-sm font-semibold text-primary">{t("previewFollowing", { count: followed.size })}</p>}
+        </div>
+        <p className="text-xs text-muted-foreground">{t("previewHint")}</p>
+      </div>
+    </aside>
     </div>
   );
 }

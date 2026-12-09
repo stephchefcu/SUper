@@ -305,7 +305,10 @@
     "noEvents": "Hozircha yaqin tadbirlar yo‘q. Klublarning yangilari bosh sahifangizda chiqadi.",
     "allEvents": "Barcha tadbirlar",
     "toDashboard": "Bosh sahifaga o‘tish",
-    "guide": "SUper qanday ishlaydi"
+    "guide": "SUper qanday ishlaydi",
+    "previewTitle": "Profilingiz hozircha",
+    "previewHint": "Boshqa talabalar buni Tarmoq bo'limida ko'radi. Istalgan vaqtda profilingizda o'zgartirishingiz mumkin.",
+    "previewFollowing": "{count} ta klubni kuzatyapsiz"
   },
   "dashboard": {
     "greeting": {
