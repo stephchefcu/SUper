@@ -23,11 +23,11 @@ export function useGettingStarted(userData: Record<string, any>, hasTickets: boo
 
   const steps = [
     { key: "about", href: "/welcome", done: !!userData.branch && !!userData.grade },
-    { key: "photo", href: "/profile?tab=settings", done: !!(userData.avatarUrl || userData.photoURL) },
+    { key: "photo", href: "/profile?edit=about", done: !!(userData.avatarUrl || userData.photoURL) },
     { key: "telegram", href: "/settings#notifications", done: !!userData.telegram?.chatId },
     { key: "follow", href: "/clubs", done: (userData.followingCount || 0) > 0 },
     { key: "event", href: "/events", done: hasTickets === true },
-    { key: "people", href: "/profile?tab=settings#looking-for", done: Array.isArray(userData.goals) && userData.goals.length > 0 },
+    { key: "people", href: "/profile?edit=lookingFor", done: Array.isArray(userData.goals) && userData.goals.length > 0 },
   ];
   const done = steps.filter((s) => s.done).length;
   // Shown right away, not after the ticket check: appearing late pushed the rest of Home down. Until

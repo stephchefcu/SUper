@@ -98,7 +98,7 @@ export function ImageUpload({ value, onChange, aspectRatio = "auto", maxSizeMB =
           <>
             <ImageIcon className="size-6" />
             <span className="font-medium">{t("upload.upload")}</span>
-            <span className="text-xs">{t("upload.formats", { mb: maxSizeMB })}</span>
+            <span className="px-3 text-center text-xs">{t("upload.formats", { mb: maxSizeMB })}</span>
           </>
         )}
       </button>

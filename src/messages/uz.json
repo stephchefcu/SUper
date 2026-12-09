@@ -182,7 +182,12 @@
     "aria": "Profil to‘ldirilganligi",
     "almost": "Klublar sizni topa olishi uchun yana bir oz ma’lumot qo‘shing.",
     "reach60": "“Jamoadosh izlanmoqda” postlariga ariza berish uchun profilni 60% gacha to‘ldiring.",
-    "finish": "Profilni to‘ldirish"
+    "finish": "Profilni to‘ldirish",
+    "missingPhoto": "Rasm qo‘shing",
+    "missingStudies": "Yo‘nalish va orzudagi universitetni qo‘shing",
+    "missingSkills": "Yana {n} ta ko‘nikma qo‘shing",
+    "missingBio": "Qisqacha o‘zingiz haqingizda yozing",
+    "missingLinks": "Bog‘lanish havolasini qo‘shing"
   },
   "authShell": {
     "homeAria": "SUper bosh sahifasi",
@@ -1016,7 +1021,7 @@
     "wrongPassword": "Parol noto‘g‘ri.",
     "deleteFailed": "Hisobingizni o‘chirib bo‘lmadi.",
     "passwordShort": "Kamida 8 belgidan iborat parol kiriting.",
-    "saved": "Sozlamalar saqlandi!",
+    "saved": "Profil saqlandi.",
     "recentLogin": "Parolni o‘zgartirish uchun yaqinda kirgan bo‘lishingiz kerak. Chiqib, qayta kiring va yana urinib ko‘ring.",
     "saveFailed": "Sozlamalarni saqlab bo‘lmadi. Bir daqiqadan keyin urinib ko‘ring.",
     "addBio": "Boshqalar nimaga qiziqishingizni bilishi uchun o‘zingiz haqingizda qisqacha yozing.",
@@ -1049,7 +1054,7 @@
     "languagesPlaceholder": "Ingliz, o‘zbek",
     "commas": "Vergul bilan ajrating.",
     "links": "Havolalar",
-    "linksHint": "Kontaktlaringiz siz bilan shu orqali bog‘lanadi. Ularni kim ko‘rishini pastdagi “Maxfiylik” bo‘limida tanlaysiz. To‘liq havola yoki faqat nik.",
+    "linksHint": "Kontaktlaringiz siz bilan shu orqali bog‘lanadi. Ularni kim ko‘rishini “Sozlamalar → Maxfiylik”da tanlaysiz. To‘liq havola yoki faqat nik.",
     "usernamePlaceholder": "foydalanuvchi nomi",
     "notifications": "Bildirishnomalar",
     "prefs": {
@@ -1094,7 +1099,22 @@
     "satClear": "Tozalash",
     "satHint": "SAT topshiradigan oyingiz. Shu oyda topshiradiganlar sizni o‘quv sherigi sifatida topa oladi.",
     "moreInSettings": "Maxfiylik, bildirishnomalar va hisob",
-    "moreInSettingsHint": "Sozlamalarda: kim nimani ko‘radi, bloklanganlar, parol, hisobni o‘chirish."
+    "moreInSettingsHint": "Sozlamalarda: kim nimani ko‘radi, bloklanganlar, parol, hisobni o‘chirish.",
+    "editSection": "Tahrirlash: {section}",
+    "sectionSchool": "Filial va manzil",
+    "about": "Siz haqingizda",
+    "changePhoto": "Rasmni almashtirish",
+    "emptyAbout": "Rasm va o‘zingiz haqingizda qisqacha yozing.",
+    "emptySchool": "Filial, sinf va qayerda yashashingizni qo‘shing.",
+    "emptyStudies": "Nimani o‘qimoqchi ekaningiz, ko‘nikmalaringiz va tillaringizni qo‘shing.",
+    "emptyLookingFor": "Kimni izlayotganingizni yozing, shunda kerakli odamlar sizni topadi.",
+    "emptyLinks": "Telegram, Instagram, LinkedIn yoki GitHub qo‘shing.",
+    "onlyYou": "Faqat siz ko‘rasiz",
+    "discardTitle": "O‘zgarishlar bekor qilinsinmi?",
+    "keepEditing": "Tahrirlashni davom ettirish",
+    "discard": "Bekor qilish",
+    "languagesSearch": "Tilni yozing",
+    "editShort": "Tahrirlash"
   },
   "server": {
     "errors": {
