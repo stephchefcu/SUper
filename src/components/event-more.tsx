@@ -166,7 +166,7 @@ export function HostCard({ projectId, coHostIds = [] }: { projectId: string; coH
           <ProjectLogo project={host.data} size={56} />
         </Link>
         <div className="min-w-0 flex-1">
-          <Link href={`/clubs/${host.id}`} className="block truncate font-semibold hover:underline">{host.data.name}</Link>
+          <Link href={`/clubs/${host.id}`} className="line-clamp-2 font-semibold [overflow-wrap:anywhere] hover:underline">{host.data.name}</Link>
           <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <ClubBadge clubType={host.data.clubType} />
             {t("eventMore.members", { n: host.data.memberCount || 1 })}
