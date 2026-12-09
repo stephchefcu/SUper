@@ -121,7 +121,8 @@
     "waitlisted": "Waitlisted",
     "checkedIn": "Checked in",
     "ticketReady": "Ticket ready",
-    "dropIn": "drop-in"
+    "dropIn": "drop-in",
+    "went": "{count} went"
   },
   "notifications": {
     "title": "Notifications",
@@ -513,7 +514,8 @@
     "addToAlbum": "Add to the album",
     "addedToAlbum": "Added to the event's album.",
     "addedAndShared": "Added to the album and shared in Community.",
-    "ticketQr": "Ticket QR code"
+    "ticketQr": "Ticket QR code",
+    "whoWent": "Who went"
   },
   "eventForm": {
     "signIn": "Sign in first.",
@@ -866,7 +868,9 @@
     "slide": "{n} of {total}",
     "previous": "Previous photo",
     "next": "Next photo",
-    "goTo": "Go to photo {n}"
+    "goTo": "Go to photo {n}",
+    "formats": "JPG, PNG or WebP, up to {mb} MB",
+    "uploading": "Uploading {percent}%"
   },
   "postTypes": {
     "SUgram": "Thread",
@@ -2240,5 +2244,29 @@
     "standing": "Club standing",
     "standingCounts": "{n} checked in: it counts.",
     "standingNot": "{n} of {need} checked in: it didn't count."
+  },
+  "checkIn": {
+    "opens": "Check-in opens {when}.",
+    "closed": "Check-in closed when the event ended."
+  },
+  "editor": {
+    "textStyle": "Text style",
+    "normal": "Normal",
+    "heading1": "Heading 1",
+    "heading2": "Heading 2",
+    "heading3": "Heading 3",
+    "bold": "Bold",
+    "italic": "Italic",
+    "underline": "Underline",
+    "strike": "Strikethrough",
+    "ordered": "Numbered list",
+    "bullet": "Bulleted list",
+    "link": "Link",
+    "clean": "Clear formatting",
+    "visit": "Visit link:",
+    "enterLink": "Enter link:",
+    "edit": "Edit",
+    "save": "Save",
+    "remove": "Remove"
   }
 }

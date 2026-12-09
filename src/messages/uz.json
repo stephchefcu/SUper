@@ -121,7 +121,8 @@
     "waitlisted": "Navbatda",
     "checkedIn": "Belgilangan",
     "ticketReady": "Chipta tayyor",
-    "dropIn": "erkin kirish"
+    "dropIn": "erkin kirish",
+    "went": "{count} kishi bordi"
   },
   "notifications": {
     "title": "Bildirishnomalar",
@@ -513,7 +514,8 @@
     "addToAlbum": "Albomga qo‘shish",
     "addedToAlbum": "Tadbir albomiga qo‘shildi.",
     "addedAndShared": "Albomga qo‘shildi va Hamjamiyatda ulashildi.",
-    "ticketQr": "Chipta QR kodi"
+    "ticketQr": "Chipta QR kodi",
+    "whoWent": "Kimlar bordi"
   },
   "eventForm": {
     "signIn": "Avval hisobingizga kiring.",
@@ -866,7 +868,9 @@
     "slide": "{total} tadan {n}",
     "previous": "Oldingi rasm",
     "next": "Keyingi rasm",
-    "goTo": "{n}-rasmga o‘tish"
+    "goTo": "{n}-rasmga o‘tish",
+    "formats": "JPG, PNG yoki WebP, {mb} MB gacha",
+    "uploading": "Yuklanmoqda {percent}%"
   },
   "postTypes": {
     "SUgram": "Muhokama",
@@ -1557,7 +1561,7 @@
     "certificate": "Sertifikatni olish",
     "album": "Rasmlar",
     "addPhotos": "Rasm qo‘shish",
-    "albumEmpty": "Hozircha rasm yo‘q. Siz ham bormidingiz? O‘zingiznikini qo‘shing.",
+    "albumEmpty": "Hozircha rasm yo‘q. Siz ham bordingizmi? O‘zingiznikini qo‘shing.",
     "albumNote": "Rasmlar ko‘rsatilishidan oldin tekshiriladi. Ularni faqat belgilangan qatnashchilar va tashkilotchilar qo‘sha oladi, rasmdagilar belgilanmaydi.",
     "photosAdded": "{count} ta rasm qo‘shildi",
     "photoFailed": "Rasmni qo‘shib bo‘lmadi.",
@@ -2240,5 +2244,29 @@
     "standing": "Klub holati",
     "standingCounts": "{n} kishi keldi: hisoblandi.",
     "standingNot": "{need} tadan {n} kishi keldi: hisoblanmadi."
+  },
+  "checkIn": {
+    "opens": "Belgilash ochiladi: {when}.",
+    "closed": "Tadbir tugagani uchun belgilash yopildi."
+  },
+  "editor": {
+    "textStyle": "Matn uslubi",
+    "normal": "Oddiy",
+    "heading1": "Sarlavha 1",
+    "heading2": "Sarlavha 2",
+    "heading3": "Sarlavha 3",
+    "bold": "Qalin",
+    "italic": "Kursiv",
+    "underline": "Tagiga chizilgan",
+    "strike": "Ustidan chizilgan",
+    "ordered": "Raqamli ro‘yxat",
+    "bullet": "Belgili ro‘yxat",
+    "link": "Havola",
+    "clean": "Formatlashni tozalash",
+    "visit": "Havola:",
+    "enterLink": "Havolani kiriting:",
+    "edit": "Tahrirlash",
+    "save": "Saqlash",
+    "remove": "Olib tashlash"
   }
 }

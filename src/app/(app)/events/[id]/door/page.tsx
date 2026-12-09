@@ -16,6 +16,8 @@ import { BackLink, PageMessage } from "@/components/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { errorText } from "@/lib/errors";
 import { t } from "@/i18n/translate";
+import { checkInNote } from "@/lib/check-in";
+import { useNow } from "@/lib/use-now";
 
 export default function DoorPage(props: { params: Promise<{ id: string }> }) {
   const { id } = use(props.params);
@@ -48,7 +50,8 @@ function DoorScreen({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [qr, setQr] = useState<{ url: string; w: number } | null>(null);
   const [left, setLeft] = useState(1);
-  const [event, setEvent] = useState<{ title: string; checkedInCount: number; registeredCount: number } | null>(null);
+  const [event, setEvent] = useState<{ title: string; checkedInCount: number; registeredCount: number; startMs: number; endMs: number | null } | null>(null);
+  const now = useNow();
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -57,7 +60,10 @@ function DoorScreen({ id }: { id: string }) {
       .catch((e) => setError(errorText(e)));
     return onSnapshot(doc(db, "events", id), (snap) => {
       const e = snap.data();
-      if (e) setEvent({ title: e.title, checkedInCount: e.checkedInCount || 0, registeredCount: e.registeredCount || 0 });
+      if (e) setEvent({
+        title: e.title, checkedInCount: e.checkedInCount || 0, registeredCount: e.registeredCount || 0,
+        startMs: e.startDateTime?.toMillis?.() ?? 0, endMs: e.endDateTime?.toMillis?.() ?? null,
+      });
     }, () => {});
   }, [id]);
 
@@ -78,6 +84,8 @@ function DoorScreen({ id }: { id: string }) {
     return () => clearInterval(timer);
   }, [secret, id]);
 
+  const note = event ? checkInNote(event.startMs, event.endMs, now) : "";
+
   if (error) return <PageMessage>{error} <Link href={`/events/${id}`} className="font-semibold text-primary hover:underline">{t("eventForm.backToEvent")}</Link></PageMessage>;
 
   return (
@@ -88,6 +96,8 @@ function DoorScreen({ id }: { id: string }) {
           <p className="text-sm font-semibold text-muted-foreground">{t("door.scanToCheckIn")}</p>
           <h1 className="mt-1 font-brand text-3xl leading-tight font-bold tracking-tight sm:text-4xl">{event?.title || "…"}</h1>
         </div>
+        {/* Before the window, students who scan are told when it opens; say it here first. */}
+        {note && <p role="status" className="rounded-2xl bg-secondary px-4 py-3 text-sm font-semibold">{note}</p>}
         <div className="rounded-3xl bg-white p-5 shadow-sm">
           {qr ? <QRCodeSVG value={qr.url} size={320} marginSize={1} className="size-[min(70vw,320px)]" aria-label={t("door.qrLabel")} />
             : <div className="flex size-[min(70vw,320px)] items-center justify-center"><Loader2 className="size-8 animate-spin text-muted-foreground" /></div>}

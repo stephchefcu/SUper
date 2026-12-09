@@ -37,6 +37,7 @@ import { CoHostInviteBanner, EventFaq, HostCard, MapLinks, PerksAndAudience, Ser
 import { formatUzs } from "@/lib/money";
 import { useLoad } from "@/lib/use-load";
 import { useNow } from "@/lib/use-now";
+import { checkInNote } from "@/lib/check-in";
 
 // Loaded when used: the share kit (organizers, on Share) and the after-event checklist (ended events).
 const ShareKit = dynamic(() => import("@/components/share-kit").then((m) => m.ShareKit), { ssr: false });
@@ -266,6 +267,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   const closesLabel = closesMs && !deadlinePassed
     ? formatDate(new Date(closesMs), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
     : null;
+  // Organizer check-in (scanning and the door QR) works from 2 hours before the start until the end.
+  const checkInClosedNote = checkInNote(dateObj.getTime(), endObj?.getTime() ?? null, now);
   const teamSettings = event.team as { min: number; max: number; maxTeams: number } | null | undefined;
   const teamCount: number = event.teamCount || 0;
   // Perks: calendar details, the album (after the start) and the certificate (after the end).
@@ -458,7 +461,12 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             {/* Organizer tools: check-in first, then edit and insights; cancelling sits in the menu. */}
             {(canOrganize || user?.role === "SuperAdmin") && (
               <div className="flex flex-wrap items-center gap-2">
-                {canOrganize && event.status !== "Cancelled" && (
+                {canOrganize && event.status !== "Cancelled" && checkInClosedNote && (
+                  <Button size="sm" disabled>
+                    <Scan data-icon="inline-start" /> {t("eventPage.checkInGuests")}
+                  </Button>
+                )}
+                {canOrganize && event.status !== "Cancelled" && !checkInClosedNote && (
                   <Dialog open={scannerOpen} onOpenChange={setScannerOpen}>
                     <DialogTrigger render={<Button size="sm">
                         <Scan data-icon="inline-start" /> {t("eventPage.checkInGuests")}
@@ -493,6 +501,9 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                   <Link href={`/events/${event.id}/door`} className={buttonVariants({ variant: "outline", size: "sm" })}>
                     <DoorOpen data-icon="inline-start" /> {t("eventPage.doorQr")}
                   </Link>
+                )}
+                {canOrganize && event.status !== "Cancelled" && checkInClosedNote && (
+                  <p className="order-last basis-full text-sm text-muted-foreground">{checkInClosedNote}</p>
                 )}
                 {(canOrganize || user?.role === "SuperAdmin") && (
                   <Link href={`/events/${event.id}/attendees`} className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -573,7 +584,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             </Fact>
             <Fact
               icon={<Users />}
-              title={spotsLeft !== null ? (spotsLeft > 0 ? t("eventPage.spotsLeft", { count: spotsLeft }) : t("eventPage.full")) : registeredAttendees > 0 ? t("events.going", { count: registeredAttendees }) : t("eventPage.openToAll")}
+              title={spotsLeft !== null ? (spotsLeft > 0 ? t("eventPage.spotsLeft", { count: spotsLeft }) : t("eventPage.full")) : registeredAttendees > 0 ? t(ended ? "events.went" : "events.going", { count: registeredAttendees }) : t("eventPage.openToAll")}
               detail={capacity > 0 ? t("eventPage.registeredOf", { n: registeredAttendees, total: capacity }) : registeredAttendees > 0 ? t("eventPage.openToAll") : t("eventPage.beFirst")}
             />
 
@@ -610,7 +621,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           <EventFaq faq={event.faq} />
 
           <section>
-            <h2 className="mb-4 text-lg font-bold tracking-tight">{t("eventPage.whosComing")}</h2>
+            <h2 className="mb-4 text-lg font-bold tracking-tight">{t(ended ? "eventPage.whoWent" : "eventPage.whosComing")}</h2>
             <div className="flex items-center gap-4">
               {attendeePreview.length > 0 && (
                 <div className="flex -space-x-2.5">
@@ -622,7 +633,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                 </div>
               )}
               <p className="text-sm text-muted-foreground">
-                {registeredAttendees === 0 ? t("eventPage.nobodyYet") : t("events.going", { count: registeredAttendees })}
+                {registeredAttendees === 0 ? t("eventPage.nobodyYet") : t(ended ? "events.went" : "events.going", { count: registeredAttendees })}
               </p>
             </div>
             {event.approvalStatus === "Approved" && <div className="mt-4"><GoingFriends eventId={event.id} list /></div>}
@@ -651,7 +662,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
               <div className="flex items-baseline justify-between gap-3">
                 <span className="font-brand text-2xl font-bold tracking-tight text-primary">{price ? formatUzs(price.amount) : t("eventPage.free")}</span>
                 <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
-                  {registeredAttendees > 0 ? t("events.going", { count: registeredAttendees }) : t("eventPage.open")}
+                  {registeredAttendees > 0 ? t(ended ? "events.went" : "events.going", { count: registeredAttendees }) : t("eventPage.open")}
                 </span>
               </div>
               <p className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarIcon className="size-4" />{shortDate} · {timeStr}</p>
@@ -678,7 +689,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             {/* Date on its own line and the time below, so neither is cut off next to a long button */}
             <p className="truncate text-sm font-semibold">{shortDate}</p>
             <p className="truncate text-xs text-muted-foreground">
-              {timeStr} · {waitlistStatus ? (waitlistPosition ? t("eventPage.waitlistN", { n: waitlistPosition }) : t("eventPage.onWaitlist")) : registeredAttendees > 0 ? `${price ? formatUzs(price.amount) : t("eventPage.free")} · ${t("events.going", { count: registeredAttendees })}` : price ? formatUzs(price.amount) : t("eventPage.free")}
+              {timeStr} · {waitlistStatus ? (waitlistPosition ? t("eventPage.waitlistN", { n: waitlistPosition }) : t("eventPage.onWaitlist")) : registeredAttendees > 0 ? `${price ? formatUzs(price.amount) : t("eventPage.free")} · ${t(ended ? "events.went" : "events.going", { count: registeredAttendees })}` : price ? formatUzs(price.amount) : t("eventPage.free")}
             </p>
           </div>
           {renderActions(true)}

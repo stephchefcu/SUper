@@ -19,13 +19,15 @@ import { errorText } from "@/lib/errors";
 import { formatUzs } from "@/lib/money";
 import { t } from "@/i18n/translate";
 import { formatDate } from "@/i18n/dates";
+import { checkInNote } from "@/lib/check-in";
+import { useNow } from "@/lib/use-now";
 
 interface Attendee {
   uid: string; name: string; username: string | null; avatarUrl: string | null; grade: string | null; branch: string | null;
   status: "Registered" | "CheckedIn" | "Waitlisted" | "Applied"; spots: number; guest: string | null; answers: string[];
   paid: boolean; fan: boolean; teamId: string | null; joinedAtMs: number | null; checkedInAtMs: number | null;
 }
-interface AttendeeList { questions: string[]; price: { amount: number; note: string } | null; attendees: Attendee[] }
+interface AttendeeList { questions: string[]; price: { amount: number; note: string } | null; startMs?: number | null; endMs?: number | null; attendees: Attendee[] }
 
 const TABS = ["going", "requests", "waitlist"] as const;
 type Tab = (typeof TABS)[number];
@@ -39,6 +41,7 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState("");
   const [open, setOpen] = useState<string | null>(null);
+  const now = useNow();
 
   const load = useCallback(() => httpsCallable<{ eventId: string }, AttendeeList>(functions, "getEventAttendees")({ eventId: id })
     .then((r) => {
@@ -81,6 +84,8 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
   };
 
   const rows = lists[tab];
+  // Outside the check-in window the button is disabled and this line says why.
+  const note = data.startMs ? checkInNote(data.startMs, data.endMs, now) : "";
   return (
     <div className="max-w-4xl space-y-6">
       <BackLink href={`/events/${id}`} label={t("eventForm.backToEvent")} />
@@ -107,6 +112,10 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("attendees.search")} aria-label={t("attendees.search")} className="pl-9" />
         </div>
       </div>
+
+      {note && tab === "going" && lists.going.some((a) => a.status === "Registered") && (
+        <p role="status" className="rounded-2xl bg-secondary px-4 py-3 text-sm font-semibold">{note}</p>
+      )}
 
       {rows.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{t(`attendees.empty.${tab}`)}</p>
@@ -146,7 +155,7 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
                     </Button>
                   )}
                   {tab === "going" && a.status === "Registered" && (
-                    <Button variant="outline" size="sm" loading={busy === a.uid + "markAttendee"}
+                    <Button variant="outline" size="sm" loading={busy === a.uid + "markAttendee"} disabled={!!note}
                       onClick={() => act(a, "markAttendee", { action: "checkIn" }, t("attendees.checkedInToast", { name: a.name }))}>
                       {t("attendees.checkIn")}
                     </Button>

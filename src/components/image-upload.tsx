@@ -92,13 +92,13 @@ export function ImageUpload({ value, onChange, aspectRatio = "auto", maxSizeMB =
         {uploading ? (
           <>
             <Loader2 className="size-6 animate-spin text-primary" />
-            <span className="font-medium">Uploading {Math.round(progress)}%</span>
+            <span className="font-medium">{t("upload.uploading", { percent: Math.round(progress) })}</span>
           </>
         ) : (
           <>
             <ImageIcon className="size-6" />
             <span className="font-medium">{t("upload.upload")}</span>
-            <span className="text-xs">JPG, PNG or WebP, up to {maxSizeMB} MB</span>
+            <span className="text-xs">{t("upload.formats", { mb: maxSizeMB })}</span>
           </>
         )}
       </button>
