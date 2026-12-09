@@ -6,7 +6,7 @@ import { ProjectLogo } from "@/components/project-tile";
 import { CalendarDays, ChevronRight, Clock, MapPin, Ticket, Video } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { SectionTitle } from "@/components/section-title";
-import { ProfileCompletionCard } from "@/components/profile-completion";
+import { ProfileCompletionCard, profileMissing } from "@/components/profile-completion";
 import Link from "next/link";
 import { useAuth } from "@/components/auth-provider";
 import { Suspense, useState, useEffect } from "react";
@@ -114,7 +114,7 @@ export default function DashboardPage() {
         <div className="sticky top-8 space-y-6">
           <HomeProfileCard userData={user?.userData || {}} name={user?.displayName || user?.username || ""} photo={user?.userData?.avatarUrl || user?.photoURL}
             clubs={projects ? projects.length : null} tickets={tickets ? tickets.length : null} />
-          <ProfileCompletionCard score={completion} href="/profile" />
+          <ProfileCompletionCard score={completion} missing={profileMissing(user)} />
         </div>
       </aside>
 
@@ -210,7 +210,7 @@ export default function DashboardPage() {
           <PeopleYouMayKnow branch={myBranch} grade={typeof user?.userData?.grade === "string" ? user.userData.grade : ""}
             country={typeof user?.userData?.place?.country === "string" ? user.userData.place.country : ""}
             city={typeof user?.userData?.place?.city === "string" ? user.userData.place.city : ""} />
-          <div className="2xl:hidden"><ProfileCompletionCard score={completion} href="/profile" /></div>
+          <div className="2xl:hidden"><ProfileCompletionCard score={completion} missing={profileMissing(user)} /></div>
         </div>
       </aside>
 

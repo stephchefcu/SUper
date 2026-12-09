@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { Camera, ExternalLink } from "lucide-react";
 import { TITLE_FONT } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
 import { t, tRich } from "@/i18n/translate";
@@ -8,7 +8,7 @@ import { branchGradeLine } from "@/components/branch-grade";
 
 // The top of a profile (yours or someone else's), on ruby. The main actions (Edit and Share, or
 // Follow) sit on the right; profile links are a row of small pills under the bio.
-export function ProfileHeader({ name, username, avatarUrl, bio, available, badges, stats, actions, links = [], emptyBio }: {
+export function ProfileHeader({ name, username, avatarUrl, bio, available, badges, stats, actions, links = [], emptyBio, onAvatarClick }: {
   name: string;
   username?: string;
   avatarUrl?: string | null;
@@ -20,12 +20,24 @@ export function ProfileHeader({ name, username, avatarUrl, bio, available, badge
   links?: { label: string; href: string }[];
   /** Shown in place of the bio when there is none (your own profile). */
   emptyBio?: React.ReactNode;
+  /** Your own profile: the picture is a button that opens the photo editor. */
+  onAvatarClick?: () => void;
 }) {
   const shown = stats.filter((s) => s.value > 0);
   return (
     <section className="rounded-3xl bg-primary p-6 text-primary-foreground md:p-8">
       <div className="flex flex-col gap-6 md:flex-row md:items-center">
-        <PersonAvatar name={name} src={avatarUrl} size={112} className="border-4 border-white" />
+        {onAvatarClick ? (
+          <button type="button" onClick={onAvatarClick} aria-label={t("profile.changePhoto")}
+            className="group relative w-fit shrink-0 rounded-full focus-visible:ring-4 focus-visible:ring-white/60 focus-visible:outline-none">
+            <PersonAvatar name={name} src={avatarUrl} size={112} className="border-4 border-white" />
+            <span className="absolute right-0.5 bottom-0.5 flex size-9 items-center justify-center rounded-full border-2 border-primary bg-white text-[#9B111E] shadow-sm transition-transform group-hover:scale-105">
+              <Camera className="size-4" />
+            </span>
+          </button>
+        ) : (
+          <PersonAvatar name={name} src={avatarUrl} size={112} className="border-4 border-white" />
+        )}
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className={`text-3xl leading-tight md:text-4xl ${TITLE_FONT}`}>{name}</h1>

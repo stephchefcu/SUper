@@ -3,107 +3,61 @@
 import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { ProfileCompletionCard } from "@/components/profile-completion";
+import { ProfileCompletionCard, profileMissing } from "@/components/profile-completion";
+import { ProfileEditDialog, isProfileSection, sectionTitle, type ProfileSection } from "@/components/profile-editor";
 import { ProjectRow } from "@/components/project-tile";
-import { ProfileHeader, ProfileDetails, HEADER_BUTTON, HEADER_BUTTON_MAIN } from "@/components/profile-header";
+import { ProfileHeader, HEADER_BUTTON, HEADER_BUTTON_MAIN } from "@/components/profile-header";
 import { SectionTitle } from "@/components/section-title";
 import { DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
-import { Input } from "@/components/ui/input";
-import { BranchGradeFields } from "@/components/branch-grade";
-import { Textarea } from "@/components/ui/textarea";
+import { branchGradeLine } from "@/components/branch-grade";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useSettings } from "@/lib/useSettings";
-import { Award, Shield, Share2, Settings, QrCode, Pencil } from "lucide-react";
+import { Award, Shield, Share2, QrCode, Pencil } from "lucide-react";
 import Link from "next/link";
-import { db, auth } from "@/lib/firebase";
-import { updateProfile } from "firebase/auth";
+import { db } from "@/lib/firebase";
 import { collection, query, where, getDocs, orderBy, limit as dbLimit, collectionGroup, getDoc } from "firebase/firestore";
-
-import { httpsCallable } from "firebase/functions";
-import { functions } from "@/lib/firebase";
 import { getWaitlistPositions, recentTickets } from "@/lib/events";
-
-import { ImageUpload } from "@/components/image-upload";
 import { toast } from "sonner";
-import { errorText } from "@/lib/errors";
 import { LINK_LABELS, profileLinkHref } from "@/lib/links";
-import { SearchSelect, SearchMultiSelect } from "@/components/search-select";
-import { PlaceFields } from "@/components/place-fields";
+import { countryName } from "@/lib/countries";
+import { satMonthLabel } from "@/lib/people";
 import { t } from "@/i18n/translate";
 import { formatDate } from "@/i18n/dates";
 import { postTypeName } from "@/lib/post-types";
-import { GOALS, GOALS_MAX } from "@/lib/people";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
 
+// Which part of the profile a link opens for editing: /profile?edit=studies (Home's checklist and
+// completion card), and the older /profile?tab=settings[#looking-for] links.
+function sectionFromUrl(): ProfileSection | null {
+  if (typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.search);
+  const edit = params.get("edit");
+  if (isProfileSection(edit)) return edit;
+  if (params.get("tab") === "settings") return window.location.hash === "#looking-for" ? "lookingFor" : "about";
+  return null;
+}
+
 export default function ProfilePage() {
-  const { user, reloadUser } = useAuth();
+  const { user } = useAuth();
 
   const [ledProjects, setLedProjects] = useState<GenericDoc[]>([]);
   const [joinedProjects, setJoinedProjects] = useState<GenericDoc[]>([]);
   const [myEvents, setMyEvents] = useState<GenericDoc[]>([]);
   const [activityFeed, setActivityFeed] = useState<GenericDoc[]>([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const { settings } = useSettings();
+  const [tab, setTab] = useState("overview");
+  // The part of the profile being edited (one panel at a time), if any.
+  const [editing, setEditing] = useState<ProfileSection | null>(sectionFromUrl);
+  const closeEditor = () => {
+    setEditing(null);
+    // Don't reopen it on reload
+    if (window.location.search || window.location.hash) window.history.replaceState(null, "", "/profile");
+  };
 
-  // Settings State
-  const [displayName, setDisplayName] = useState("");
-  const [bio, setBio] = useState("");
-  const [intendedMajor, setIntendedMajor] = useState("");
-  const [dreamUni, setDreamUni] = useState("");
-  const [country, setCountry] = useState("");
-  const [city, setCity] = useState("");
-  const [skills, setSkills] = useState<string[]>([]);
-  const [languagesStr, setLanguagesStr] = useState("");
-  // Structured social links (the only place contact handles are allowed; no DMs in SUper)
-  const [links, setLinks] = useState({ linkedin: "", github: "", instagram: "", telegram: "" });
-  const [avatarUrl, setAvatarUrl] = useState("");
-  // /profile?tab=settings (from Settings → Privacy / Account) opens the settings tab.
-  const [tab, setTab] = useState(() =>
-    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "settings" ? "settings" : "overview");
-  // /profile?tab=settings#looking-for (Home's Getting started): the section shows only once the
-  // profile has loaded, so the browser's own jump to it misses; scroll there when it appears.
-  const signedIn = !!user;
-  useEffect(() => {
-    const id = signedIn && tab === "settings" ? window.location.hash.slice(1) : "";
-    if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" }));
-  }, [signedIn, tab]);
-  // What the student is looking for (people finder), and who sees what (updatePrivacy).
-  const [goals, setGoals] = useState<string[]>([]);
-  const [satMonth, setSatMonth] = useState("");
-  const [branch, setBranch] = useState("");
-  const [grade, setGrade] = useState("");
-  // Profile Completion logic
   const userData = useMemo(() => user?.userData || {}, [user?.userData]);
   // Server-computed (Progressive Onboarding), the same value the 60% Collab gate checks.
   const completionScore: number = userData.profileCompletion ?? 0;
-
-  // The form starts from the saved profile, and starts over whenever the saved profile changes.
-  const [filledFrom, setFilledFrom] = useState<typeof userData | null>(null);
-  if (user && userData !== filledFrom) {
-    setFilledFrom(userData);
-    setDisplayName(user.displayName || "");
-    setBio(userData.bio || "");
-    setIntendedMajor(userData.intendedMajor || "");
-    setDreamUni(userData.dreamUniversity || "");
-    setCountry(userData.country || "");
-    setCity(userData.city || "");
-    setSkills(Array.isArray(userData.skills) ? userData.skills : []);
-    setLanguagesStr((userData.languages || []).join(", "));
-    setLinks({
-      linkedin: userData.externalLinks?.linkedin || "",
-      github: userData.externalLinks?.github || "",
-      instagram: userData.externalLinks?.instagram || "",
-      telegram: userData.externalLinks?.telegram || "",
-    });
-    setAvatarUrl(user.photoURL || "");
-    setGoals(Array.isArray(userData.goals) ? userData.goals : []);
-    setSatMonth(typeof userData.satMonth === "string" ? userData.satMonth : "");
-    setBranch(typeof userData.branch === "string" ? userData.branch : "");
-    setGrade(typeof userData.grade === "string" ? userData.grade : "");
-  }
 
   // The four sections are independent, so they load in parallel (one round trip each, not six in
   // a row), and only when the signed-in user changes, not after every profile save.
@@ -160,45 +114,6 @@ export default function ProfilePage() {
     });
   }, [uid]);
 
-  const handleSave = async () => {
-    if (!user) return;
-    setSaving(true);
-    try {
-      if (auth.currentUser && avatarUrl !== user.photoURL) {
-        await updateProfile(auth.currentUser, { photoURL: avatarUrl });
-      }
-
-      // Public profile fields are written only by the updateProfile callable (screened, rate limited)
-      await httpsCallable(functions, "updateProfile")({
-        fullName: displayName,
-        bio,
-        avatarUrl,
-        intendedMajor: intendedMajor === "none" ? "" : intendedMajor,
-        dreamUniversity: dreamUni === "none" ? "" : dreamUni,
-        skills,
-        languages: languagesStr.split(",").map(s => s.trim()).filter(Boolean),
-        externalLinks: links,
-        goals,
-        satMonth,
-        branch,
-        ...(["staff", "mentor"].includes(grade) ? {} : { grade }),
-        country,
-        city: country ? city : "",
-      });
-      await reloadUser();
-      toast.success(t("profile.saved"));
-    } catch (e) {
-      console.error(e);
-      if ((e as { code?: string })?.code === 'auth/requires-recent-login') {
-        toast.error(t("profile.recentLogin"));
-      } else {
-        toast.error(errorText(e, t("profile.saveFailed")));
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
-
   if (!user) return <div className="text-center py-24 font-bold">{t("eventPage.logInFirst")}</div>;
 
   const heroAvatar = userData.avatarUrl || user.photoURL;
@@ -211,19 +126,19 @@ export default function ProfilePage() {
   const externalLinks = Object.entries(userData.externalLinks || {})
     .map(([key, value]) => [key, typeof value === "string" ? profileLinkHref(key, value) : null] as const)
     .filter((l): l is readonly [string, string] => !!l[1]);
-  const label = "text-sm font-semibold";
 
   return (
     <div className="max-w-4xl space-y-8">
       <ProfileHeader
-        name={displayName || user.username || ""}
+        name={user.displayName || userData.fullName || user.username || ""}
         username={user.username}
         avatarUrl={heroAvatar}
         bio={userData.bio}
         available={userData.isAvailableForProjects !== false}
         badges={isAdmin && <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold"><Shield className="size-3.5" /> {t("nav.admin")}</span>}
+        onAvatarClick={() => setEditing("about")}
         emptyBio={
-          <button type="button" onClick={() => setTab("settings")} className="text-left text-white/80 underline-offset-4 hover:text-white hover:underline">
+          <button type="button" onClick={() => setEditing("about")} className="text-left text-white/80 underline-offset-4 hover:text-white hover:underline">
             {t("profile.addBio")}
           </button>
         }
@@ -233,7 +148,7 @@ export default function ProfilePage() {
           { key: "followers", value: userData.followersCount || 0 },
         ]}
         actions={<>
-          <Button onClick={() => setTab("settings")} className={HEADER_BUTTON_MAIN}><Pencil data-icon="inline-start" /> {t("profile.edit")}</Button>
+          <Button onClick={() => setEditing("about")} className={HEADER_BUTTON_MAIN}><Pencil data-icon="inline-start" /> {t("profile.edit")}</Button>
           <Button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/@${user.username}`); toast.success(t("profile.linkCopied")); }} className={HEADER_BUTTON}>
             <Share2 data-icon="inline-start" /> {t("profile.share")}
           </Button>
@@ -241,25 +156,17 @@ export default function ProfilePage() {
         links={externalLinks.map(([key, url]) => ({ label: LINK_LABELS[key] || key, href: url }))}
       />
 
-      <ProfileCompletionCard score={completionScore} onAction={() => setTab("settings")} />
+      <ProfileCompletionCard score={completionScore} missing={profileMissing(user)} onEdit={setEditing} />
 
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="w-full gap-8">
-        {/* Editing opens from the header's "Edit profile"; while editing, a title and Close replace the tabs. */}
-        {tab === "settings" ? (
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-lg font-bold tracking-tight">{t("profile.edit")}</h2>
-            <Button variant="ghost" onClick={() => setTab("overview")}>{t("common.close")}</Button>
-          </div>
-        ) : (
-          <TabsList className="w-full justify-start overflow-x-auto no-scrollbar sm:w-fit">
-            <TabsTrigger value="overview" className="flex-none">{t("profile.overview")}</TabsTrigger>
-            <TabsTrigger value="tickets" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><QrCode /> {t("eventsPage.ticketsTab")}</TabsTrigger>
-          </TabsList>
-        )}
+        <TabsList className="w-full justify-start overflow-x-auto no-scrollbar sm:w-fit">
+          <TabsTrigger value="overview" className="flex-none">{t("profile.overview")}</TabsTrigger>
+          <TabsTrigger value="tickets" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><QrCode /> {t("eventsPage.ticketsTab")}</TabsTrigger>
+        </TabsList>
 
         {/* Overview: what others see, plus your own posts with their review status */}
         <TabsContent value="overview" className="space-y-10 outline-hidden">
-          <ProfileDetails profile={userData} />
+          <MyProfileSections user={user} onEdit={setEditing} />
 
           <Link href="/profile/record" className="group flex items-center gap-4 rounded-2xl border border-border bg-card p-4 transition-colors hover:bg-muted">
             <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Award className="size-5" /></span>
@@ -333,137 +240,77 @@ export default function ProfilePage() {
           )}
         </TabsContent>
 
-        {/* Settings: sections separated by space, one Save at the end */}
-        <TabsContent value="settings" className="space-y-10 outline-hidden">
-          <section className="space-y-4">
-            <SectionTitle title={t("profile.personal")} className="mb-0" />
-            <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
-              <div className="space-y-2">
-                <label className={label}>{t("profile.picture")}</label>
-                <ImageUpload value={avatarUrl} onChange={setAvatarUrl} aspectRatio="1:1" />
-              </div>
-              <div className="min-w-0 flex-1 space-y-4">
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div className="space-y-2">
-                    <label className={label}>{t("profile.displayName")}</label>
-                    <Input value={displayName} onChange={e=>setDisplayName(e.target.value)} />
-                  </div>
-                  <div className="space-y-2">
-                    <label className={label}>{t("insights.csvUsername")}</label>
-                    <Input value={user.username || ""} disabled className="cursor-not-allowed opacity-60" />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <label className={label}>{t("profile.bio")}</label>
-                  <Textarea value={bio} onChange={e=>setBio(e.target.value)} placeholder={t("profile.bioPlaceholder")} className="min-h-[100px] resize-none" />
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section className="space-y-4">
-            <div>
-              <SectionTitle title={t("profile.whereYouLive")} className="mb-0" />
-              <p className="mt-1 text-sm text-muted-foreground">{t("profile.whereYouLiveHint")}</p>
-            </div>
-            <PlaceFields idPrefix="profile" country={country} city={city} onCountry={setCountry} onCity={setCity} />
-          </section>
-
-          <section className="space-y-4">
-            <SectionTitle title={t("profile.studies")} className="mb-0" />
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <label htmlFor="profile-major" className={label}>{t("profile.major")}</label>
-                <SearchSelect id="profile-major" value={intendedMajor === "none" ? "" : intendedMajor} onChange={setIntendedMajor}
-                  options={settings.majors} placeholder={t("profile.undecidedPlaceholder")} />
-              </div>
-              <div className="space-y-2">
-                <label htmlFor="profile-university" className={label}>{t("profile.dreamUniversity")}</label>
-                <SearchSelect id="profile-university" value={dreamUni === "none" ? "" : dreamUni} onChange={setDreamUni}
-                  options={settings.universities} placeholder={t("profile.undecidedPlaceholder")} />
-              </div>
-              <div className="space-y-2 md:col-span-2">
-                <label htmlFor="profile-skills" className={label}>{t("profile.skills")}</label>
-                <SearchMultiSelect id="profile-skills" values={skills} onChange={setSkills} options={settings.skills}
-                  max={30} allowCustom placeholder={skills.length ? t("profile.addAnother") : t("profile.skillPlaceholder")} />
-              </div>
-              <div className="space-y-2">
-                <label className={label}>{t("profile.languages")}</label>
-                <Input value={languagesStr} onChange={e=>setLanguagesStr(e.target.value)} placeholder={t("profile.languagesPlaceholder")} />
-                <p className="text-xs text-muted-foreground">{t("profile.commas")}</p>
-              </div>
-            </div>
-          </section>
-
-          <section id="looking-for" className="scroll-mt-8 space-y-4">
-            <div>
-              <SectionTitle title={t("people.lookingFor")} className="mb-1" />
-              <p className="text-sm text-muted-foreground">{t("people.goalsHint", { max: GOALS_MAX })}</p>
-            </div>
-            <div className="flex flex-wrap gap-2" role="group" aria-label={t("people.lookingFor")}>
-              {GOALS.map((g) => {
-                const on = goals.includes(g);
-                return (
-                  <button key={g} type="button" aria-pressed={on} disabled={!on && goals.length >= GOALS_MAX}
-                    onClick={() => setGoals((list) => (on ? list.filter((x) => x !== g) : [...list, g]))}
-                    className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors disabled:opacity-40 ${on ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
-                    {t(`people.goals.${g}`)}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="space-y-3">
-            <SectionTitle title={t("branch.label")} className="mb-0" />
-            <BranchGradeFields branch={branch} grade={grade} onBranch={setBranch} onGrade={setGrade} />
-          </section>
-
-          <section className="space-y-2">
-            <label htmlFor="profile-sat" className="block text-sm font-semibold">{t("profile.satMonth")}</label>
-            <div className="flex max-w-sm gap-2">
-              <Input id="profile-sat" type="month" value={satMonth} onChange={(e) => setSatMonth(e.target.value)} />
-              {satMonth && <Button type="button" variant="ghost" onClick={() => setSatMonth("")}>{t("profile.satClear")}</Button>}
-            </div>
-            <p className="text-sm text-muted-foreground">{t("profile.satHint")}</p>
-          </section>
-
-          <section className="space-y-4">
-            <div>
-              <SectionTitle title={t("profile.links")} className="mb-1" />
-              <p className="text-sm text-muted-foreground">{t("profile.linksHint")}</p>
-            </div>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {([
-                ["telegram", "Telegram", "@username"],
-                ["instagram", "Instagram", "@username"],
-                ["linkedin", "LinkedIn", "https://linkedin.com/in/..."],
-                ["github", "GitHub", t("profile.usernamePlaceholder")],
-              ] as const).map(([key, name, placeholder]) => (
-                <div key={key} className="space-y-2">
-                  <label className={label}>{name}</label>
-                  <Input value={links[key]} onChange={e => setLinks(l => ({ ...l, [key]: e.target.value }))} placeholder={placeholder} />
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <Link href="/settings" className="flex items-center justify-between gap-3 rounded-2xl border border-border p-4 transition-colors hover:bg-muted">
-            <span>
-              <span className="block text-sm font-semibold">{t("profile.moreInSettings")}</span>
-              <span className="block text-xs text-muted-foreground">{t("profile.moreInSettingsHint")}</span>
-            </span>
-            <Settings className="size-5 shrink-0 text-muted-foreground" />
-          </Link>
-
-          <div className="sticky bottom-20 z-10 flex justify-end md:bottom-4">
-            <Button size="lg" onClick={handleSave} disabled={saving} className="px-10 shadow-lg shadow-primary/20">
-              {saving ? t("common.saving") : t("eventForm.save")}
-            </Button>
-          </div>
-
-        </TabsContent>
       </Tabs>
+
+      {editing && <ProfileEditDialog key={editing} section={editing} onClose={closeEditor} />}
+    </div>
+  );
+}
+
+// Your own profile's details, in the parts you edit them by: each card has an Edit button that opens
+// just its fields, and an empty part invites you to fill it in.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function MyProfileSections({ user, onEdit }: { user: { userData?: Record<string, any> }; onEdit: (s: ProfileSection) => void }) {
+  const d = user.userData || {};
+  const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : []);
+  const place = d.country ? [d.city, countryName(d.country)].filter(Boolean).join(", ") : "";
+  const sections: { key: ProfileSection; empty: string; rows: { label: string; values: string[]; note?: string }[] }[] = [
+    { key: "school", empty: t("profile.emptySchool"), rows: [
+      { label: t("branch.label"), values: [branchGradeLine(d)].filter(Boolean) },
+      { label: t("people.livesIn"), values: place ? [place] : [], note: t("profile.onlyYou") },
+    ] },
+    { key: "studies", empty: t("profile.emptyStudies"), rows: [
+      { label: t("profile.wantsToStudy"), values: d.intendedMajor && d.intendedMajor !== "none" ? [d.intendedMajor] : [] },
+      { label: t("profile.dreamUniversity"), values: d.dreamUniversity && d.dreamUniversity !== "none" ? [d.dreamUniversity] : [] },
+      { label: t("profile.satMonth"), values: typeof d.satMonth === "string" && d.satMonth ? [satMonthLabel(d.satMonth)] : [] },
+      { label: t("profile.skills"), values: list(d.skills) },
+      { label: t("profile.languages"), values: list(d.languages) },
+    ] },
+    { key: "lookingFor", empty: t("profile.emptyLookingFor"), rows: [
+      { label: t("people.lookingFor"), values: list(d.goals).map((g) => t(`people.goals.${g}`)) },
+    ] },
+    { key: "links", empty: t("profile.emptyLinks"), rows: Object.entries(LINK_LABELS).map(([key, name]) => ({
+      label: name, values: typeof d.externalLinks?.[key] === "string" && d.externalLinks[key] ? [d.externalLinks[key]] : [],
+    })) },
+  ];
+
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      {sections.map(({ key, empty, rows }) => {
+        const filled = rows.filter((r) => r.values.length > 0);
+        const title = sectionTitle(key);
+        return (
+          <section key={key} aria-labelledby={`profile-${key}`} className="rounded-2xl border border-border p-5">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 id={`profile-${key}`} className="font-bold tracking-tight">{title}</h2>
+              <Button variant="ghost" size="sm" onClick={() => onEdit(key)} aria-label={t("profile.editSection", { section: title })} className="-my-1 -mr-2">
+                <Pencil data-icon="inline-start" /> {t("profile.editShort")}
+              </Button>
+            </div>
+            {filled.length === 0 ? (
+              <button type="button" onClick={() => onEdit(key)} className="text-left text-sm text-muted-foreground hover:text-foreground">
+                {empty}
+              </button>
+            ) : (
+              <dl className="space-y-3">
+                {filled.map((r) => (
+                  <div key={r.label}>
+                    {key !== "lookingFor" && (
+                      <dt className="mb-1 text-xs font-semibold text-muted-foreground">
+                        {r.label}
+                        {r.note && <span className="font-normal"> · {r.note}</span>}
+                      </dt>
+                    )}
+                    <dd className="flex flex-wrap gap-1.5">
+                      {r.values.map((v) => <span key={v} className="max-w-full truncate rounded-full bg-secondary px-3 py-1 text-sm font-medium">{v}</span>)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }

@@ -182,7 +182,12 @@
     "aria": "Profile completion",
     "almost": "Add a few more details so clubs can find you.",
     "reach60": "Reach 60% to apply to “Looking for” posts.",
-    "finish": "Finish profile"
+    "finish": "Finish profile",
+    "missingPhoto": "Add a photo",
+    "missingStudies": "Add your major and dream university",
+    "missingSkills": "{n, plural, one {Add # more skill} other {Add # more skills}}",
+    "missingBio": "Write a short bio",
+    "missingLinks": "Add a contact link"
   },
   "authShell": {
     "homeAria": "SUper home",
@@ -1016,7 +1021,7 @@
     "wrongPassword": "That password isn't correct.",
     "deleteFailed": "Couldn't delete your account.",
     "passwordShort": "Use a password of at least 8 characters.",
-    "saved": "Settings saved!",
+    "saved": "Profile saved.",
     "recentLogin": "Changing your password needs a recent sign-in. Log out, sign in again and retry.",
     "saveFailed": "Couldn't save your settings. Try again in a minute.",
     "addBio": "Add a short bio so others know what you're into.",
@@ -1049,7 +1054,7 @@
     "languagesPlaceholder": "English, Uzbek",
     "commas": "Separate them with commas.",
     "links": "Links",
-    "linksHint": "How your contacts reach you. Who sees them is up to you in Privacy below. A full link or just your handle.",
+    "linksHint": "How your contacts reach you. Who sees them is up to you in Settings → Privacy. A full link or just your handle.",
     "usernamePlaceholder": "username",
     "notifications": "Notifications",
     "prefs": {
@@ -1094,7 +1099,22 @@
     "satClear": "Clear",
     "satHint": "The month you're taking the SAT. Others taking it the same month can find you as a study partner.",
     "moreInSettings": "Privacy, notifications and account",
-    "moreInSettingsHint": "In Settings: who sees what, blocked people, password, deleting your account."
+    "moreInSettingsHint": "In Settings: who sees what, blocked people, password, deleting your account.",
+    "editSection": "Edit {section}",
+    "sectionSchool": "Branch and place",
+    "about": "About you",
+    "changePhoto": "Change photo",
+    "emptyAbout": "Add a photo and a short bio.",
+    "emptySchool": "Add your branch, grade and where you live.",
+    "emptyStudies": "Add what you want to study, your skills and languages.",
+    "emptyLookingFor": "Say what you're looking for, so the right people find you.",
+    "emptyLinks": "Add your Telegram, Instagram, LinkedIn or GitHub.",
+    "onlyYou": "Only you",
+    "discardTitle": "Discard your changes?",
+    "keepEditing": "Keep editing",
+    "discard": "Discard",
+    "languagesSearch": "Type a language",
+    "editShort": "Edit"
   },
   "server": {
     "errors": {
@@ -1340,7 +1360,7 @@
     "linkFailed": "Couldn't make a Telegram link. Try again.",
     "nowConnected": "Telegram connected. Your notifications will come there too.",
     "promptTitle": "Get your notifications in Telegram",
-    "promptBody": "Reminders, replies and decisions arrive in Telegram the moment they happen, in your language.",
+    "promptBody": "Reminders, replies and decisions arrive in Telegram the moment they happen.",
     "notNow": "Not now",
     "bellPrompt": "Get these in Telegram",
     "connectShort": "Connect",
@@ -1694,7 +1714,7 @@
       },
       "telegram": {
         "title": "Stay in the loop",
-        "p1": "Connect Telegram in Profile → Settings to get reminders, replies and decisions there, in your language.",
+        "p1": "Connect Telegram in Profile → Settings to get reminders, replies and decisions there.",
         "p2": "Send /events to the SUper bot to see what's on this week.",
         "p3": "Add any event to your calendar from its page.",
         "cta": "Connect Telegram"
@@ -2168,7 +2188,7 @@
   },
   "settingsPage": {
     "title": "Settings",
-    "intro": "Your language and what SUper tells you.",
+    "intro": "What SUper tells you and who can see you.",
     "language": "Language",
     "notifications": "Notifications",
     "notificationsHint": "Choose what you hear about, in SUper and in Telegram.",

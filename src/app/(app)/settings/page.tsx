@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { SwitchTableSkeleton } from "@/components/skeletons";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { LANGUAGES_SHOWN } from "@/i18n/locales";
 import { TelegramConnect, useTelegramLink } from "@/components/telegram-connect";
 import { AccountSection, BlockedSection, PrivacySection } from "@/components/account-settings";
 import { errorText } from "@/lib/errors";
@@ -63,10 +64,12 @@ export default function SettingsPage() {
     <div className="max-w-3xl space-y-10">
       <PageHeader title={t("settingsPage.title")} description={t("settingsPage.intro")} />
 
-      <section className="space-y-4">
-        <h2 className="text-lg font-bold tracking-tight">{t("settingsPage.language")}</h2>
-        <LanguageSwitcher variant="inline" />
-      </section>
+      {LANGUAGES_SHOWN && (
+        <section className="space-y-4">
+          <h2 className="text-lg font-bold tracking-tight">{t("settingsPage.language")}</h2>
+          <LanguageSwitcher variant="inline" />
+        </section>
+      )}
 
       <section id="notifications" className="scroll-mt-24 space-y-5">
         <div>
@@ -139,7 +142,7 @@ export default function SettingsPage() {
 
       <section className="space-y-3">
         <h2 className="text-lg font-bold tracking-tight">{t("settingsPage.profileTitle")}</h2>
-        <Link href="/profile?tab=settings" className="flex items-center gap-3 rounded-2xl border border-border px-4 py-3.5 hover:bg-muted">
+        <Link href="/profile" className="flex items-center gap-3 rounded-2xl border border-border px-4 py-3.5 hover:bg-muted">
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold">{t("settingsPage.editProfile")}</span>
             <span className="block text-xs text-muted-foreground">{t("settingsPage.editProfileHint")}</span>
