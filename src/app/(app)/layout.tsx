@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LayoutDashboard, Calendar, Folder, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronsUpDown, FileText, UserSearch, BookOpen, PanelLeftClose, Settings as SettingsIcon } from "lucide-react";
+import { LayoutDashboard, Calendar, Folder, User, ShieldAlert, LogOut, Menu, X, Search, Clock, RotateCcw, Mail, MessageSquare, ChevronDown, FileText, UserSearch, BookOpen, Settings as SettingsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationsDropdown } from "@/components/notifications-dropdown";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -15,7 +15,7 @@ import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
 import { toast } from "sonner";
 import { errorText } from "@/lib/errors";
-import { Wordmark, WORDMARK_CLASS } from "@/components/auth-shell";
+import { Wordmark } from "@/components/auth-shell";
 import { TITLE_FONT } from "@/components/page-header";
 import { useTranslations } from "next-intl";
 import { LanguageSwitcher } from "@/components/language-switcher";
@@ -67,27 +67,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-
-  // Laptop: the sidebar can be folded to icons (remembered on this device). Tablets (768-1023px)
-  // always get the icon-only sidebar.
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [isTablet, setIsTablet] = useState(false);
-  useEffect(() => {
-    try {
-      if (localStorage.getItem("sidebarCollapsed") === "true") setSidebarCollapsed(true); // eslint-disable-line react-hooks/set-state-in-effect -- read once from this device
-    } catch { /* storage unavailable */ }
-    const mq = window.matchMedia("(min-width: 768px) and (max-width: 1023px)");
-    const update = () => setIsTablet(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-  const toggleSidebar = () => {
-    setSidebarCollapsed((prev) => {
-      try { localStorage.setItem("sidebarCollapsed", String(!prev)); } catch { /* storage unavailable */ }
-      return !prev;
-    });
-  };
 
   // Anyone with an event's link sees its public page signed out (poster, time, place, description).
   const eventPath = /^\/events\/([A-Za-z0-9_-]+)$/.exec(pathname)?.[1];
@@ -209,8 +188,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const role = user.role || "Student";
   const isActive = (href: string) => pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
-  // The sidebar (laptops and tablets). Phones get Home (with the community feed), Events, Clubs and
-  // Network in the bottom bar, the rest under More.
+  // The top bar's tabs (laptops and tablets). Phones get the same four in the bottom bar, the rest
+  // under More.
   const MAIN = [
     { href: "/dashboard", icon: LayoutDashboard, label: t("nav.home") },
     { href: "/events", icon: Calendar, label: t("nav.events") },
@@ -219,7 +198,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   ];
   const ACCOUNT_PATHS = ["/profile", "/admin", "/settings"];
 
-  // You: profile, settings, language, feedback, legal and log out, in the sidebar's
+  // You: profile, settings, language, feedback, legal and log out, in the top bar's
   // account menu and the More sheet (phones, which also lists Admin).
   const accountMenu = (close: () => void, withAdmin: boolean) => (
     <>
@@ -241,86 +220,57 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     else router.push("/search");
   };
 
-  // Collapsing only animates the width: every row keeps its icon in the same place and the labels
-  // fade, so nothing jumps. The toggle is pinned to the right edge, so it slides with the panel and
-  // ends up where the logo was. Called as a function (not <Sidebar />): a component defined inside
-  // this render would be remounted on every render, which cancels the transitions.
-  const collapsed = sidebarCollapsed || isTablet;
-  const fade = collapsed ? "opacity-0 duration-100" : "opacity-100 delay-150 duration-200";
-  const renderSidebar = (canToggle: boolean) => (
-    <>
-      <div className="relative flex h-16 shrink-0 items-center border-b border-border px-3">
-        <Link href="/dashboard" aria-label={t("nav.homeAria")}
-          className={`px-2.5 text-xl ${WORDMARK_CLASS} whitespace-nowrap transition-opacity ${collapsed && canToggle ? "pointer-events-none opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>
-          <span className="text-primary">SU</span><span className={`transition-opacity ${fade}`}>per</span>
-        </Link>
-        {canToggle && (
-          <Button variant="ghost" size="icon" onClick={toggleSidebar} aria-label={collapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar")}
-            className="absolute inset-y-0 right-4 my-auto text-muted-foreground hover:text-foreground">
-            <PanelLeftClose className={`size-5 transition-transform duration-300 ${collapsed ? "rotate-180" : ""}`} />
-          </Button>
-        )}
-      </div>
-
-      <nav aria-label={t("nav.main")} className="flex-1 space-y-1 overflow-x-hidden overflow-y-auto px-3 py-4">
-        {MAIN.map(({ href, icon: Icon, label }) => (
-          <NavItem key={href} href={href} icon={<Icon size={20} />} label={label} active={isActive(href)} collapsed={collapsed} />
-        ))}
-        <div className="pt-3">
-          <CreateMenu collapsed={collapsed} />
-        </div>
-      </nav>
-
-      <div className="shrink-0 space-y-1 overflow-hidden border-t border-border px-3 py-3">
-        {role === "SuperAdmin" && (
-          <NavItem href="/admin" icon={<ShieldAlert size={20} />} label={t("nav.admin")} active={isActive("/admin")} collapsed={collapsed} />
-        )}
-        {/* You: profile, settings, feedback, legal and log out live in one account menu. */}
-        <Popover open={accountOpen} onOpenChange={setAccountOpen}>
-          <PopoverTrigger render={
-            <button type="button" title={collapsed ? t("nav.account") : undefined}
-              className={`flex w-full items-center gap-3 rounded-xl py-2 text-left transition-colors hover:bg-muted ${collapsed ? "px-[7px]" : "px-2"} ${pathname.startsWith("/profile") || pathname.startsWith("/settings") ? "bg-muted" : ""}`}>
-              {/* Named by the visible name and handle (the initials are left out) plus "Account menu" */}
-              <span aria-hidden className="shrink-0"><PersonAvatar name={user.displayName || user.username} src={user.photoURL} size={34} /></span>
-              <span className={`min-w-0 flex-1 leading-tight transition-opacity ${fade}`}>
-                <span className="block truncate text-sm font-semibold">{user.displayName || user.username}</span>
-                <span className="block truncate text-xs text-muted-foreground">@{user.username}</span>
-                <span className="sr-only">{t("nav.accountMenu")}</span>
-              </span>
-              <ChevronsUpDown className={`size-4 shrink-0 text-muted-foreground transition-opacity ${collapsed ? "opacity-0" : "opacity-100"}`} />
-            </button>
-          } />
-          <PopoverContent side="top" align="start" className="w-60 p-1">
-            {accountMenu(() => setAccountOpen(false), false)}
-          </PopoverContent>
-        </Popover>
-      </div>
-    </>
-  );
-
   return (
     <div className="relative flex h-screen overflow-hidden bg-background print:block print:h-auto print:overflow-visible print:bg-white">
-      {/* Laptops and tablets: the sidebar */}
-      <aside className={`${collapsed ? "w-[72px]" : "w-64"} hidden shrink-0 flex-col overflow-hidden border-r border-border bg-background transition-[width] duration-300 ease-out md:flex print:hidden`}>
-        {renderSidebar(!isTablet)}
-      </aside>
-
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden print:block print:overflow-visible">
-        {/* Top header: search and notifications (the wordmark too, on phones) */}
-        <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-background px-4 md:px-8 print:hidden">
-          <Link href="/dashboard" aria-label={t("nav.homeAria")} className="md:hidden">
-            <Wordmark className="text-lg" />
-          </Link>
-          <button type="button" onClick={openSearch}
-            className="hidden h-10 w-full max-w-md items-center gap-2.5 rounded-xl bg-secondary px-3.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:flex">
-            <Search className="size-4" />
-            <span className="truncate">{t("nav.search")}</span>
-          </button>
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="icon" className="text-foreground hover:bg-secondary md:hidden" aria-label={t("nav.searchAria")} onClick={openSearch}>
+        {/* Top bar. Laptops and tablets: wordmark, search, the four tabs, the bell, your account and
+            Create, across the page (no sidebar, so pages get the full width). Phones: wordmark,
+            search and the bell; the tabs are in the bottom bar. */}
+        <header className="shrink-0 border-b border-border bg-background print:hidden">
+          <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-3 px-4 md:px-8">
+            <Link href="/dashboard" aria-label={t("nav.homeAria")} className="shrink-0">
+              <Wordmark className="text-lg md:text-xl" />
+            </Link>
+            <button type="button" onClick={openSearch}
+              className="hidden h-10 w-full max-w-xs items-center gap-2.5 rounded-xl bg-secondary px-3.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex">
+              <Search className="size-4" />
+              <span className="truncate">{t("nav.search")}</span>
+            </button>
+            <div className="flex-1" />
+            <Button variant="ghost" size="icon" className="text-foreground hover:bg-secondary lg:hidden" aria-label={t("nav.searchAria")} onClick={openSearch}>
               <Search className="size-5" />
             </Button>
+            <nav aria-label={t("nav.main")} className="hidden h-16 items-stretch md:flex">
+              {MAIN.map(({ href, icon: Icon, label }) => (
+                <TopNavItem key={href} href={href} icon={<Icon size={20} />} label={label} active={isActive(href)} />
+              ))}
+              {role === "SuperAdmin" && (
+                <TopNavItem href="/admin" icon={<ShieldAlert size={20} />} label={t("nav.admin")} active={isActive("/admin")} />
+              )}
+            </nav>
             <NotificationsDropdown />
+            {/* You: profile, settings, feedback, legal and log out live in one account menu. */}
+            <Popover open={accountOpen} onOpenChange={setAccountOpen}>
+              <PopoverTrigger render={
+                <button type="button" aria-label={t("nav.accountMenu")}
+                  className={`hidden items-center gap-1 rounded-full p-1 pr-1.5 transition-colors hover:bg-muted md:flex ${pathname.startsWith("/profile") || pathname.startsWith("/settings") ? "bg-muted" : ""}`}>
+                  <span aria-hidden className="shrink-0"><PersonAvatar name={user.displayName || user.username} src={user.photoURL} size={32} /></span>
+                  <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                </button>
+              } />
+              <PopoverContent side="bottom" align="end" className="w-64 p-1">
+                <Link href="/profile" onClick={() => setAccountOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-muted">
+                  <PersonAvatar name={user.displayName || user.username} src={user.photoURL} size={40} />
+                  <span className="min-w-0 leading-tight">
+                    <span className="block truncate text-sm font-semibold">{user.displayName || user.username}</span>
+                    <span className="block truncate text-xs text-muted-foreground">@{user.username}</span>
+                  </span>
+                </Link>
+                <div className="my-1 h-px bg-border" />
+                {accountMenu(() => setAccountOpen(false), false)}
+              </PopoverContent>
+            </Popover>
+            <div className="hidden md:block"><CreateMenu /></div>
           </div>
         </header>
 
@@ -389,12 +339,13 @@ function MobileNavItem({ href, icon, label, active }: { href: string; icon: Reac
   );
 }
 
-function NavItem({ href, icon, label, active, collapsed }: { href: string; icon: React.ReactNode; label: string; active: boolean; collapsed: boolean }) {
+// A top bar tab: icon over its name, underlined when it's the page you're on.
+function TopNavItem({ href, icon, label, active }: { href: string; icon: React.ReactNode; label: string; active: boolean }) {
   return (
-    <Link href={href} title={collapsed ? label : undefined} aria-current={active ? "page" : undefined}
-      className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors ${active ? "bg-primary text-primary-foreground shadow-sm shadow-primary/20" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+    <Link href={href} aria-current={active ? "page" : undefined}
+      className={`flex w-[72px] flex-col items-center justify-center gap-1 border-b-2 text-xs font-semibold transition-colors lg:w-20 ${active ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
       <span className="shrink-0">{icon}</span>
-      <span className={`transition-opacity ${collapsed ? "opacity-0 duration-100" : "opacity-100 delay-150 duration-200"}`}>{label}</span>
+      <span className="max-w-full truncate leading-none">{label}</span>
     </Link>
   );
 }
