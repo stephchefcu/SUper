@@ -230,6 +230,24 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
     </>
   );
 
+  // About: in Overview on phones, at the top of the right column on laptops (as in the design)
+  const aboutSection = (
+    <section>
+      <h2 className="mb-3 text-lg font-bold tracking-tight">{t("project.about")}</h2>
+      <RichText html={project.description} className="max-w-prose text-foreground/80" />
+      {project.socialLinks && project.socialLinks.length > 0 && (
+        <div className="mt-5 flex flex-wrap gap-2">
+          {project.socialLinks.map((value: string) => externalHref(String(value))).filter((l: string | null): l is string => !!l).map((link: string) => (
+            <a key={link} href={link} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
+              <Globe data-icon="inline-start" />
+              {socialLabel(link)}
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+
   return (
     <div className="max-w-6xl space-y-8 pb-16">
       <BackLink href="/clubs" label={t("nav.projects")} />
@@ -372,20 +390,8 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
           )}
           {/* Open roles come before About when there are any, so visitors see the club is recruiting */}
           {recruiting && lookingFor}
-          <section>
-            <h2 className="mb-3 text-lg font-bold tracking-tight">{t("project.about")}</h2>
-            <RichText html={project.description} className="max-w-prose text-foreground/80" />
-            {project.socialLinks && project.socialLinks.length > 0 && (
-              <div className="mt-5 flex flex-wrap gap-2">
-                {project.socialLinks.map((value: string) => externalHref(String(value))).filter((l: string | null): l is string => !!l).map((link: string) => (
-                  <a key={link} href={link} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
-                    <Globe data-icon="inline-start" />
-                    {socialLabel(link)}
-                  </a>
-                ))}
-              </div>
-            )}
-          </section>
+          {/* Phones and tablets: About here; laptops have it in the right column */}
+          <div className="lg:hidden">{aboutSection}</div>
 
           {/* Officers with nothing open: the prompt to post a Looking for stays at the end */}
           {!recruiting && lookingFor}
@@ -417,9 +423,12 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
         <TabsContent value="members" className="min-w-0 outline-hidden lg:hidden">{teamList}</TabsContent>
         </Tabs>
 
-        <aside className="hidden min-w-0 lg:block">
+        <aside className="hidden min-w-0 space-y-8 lg:block">
+          <div className="rounded-3xl border border-border bg-card p-5">{aboutSection}</div>
+          <div>
           <h2 className="mb-4 text-lg font-bold tracking-tight">{t("project.team")}</h2>
           {teamList}
+          </div>
         </aside>
       </div>
 
