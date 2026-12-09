@@ -178,7 +178,9 @@ export function PublicProfile({ uid }: { uid: string }) {
   const projects = [...led, ...joined];
 
   return (
-    <div className="max-w-4xl space-y-10">
+    // Laptops: the profile in the main column and their clubs on the right (as in the design)
+    <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="min-w-0 space-y-10 lg:col-start-1 lg:row-start-1">
       <ProfileHeader
         name={profile.fullName || profile.username}
         username={profile.username}
@@ -234,8 +236,9 @@ export function PublicProfile({ uid }: { uid: string }) {
       )}
 
       <ProfileDetails profile={profile} />
+      </div>
 
-      <section>
+      <section className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <SectionTitle title={t("nav.projects")} />
         {projects.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("profile.noProjectsOther")}</p>
@@ -246,7 +249,7 @@ export function PublicProfile({ uid }: { uid: string }) {
         )}
       </section>
 
-      <section>
+      <section className="min-w-0 lg:col-start-1 lg:row-start-2">
         <SectionTitle title={t("profile.posts")} />
         {moments.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("community.empty")}.</p>

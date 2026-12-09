@@ -305,7 +305,10 @@
     "noEvents": "No events coming up right now. New ones from clubs show up on your dashboard.",
     "allEvents": "All events",
     "toDashboard": "Go to my dashboard",
-    "guide": "How SUper works"
+    "guide": "How SUper works",
+    "previewTitle": "Your profile so far",
+    "previewHint": "Other students see this on Network. You can change it anytime on your profile.",
+    "previewFollowing": "Following {count, plural, one {# club} other {# clubs}}"
   },
   "dashboard": {
     "greeting": {
@@ -2288,5 +2291,13 @@
     "edit": "Edit",
     "save": "Save",
     "remove": "Remove"
+  },
+  "eventRail": {
+    "label": "This event",
+    "create": "Create",
+    "edit": "Edit",
+    "afterPublishing": "After publishing",
+    "eventPage": "Event page",
+    "report": "Report"
   }
 }

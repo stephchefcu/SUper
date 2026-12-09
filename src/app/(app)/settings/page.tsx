@@ -61,7 +61,16 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="max-w-3xl space-y-10">
+    // Laptops: a menu on the left that jumps to each part (as in the design)
+    <div className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-12">
+      <aside className="hidden lg:block">
+        <nav aria-label={t("settingsPage.title")} className="sticky top-8 space-y-1">
+          {([["notifications", t("settingsPage.notifications")], ["privacy", t("people.privacyTitle")], ["profile", t("settingsPage.profileTitle")], ["account", t("nav.account")]] as const).map(([id, label]) => (
+            <a key={id} href={`#${id}`} className="block rounded-xl px-3 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">{label}</a>
+          ))}
+        </nav>
+      </aside>
+    <div className="min-w-0 max-w-3xl space-y-10">
       <PageHeader title={t("settingsPage.title")} description={t("settingsPage.intro")} />
 
       {LANGUAGES_SHOWN && (
@@ -140,7 +149,7 @@ export default function SettingsPage() {
       <PrivacySection />
       <BlockedSection />
 
-      <section className="space-y-3">
+      <section id="profile" className="scroll-mt-24 space-y-3">
         <h2 className="text-lg font-bold tracking-tight">{t("settingsPage.profileTitle")}</h2>
         <Link href="/profile" className="flex items-center gap-3 rounded-2xl border border-border px-4 py-3.5 hover:bg-muted">
           <span className="min-w-0 flex-1">
@@ -152,6 +161,7 @@ export default function SettingsPage() {
       </section>
 
       <AccountSection />
+    </div>
     </div>
   );
 }

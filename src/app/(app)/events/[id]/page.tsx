@@ -429,8 +429,9 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
       {/* Organizers, once it's over: report, photos, insights, expenses and standing in one place */}
       {canReport && <AfterEventCard event={event} />}
 
-      {/* 1. Cover: the photo, or the category's color with its word set huge */}
-      <div className="relative h-44 w-full overflow-hidden rounded-3xl bg-secondary sm:h-56 md:h-64">
+      {/* 1. The cover beside the title on laptops (above it on phones), as in the design */}
+      <div className="grid items-center gap-6 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] lg:gap-10">
+      <div className="relative aspect-[16/9] w-full overflow-hidden rounded-3xl bg-secondary lg:aspect-[16/10]">
         {event.coverImageUrl ? (
           <StorageImage src={event.coverImageUrl} alt="" sizes="(max-width: 1024px) 100vw, 1024px" priority />
         ) : (
@@ -440,16 +441,19 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           <span className="absolute top-4 left-4 rounded-full bg-destructive px-3 py-1 text-sm font-semibold text-white">{t("eventPage.cancelled")}</span>
         )}
       </div>
+        <div className="min-w-0 space-y-3">
+          {event.category && <CategoryTag category={event.category} />}
+          <h1 className={`text-3xl leading-tight md:text-4xl lg:text-5xl ${TITLE_CLASS}`}>{event.title}</h1>
+          <p className="text-muted-foreground">
+            {t("eventPage.hostedBy")} <Link href={`/clubs/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>
+          </p>
+        </div>
+      </div>
 
-      {/* Without the registering panel (organizers), the page is one readable column. */}
-      <div className={`grid gap-10 ${showActions ? "lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-12" : ""}`}>
-        <div className={`min-w-0 space-y-9 ${showActions ? "" : "max-w-3xl"}`}>
+      {/* Two columns on laptops: the details, and on the right registering and the host */}
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-12">
+        <div className="min-w-0 space-y-9">
           <div className="space-y-3">
-            {event.category && <CategoryTag category={event.category} />}
-            <h1 className={`text-3xl leading-tight md:text-4xl ${TITLE_CLASS}`}>{event.title}</h1>
-            <p className="text-muted-foreground">
-              {t("eventPage.hostedBy")} <Link href={`/clubs/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>
-            </p>
             {/* Phones: Save sits under the title (the side panel has it on wide screens) */}
             {showActions && (
               <div className="flex flex-wrap gap-2 lg:hidden">
@@ -572,8 +576,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             )}
           </div>
 
-          {/* 2. Quick facts, as a list */}
-          <div className="space-y-4">
+          {/* 2. Quick facts, as small cards side by side */}
+          <div className="grid gap-3 sm:grid-cols-2">
             <Fact icon={<CalendarIcon />} title={dateStr} detail={endObj ? `${timeStr} – ${formatTime(endObj)}` : timeStr} />
             <Fact
               icon={event.locationType === "Virtual" ? <Video /> : <MapPin />}
@@ -641,8 +645,6 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
 
           {event.approvalStatus === "Approved" && <SeriesStrip event={event} />}
 
-          <HostCard projectId={event.projectId} coHostIds={event.coHostIds || []} />
-
           {started && event.approvalStatus === "Approved" && (
             <div id="album" className="scroll-mt-24"><EventAlbum eventId={event.id} canAdd={canAddPhotos} canModerate={isOrganizer || user?.role === "SuperAdmin"} /></div>
           )}
@@ -655,10 +657,12 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           {event.approvalStatus === "Approved" && <SimilarEvents event={event} />}
         </div>
 
-        {/* 3. Registering: one panel that stays in view on wide screens */}
-        {showActions && (
-          <aside className="hidden lg:block">
-            <div className="sticky top-8 space-y-4 rounded-3xl border border-border bg-card p-6 shadow-xl shadow-black/5">
+        {/* 3. Right column: registering (laptops; phones have the bar below) and the host. On phones
+            the host card follows the details. */}
+        <aside className="min-w-0">
+          <div className="space-y-4 lg:sticky lg:top-8">
+          {showActions && (
+            <div className="hidden space-y-4 rounded-3xl border border-border bg-card p-6 shadow-xl shadow-black/5 lg:block">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="font-brand text-2xl font-bold tracking-tight text-primary">{price ? formatUzs(price.amount) : t("eventPage.free")}</span>
                 <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
@@ -678,8 +682,10 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
               {userContext === "standard" && !isSoldOut && !teamSettings && <p className="text-center text-xs text-muted-foreground">{t("eventPage.qrHint")}</p>}
               {closesLabel && <p className="text-center text-xs font-semibold text-muted-foreground">{t("eventExtras.closesAt", { when: closesLabel })}</p>}
             </div>
-          </aside>
-        )}
+          )}
+          <HostCard projectId={event.projectId} coHostIds={event.coHostIds || []} />
+          </div>
+        </aside>
       </div>
 
       {/* On phones and tablets the same actions sit in a bar above the tab bar */}
@@ -928,7 +934,7 @@ function CheckInMomentForm({ eventTitle, eventId, onDone }: { eventTitle: string
 
 function Fact({ icon, title, detail, children }: { icon: React.ReactNode; title: string; detail: string; children?: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-3.5">
+    <div className="flex items-start gap-3.5 rounded-2xl border border-border bg-card p-4">
       <span className="mt-0.5 shrink-0 text-primary [&_svg]:size-5">{icon}</span>
       <div className="min-w-0 space-y-1">
         <p className="line-clamp-2 font-semibold" title={title}>{title}</p>

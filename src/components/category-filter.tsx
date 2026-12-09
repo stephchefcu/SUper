@@ -34,10 +34,12 @@ function useEdgeFade() {
 
 // Categories as chips in the colors their covers use; "" is All. One row that scrolls sideways
 // (admins can add many).
-export function CategoryFilter({ categories, value, onChange }: { categories: string[]; value: string; onChange: (value: string) => void }) {
+// `leading`: other filter chips shown first in the same row (one filter row, as in the design).
+export function CategoryFilter({ categories, value, onChange, leading }: { categories: string[]; value: string; onChange: (value: string) => void; leading?: React.ReactNode }) {
   const fade = useEdgeFade();
   return (
-    <div role="group" aria-label={t("projects.category")} {...fade} className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar md:mx-0 md:px-0">
+    <div role="group" aria-label={t("projects.category")} {...fade} className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 no-scrollbar md:mx-0 md:px-0">
+      {leading && <>{leading}<span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-border" /></>}
       <Chip label={t("projects.all")} active={!value} onClick={() => onChange("")} />
       {categories.map(c => (
         <Chip key={c} label={c} color={categoryStyle(c).color} active={value.toLowerCase() === c.toLowerCase()} onClick={() => onChange(c)} />

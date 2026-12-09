@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
+import { EventRail } from "@/components/event-rail";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { MultiImageUpload } from "@/components/image-upload";
@@ -67,7 +68,9 @@ export default function EventReportPage(props: { params: Promise<{ id: string }>
 
   const editing = !!event.report;
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="xl:grid xl:grid-cols-[12rem_minmax(0,1fr)] xl:gap-10">
+      <aside className="hidden xl:block"><EventRail eventId={id} title={event.title} ended /></aside>
+      <div className="min-w-0 max-w-2xl space-y-6">
       <BackLink href={`/events/${id}`} label={event.title} />
       <PageHeader
         title={editing ? t("eventReport.editTitle") : t("eventReport.title")}
@@ -93,6 +96,7 @@ export default function EventReportPage(props: { params: Promise<{ id: string }>
         <Button variant="ghost" onClick={() => router.push(`/events/${id}`)}>{t("common.cancel")}</Button>
         <Button onClick={save} disabled={saving} loading={saving}>{saving ? t("common.saving") : editing ? t("eventForm.save") : t("eventReport.share")}</Button>
       </div>
+    </div>
     </div>
   );
 }

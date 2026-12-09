@@ -128,7 +128,10 @@ export default function ProfilePage() {
     .filter((l): l is readonly [string, string] => !!l[1]);
 
   return (
-    <div className="max-w-4xl space-y-8">
+    // Laptops: your profile in the main column, and on the right how complete it is and your clubs
+    // (as in the design). Phones: header, then those, then the tabs.
+    <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="min-w-0 lg:col-start-1 lg:row-start-1">
       <ProfileHeader
         name={user.displayName || userData.fullName || user.username || ""}
         username={user.username}
@@ -156,9 +159,23 @@ export default function ProfilePage() {
         links={externalLinks.map(([key, url]) => ({ label: LINK_LABELS[key] || key, href: url }))}
       />
 
-      <ProfileCompletionCard score={completionScore} missing={profileMissing(user)} onEdit={setEditing} />
+      </div>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="w-full gap-8">
+      <aside className="min-w-0 space-y-8 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <ProfileCompletionCard score={completionScore} missing={profileMissing(user)} onEdit={setEditing} />
+        <section>
+          <SectionTitle title={t("nav.projects")} />
+          {loading ? <ListSkeleton /> : projects.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("profile.noProjects")} <Link href="/clubs" className="font-semibold text-primary hover:underline">{t("profile.findOne")}</Link></p>
+          ) : (
+            <div className="divide-y divide-border">
+              {projects.map(p => <ProjectRow key={p.id} project={p} role={p.role} />)}
+            </div>
+          )}
+        </section>
+      </aside>
+
+      <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="w-full min-w-0 gap-8 lg:col-start-1 lg:row-start-2">
         <TabsList className="w-full justify-start overflow-x-auto no-scrollbar sm:w-fit">
           <TabsTrigger value="overview" className="flex-none">{t("profile.overview")}</TabsTrigger>
           <TabsTrigger value="tickets" className="flex-none [&_svg]:hidden sm:[&_svg]:block"><QrCode /> {t("eventsPage.ticketsTab")}</TabsTrigger>
@@ -175,17 +192,6 @@ export default function ProfilePage() {
               <span className="block text-sm text-muted-foreground">{t("record.cardHint")}</span>
             </span>
           </Link>
-
-          <section>
-            <SectionTitle title={t("nav.projects")} />
-            {loading ? <ListSkeleton /> : projects.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("profile.noProjects")} <Link href="/clubs" className="font-semibold text-primary hover:underline">{t("profile.findOne")}</Link></p>
-            ) : (
-              <div className="divide-y divide-border">
-                {projects.map(p => <ProjectRow key={p.id} project={p} role={p.role} />)}
-              </div>
-            )}
-          </section>
 
           <section>
             <SectionTitle title={t("profile.yourPosts")} />
@@ -275,7 +281,7 @@ function MyProfileSections({ user, onEdit }: { user: { userData?: Record<string,
   ];
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-4">
       {sections.map(({ key, empty, rows }) => {
         const filled = rows.filter((r) => r.values.length > 0);
         const title = sectionTitle(key);

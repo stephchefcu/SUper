@@ -4,6 +4,7 @@ import { use, useEffect, useState } from "react";
 import { Download, Star } from "lucide-react";
 import { toast } from "sonner";
 import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
+import { EventRail } from "@/components/event-rail";
 import { InsightsSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { BarList, Columns, InsightCard, SplitBar, StatTile } from "@/components/insights-charts";
@@ -140,7 +141,9 @@ export default function EventInsightsPage(props: { params: Promise<{ id: string 
   const who = data.audienceBasis === "checkedIn" ? t("eventInsights.whoCame") : t("eventInsights.whoComing");
 
   return (
-    <div className="max-w-5xl space-y-8">
+    <div className="xl:grid xl:grid-cols-[12rem_minmax(0,1fr)] xl:gap-10">
+      <aside className="hidden xl:block"><EventRail eventId={event.id} title={event.title} ended={event.endMs <= now} /></aside>
+      <div className="min-w-0 max-w-5xl space-y-8">
       <BackLink href={`/events/${event.id}`} label={event.title || t("eventInsights.event")} />
       <PageHeader
         title={t("eventInsights.title")}
@@ -212,6 +215,7 @@ export default function EventInsightsPage(props: { params: Promise<{ id: string 
           </div>
         </InsightCard>
       </div>
+    </div>
     </div>
   );
 }

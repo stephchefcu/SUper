@@ -305,7 +305,10 @@
     "noEvents": "Hozircha yaqin tadbirlar yo‘q. Klublarning yangilari bosh sahifangizda chiqadi.",
     "allEvents": "Barcha tadbirlar",
     "toDashboard": "Bosh sahifaga o‘tish",
-    "guide": "SUper qanday ishlaydi"
+    "guide": "SUper qanday ishlaydi",
+    "previewTitle": "Profilingiz hozircha",
+    "previewHint": "Boshqa talabalar buni Tarmoq bo'limida ko'radi. Istalgan vaqtda profilingizda o'zgartirishingiz mumkin.",
+    "previewFollowing": "{count} ta klubni kuzatyapsiz"
   },
   "dashboard": {
     "greeting": {
@@ -2288,5 +2291,13 @@
     "edit": "Tahrirlash",
     "save": "Saqlash",
     "remove": "Olib tashlash"
+  },
+  "eventRail": {
+    "label": "Bu tadbir",
+    "create": "Yaratish",
+    "edit": "Tahrirlash",
+    "afterPublishing": "E'londan keyin",
+    "eventPage": "Tadbir sahifasi",
+    "report": "Hisobot"
   }
 }

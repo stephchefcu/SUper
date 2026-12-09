@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { use, useState, useEffect } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,6 +18,7 @@ import { ImageUpload } from "@/components/image-upload";
 import { useSettings } from "@/lib/useSettings";
 import { confirmAction } from "@/components/app-dialogs";
 import { BackLink, PageHeader } from "@/components/page-header";
+import { ProjectLogo } from "@/components/project-tile";
 import { FormSkeleton } from "@/components/skeletons";
 import { PersonAvatar } from "@/components/person-avatar";
 import { ReviewStatus } from "@/components/review-status";
@@ -303,6 +306,14 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
         
         {/* Left Navigation Menu */}
         <div className="w-full md:w-64 shrink-0">
+          {/* The club you're managing, at the top of the menu (as in the design) */}
+          <Link href={`/clubs/${params.id}`} className="mb-3 hidden items-center gap-3 rounded-2xl border border-border bg-card p-3 transition-colors hover:bg-muted md:flex">
+            <ProjectLogo project={project} size={40} />
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate font-semibold">{project.name}</span>
+              <span className="block truncate text-xs text-muted-foreground">{t("manage.title")}</span>
+            </span>
+          </Link>
           <TabsList className="flex h-auto! w-full gap-1 overflow-x-auto bg-transparent p-0 no-scrollbar md:flex-col md:items-stretch">
             <TabsTrigger value="general" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
               <Settings className="mr-3 size-4" /> {t("manage.general")}

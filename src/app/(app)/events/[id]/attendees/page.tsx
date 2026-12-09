@@ -10,6 +10,7 @@ import { Check, ChevronDown, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { functions } from "@/lib/firebase";
 import { BackLink, PageHeader, PageMessage } from "@/components/page-header";
+import { EventRail } from "@/components/event-rail";
 import { RowsSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -87,7 +88,9 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
   // Outside the check-in window the button is disabled and this line says why.
   const note = data.startMs ? checkInNote(data.startMs, data.endMs, now) : "";
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="xl:grid xl:grid-cols-[12rem_minmax(0,1fr)] xl:gap-10">
+      <aside className="hidden xl:block"><EventRail eventId={id} ended={!!data.endMs && data.endMs <= now} /></aside>
+      <div className="min-w-0 max-w-4xl space-y-6">
       <BackLink href={`/events/${id}`} label={t("eventForm.backToEvent")} />
       <PageHeader title={t("attendees.title")} description={t("attendees.intro")} />
 
@@ -188,6 +191,7 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
           })}
         </ul>
       )}
+    </div>
     </div>
   );
 }
