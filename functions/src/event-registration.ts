@@ -640,6 +640,8 @@ export const getEventAttendees = fn.https.onCall(reported('getEventAttendees', a
   return {
     questions: event.questions || [],
     price: event.price || null,
+    // So the list can say when check-in opens instead of failing on tap.
+    startMs: millis(event.startDateTime), endMs: millis(event.endDateTime),
     attendees: docs.map((d, i) => {
       const a = d.data();
       const p = profiles[i]?.data() || {};

@@ -49,14 +49,15 @@ export default function CertificatePage(props: { params: Promise<{ id: string }>
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex items-center justify-between gap-3 print:hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <BackLink href={`/events/${id}`} label={event.title} />
         <Button onClick={() => window.print()}><Printer data-icon="inline-start" /> {t("certificate.print")}</Button>
       </div>
 
-      {/* Light paper in both themes: it's a document. */}
-      <article className="relative isolate aspect-[1.414/1] overflow-hidden rounded-2xl border-[10px] border-[#9B111E] bg-white p-[6%] text-center text-[#0A0A0A] shadow-xl print:rounded-none print:shadow-none">
-        <div className="flex h-full flex-col items-center justify-between">
+      {/* Light paper: it's a document. A4 landscape from tablets up and in print; on phones it grows
+          taller instead, so the text isn't cut off. */}
+      <article className="relative isolate overflow-hidden sm:aspect-[1.414/1] print:aspect-[1.414/1] rounded-2xl border-[10px] border-[#9B111E] bg-white p-[6%] text-center text-[#0A0A0A] shadow-xl print:rounded-none print:shadow-none">
+        <div className="flex h-full flex-col items-center justify-between gap-6 sm:gap-0">
           <div className="flex flex-col items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element -- static brand art */}
             <img src="/brand/seal.svg" alt={t("certificate.sealAlt")} className="size-[clamp(56px,11vw,104px)]" />

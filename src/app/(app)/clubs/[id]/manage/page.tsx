@@ -365,7 +365,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
               
               <div>
                 <label className="mb-2 block text-sm font-semibold">{t("eventForm.description")}</label>
-                <RichTextEditor value={description} onChange={setDescription} />
+                <RichTextEditor value={description} onChange={setDescription} label={t("eventForm.description")} />
               </div>
 
               <div>

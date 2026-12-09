@@ -152,7 +152,8 @@ export default function CreateProjectPage() {
             <RichTextEditor 
               value={description}
               onChange={setDescription}
-              placeholder={t("projectForm.descriptionPlaceholder")} 
+              placeholder={t("projectForm.descriptionPlaceholder")}
+              label={t("eventForm.description")}
             />
           </div>
 

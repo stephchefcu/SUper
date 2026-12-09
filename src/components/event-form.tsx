@@ -440,7 +440,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
               <h2 className="text-lg font-bold tracking-tight">{t("wizard.step.details")}</h2>
               <div>
                 <p className={field}>{t("eventForm.description")} *</p>
-                <RichTextEditor value={description} onChange={setDescription} placeholder={t("eventForm.descriptionPlaceholder")} />
+                <RichTextEditor value={description} onChange={setDescription} placeholder={t("eventForm.descriptionPlaceholder")} label={t("eventForm.description")} />
               </div>
               <div>
                 <p className={field}>{t("eventForm.tags")}</p>

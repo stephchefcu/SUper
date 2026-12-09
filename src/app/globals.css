@@ -129,3 +129,18 @@
 @utility animate-pop {
   animation: pop 0.12s ease-out;
 }
+
+/* Quill's own words (style menu and link box), translated: rich-text-editor.tsx sets the variables */
+.rte .ql-snow .ql-picker.ql-header .ql-picker-label::before,
+.rte .ql-snow .ql-picker.ql-header .ql-picker-item::before { content: var(--rte-normal); }
+.rte .ql-snow .ql-picker.ql-header .ql-picker-label[data-value="1"]::before,
+.rte .ql-snow .ql-picker.ql-header .ql-picker-item[data-value="1"]::before { content: var(--rte-h1); }
+.rte .ql-snow .ql-picker.ql-header .ql-picker-label[data-value="2"]::before,
+.rte .ql-snow .ql-picker.ql-header .ql-picker-item[data-value="2"]::before { content: var(--rte-h2); }
+.rte .ql-snow .ql-picker.ql-header .ql-picker-label[data-value="3"]::before,
+.rte .ql-snow .ql-picker.ql-header .ql-picker-item[data-value="3"]::before { content: var(--rte-h3); }
+.rte .ql-snow .ql-tooltip::before { content: var(--rte-visit); }
+.rte .ql-snow .ql-tooltip[data-mode="link"]::before { content: var(--rte-enter-link); }
+.rte .ql-snow .ql-tooltip a.ql-action::after { content: var(--rte-edit); }
+.rte .ql-snow .ql-tooltip.ql-editing a.ql-action::after { content: var(--rte-save); }
+.rte .ql-snow .ql-tooltip a.ql-remove::before { content: var(--rte-remove); }
