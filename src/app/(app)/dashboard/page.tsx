@@ -106,19 +106,44 @@ export default function DashboardPage() {
   const completion: number = user?.userData?.profileCompletion ?? 0;
 
   return (
-    <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[240px_minmax(0,1fr)_300px] 2xl:gap-8">
-      {/* Left (wide screens): who you are and your shortcuts, as in the design */}
-      <aside className="hidden min-w-0 space-y-6 2xl:col-start-1 2xl:row-span-2 2xl:row-start-1 2xl:block">
+    <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[240px_minmax(0,1fr)_300px] xl:gap-8">
+      {/* Left (laptops): who you are, your clubs and your profile, as in the design */}
+      <aside className="hidden min-w-0 space-y-6 xl:col-start-1 xl:row-span-2 xl:row-start-1 xl:block">
         {/* top-8 = the page's own top padding, so the card starts level with the greeting (a larger
             offset pushes it down before you've scrolled at all) */}
         <div className="sticky top-8 space-y-6">
           <HomeProfileCard userData={user?.userData || {}} name={user?.displayName || user?.username || ""} photo={user?.userData?.avatarUrl || user?.photoURL}
             clubs={projects ? projects.length : null} tickets={tickets ? tickets.length : null} />
+          <div className="rounded-3xl border border-border bg-card p-5">
+            <section>
+              <SectionTitle title={t("yourProjects")} />
+              {projects === null ? (
+                <RowsSkeleton count={2} />
+              ) : projects.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("noProjects")}</p>
+              ) : (
+                <div className="space-y-1">
+                  {projects.map((p) => (
+                    <Link key={p.id} href={`/clubs/${p.id}`} className="group -mx-2 flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-muted">
+                      <ProjectLogo project={p} size={40} />
+                      <span className="min-w-0 flex-1 leading-tight">
+                        <span className="block truncate font-semibold">{p.name}</span>
+                        <span className="block truncate text-sm text-muted-foreground">
+                          {p.role === "Leader" ? t("leader") : p.roleTitle || t("member")}{p.approvalStatus !== "Approved" ? ` · ${p.approvalStatus === "Pending" ? t("inReview") : p.approvalStatus}` : ""}
+                        </span>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+              <Link href="/clubs" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">{t("findProjects")}</Link>
+            </section>
+          </div>
           <ProfileCompletionCard score={completion} missing={profileMissing(user)} />
         </div>
       </aside>
 
-      <div className="min-w-0 space-y-10 lg:col-start-1 lg:row-start-1 2xl:col-start-2">
+      <div className="min-w-0 space-y-10 lg:col-start-1 lg:row-start-1 xl:col-start-2">
         <div>
           <h1 className={`text-[28px] leading-tight md:text-4xl ${TITLE_CLASS}`}>
             {t.rich(`greeting.${greetingKey}`, { name: firstName || t("there"), highlight: (chunks) => <span className="text-primary">{chunks}</span> })}
@@ -140,7 +165,13 @@ export default function DashboardPage() {
         {/* The checklist has its own Telegram step: one ask at a time */}
         {everRegistered !== null && !gettingStarted.shown && <TelegramPrompt />}
 
-        <section>
+
+      </div>
+
+      {/* Right column. On phones it comes before the feed (which keeps loading), so your clubs and
+          people you may know aren't buried under it; from lg it sits beside both. */}
+      <aside className="min-w-0 space-y-10 lg:col-start-2 lg:row-span-2 lg:row-start-1 xl:col-start-3">
+        <section className="@container">
           <SectionTitle title={t("nextEvent")} href="/events?tab=tickets" link={t("myTickets")} />
           {tickets === null ? (
             <div className="h-36 animate-pulse rounded-3xl bg-secondary" />
@@ -164,11 +195,6 @@ export default function DashboardPage() {
           )}
         </section>
 
-      </div>
-
-      {/* Right column. On phones it comes before the feed (which keeps loading), so your clubs and
-          people you may know aren't buried under it; from lg it sits beside both. */}
-      <aside className="min-w-0 space-y-10 lg:col-start-2 lg:row-span-2 lg:row-start-1 2xl:col-start-3">
         {myBranch && branchEvents && (
           <section>
             <SectionTitle title={t("atBranch", { branch: myBranch })} href="/events" link={t("allEvents")} />
@@ -181,41 +207,43 @@ export default function DashboardPage() {
             )}
           </section>
         )}
-        <section>
-          <SectionTitle title={t("yourProjects")} />
-          {projects === null ? (
-            <RowsSkeleton count={2} />
-          ) : projects.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("noProjects")}</p>
-          ) : (
-            <div className="space-y-1">
-              {projects.map((p) => (
-                <Link key={p.id} href={`/clubs/${p.id}`} className="group -mx-2 flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-muted">
-                  <ProjectLogo project={p} size={40} />
-                  <span className="min-w-0 flex-1 leading-tight">
-                    <span className="block truncate font-semibold">{p.name}</span>
-                    <span className="block truncate text-sm text-muted-foreground">
-                      {p.role === "Leader" ? t("leader") : p.roleTitle || t("member")}{p.approvalStatus !== "Approved" ? ` · ${p.approvalStatus === "Pending" ? t("inReview") : p.approvalStatus}` : ""}
+        <div className="xl:hidden">
+          <section>
+            <SectionTitle title={t("yourProjects")} />
+            {projects === null ? (
+              <RowsSkeleton count={2} />
+            ) : projects.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("noProjects")}</p>
+            ) : (
+              <div className="space-y-1">
+                {projects.map((p) => (
+                  <Link key={p.id} href={`/clubs/${p.id}`} className="group -mx-2 flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-muted">
+                    <ProjectLogo project={p} size={40} />
+                    <span className="min-w-0 flex-1 leading-tight">
+                      <span className="block truncate font-semibold">{p.name}</span>
+                      <span className="block truncate text-sm text-muted-foreground">
+                        {p.role === "Leader" ? t("leader") : p.roleTitle || t("member")}{p.approvalStatus !== "Approved" ? ` · ${p.approvalStatus === "Pending" ? t("inReview") : p.approvalStatus}` : ""}
+                      </span>
                     </span>
-                  </span>
-                </Link>
-              ))}
-            </div>
-          )}
-          <Link href="/clubs" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">{t("findProjects")}</Link>
-        </section>
+                  </Link>
+                ))}
+              </div>
+            )}
+            <Link href="/clubs" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">{t("findProjects")}</Link>
+          </section>
+        </div>
 
         {/* Stays in view while the feed scrolls, so the column doesn't end in blank space */}
         <div className="space-y-10 lg:sticky lg:top-8">
           <PeopleYouMayKnow branch={myBranch} grade={typeof user?.userData?.grade === "string" ? user.userData.grade : ""}
             country={typeof user?.userData?.place?.country === "string" ? user.userData.place.country : ""}
             city={typeof user?.userData?.place?.city === "string" ? user.userData.place.city : ""} />
-          <div className="2xl:hidden"><ProfileCompletionCard score={completion} missing={profileMissing(user)} /></div>
+          <div className="xl:hidden"><ProfileCompletionCard score={completion} missing={profileMissing(user)} /></div>
         </div>
       </aside>
 
       {/* The community feed: posts from students and clubs (Looking for is on Network) */}
-      <div className="min-w-0 lg:col-start-1 lg:row-start-2 2xl:col-start-2">
+      <div className="min-w-0 lg:col-start-1 lg:row-start-2 xl:col-start-2">
         <Suspense fallback={null}><CommunityFeed variant="home" /></Suspense>
       </div>
     </div>
@@ -230,8 +258,8 @@ function NextTicket({ ticket }: { ticket: Ticket }) {
   const end = e.endDateTime?.toDate?.() as Date | undefined;
   const virtual = e.locationType === "Virtual";
   return (
-    <Link href={`/events/${e.id}`} className="group flex flex-col overflow-hidden rounded-3xl bg-primary text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:-translate-y-0.5 sm:flex-row">
-      <div className="flex min-w-0 flex-1 items-start gap-4 p-5 sm:items-center sm:p-6">
+    <Link href={`/events/${e.id}`} className="group flex flex-col overflow-hidden rounded-3xl bg-primary text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:-translate-y-0.5 @sm:flex-row">
+      <div className="flex min-w-0 flex-1 items-start gap-4 p-5 @sm:items-center @sm:p-6">
         <div className="w-16 shrink-0 rounded-xl bg-white/12 py-2.5 text-center leading-none">
           <span className="block text-[10px] font-bold tracking-wider text-white/85 uppercase">{start && formatDate(start, { month: "short" })}</span>
           <span className="my-1 block font-brand text-2xl font-bold tracking-tight">{start?.getDate()}</span>
@@ -239,7 +267,7 @@ function NextTicket({ ticket }: { ticket: Ticket }) {
         </div>
         <div className="min-w-0">
           {e.category && <span className="inline-block max-w-full truncate rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold">{e.category}</span>}
-          <h3 className="mt-2 font-brand text-xl leading-tight font-bold tracking-tight sm:text-2xl">{e.title}</h3>
+          <h3 className="mt-2 font-brand text-xl leading-tight font-bold tracking-tight @sm:text-2xl">{e.title}</h3>
           <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-white/80">
             {start && <span className="inline-flex items-center gap-1.5"><Clock className="size-3.5" />{formatTime(start)}{end ? ` – ${formatTime(end)}` : ""}</span>}
             <span className="inline-flex min-w-0 items-center gap-1.5">{virtual ? <Video className="size-3.5" /> : <MapPin className="size-3.5" />}<span className="truncate">{eventPlace(e)}</span></span>
@@ -247,7 +275,7 @@ function NextTicket({ ticket }: { ticket: Ticket }) {
         </div>
       </div>
       {/* The stub, torn off along the dashed line */}
-      <div className="relative flex shrink-0 items-center gap-3 border-t-2 border-dashed border-white/35 px-5 py-4 sm:w-40 sm:flex-col sm:justify-center sm:border-t-0 sm:border-l-2 sm:py-5">
+      <div className="relative flex shrink-0 items-center gap-3 border-t-2 border-dashed border-white/35 px-5 py-4 @sm:w-40 @sm:flex-col @sm:justify-center @sm:border-t-0 @sm:border-l-2 @sm:py-5">
         {ticket.ticketId && (
           <span className="rounded-lg bg-white p-1.5">
             <QRCodeSVG value={ticket.ticketId} size={68} level="M" bgColor="#FFFFFF" fgColor="#000000" title={t("ticketQr")} />
@@ -271,12 +299,13 @@ function EventRow({ event, hosting }: { event: Doc; hosting: boolean }) {
         <p className="truncate text-sm text-muted-foreground">
           {[event.organizerName, start ? formatTime(start) : null, eventPlace(event)].filter(Boolean).join(" · ")}
         </p>
+        {/* Under the title, not beside it: these rows sit in Home's narrow right column */}
+        {hosting ? (
+          <span className="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{t("hosting")}</span>
+        ) : going > 0 ? (
+          <span className="mt-0.5 block text-xs text-muted-foreground">{t("going", { count: going })}</span>
+        ) : null}
       </div>
-      {hosting ? (
-        <span className="hidden shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary sm:inline">{t("hosting")}</span>
-      ) : going > 0 ? (
-        <span className="hidden shrink-0 text-sm text-muted-foreground sm:inline">{t("going", { count: going })}</span>
-      ) : null}
       <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
     </Link>
   );
