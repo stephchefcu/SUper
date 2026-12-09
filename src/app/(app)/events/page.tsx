@@ -2,9 +2,8 @@
 
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Bookmark, CalendarDays, ChevronDown, Clock, MapPin, Plus, SlidersHorizontal, Ticket, Video } from "lucide-react";
+import { Bookmark, CalendarDays, ChevronDown, MapPin, Plus, Ticket } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
 import { useNow } from "@/lib/use-now";
 import { collection, query, orderBy, onSnapshot, limit, where, collectionGroup, getDocs, getDoc, doc, Timestamp } from "firebase/firestore";
@@ -15,16 +14,13 @@ import { EmptyState } from "@/components/empty-state";
 import { useRouter } from "next/navigation";
 import { useSettings } from "@/lib/useSettings";
 import { PageHeader } from "@/components/page-header";
-import { CoverArt, EventCard, eventPlace, eventStart, formatTime } from "@/components/event-card";
-import { StorageImage } from "@/components/storage-image";
-import { CategoryFilter } from "@/components/category-filter";
-import { toPlainText } from "@/components/rich-text";
+import { EventCard, eventStart } from "@/components/event-card";
+import { CategoryFilter, Chip } from "@/components/category-filter";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { countryName, countryOptions } from "@/lib/countries";
 import { citySuggestions, sameCity } from "@/lib/cities";
 import { SearchSelect } from "@/components/search-select";
 import { useTranslations } from "next-intl";
-import { formatDate } from "@/i18n/dates";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface EventDoc { id: string; [key: string]: any }
@@ -61,8 +57,6 @@ export default function EventsPage() {
   // Quick filters, as in the design: this week, this weekend, free, drop-in.
   const [quick, setQuick] = useState<"" | "week" | "weekend" | "free" | "dropin">("");
   // Phones: the quick filters fold behind a "Filters" chip so events show sooner.
-  const [moreFilters, setMoreFilters] = useState(false);
-  const tPeople = useTranslations("people");
   // "My tickets" from the dashboard opens that tab (/events?tab=tickets); ?tab=saved opens Saved.
   // (App pages render only in the browser, after sign-in, so the address and storage can be read here.)
   const [tab, setTab] = useState(() => {
@@ -184,16 +178,10 @@ export default function EventsPage() {
     choosePlace(label === "" || label === t("everywhere") ? "" : label === t("onlineOnly") ? ONLINE : countries.find(c => c.name === label)?.code || "");
   const placeName = place === ONLINE ? "" : city || (place ? countryName(place) : "");
 
-  // The soonest event this week you don't have a ticket for leads the page.
-  const featured = !category ? filtered.find(e => {
-    const t = eventStart(e)?.getTime() ?? 0;
-    return t >= now && t < now + 7 * DAY && !myEventIds.has(e.id);
-  }) : undefined;
-  const rest = filtered.filter(e => e.id !== featured?.id);
   const groups: ["thisWeek" | "nextWeek" | "later", EventDoc[]][] = [
-    ["thisWeek", rest.filter(e => (eventStart(e)?.getTime() ?? 0) < now + 7 * DAY)],
-    ["nextWeek", rest.filter(e => { const s = eventStart(e)?.getTime() ?? 0; return s >= now + 7 * DAY && s < now + 14 * DAY; })],
-    ["later", rest.filter(e => (eventStart(e)?.getTime() ?? 0) >= now + 14 * DAY)],
+    ["thisWeek", filtered.filter(e => (eventStart(e)?.getTime() ?? 0) < now + 7 * DAY)],
+    ["nextWeek", filtered.filter(e => { const s = eventStart(e)?.getTime() ?? 0; return s >= now + 7 * DAY && s < now + 14 * DAY; })],
+    ["later", filtered.filter(e => (eventStart(e)?.getTime() ?? 0) >= now + 14 * DAY)],
   ];
 
   const card = (event: EventDoc) => (
@@ -247,28 +235,15 @@ export default function EventsPage() {
               </PopoverContent>
             </Popover>
           )}
-          <button type="button" aria-expanded={moreFilters} onClick={() => setMoreFilters((v) => !v)}
-            className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors md:hidden ${moreFilters ? "border-foreground bg-foreground text-background" : "border-border hover:border-foreground/30"}`}>
-            <SlidersHorizontal className="size-4" />
-            {(branchOnly ? 1 : 0) + (quick ? 1 : 0) ? tPeople("filtersCount", { n: (branchOnly ? 1 : 0) + (quick ? 1 : 0) }) : tPeople("filters")}
-          </button>
           </div>
         </div>
-        <div className={`-mx-4 gap-2 overflow-x-auto px-4 no-scrollbar md:mx-0 md:flex md:flex-wrap md:px-0 ${moreFilters ? "flex" : "hidden"}`} role="group" aria-label={t("quickFilters")}>
-          {myBranch && (
-            <button type="button" aria-pressed={branchOnly} onClick={() => setBranchOnly((v) => !v)}
-              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${branchOnly ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
-              {t("myBranch", { branch: myBranch })}
-            </button>
-          )}
+        {/* One row: quick filters, then categories */}
+        <CategoryFilter categories={settings.projectCategories} value={category} onChange={setCategory} leading={<>
+          {myBranch && <Chip label={t("myBranch", { branch: myBranch })} active={branchOnly} onClick={() => setBranchOnly((v) => !v)} />}
           {(["week", "weekend", "free", "dropin"] as const).map((q) => (
-            <button key={q} type="button" aria-pressed={quick === q} onClick={() => setQuick((v) => (v === q ? "" : q))}
-              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${quick === q ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
-              {t(`quick.${q}`)}
-            </button>
+            <Chip key={q} label={t(`quick.${q}`)} active={quick === q} onClick={() => setQuick((v) => (v === q ? "" : q))} />
           ))}
-        </div>
-        <CategoryFilter categories={settings.projectCategories} value={category} onChange={setCategory} />
+        </>} />
       </div>
 
       {shown === null ? (
@@ -299,7 +274,6 @@ export default function EventsPage() {
         />
       ) : (
         <div className="space-y-12">
-          {featured && <FeaturedEvent event={featured} />}
           {groups.filter(([, list]) => list.length > 0).map(([label, list]) => (
             <section key={label}>
               <h2 className="mb-4 text-lg font-bold tracking-tight">
@@ -314,42 +288,3 @@ export default function EventsPage() {
   );
 }
 
-// The soonest event on a ruby band: the one thing on the page to look at first.
-function FeaturedEvent({ event }: { event: EventDoc }) {
-  const t = useTranslations("eventsPage");
-  const start = eventStart(event);
-  const end = event.endDateTime?.toDate?.() as Date | undefined;
-  const days = start ? Math.floor((new Date(start).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / DAY) : null;
-  const when = days === 0 ? t("today") : days === 1 ? t("tomorrow") : start && formatDate(start, { weekday: "long", day: "numeric", month: "long" });
-  const capacity = event.capacity || 0;
-  const spotsLeft = capacity > 0 ? capacity - (event.registeredCount || 0) : null;
-  const virtual = event.locationType === "Virtual";
-  const summary = toPlainText(event.description || "");
-  return (
-    <Link href={`/events/${event.id}`} className="group grid items-center gap-5 rounded-[28px] bg-primary p-3 text-primary-foreground shadow-lg shadow-primary/20 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-8 md:p-4 md:pr-8">
-      <div className="relative aspect-[16/10] overflow-hidden rounded-[20px]">
-        {event.coverImageUrl ? (
-          <StorageImage src={event.coverImageUrl} alt="" sizes="(max-width: 768px) 100vw, 640px" className="transition-transform duration-500 group-hover:scale-[1.03]" />
-        ) : (
-          <CoverArt category={event.category} color="#6E0B15" />
-        )}
-      </div>
-      <div className="min-w-0 px-2 pb-3 md:px-0 md:pb-0">
-        <p className="text-xs font-bold tracking-wider text-white/80 uppercase">
-          {when}{spotsLeft !== null && spotsLeft > 0 && spotsLeft <= 10 ? ` · ${t("spotsLeft", { count: spotsLeft })}` : ""}
-        </p>
-        <h2 className="mt-2 font-brand text-2xl leading-tight font-bold tracking-tight md:text-3xl">{event.title}</h2>
-        <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-white/85">
-          {start && <span className="inline-flex items-center gap-1.5"><Clock className="size-3.5" />{formatTime(start)}{end ? ` – ${formatTime(end)}` : ""}</span>}
-          <span className="inline-flex min-w-0 items-center gap-1.5">{virtual ? <Video className="size-3.5" /> : <MapPin className="size-3.5" />}<span className="truncate">{eventPlace(event)}</span></span>
-        </p>
-        {summary && <p className="mt-3 line-clamp-3 text-sm text-white/85">{summary}</p>}
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <span className="inline-flex h-10 items-center rounded-xl bg-white px-4 text-sm font-semibold text-[#9B111E] transition-transform group-hover:translate-x-0.5">{t("view")}</span>
-          {(event.registeredCount || 0) > 0 && <span className="text-sm text-white/85">{t("going", { count: event.registeredCount })}</span>}
-          {event.organizerName && <span className="text-sm text-white/85">{t("by", { name: event.organizerName })}</span>}
-        </div>
-      </div>
-    </Link>
-  );
-}
