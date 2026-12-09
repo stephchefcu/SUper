@@ -35,6 +35,7 @@ import { STUDENT_GRADES } from "@/lib/useSettings";
 import { FilterSelect } from "@/components/filter-select";
 import { CommunityFeed } from "@/components/community/feed";
 import { LOOKING_FOR_HREF } from "@/lib/post-types";
+import { Handshake, UserSearch, UsersRound } from "lucide-react";
 
 const LANGUAGES = ["Uzbek", "Russian", "English", "Karakalpak", "Tajik", "Kazakh", "Turkish", "Korean", "German", "French", "Chinese", "Arabic", "Spanish", "Japanese"];
 type Tab = "find" | "lookingFor" | "contacts";
@@ -60,21 +61,34 @@ function People() {
     router.replace(next === "contacts" ? "/people?tab=contacts" : next === "lookingFor" ? LOOKING_FOR_HREF : "/people", { scroll: false });
   };
 
+  const tabs: { value: Tab; label: string; icon: React.ReactNode }[] = [
+    { value: "find", label: t("people.findTab"), icon: <UserSearch className="size-4" /> },
+    { value: "lookingFor", label: t("community.section.Collab"), icon: <Handshake className="size-4" /> },
+    { value: "contacts", label: requestCount ? t("people.contactsTabCount", { n: requestCount }) : t("people.contactsTab"), icon: <UsersRound className="size-4" /> },
+  ];
   return (
-    <div className="max-w-6xl space-y-6">
-      <PageHeader title={t("people.title")} description={t("people.subtitle")} />
-      <Segmented<Tab> value={tab} onChange={switchTab} className="max-w-md"
-        options={[
-          { value: "find", label: t("people.findTab") },
-          { value: "lookingFor", label: t("community.section.Collab") },
-          { value: "contacts", label: requestCount ? t("people.contactsTabCount", { n: requestCount }) : t("people.contactsTab") },
-        ]} />
-      {tab === "find" ? <FindPeople /> : tab === "lookingFor" ? <div className="max-w-2xl"><CommunityFeed variant="lookingFor" /></div> : <Contacts onRequests={setRequestCount} />}
+    // Laptops: the three parts of Network as a menu on the left (as in the design); smaller screens
+    // keep them as a switch under the title.
+    <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
+      <aside className="hidden lg:block">
+        <nav aria-label={t("people.title")} className="sticky top-8 space-y-1 rounded-3xl border border-border bg-card p-3">
+          {tabs.map((o) => (
+            <button key={o.value} type="button" onClick={() => switchTab(o.value)} aria-current={tab === o.value ? "page" : undefined}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors ${tab === o.value ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+              {o.icon}{o.label}
+            </button>
+          ))}
+        </nav>
+      </aside>
+      <div className="min-w-0 space-y-6">
+        <PageHeader title={t("people.title")} description={t("people.subtitle")} />
+        <Segmented<Tab> value={tab} onChange={switchTab} className="max-w-md lg:hidden"
+          options={tabs.map(({ value, label }) => ({ value, label }))} />
+        {tab === "find" ? <FindPeople /> : tab === "lookingFor" ? <div className="max-w-2xl"><CommunityFeed variant="lookingFor" /></div> : <Contacts onRequests={setRequestCount} />}
+      </div>
     </div>
   );
 }
-
-// ---- Find people ----
 
 function FindPeople() {
   const { settings } = useSettings();
