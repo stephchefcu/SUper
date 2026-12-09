@@ -2288,5 +2288,13 @@
     "edit": "Edit",
     "save": "Save",
     "remove": "Remove"
+  },
+  "eventRail": {
+    "label": "This event",
+    "create": "Create",
+    "edit": "Edit",
+    "afterPublishing": "After publishing",
+    "eventPage": "Event page",
+    "report": "Report"
   }
 }

@@ -2288,5 +2288,13 @@
     "edit": "Tahrirlash",
     "save": "Saqlash",
     "remove": "Olib tashlash"
+  },
+  "eventRail": {
+    "label": "Bu tadbir",
+    "create": "Yaratish",
+    "edit": "Tahrirlash",
+    "afterPublishing": "E'londan keyin",
+    "eventPage": "Tadbir sahifasi",
+    "report": "Hisobot"
   }
 }

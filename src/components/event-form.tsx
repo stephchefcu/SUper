@@ -19,6 +19,7 @@ import { useRouter } from "next/navigation";
 import { ImageUpload } from "@/components/image-upload";
 import { useSettings, STUDENT_GRADES } from "@/lib/useSettings";
 import { BackLink, PageHeader } from "@/components/page-header";
+import { EventRail } from "@/components/event-rail";
 import { toPlainText } from "@/components/rich-text";
 import { errorText } from "@/lib/errors";
 import { countryName, countryOptions } from "@/lib/countries";
@@ -297,9 +298,13 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
           : editEventId ? t("eventForm.editPendingHint") : t("eventForm.createHint")}
       />
 
-      <div className="grid gap-8 lg:grid-cols-[1fr_20rem]">
+      {/* Laptops: the steps as a rail on the left (wide screens), the form, the preview on the right */}
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[12rem_minmax(0,1fr)_18rem]">
+        <aside className="hidden xl:block">
+          <EventRail eventId={editEventId || undefined} title={editEventId ? title : undefined} wizard={{ step, onStep: setStep, canJump }} />
+        </aside>
         <form ref={formRef} className="min-w-0 scroll-mt-24 space-y-8" onSubmit={(e) => { e.preventDefault(); if (step === WIZARD_STEPS.length - 1 || editEventId) submit(); else next(); }}>
-          <div className="scroll-mt-24"><StepBar step={step} onStep={setStep} canJump={canJump} /></div>
+          <div className="scroll-mt-24 xl:hidden"><StepBar step={step} onStep={setStep} canJump={canJump} /></div>
 
           {current === "basics" && (
             <section className="space-y-5">
