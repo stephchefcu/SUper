@@ -1,9 +1,9 @@
 "use client";
 
 import { TITLE_CLASS } from "@/components/page-header";
-import { DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
+import { eventPlace, eventStart, formatTime } from "@/components/event-card";
 import { ProjectLogo } from "@/components/project-tile";
-import { CalendarDays, ChevronRight, Clock, MapPin, Ticket, Video } from "lucide-react";
+import { CalendarDays, Clock, MapPin, Ticket, Video } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { SectionTitle } from "@/components/section-title";
 import { ProfileCompletionCard, profileMissing } from "@/components/profile-completion";
@@ -20,7 +20,7 @@ import { formatDate } from "@/i18n/dates";
 import { useLoad } from "@/lib/use-load";
 import { useNow } from "@/lib/use-now";
 import { TelegramPrompt } from "@/components/telegram-connect";
-import { HomeProfileCard, PeopleYouMayKnow } from "@/components/home-columns";
+import { EventRow, HomeProfileCard, PeopleYouMayKnow } from "@/components/home-columns";
 import { CommunityFeed } from "@/components/community/feed";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -283,30 +283,6 @@ function NextTicket({ ticket }: { ticket: Ticket }) {
         )}
         <span className="text-sm font-semibold">{ticket.status === "CheckedIn" ? t("checkedIn") : t("showTicket")}</span>
       </div>
-    </Link>
-  );
-}
-
-function EventRow({ event, hosting }: { event: Doc; hosting: boolean }) {
-  const t = useTranslations("dashboard");
-  const start = eventStart(event);
-  const going = event.registeredCount || 0;
-  return (
-    <Link href={`/events/${event.id}`} className="group flex items-center gap-4 py-3.5 first:pt-0">
-      <DateBlock date={start} highlight={hosting} />
-      <div className="min-w-0 flex-1">
-        <h3 className="truncate font-semibold transition-colors group-hover:text-primary">{event.title}</h3>
-        <p className="truncate text-sm text-muted-foreground">
-          {[event.organizerName, start ? formatTime(start) : null, eventPlace(event)].filter(Boolean).join(" · ")}
-        </p>
-        {/* Under the title, not beside it: these rows sit in Home's narrow right column */}
-        {hosting ? (
-          <span className="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{t("hosting")}</span>
-        ) : going > 0 ? (
-          <span className="mt-0.5 block text-xs text-muted-foreground">{t("going", { count: going })}</span>
-        ) : null}
-      </div>
-      <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
     </Link>
   );
 }

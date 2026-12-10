@@ -1511,7 +1511,13 @@
     "any": "Any",
     "followMeans": "See their posts in your feed. They don't need to accept.",
     "contactMeans": "Ask to swap links (Telegram, Instagram…). They accept first.",
-    "followVsContact": "Follow to see their posts. Add as a contact to swap links like Telegram, once they accept."
+    "followVsContact": "Follow to see their posts. Add as a contact to swap links like Telegram, once they accept.",
+    "lookingForHow": {
+      "title": "How Looking for works",
+      "p1": "Post what you need: teammates for a project, a study partner or a mentor.",
+      "p2": "Others apply with a short note. You accept the people you want to talk to.",
+      "p3": "Each post closes after the time you pick, from a day to a month, so the list stays current."
+    }
   },
   "eventExtras": {
     "oneFriendGoing": "{name} is going",
@@ -1756,7 +1762,8 @@
       }
     },
     "more": "Want to set up your profile again?",
-    "setup": "Run the quick setup"
+    "setup": "Run the quick setup",
+    "onThisPage": "On this page"
   },
   "grades": {
     "9": "Grade 9",

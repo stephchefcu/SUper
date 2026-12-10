@@ -15,7 +15,8 @@ import { dayGroup, noteGroup } from "@/lib/notification-style";
 import { NotificationIcon } from "@/components/notification-icon";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
-import { PageHeader } from "@/components/page-header";
+import { PageHeader, WithSideColumn } from "@/components/page-header";
+import { ComingUp, MyPeopleYouMayKnow } from "@/components/home-columns";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { RowsSkeleton } from "@/components/skeletons";
 import { EmptyState } from "@/components/empty-state";
@@ -73,7 +74,8 @@ export default function NotificationsPage() {
   };
 
   return (
-    <div className="max-w-3xl space-y-6">
+    // Beside the list (laptops): what's coming up and people you may know, as on Home
+    <WithSideColumn side={<><ComingUp /><MyPeopleYouMayKnow userData={user?.userData} /></>}>
       <PageHeader title={t("notifications.title")} description={t("notificationsPage.intro")}
         actions={<Link href="/settings#notifications" className={buttonVariants({ variant: "outline", size: "sm" })}><Settings data-icon="inline-start" /> {t("notificationsPage.settings")}</Link>} />
 
@@ -145,6 +147,6 @@ export default function NotificationsPage() {
       {notes && notes.length >= max && (
         <div className="text-center"><Button variant="outline" onClick={() => setMax((m) => m + 100)}>{t("notificationsPage.more")}</Button></div>
       )}
-    </div>
+    </WithSideColumn>
   );
 }
