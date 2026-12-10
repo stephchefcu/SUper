@@ -24,3 +24,23 @@ export async function telegramApi(method: string, body: Record<string, unknown>)
     return { ok: false, description: String(e) };
   }
 }
+
+/** Sends a file (a CSV, a photo): Telegram takes those as a form upload, not JSON. */
+export async function telegramUpload(method: string, field: string, params: Record<string, unknown>, file: { data: Buffer; name: string; type: string }): Promise<TelegramResult> {
+  const emulator = process.env.FUNCTIONS_EMULATOR === 'true';
+  const token = emulator ? process.env.SU_DEV_BOT_TOKEN : process.env.TELEGRAM_BOT_TOKEN;
+  if (emulator && !token) {
+    console.log(`[telegram] ${method} ${JSON.stringify(params)} + ${file.name} (${file.data.length} bytes)`);
+    return { ok: true };
+  }
+  if (!token) return { ok: false, description: 'TELEGRAM_BOT_TOKEN is not configured' };
+  const form = new FormData();
+  for (const [k, v] of Object.entries(params)) form.append(k, typeof v === 'string' ? v : JSON.stringify(v));
+  form.append(field, new Blob([new Uint8Array(file.data)], { type: file.type }), file.name);
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: form });
+    return (await res.json()) as TelegramResult;
+  } catch (e) {
+    return { ok: false, description: String(e) };
+  }
+}

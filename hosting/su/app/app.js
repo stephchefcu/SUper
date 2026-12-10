@@ -114,19 +114,19 @@
   const ACT = {
     retry: () => S.retry && S.retry(),
     scanqr: () => scanWithTelegram(),
-    came: (b) => came(Number(b.dataset.id), false, b),
-    joined: (b) => came(Number(b.dataset.id), true, b),
+    came: (b) => came(b.dataset.id, false, b),
+    joined: (b) => came(b.dataset.id, true, b),
     joinch: (b) => openTg(b.dataset.url),
     tab: (b) => go(b.dataset.to),
-    reg: (b) => register(Number(b.dataset.id), false, b),
-    regjoined: (b) => register(Number(b.dataset.id), true, b),
-    unreg: (b) => unregister(Number(b.dataset.id), b),
-    live: (b) => live(Number(b.dataset.id)),
+    reg: (b) => register(b.dataset.id, false, b),
+    regjoined: (b) => register(b.dataset.id, true, b),
+    unreg: (b) => unregister(b.dataset.id, b),
+    live: (b) => live(b.dataset.id),
     branch: (b) => { S.form.branch = b.dataset.v; drawForm(); },
     dur: (b) => { S.form.minutes = Number(b.dataset.v); drawForm(); },
     create: (b) => createEvent(b),
-    toggle: (b) => toggleCheckin(Number(b.dataset.id), b.dataset.mode, b),
-    csv: (b) => sendCsv(Number(b.dataset.id), b),
+    toggle: (b) => toggleCheckin(b.dataset.id, b.dataset.mode, b),
+    csv: (b) => sendCsv(b.dataset.id, b),
     projector: (b) => openLink(b.dataset.url),
     period: (b) => { S.reportKind = b.dataset.k; report(); },
     rcsv: (b) => reportCsv(b),
@@ -154,7 +154,7 @@
   }
   function scanWithTelegram() {
     tg.showScanQrPopup({ text: 'Scan the QR the organizer shows' }, (text) => {
-      const m = /startapp=(c\d+_\d{6})|start=(c\d+_\d{6})/.exec(text || '');
+      const m = /startapp=(c[A-Za-z0-9]{20}_\d{6})|start=(c[A-Za-z0-9]{20}_\d{6})/.exec(text || '');
       if (!m) { toast("That isn't an SU check-in code"); return false; }
       tg.closeScanQrPopup();
       scan(m[1] || m[2]);
@@ -283,7 +283,8 @@
     try { r = await api('events'); } catch (e) { return failed(e, events); }
     const list = r.events.map((e) => {
       const x = loc(e.startsAt);
-      const act = e.myStatus === 'going' ? `<button class="chip on" style="width:96px" data-act="unreg" data-id="${e.id}">Signed up</button>`
+      const act = e.myStatus === 'came' ? `<span class="chip on" style="width:96px;text-align:center">Came ✓</span>`
+        : e.myStatus === 'going' ? `<button class="chip on" style="width:96px" data-act="unreg" data-id="${e.id}">Signed up</button>`
         : e.myStatus === 'waitlist' ? `<button class="chip" style="width:96px" data-act="unreg" data-id="${e.id}">Waitlist</button>`
         : `<button class="chip" style="width:96px" data-act="reg" data-id="${e.id}">${e.full ? 'Waitlist' : 'Sign up'}</button>`;
       return `<div><span class="date">${x.getUTCDate()}<small>${MON[x.getUTCMonth()]}</small></span><div class="grow"><b>${esc(e.title)}</b><span>${esc(when(e.startsAt, e.endsAt))}${e.branch ? ' · ' + esc(e.branch) : ''}</span>${e.checkinOpen ? '<span style="color:var(--green);font-weight:600">Check-in open now</span>' : ''}</div>${act}</div>`;
@@ -347,7 +348,7 @@
       <p id="f-err" class="err" hidden></p>
       <button class="btn sm" data-act="create">${I(P.qr, 20, '#fff')} ${f.schedule ? 'Save event' : 'Start and show QR'}</button>`;
     const sel = document.getElementById('f-club');
-    if (sel) { sel.onchange = () => { f.clubId = sel.value === 'new' ? 'new' : Number(sel.value); drawForm(); }; }
+    if (sel) { sel.onchange = () => { f.clubId = sel.value; drawForm(); }; }
     document.getElementById('f-schedule').onchange = (e) => { f.title = keep('f-title'); f.schedule = e.target.checked; drawForm(); };
     const post = document.getElementById('f-post');
     if (post) { post.onchange = (e) => { f.post = e.target.checked; }; }
@@ -482,7 +483,9 @@
     }
     try { S.me = await api('me'); } catch (e) { return failed(e, boot); }
     const param = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || qs.get('startapp') || '';
-    if (/^c\d+_\d{6}$/.test(param)) { return scan(param); }
+    if (/^c[A-Za-z0-9]{20}_\d{6}$/.test(param)) { return scan(param); }
+    // the chat's "Show QR" button opens the live QR of one event
+    if (qs.get('live') && tabsFor(S.me).some((t) => t[0] === 'org')) { return live(qs.get('live')); }
     go(qs.get('tab') && tabsFor(S.me).some((t) => t[0] === qs.get('tab')) ? qs.get('tab') : 'checkin');
   }
   boot();

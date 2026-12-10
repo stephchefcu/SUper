@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Check-in · SU</title>
+<!-- The projector page: a big QR that changes every 30 seconds, a countdown, and how many people are
+     counted. Its address (from an organizer's live QR screen) carries the event and a key; the data
+     comes from /api/screen every second. -->
+<style>
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#A6172B;color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center}
+  .wrap{display:flex;gap:5vw;align-items:center;padding:3vw;justify-content:center;width:100%;box-sizing:border-box}
+  .info{flex:1;min-width:0;max-width:46vw}
+  @media (max-aspect-ratio:1/1){.wrap{flex-direction:column}.info{max-width:none;text-align:center}}
+  .qr{position:relative;background:#fff;padding:1.6vw;border-radius:1.6vw;width:min(42vw,80vh);aspect-ratio:1;flex:0 0 auto;box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:#1A1416;font-size:2.4vw;text-align:center}
+  .qr .logo{position:absolute;left:50%;top:50%;width:19%;height:19%;transform:translate(-50%,-50%);border-radius:50%;border:.5vw solid #fff}
+  .brand{display:flex;align-items:center;gap:1vw;margin-bottom:1.6vw;font-size:1.6vw;opacity:.9}.brand img{width:3.2vw;height:3.2vw;border-radius:50%}
+  .qr svg{width:100%;height:auto;display:block}
+  h1{font-size:3.4vw;margin:0 0 .4vw;font-weight:700;line-height:1.15}
+  .sub{font-size:1.9vw;opacity:.7;margin:0 0 2.4vw}
+  .step{font-size:2.2vw;margin:.8vw 0}
+  .bar{height:.7vw;background:rgba(255,255,255,.2);border-radius:1vw;overflow:hidden;width:100%;margin-top:2.4vw}
+  .bar i{display:block;height:100%;background:#fff;transition:width 1s linear}
+  .count{font-size:4.6vw;font-weight:700;margin-top:2.4vw}
+  .count small{display:block;font-size:1.8vw;font-weight:400;opacity:.7}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="qr"><div id="qr" style="width:100%">Loading…</div><img class="logo" src="/app/logo.jpg" alt="" hidden></div>
+  <div class="info">
+    <div class="brand"><img src="/app/logo.jpg" alt="Student Union logo">Student Union | SATashkent</div>
+    <h1 id="title"></h1>
+    <p class="sub" id="sub"></p>
+    <p class="step">1. Scan the QR with your phone camera</p>
+    <p class="step">2. Tap <b>I came</b></p>
+    <div class="bar"><i id="bar" style="width:0"></i></div>
+    <div class="count"><span id="count">0</span><small>people counted</small></div>
+  </div>
+</div>
+<script>
+  (function () {
+    var q = new URLSearchParams(location.search), shown = '';
+    var $ = function (id) { return document.getElementById(id); };
+    function pull() {
+      fetch('/api/screen', { method: 'POST', headers: { 'content-type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ eventId: q.get('e'), key: q.get('k') }) })
+        .then(function (r) { return r.json(); })
+        .then(function (x) {
+          if (x.error) { $('qr').textContent = x.error; return; }
+          if ($('title').textContent !== x.title) { $('title').textContent = x.title; document.title = x.title + ' · check-in'; }
+          $('sub').textContent = x.sub || '';
+          document.querySelector('.qr .logo').hidden = !x.open;
+          if (!x.open) { if (shown !== 'closed') { $('qr').textContent = 'Check-in is closed'; shown = 'closed'; } }
+          else if (x.step !== shown) { $('qr').innerHTML = x.svg; shown = x.step; }
+          $('bar').style.width = (x.open ? Math.round(x.leftMs / 300) : 0) + '%';
+          $('count').textContent = x.checked;
+        })
+        .catch(function () { /* keep the last QR; try again next second */ });
+    }
+    pull();
+    setInterval(pull, 1000);
+  })();
+</script>
+</body>
+</html>

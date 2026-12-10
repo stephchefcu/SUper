@@ -148,7 +148,7 @@ export {
   getTelegramLoginUrl,
   signInWithTelegram,
 } from './telegram';
-export { suApi } from './su';
+export { suApi, suTick } from './su';
 export {
   logUsage,
   adminUsageStats,

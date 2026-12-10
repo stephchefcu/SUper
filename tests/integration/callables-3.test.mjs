@@ -4,9 +4,9 @@
 // CI runner's memory. Shared seed helpers are in fixtures.mjs. New tests go here.
 import { test, describe, before } from "node:test";
 import assert from "node:assert/strict";
-import { Timestamp } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { createHmac } from "node:crypto";
-import { db, createTestUser, call, eventually, postTelegramUpdate } from "./helpers.mjs";
+import { db, auth, createTestUser, call, eventually, postTelegramUpdate } from "./helpers.mjs";
 import { id, HOUR, makeProject, makeEvent, attendee, eventDoc, withCleanClassifier, resetEmulators, scheduled } from "./fixtures.mjs";
 
 before(resetEmulators);
@@ -787,7 +787,7 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.equal(ok.status, 200, JSON.stringify(ok.body));
     assert.equal(ok.body.user.id, `tg${t}`, "opening the app first also makes the account");
     assert.equal(ok.body.role, "student");
-    assert.deepEqual(ok.body.tabs, ["checkin", "me"]);
+    assert.deepEqual(ok.body.tabs, ["checkin", "me", "events"], "students don't get Organize");
     assert.equal(ok.body.stats.total, 0);
     assert.equal(JSON.stringify(ok.body).includes("SUper"), false, "nothing names SUper");
   });
@@ -799,7 +799,7 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     const day = 24 * HOUR;
     const ev = async (agoMs, over = {}) => {
       const ref = db.collection("events").doc();
-      await ref.set({ title: `Club night ${agoMs}`, projectName: "Debate Club", branch: "Drujba", su: true, approvalStatus: "Approved", status: "Upcoming",
+      await ref.set({ title: `Club night ${agoMs}`, organizerName: "Debate Club", branch: "Drujba", su: true, approvalStatus: "Approved", status: "Upcoming",
         startDateTime: Timestamp.fromMillis(Date.now() - agoMs), endDateTime: Timestamp.fromMillis(Date.now() - agoMs + 2 * HOUR), ...over });
       return ref.id;
     };
@@ -820,5 +820,145 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.equal(s.history[0].club, "Debate Club");
     assert.equal(s.streak, 2, "this week and last week");
     assert.ok(s.month >= 1 && s.month <= 2);
+  });
+
+  // ---- step 2: events, sign-up and waitlist, the channel check, live-QR check-in, reminders ----
+  const as = (t, name = "Student") => ({ "x-telegram-init-data": initData({ id: t, first_name: name }) });
+  const newPerson = async (name = "Student") => { const t = tgId(); assert.equal(await message(t, "/start", { first_name: name, last_name: "" }), 200); return t; };
+  const newAdmin = async () => { const t = await newPerson("Admin"); await auth.setCustomUserClaims(`tg${t}`, { role: "SuperAdmin" }); return t; };
+  // emulator/suChannel stands in for Telegram's answer to "is this person in the channel?".
+  const channel = db.doc("emulator/suChannel");
+  const useChannel = async () => { if (!(await channel.get()).exists) await channel.set({ members: [] }); };
+  const joinChannel = async (...ids) => channel.set({ members: FieldValue.arrayUnion(...ids) }, { merge: true });
+  const createEvent = async (admin, over = {}) => {
+    const r = await api("org/create", as(admin), { title: "Debate night", clubName: "Debate", branch: "Drujba", minutes: 120, seats: 0, ...over });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    return r.body.event;
+  };
+
+  test("an SU admin makes an event (and its club) in the Mini App; students can't", async () => {
+    const admin = await newAdmin();
+    const student = await newPerson();
+    const me = await api("me", as(admin));
+    assert.equal(me.body.role, "admin");
+    assert.deepEqual(me.body.tabs, ["checkin", "me", "events", "org"]);
+    assert.equal((await api("org/create", as(student), { title: "Mine", clubName: "Mine", minutes: 60 })).status, 403);
+    assert.equal((await api("org/create", as(admin), { title: "x", clubName: "Debate", minutes: 60 })).status, 400, "title too short");
+    assert.equal((await api("org/create", as(admin), { title: "Long one", clubName: "Debate", minutes: 5000 })).status, 400);
+
+    const ev = await createEvent(admin, { startsAt: "2030-01-15T18:30", seats: 30, place: "Room 204" });
+    assert.equal(ev.startsAt, Date.UTC(2030, 0, 15, 13, 30), "18:30 in Tashkent");
+    const doc = (await db.doc(`events/${ev.id}`).get()).data();
+    assert.equal(doc.su, true);
+    assert.equal(doc.approvalStatus, "Approved");
+    assert.equal(doc.capacity, 30);
+    assert.equal(doc.location, "Room 204");
+    assert.ok((await db.doc(`events/${ev.id}/private/su`).get()).data().secret, "the QR's secret is kept apart");
+    const club = (await db.doc(`projects/${doc.projectId}`).get()).data();
+    assert.equal(club.su, true);
+    assert.equal(club.approvalStatus, "Approved");
+    // The same club name again (any case) is the same club.
+    const again = await createEvent(admin, { clubName: "debate" });
+    assert.equal((await db.doc(`events/${again.id}`).get()).data().projectId, doc.projectId);
+    const org = await api("org/events", as(admin));
+    assert.ok(org.body.clubs.some((c) => c.id === doc.projectId && c.name === "Debate"));
+    assert.ok(org.body.events.some((e) => e.id === ev.id));
+  });
+
+  test("signing up asks to join the channel first; a full event has a waitlist; a freed seat goes to the next", async () => {
+    const admin = await newAdmin();
+    await useChannel();
+    const ev = await createEvent(admin, { startsAt: "2030-02-01T15:00", seats: 1 });
+    const a = await newPerson("Aziz");
+    const b = await newPerson("Bekzod");
+
+    const gate = await api("register", as(a), { eventId: ev.id });
+    assert.deepEqual([gate.body.ok, gate.body.error], [false, "channel"]);
+    assert.ok((await db.doc(`users/tg${a}/private/account`).get()).data().su.gateShownAt, "remembered for the reports");
+    await joinChannel(a, b);
+    const going = await api("register", as(a), { eventId: ev.id, fresh: true });
+    assert.deepEqual([going.body.ok, going.body.status], [true, "going"]);
+    assert.ok((await db.doc(`users/tg${a}/private/account`).get()).data().su.joinedViaBotAt, "joined after being asked");
+    const waiting = await api("register", as(b), { eventId: ev.id });
+    assert.deepEqual([waiting.body.status, waiting.body.pos], ["waitlist", 1]);
+    const list = await api("events", as(b));
+    const mine = list.body.events.find((e) => e.id === ev.id);
+    assert.deepEqual([mine.myStatus, mine.full, mine.signedUp], ["waitlist", true, 1]);
+
+    assert.equal((await api("cancel", as(a), { eventId: ev.id })).body.ok, true);
+    assert.equal((await db.doc(`events/${ev.id}/attendees/tg${b}`).get()).data().status, "Registered", "moved up from the waitlist");
+    const counts = (await db.doc(`events/${ev.id}`).get()).data();
+    assert.deepEqual([counts.registeredCount, counts.waitlistCount], [1, 0]);
+    assert.equal((await db.doc(`events/${ev.id}/attendees/tg${a}`).get()).exists, false);
+
+    // From the chat: the sign-up link in a channel post (/start r<id>).
+    const c = await newPerson("Dilshod");
+    await joinChannel(c);
+    assert.equal(await message(c, `/start r${ev.id}`), 200);
+    assert.equal((await db.doc(`events/${ev.id}/attendees/tg${c}`).get()).data().status, "Waitlisted");
+  });
+
+  test("check-in: scan the live QR, tap I came (after the channel check); old codes, closed check-in and repeats don't count", async () => {
+    const admin = await newAdmin();
+    await useChannel();
+    const ev = await createEvent(admin, { seats: 0 }); // starts now, so check-in is open
+    const live = await api("org/live", as(admin), { eventId: ev.id });
+    assert.equal(live.status, 200, JSON.stringify(live.body));
+    assert.equal(live.body.open, true);
+    assert.match(live.body.svg, /^<svg/);
+    assert.match(live.body.screenUrl, /\/screen\/\?e=[A-Za-z0-9]{20}&k=[0-9a-f]{20}$/);
+    const code = `c${ev.id}_${live.body.step}`;
+
+    const s = await newPerson("Sardor"); // walks in without signing up
+    assert.equal((await api("came", as(s), { eventId: ev.id })).body.error, "scan", "no scan yet");
+    assert.equal((await api("scan", as(s), { param: `c${ev.id}_000000` })).body.error, "expired");
+    const scanned = await api("scan", as(s), { param: code });
+    assert.equal(scanned.body.ok, true, JSON.stringify(scanned.body));
+    assert.equal((await api("came", as(s), { eventId: ev.id })).body.error, "channel");
+    await joinChannel(s);
+    const counted = await api("came", as(s), { eventId: ev.id, fresh: true });
+    assert.equal(counted.body.ok, true, JSON.stringify(counted.body));
+    assert.equal(counted.body.stats.total, 1);
+    const a = (await db.doc(`events/${ev.id}/attendees/tg${s}`).get()).data();
+    assert.deepEqual([a.status, a.fan, a.checkedInBy], ["CheckedIn", true, "su"]);
+    assert.equal((await db.doc(`events/${ev.id}`).get()).data().checkedInCount, 1);
+    assert.equal((await api("scan", as(s), { param: code })).body.error, "already");
+
+    // From the chat: the QR's link opens the bot with /start c<id>_<code>, then the I came button.
+    const t = await newPerson("Timur");
+    await joinChannel(t);
+    assert.equal(await message(t, `/start ${code}`), 200);
+    assert.equal((await db.doc(`suState/tg${t}`).get()).data().eventId, ev.id);
+    assert.equal(await postTelegramUpdate({ update_id: 3, callback_query: { id: "cb2", from: { id: t, first_name: "Timur" }, data: `came:${ev.id}`, message: { chat: { id: t, type: "private" }, message_id: 9 } } }, secret), 200);
+    assert.equal((await db.doc(`events/${ev.id}/attendees/tg${t}`).get()).data().status, "CheckedIn");
+
+    // Closed by the organizer: scans stop counting.
+    assert.equal((await api("org/checkin", as(admin), { eventId: ev.id, mode: "closed" })).status, 200);
+    const late = await newPerson();
+    assert.equal((await api("scan", as(late), { param: code })).body.error, "closed");
+    assert.equal((await api("org/live", as(late), { eventId: ev.id })).status, 403, "only organizers see the QR");
+
+    // The projector page needs the key from the organizer's link.
+    const key = new URL(live.body.screenUrl).searchParams.get("k");
+    assert.equal((await api("screen", {}, { eventId: ev.id, key })).body.checked, 2);
+    assert.equal((await api("screen", {}, { eventId: ev.id, key: "0".repeat(20) })).status, 403);
+  });
+
+  test("reminders go once a day before and once an hour before; a cancelled event tells everyone", async () => {
+    const admin = await newAdmin();
+    const fns = await scheduled();
+    const soon = await createEvent(admin, { startsAt: new Date(Date.now() + 5 * HOUR + 5 * 3600000).toISOString().slice(0, 16) });
+    const p = await newPerson();
+    await joinChannel(p);
+    assert.equal((await api("register", as(p), { eventId: soon.id })).body.status, "going");
+    await fns.suTick.run({}, {});
+    assert.deepEqual((await db.doc(`events/${soon.id}`).get()).data().suReminded, { day: true, hour: false });
+    await fns.suTick.run({}, {});
+    assert.deepEqual((await db.doc(`events/${soon.id}`).get()).data().suReminded, { day: true, hour: false }, "once");
+
+    assert.equal(await postTelegramUpdate({ update_id: 4, callback_query: { id: "cb3", from: { id: admin, first_name: "Admin" }, data: `cny:${soon.id}`, message: { chat: { id: admin, type: "private" }, message_id: 1 } } }, secret), 200);
+    assert.equal((await db.doc(`events/${soon.id}`).get()).data().status, "Cancelled");
+    const list = await api("events", as(p));
+    assert.equal(list.body.events.some((e) => e.id === soon.id), false, "gone from the list");
   });
 });

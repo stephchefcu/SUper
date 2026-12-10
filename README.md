@@ -129,6 +129,12 @@ To try it locally in real Telegram, use a separate dev bot (never the real one):
 answers through it. The Mini App runs at http://127.0.0.1:5050/app/?dev=<a Telegram id> (in a normal
 browser; the `dev` part works only in the emulator).
 
+Settings (functions env files): `SU_CHANNEL` is the channel students join before a sign-up or
+check-in counts (default `@SATashkent_SU`; the bot must be an admin there; use a private test channel
+with a dev bot). `SU_QR_OPENS_APP=on` makes the live QR open the Mini App straight away, once the bot
+has a main Mini App in BotFather; otherwise it opens the chat with an I came button. In the emulator
+without a dev bot, `emulator/suChannel { members: [telegram ids] }` stands in for the channel.
+
 ## Tests (the CI gate)
 
 ```bash

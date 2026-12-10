@@ -1,0 +1,462 @@
+// SU's rules, on SUper's data: clubs, events, sign-up and waitlist, the channel check, live-QR
+// check-in and a student's attendance numbers. The chat and the Mini App (su.ts) only show them.
+//
+// Stored as SUper's own records, marked as SU's so the bot shows only what was made through it:
+// - clubs: projects/{id} with su: true (official, approved);
+// - events: events/{id} with su: true, approved at once; check-in mode in suCheckin ('auto' opens
+//   30 min before the start and closes 30 min after the end; 'open' / 'closed' by hand); the QR's
+//   secret in events/{id}/private/su; the channel post in suPost;
+// - sign-ups and check-ins: events/{id}/attendees/{uid} (Registered, Waitlisted, CheckedIn; someone
+//   who just comes is CheckedIn with fan: true), counted in registeredCount / waitlistCount /
+//   checkedInCount as SUper does;
+// - a scan waiting for "I came": suState/{uid} (server only).
+import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
+import * as crypto from 'crypto';
+import { accountRef, DAY, db, HOUR, millis, MINUTE } from './core';
+import { telegramApi } from './telegram-api';
+
+// ---- settings ----
+export const CODE_STEP_MS = 30_000; // the QR changes every 30 seconds
+const CODE_WINDOWS = 4; // a scanned code counts for about 2 minutes (slow scans, clocks a little off)
+export const SCAN_VALID_MS = 10 * MINUTE; // "I came" must follow the scan within 10 minutes
+export const CHECKIN_BEFORE_MS = 30 * MINUTE;
+export const CHECKIN_AFTER_MS = 30 * MINUTE;
+// The channel students join before signing up or being counted (a test channel while testing).
+export const SU_CHANNEL = process.env.SU_CHANNEL || '@SATashkent_SU';
+export const channelUrl = () => (SU_CHANNEL.startsWith('@') ? `https://t.me/${SU_CHANNEL.slice(1)}` : 'https://t.me/');
+const DEFAULT_BRANCHES = ['Drujba', 'Shahriston', 'Chilanzar', 'Andijan', 'Bukhara', 'Fergana'];
+export const OTHER_BRANCH = 'Other / online';
+
+/** The bot's @username (asked from Telegram once, so a dev bot's links point at the dev bot). */
+let botName: string | null = null;
+export async function botUsername() {
+  if (botName) return botName;
+  const r = await telegramApi('getMe', {});
+  botName = (r.result as { username?: string } | undefined)?.username || process.env.TELEGRAM_BOT_USERNAME || 'super_satashkent_bot';
+  return botName;
+}
+
+// ---- Tashkent time (UTC+5 all year) ----
+const TZ_OFFSET = 5 * HOUR;
+const WEEK = 7 * DAY;
+const local = (ms: number) => {
+  const d = new Date(ms + TZ_OFFSET);
+  return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), dow: d.getUTCDay(), h: d.getUTCHours(), mi: d.getUTCMinutes() };
+};
+const dayStart = (y: number, m: number, d: number) => Date.UTC(y, m, d) - TZ_OFFSET;
+export const weekStart = (ms: number) => { const p = local(ms); return dayStart(p.y, p.m, p.d - ((p.dow + 6) % 7)); };
+export const monthStart = (ms: number) => { const p = local(ms); return dayStart(p.y, p.m, 1); };
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const pad = (n: number) => String(n).padStart(2, '0');
+/** "14:00" */
+export const fmtTime = (ms: number) => { const p = local(ms); return `${pad(p.h)}:${pad(p.mi)}`; };
+/** "Sat, 6 Dec · 14:00" */
+export const fmtWhen = (ms: number) => { const p = local(ms); return `${DAYS[p.dow]}, ${p.d} ${MONTHS[p.m]} · ${fmtTime(ms)}`; };
+/** "2026-12-06 14:00" (for the CSV) */
+export const fmtStamp = (ms: number | null) => (ms ? `${new Date(ms + TZ_OFFSET).toISOString().slice(0, 16).replace('T', ' ')}` : '');
+/** "2026-12-06 14:00" or "2026-12-06T14:00" in Tashkent time → millis, or null. */
+export function parseLocal(text: unknown): number | null {
+  const m = /^\s*(\d{4})-(\d{1,2})-(\d{1,2})[ T]+(\d{1,2}):(\d{2})\s*$/.exec(String(text ?? ''));
+  if (!m) return null;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return null;
+  const ms = Date.UTC(y, mo - 1, d, h, mi) - TZ_OFFSET;
+  const back = local(ms); // 31 February rolls into March: refuse it
+  return back.d === d && back.m === mo - 1 ? ms : null;
+}
+
+// ---- the live code: 6 digits for each 30-second window, like an authenticator app ----
+function codeAt(secret: string, step: number) {
+  const h = crypto.createHmac('sha256', secret).update(String(step)).digest();
+  return String(h.readUInt32BE(0) % 1_000_000).padStart(6, '0');
+}
+export function liveCode(secret: string, now = Date.now()) {
+  const step = Math.floor(now / CODE_STEP_MS);
+  return { code: codeAt(secret, step), leftMs: (step + 1) * CODE_STEP_MS - now };
+}
+export function tokenOk(secret: string, token: string, now = Date.now()) {
+  if (!/^\d{6}$/.test(token)) return false;
+  const step = Math.floor(now / CODE_STEP_MS);
+  for (let k = 0; k < CODE_WINDOWS; k++) {
+    if (crypto.timingSafeEqual(Buffer.from(codeAt(secret, step - k)), Buffer.from(token))) return true;
+  }
+  return false;
+}
+/** The key in the projector page's address, so only an organizer's link shows the code. */
+export const screenKey = (secret: string) => crypto.createHmac('sha256', secret).update('screen').digest('hex').slice(0, 20);
+export const eventSecret = async (eventId: string) => String((await db.doc(`events/${eventId}/private/su`).get()).data()?.secret || '');
+
+// The QR's link: c<event id>_<code>. Opens the bot's chat, or the Mini App straight away once the
+// bot has a main Mini App in BotFather (SU_QR_OPENS_APP=on).
+export const scanParam = (eventId: string, code: string) => `c${eventId}_${code}`;
+export function parseScan(param: unknown) {
+  const m = /^c([A-Za-z0-9]{20})_(\d{6})$/.exec(String(param ?? ''));
+  return m ? { eventId: m[1], token: m[2] } : null;
+}
+export async function scanLink(eventId: string, secret: string, now = Date.now()) {
+  const p = scanParam(eventId, liveCode(secret, now).code);
+  return `https://t.me/${await botUsername()}?${process.env.SU_QR_OPENS_APP === 'on' ? 'startapp' : 'start'}=${p}`;
+}
+export const signUpLink = async (eventId: string) => `https://t.me/${await botUsername()}?start=r${eventId}`;
+
+// ---- people and roles ----
+// SU admins are SUper's SuperAdmins. Club leaders arrive with managing from Telegram.
+export type Role = 'admin' | 'leader' | 'student';
+export async function isAdmin(uid: string) {
+  return (await getAuth().getUser(uid).catch(() => null))?.customClaims?.role === 'SuperAdmin';
+}
+export async function roleOf(uid: string): Promise<Role> {
+  return (await isAdmin(uid)) ? 'admin' : 'student';
+}
+/** The chat to message someone in (their Telegram, linked to their account). */
+export async function chatsOf(uids: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!uids.length) return out;
+  const accounts = await db.getAll(...uids.map((u) => accountRef(u)));
+  accounts.forEach((a, i) => { const id = a.data()?.telegram?.chatId; if (Number.isInteger(id)) out.set(uids[i], id); });
+  return out;
+}
+
+// ---- branches (SUper's list: settings/global.branches) ----
+export async function branches(): Promise<string[]> {
+  const list = (await db.doc('settings/global').get()).data()?.branches;
+  return Array.isArray(list) && list.length ? list.map(String) : DEFAULT_BRANCHES;
+}
+
+// ---- clubs ----
+export type Club = { id: string; name: string };
+export async function clubs(): Promise<Club[]> {
+  const snap = await db.collection('projects').where('su', '==', true).get();
+  return snap.docs.filter((d) => !d.data().archivedAt).map((d) => ({ id: d.id, name: String(d.data().name || '') }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+/** The club with this name (any case), made if it doesn't exist yet. */
+export async function ensureClub(name: string, uid: string): Promise<Club> {
+  const nameKey = name.toLowerCase();
+  const found = await db.collection('projects').where('su', '==', true).where('nameKey', '==', nameKey).limit(1).get();
+  if (!found.empty) return { id: found.docs[0].id, name: String(found.docs[0].data().name) };
+  const ref = db.collection('projects').doc();
+  // The fields of a club made in SUper (submitProject): an official, approved club.
+  await ref.set({
+    name, nameKey, description: '', category: 'Club', logoUrl: null, coverImageUrl: null, socialLinks: [],
+    isRecruiting: false, openRoles: [], leaderCount: 0, memberCount: 0, followerCount: 0, archivedAt: null, archivedBy: null,
+    clubType: 'official', branch: null, joinPolicy: 'invite', joinQuestions: [],
+    approvalStatus: 'Approved', approvedAt: FieldValue.serverTimestamp(), su: true,
+    createdBy: uid, createdAt: FieldValue.serverTimestamp(),
+  });
+  return { id: ref.id, name };
+}
+
+// ---- events ----
+export type CheckinMode = 'auto' | 'open' | 'closed';
+export type SuEvent = {
+  id: string; title: string; club: string; clubId: string; branch: string; place: string;
+  startsAt: number; endsAt: number; seats: number; status: 'open' | 'cancelled'; checkin: CheckinMode;
+  going: number; waitlist: number; checked: number;
+  post: { chatId: number | string; messageId: number } | null; reminded: { day: boolean; hour: boolean };
+};
+export function toEvent(doc: FirebaseFirestore.DocumentSnapshot): SuEvent | null {
+  const d = doc.data();
+  if (!d || d.su !== true) return null;
+  return {
+    id: doc.id, title: String(d.title || ''), club: String(d.organizerName || ''), clubId: String(d.projectId || ''),
+    branch: String(d.branch || ''), place: String(d.location || ''),
+    startsAt: millis(d.startDateTime) ?? 0, endsAt: millis(d.endDateTime) ?? 0, seats: Number(d.capacity) || 0,
+    status: d.status === 'Cancelled' ? 'cancelled' : 'open', checkin: (['open', 'closed'].includes(d.suCheckin) ? d.suCheckin : 'auto') as CheckinMode,
+    going: d.registeredCount || 0, waitlist: d.waitlistCount || 0, checked: d.checkedInCount || 0,
+    post: d.suPost || null, reminded: { day: !!d.suReminded?.day, hour: !!d.suReminded?.hour },
+  };
+}
+export const getEvent = async (id: string) => (/^[A-Za-z0-9]{20}$/.test(id) ? toEvent(await db.collection('events').doc(id).get()) : null);
+export const isFull = (ev: SuEvent) => ev.seats > 0 && ev.going >= ev.seats;
+export function checkinOpen(ev: SuEvent, now = Date.now()) {
+  if (ev.status !== 'open' || ev.checkin === 'closed') return false;
+  if (ev.checkin === 'open') return true;
+  return now >= ev.startsAt - CHECKIN_BEFORE_MS && now <= ev.endsAt + CHECKIN_AFTER_MS;
+}
+/** When check-in opens by itself, if it hasn't yet. */
+export const opensAt = (ev: SuEvent, now = Date.now()) =>
+  (ev.checkin !== 'closed' && ev.status === 'open' && now < ev.startsAt - CHECKIN_BEFORE_MS ? ev.startsAt - CHECKIN_BEFORE_MS : null);
+
+/** Upcoming SU events (not ended, not cancelled), soonest first. */
+export async function upcomingEvents(now = Date.now()): Promise<SuEvent[]> {
+  const snap = await db.collection('events').where('su', '==', true).where('endDateTime', '>', Timestamp.fromMillis(now)).get();
+  return snap.docs.map(toEvent).filter((e): e is SuEvent => !!e && e.status === 'open')
+    .sort((a, b) => a.startsAt - b.startsAt).slice(0, 30);
+}
+/** Events an organizer runs, from the last week onward (cancelled ones too). */
+export async function managedEvents(uid: string, now = Date.now()): Promise<SuEvent[]> {
+  if (!(await isAdmin(uid))) return [];
+  const snap = await db.collection('events').where('su', '==', true).where('endDateTime', '>', Timestamp.fromMillis(now - WEEK)).get();
+  return snap.docs.map(toEvent).filter((e): e is SuEvent => !!e).sort((a, b) => a.startsAt - b.startsAt).slice(0, 40);
+}
+export async function canManage(uid: string, ev: SuEvent | null) {
+  return !!ev && (await isAdmin(uid));
+}
+
+export type NewEvent = { title: string; club: Club; branch: string; place: string; startsAt: number; minutes: number; seats: number };
+export async function createEvent(uid: string, n: NewEvent): Promise<SuEvent> {
+  const ref = db.collection('events').doc();
+  const batch = db.batch();
+  // The fields of an event made in SUper (submitEvent), live at once like an official club's.
+  batch.set(ref, {
+    projectId: n.club.id, organizerName: n.club.name,
+    title: n.title, category: 'Club', description: '', coverImageUrl: null,
+    locationType: 'In-person', location: n.place, country: null, city: null, tags: [],
+    startDateTime: Timestamp.fromMillis(n.startsAt), endDateTime: Timestamp.fromMillis(n.startsAt + n.minutes * MINUTE),
+    capacity: n.seats > 0 ? n.seats : null, allowGuests: false, registrationClosesAt: null, team: null,
+    branch: n.branch === OTHER_BRANCH ? null : n.branch, perks: [], faq: [], languages: [], audience: null,
+    registrationType: 'rsvp', questions: [], price: null, membersOnly: false, doorCheckIn: null,
+    registeredCount: 0, waitlistCount: 0, checkedInCount: 0, teamCount: 0, attendeePreview: [],
+    // SUper's own reminders are for its website; the bot reminds SU's students (suReminded).
+    reminder24hSentAt: Timestamp.now(), reminder1hSentAt: Timestamp.now(),
+    status: 'Upcoming', approvalStatus: 'Approved', approvedAt: FieldValue.serverTimestamp(), approvedBy: 'su',
+    createdBy: uid, createdAt: FieldValue.serverTimestamp(),
+    su: true, suCheckin: 'auto', suPost: null, suReminded: { day: false, hour: false },
+  });
+  batch.set(ref.collection('private').doc('su'), { secret: crypto.randomBytes(16).toString('hex') });
+  await batch.commit();
+  return (await getEvent(ref.id))!;
+}
+export const setCheckin = (eventId: string, mode: CheckinMode) => db.collection('events').doc(eventId).update({ suCheckin: mode });
+/** Cancels the event; returns who was signed up or waiting, to tell them. */
+export async function cancelEvent(eventId: string): Promise<string[]> {
+  const ref = db.collection('events').doc(eventId);
+  await ref.update({ status: 'Cancelled', cancelledAt: FieldValue.serverTimestamp() });
+  const people = await ref.collection('attendees').where('status', 'in', ['Registered', 'Waitlisted']).get();
+  return people.docs.map((d) => d.id);
+}
+
+// ---- sign-up and waitlist ----
+const attendee = (eventId: string, uid: string) => db.doc(`events/${eventId}/attendees/${uid}`);
+export type Problem = 'notfound' | 'cancelled' | 'ended' | 'already' | 'closed' | 'expired' | 'scan' | 'channel';
+export type SignUp = { status: 'going' | 'waitlist'; already: boolean; pos: number; event: SuEvent };
+
+async function waitPos(eventId: string, uid: string) {
+  const waiting = await db.collection(`events/${eventId}/attendees`).where('status', '==', 'Waitlisted').orderBy('joinedAt', 'asc').get();
+  return waiting.docs.findIndex((d) => d.id === uid) + 1;
+}
+
+export async function signUp(uid: string, eventId: string, now = Date.now()): Promise<SignUp | { error: Problem; event?: SuEvent }> {
+  const ref = db.collection('events').doc(eventId);
+  type Done = Omit<SignUp, 'pos'> | { error: Problem; event?: SuEvent };
+  const r: Done = await db.runTransaction(async (t): Promise<Done> => {
+    const ev = toEvent(await t.get(ref));
+    if (!ev) return { error: 'notfound' as const };
+    if (ev.status === 'cancelled') return { error: 'cancelled' as const, event: ev };
+    if (ev.endsAt <= now) return { error: 'ended' as const, event: ev };
+    const mine = (await t.get(attendee(eventId, uid))).data();
+    if (mine?.status === 'Registered') return { status: 'going' as const, already: true, event: ev };
+    if (mine?.status === 'Waitlisted') return { status: 'waitlist' as const, already: true, event: ev };
+    if (mine) return { error: 'already' as const, event: ev }; // already came
+    if (isFull(ev)) {
+      t.set(attendee(eventId, uid), { userId: uid, status: 'Waitlisted', answers: [], joinedAt: FieldValue.serverTimestamp() });
+      t.update(ref, { waitlistCount: FieldValue.increment(1) });
+      return { status: 'waitlist' as const, already: false, event: ev };
+    }
+    t.set(attendee(eventId, uid), {
+      userId: uid, status: 'Registered', ticketId: crypto.randomUUID(), spots: 1, guest: null, answers: [],
+      joinedAt: FieldValue.serverTimestamp(), ticketIssuedAt: FieldValue.serverTimestamp(),
+    });
+    t.update(ref, { registeredCount: FieldValue.increment(1) });
+    return { status: 'going' as const, already: false, event: ev };
+  });
+  if ('error' in r) return r;
+  return { ...r, pos: r.status === 'waitlist' ? await waitPos(eventId, uid) : 0 };
+}
+export async function myStatus(uid: string, eventIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!eventIds.length) return out;
+  const docs = await db.getAll(...eventIds.map((id) => attendee(id, uid)));
+  docs.forEach((d, i) => { if (d.exists) out.set(eventIds[i], String(d.data()?.status)); });
+  return out;
+}
+export async function waitlistPosition(uid: string, eventId: string) {
+  return waitPos(eventId, uid);
+}
+
+/** Cancels a sign-up. A freed seat before the start goes to the first on the waitlist; returns them. */
+export async function cancelSignUp(uid: string, eventId: string, now = Date.now()): Promise<{ event: SuEvent; promoted: string[] } | null> {
+  const ref = db.collection('events').doc(eventId);
+  return db.runTransaction(async (t) => {
+    const ev = toEvent(await t.get(ref));
+    const mine = (await t.get(attendee(eventId, uid))).data();
+    if (!ev || !mine || !['Registered', 'Waitlisted'].includes(mine.status)) return null;
+    if (mine.status === 'Waitlisted') {
+      t.delete(attendee(eventId, uid));
+      t.update(ref, { waitlistCount: FieldValue.increment(-1) });
+      return { event: ev, promoted: [] };
+    }
+    const canPromote = ev.status === 'open' && ev.startsAt > now && ev.seats > 0;
+    const next = canPromote
+      ? (await t.get(db.collection(`events/${eventId}/attendees`).where('status', '==', 'Waitlisted').orderBy('joinedAt', 'asc').limit(1))).docs
+      : [];
+    t.delete(attendee(eventId, uid));
+    for (const n of next) {
+      t.update(n.ref, { status: 'Registered', ticketId: crypto.randomUUID(), spots: 1, ticketIssuedAt: FieldValue.serverTimestamp(), promotedFromWaitlist: true });
+    }
+    t.update(ref, {
+      registeredCount: FieldValue.increment(next.length - 1),
+      waitlistCount: FieldValue.increment(-next.length),
+      cancelledCount: FieldValue.increment(1),
+    });
+    return { event: ev, promoted: next.map((n) => n.id) };
+  });
+}
+
+/** Upcoming events someone is signed up or waiting for. */
+export async function myEvents(uid: string, now = Date.now()) {
+  const mine = await db.collectionGroup('attendees').where('userId', '==', uid).get();
+  const wanted = mine.docs.filter((a) => ['Registered', 'Waitlisted'].includes(a.data().status));
+  const events = wanted.length ? await db.getAll(...wanted.map((a) => a.ref.parent.parent!)) : [];
+  return events.map((e, i) => ({ event: toEvent(e), status: wanted[i].data().status as string }))
+    .filter((x): x is { event: SuEvent; status: string } => !!x.event && x.event.status === 'open' && x.event.endsAt > now)
+    .sort((a, b) => a.event.startsAt - b.event.startsAt);
+}
+
+// ---- the channel check ----
+// Students join the SU channel before a sign-up or check-in counts. Checked with Telegram (the bot
+// must be an admin of the channel); remembered for 10 minutes. If Telegram can't answer, nobody is
+// stopped. In the emulator, emulator/suChannel { members: [telegram ids] } stands in for Telegram.
+const memberUntil = new Map<number, number>();
+export async function isMember(uid: string, telegramId: number, fresh: boolean, now = Date.now()) {
+  if (!fresh && (memberUntil.get(telegramId) || 0) > now) return true;
+  let member: boolean;
+  const stand = process.env.FUNCTIONS_EMULATOR === 'true' && !process.env.SU_DEV_BOT_TOKEN
+    ? (await db.doc('emulator/suChannel').get()).data() : undefined;
+  if (stand) {
+    member = Array.isArray(stand.members) && stand.members.includes(telegramId);
+  } else {
+    const r = await telegramApi('getChatMember', { chat_id: SU_CHANNEL, user_id: telegramId });
+    const res = r.result as { status?: string; is_member?: boolean } | undefined;
+    if (!r.ok || !res) {
+      if (!r.ok) console.warn(`[su] can't check ${SU_CHANNEL} membership: ${r.description} (is the bot an admin there?)`);
+      return true;
+    }
+    member = ['member', 'administrator', 'creator'].includes(res.status || '') || (res.status === 'restricted' && !!res.is_member);
+  }
+  if (member) {
+    memberUntil.set(telegramId, now + 10 * MINUTE);
+    // Joined after the bot asked: counted in the reports as a channel join.
+    const su = (await accountRef(uid).get()).data()?.su;
+    if (su?.gateShownAt && !su?.joinedViaBotAt) await accountRef(uid).update({ 'su.joinedViaBotAt': FieldValue.serverTimestamp() });
+  }
+  return member;
+}
+export async function markGateShown(uid: string) {
+  const su = (await accountRef(uid).get()).data()?.su;
+  if (!su?.gateShownAt) await accountRef(uid).update({ 'su.gateShownAt': FieldValue.serverTimestamp() });
+}
+
+// ---- what someone is in the middle of (a scan waiting for "I came", the channel check) ----
+type State = { step: 'scanned' | 'gate'; eventId: string; at: number; kind?: 'came' | 'signup' };
+const stateRef = (uid: string) => db.collection('suState').doc(uid);
+export const getState = async (uid: string) => ((await stateRef(uid).get()).data() as State | undefined) || null;
+export const setState = (uid: string, s: State) => stateRef(uid).set(s);
+export const clearState = (uid: string) => stateRef(uid).delete();
+
+// ---- check-in ----
+/** A QR was scanned: the code must be current and check-in open. Then "I came" counts for 10 minutes. */
+export async function scan(uid: string, eventId: string, token: string, now = Date.now()): Promise<{ ok: true; event: SuEvent } | { error: Problem; event?: SuEvent; opensAt?: number | null }> {
+  const ev = await getEvent(eventId);
+  if (!ev) return { error: 'notfound' };
+  if (ev.status === 'cancelled') return { error: 'cancelled', event: ev };
+  if ((await attendee(eventId, uid).get()).data()?.status === 'CheckedIn') return { error: 'already', event: ev };
+  if (!checkinOpen(ev, now)) return { error: 'closed', event: ev, opensAt: opensAt(ev, now) };
+  if (!tokenOk(await eventSecret(eventId), token, now)) return { error: 'expired', event: ev };
+  await setState(uid, { step: 'scanned', eventId, at: now });
+  return { ok: true, event: ev };
+}
+
+/** "I came": counts them, or says why not. The channel check comes first. */
+export type Stats = ReturnType<typeof attendanceStats>;
+export type CameResult = { ok: true; event: SuEvent; stats: Stats } | { error: Problem; event?: SuEvent; opensAt?: number | null };
+export async function came(uid: string, telegramId: number, eventId: string, fresh: boolean, now = Date.now()): Promise<CameResult> {
+  const ev = await getEvent(eventId);
+  if (!ev) return { error: 'notfound' as const };
+  if ((await attendee(eventId, uid).get()).data()?.status === 'CheckedIn') return { error: 'already' as const, event: ev };
+  const st = await getState(uid);
+  if (!st || st.eventId !== eventId || now - st.at > SCAN_VALID_MS) return { error: 'scan' as const, event: ev };
+  if (!(await isMember(uid, telegramId, fresh, now))) {
+    await markGateShown(uid);
+    await setState(uid, { step: 'gate', kind: 'came', eventId, at: st.at });
+    return { error: 'channel' as const, event: ev };
+  }
+  await clearState(uid);
+  return checkIn(uid, eventId, now);
+}
+
+async function checkIn(uid: string, eventId: string, now: number): Promise<CameResult> {
+  const ref = db.collection('events').doc(eventId);
+  type Done = { ok: true; event: SuEvent } | { error: Problem; event?: SuEvent; opensAt?: number | null };
+  const r: Done = await db.runTransaction(async (t): Promise<Done> => {
+    const ev = toEvent(await t.get(ref));
+    if (!ev) return { error: 'notfound' as const };
+    if (!checkinOpen(ev, now)) return { error: 'closed' as const, event: ev, opensAt: opensAt(ev, now) };
+    const a = (await t.get(attendee(eventId, uid))).data();
+    if (a?.status === 'CheckedIn') return { error: 'already' as const, event: ev };
+    if (a?.status === 'Registered') {
+      t.update(attendee(eventId, uid), { status: 'CheckedIn', checkedInAt: FieldValue.serverTimestamp(), checkedInBy: 'su' });
+      t.update(ref, { checkedInCount: FieldValue.increment(1) });
+    } else {
+      // Walked in (or was still waiting for a seat): counted all the same.
+      t.set(attendee(eventId, uid), {
+        userId: uid, status: 'CheckedIn', fan: true, spots: 1, guest: null, answers: [],
+        joinedAt: a?.joinedAt || FieldValue.serverTimestamp(), checkedInAt: FieldValue.serverTimestamp(), checkedInBy: 'su',
+      });
+      t.update(ref, { checkedInCount: FieldValue.increment(1), ...(a?.status === 'Waitlisted' ? { waitlistCount: FieldValue.increment(-1) } : {}) });
+    }
+    return { ok: true as const, event: ev };
+  });
+  if (!('ok' in r)) return r;
+  return { ...r, stats: await statsFor(uid, now) };
+}
+
+// ---- a student's numbers (the "Me" screen): events this month, weeks in a row, history ----
+type Attended = { id: string; title: string; club: string; branch: string; startsAt: number };
+export function attendanceStats(history: Attended[], now: number, memberSince: number | null) {
+  const sorted = [...history].sort((a, b) => b.startsAt - a.startsAt);
+  const month = sorted.filter((h) => h.startsAt >= monthStart(now)).length;
+  // Weeks in a row with at least one event, counting back from this week (or last week, if none yet this week).
+  const weeks = new Set(sorted.map((h) => weekStart(h.startsAt)));
+  let w = weekStart(now);
+  if (!weeks.has(w)) w -= WEEK;
+  let streak = 0;
+  while (weeks.has(w)) { streak++; w -= WEEK; }
+  const thisWeek = sorted.filter((h) => weekStart(h.startsAt) === weekStart(now)).map((h) => (local(h.startsAt).dow + 6) % 7);
+  return { total: sorted.length, month, streak, thisWeekDays: [...new Set(thisWeek)], history: sorted.slice(0, 30), memberSince };
+}
+export async function statsFor(uid: string, now = Date.now()) {
+  const [attended, profile] = await Promise.all([
+    db.collectionGroup('attendees').where('userId', '==', uid).get(), // filtered below: no extra index needed
+    db.collection('users').doc(uid).get(),
+  ]);
+  const refs = attended.docs.filter((a) => a.data().status === 'CheckedIn').map((a) => a.ref.parent.parent!);
+  const events = refs.length ? await db.getAll(...refs) : [];
+  const history = events.map(toEvent).filter((e): e is SuEvent => !!e && e.status === 'open')
+    .map((e) => ({ id: e.id, title: e.title, club: e.club, branch: e.branch, startsAt: e.startsAt }));
+  return attendanceStats(history, now, millis(profile.data()?.createdAt) ?? null);
+}
+
+// ---- the attendance list (CSV) ----
+export async function attendanceCsv(eventId: string) {
+  const people = await db.collection(`events/${eventId}/attendees`).get();
+  const ids = people.docs.map((d) => d.id);
+  const [profiles, accounts] = ids.length
+    ? await Promise.all([db.getAll(...ids.map((u) => db.collection('users').doc(u))), db.getAll(...ids.map((u) => accountRef(u)))])
+    : [[], []];
+  const rows = people.docs.map((d, i) => {
+    const a = d.data();
+    const tg = accounts[i].data()?.telegram;
+    return {
+      name: String(profiles[i].data()?.fullName || ''), username: tg?.username ? `@${tg.username}` : '',
+      came: a.status === 'CheckedIn', at: millis(a.checkedInAt), signedUp: a.status === 'Waitlisted' ? 'waitlist' : a.fan ? 'no' : 'yes',
+    };
+  }).sort((x, y) => Number(y.came) - Number(x.came) || (x.at ?? 0) - (y.at ?? 0) || x.name.localeCompare(y.name));
+  const cell = (v: unknown) => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const lines = [['Name', 'Telegram', 'Came', 'Checked in at', 'Signed up'], ...rows.map((r) => [r.name, r.username, r.came ? 'yes' : 'no', fmtStamp(r.at), r.signedUp])];
+  return { csv: '﻿' + lines.map((l) => l.map(cell).join(',')).join('\r\n'), came: rows.filter((r) => r.came).length };
+}
+export const fileName = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'event';
