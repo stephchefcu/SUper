@@ -134,6 +134,26 @@ const T = {
   rNone: 'No check-ins in this period.',
   rCsvEmpty: 'No check-ins in this period, so there is no list.',
 
+  // students: asking to start a club
+  btnStartClub: '🏷 Start a club',
+  qName: 'Want to start a club? 🙌\n\nWhat will it be called? (e.g. Zakovat, Debate, Photo Club)\n\nSend /cancel to stop.',
+  qAbout: (n: string) => `<b>${esc(n)}</b>: in one line, what will the club do?`,
+  qSent: (n: string) => `✅ Sent! An SU admin will look at <b>${esc(n)}</b> and I'll message you when they decide.`,
+  qPending: (n: string) => `You've already asked to start <b>${esc(n)}</b>. An SU admin will reply soon.`,
+  qExists: (n: string) => `There's already a club called <b>${esc(n)}</b>. To help run it, ask an SU admin for a leader link.`,
+  qApproved: (n: string) => `🎉 <b>${esc(n)}</b> is approved, and you're its leader!\n\nYou can now create ${esc(n)} events, show their QR at the door and see your club's numbers.`,
+  qDeclined: (n: string) => `Your request to start <b>${esc(n)}</b> wasn't approved this time. If you have questions, talk to the SU team.`,
+  // admins: club requests
+  qNew: (n: string, about: string, who: string) => `🏷 <b>Club request</b>\n\n<b>${esc(n)}</b>${about ? `\n${esc(about)}` : ''}\n\nFrom: ${who}`,
+  qApprove: '✅ Approve',
+  qDecline: '✖ Decline',
+  qDidApprove: (n: string, who: string) => `✅ Approved: <b>${esc(n)}</b>. ${who} is its leader.`,
+  qDidDecline: (n: string) => `Declined: <b>${esc(n)}</b>. They were told.`,
+  qAlready: (n: string, how: string) => `<b>${esc(n)}</b> was already ${how}.`,
+  qTaken: (n: string) => `A club called <b>${esc(n)}</b> already exists now. To add them to it, send them its leader link; or decline this request.`,
+  qRequests: (n: number) => `📥 Requests (${n})`,
+  qNone: 'No club requests waiting.',
+
   // admins: branches
   btnBranches: '📍 Branches',
   bList: (list: string[]) => `📍 <b>Branches</b>\n\n${list.map((b) => `• ${esc(b)}`).join('\n')}\n\nRemoving a branch hides it from new events; old events keep it.`,
@@ -326,6 +346,7 @@ async function home(chatId: number, uid: string, name: string) {
     rows.push([{ text: T.btnReports, callback_data: 'rep:lw' }]);
   }
   if (role === 'admin') rows.push([{ text: T.btnClubs, callback_data: 'clubs' }, { text: T.btnBranches, callback_data: 'br' }]);
+  else rows.push([{ text: T.btnStartClub, callback_data: 'rq' }]);
   return say(chatId, T.welcome(name), rows);
 }
 const row = (ev: SuEvent, mark = '') => [{ text: `${mark}${S.fmtWhen(ev.startsAt)} · ${ev.title}`.slice(0, 60), callback_data: `se:${ev.id}` }];
@@ -516,6 +537,8 @@ async function clubList(chatId: number) {
   const list = await S.clubs();
   const rows: Button[][] = list.slice(0, 40).map((c) => [{ text: c.name, callback_data: `cl:${c.id}` }]);
   rows.push([{ text: T.cAdd, callback_data: 'ca' }]);
+  const waiting = await S.pendingRequests();
+  if (waiting.length) rows.push([{ text: T.qRequests(waiting.length), callback_data: 'rql' }]);
   return say(chatId, list.length ? T.cList : T.cNone, rows);
 }
 async function clubCard(chatId: number, clubId: string) {
@@ -538,6 +561,45 @@ async function acceptInviteChat(chatId: number, uid: string, name: string, token
   if (!r) return say(chatId, T.cBadLink);
   if (r.invitedBy && r.invitedBy !== uid) await tell([r.invitedBy], T.cLeaderAdded(name, r.club.name), [[{ text: '🏷 ' + r.club.name, callback_data: `cl:${r.club.id}` }]]);
   return say(chatId, T.cWelcome(r.club.name), [[{ text: T.btnNew, callback_data: 'new' }, { text: T.btnAdminEvents, callback_data: 'admin' }]]);
+}
+
+// ---- club requests ----
+async function startRequest(chatId: number, uid: string) {
+  const pending = await S.pendingRequestOf(uid);
+  if (pending) return say(chatId, T.qPending(pending.name));
+  await S.setState(uid, { step: 'req:name', at: Date.now() });
+  return say(chatId, T.qName);
+}
+async function whoIs(uid: string) {
+  const [p, a] = await Promise.all([db.collection('users').doc(uid).get(), accountRef(uid).get()]);
+  const u = a.data()?.telegram?.username;
+  return `${esc(p.data()?.fullName || 'Student')}${u ? ` @${esc(u)}` : ''}`;
+}
+const requestRows = (id: string): Button[][] => [[{ text: T.qApprove, callback_data: `qa:${id}` }, { text: T.qDecline, callback_data: `qd:${id}` }]];
+async function sendRequest(chatId: number, uid: string, name: string, about: string) {
+  const r = await S.requestClub(uid, name, about);
+  if ('error' in r) return say(chatId, r.error === 'pending' ? T.qPending(r.name) : T.qExists(r.name));
+  const who = await whoIs(uid);
+  await tell((await S.adminIds()).filter((a) => a !== uid), T.qNew(r.name, r.about, who), requestRows(r.id));
+  return say(chatId, T.qSent(r.name));
+}
+async function requestList(chatId: number) {
+  const list = await S.pendingRequests();
+  if (!list.length) return say(chatId, T.qNone);
+  for (const r of list) await say(chatId, T.qNew(r.name, r.about, await whoIs(r.uid)), requestRows(r.id));
+}
+async function decideChat(chatId: number, adminId: string, id: string, approve: boolean) {
+  const r = await S.decideRequest(adminId, id, approve);
+  if (!r) return say(chatId, T.notFound);
+  const { request } = r;
+  if (r.taken) return say(chatId, T.qTaken(r.taken.name), [[{ text: '🏷 ' + r.taken.name, callback_data: `cl:${r.taken.id}` }, { text: T.qDecline, callback_data: `qd:${id}` }]]);
+  if (r.already) return say(chatId, T.qAlready(request.name, request.status === 'approved' ? 'approved' : 'declined'));
+  if (!approve) {
+    await tell([request.uid], T.qDeclined(request.name));
+    return say(chatId, T.qDidDecline(request.name));
+  }
+  await tell([request.uid], T.qApproved(request.name), [[{ text: T.btnNew, callback_data: 'new' }, { text: T.btnAdminEvents, callback_data: 'admin' }]]);
+  return say(chatId, T.qDidApprove(request.name, await whoIs(request.uid)), [[{ text: '🏷 ' + request.name, callback_data: `cl:${r.club!.id}` }]]);
 }
 
 // ---- admins: branches ----
@@ -612,7 +674,7 @@ export async function handleSuMessage(chatId: number, from: TgUser, text: string
   let m: RegExpExecArray | null;
   // An answer to a question the chat asked (a new event's step, a club or branch name).
   const st = await S.getState(me.uid);
-  const asking = st && (st.step.startsWith('new:') || st.step === 'club:name' || st.step === 'branch:name') ? st : null;
+  const asking = st && (st.step.startsWith('new:') || st.step.startsWith('req:') || st.step === 'club:name' || st.step === 'branch:name') ? st : null;
   if (asking && /^\/cancel\b/.test(text)) { await S.clearState(me.uid); await say(chatId, T.aStopped); return; }
   if (asking && !text.startsWith('/')) { await answerQuestion(chatId, me.uid, asking, text); return; }
   if (asking) await S.clearState(me.uid); // another command: drop the question
@@ -648,6 +710,18 @@ async function answerQuestion(chatId: number, uid: string, st: S.State, text: st
     // Asked again of someone who is no longer an organizer (a leader removed meanwhile): stop.
     if (!(await S.isOrganizer(uid))) { await S.clearState(uid); return say(chatId, T.notOrganizer); }
     return draftAnswer(chatId, uid, st.step.slice(4) as NewStep, (st.data || {}) as Draft, text);
+  }
+  if (st.step === 'req:name') {
+    const name = cleanText(text, 40);
+    if (name.length < 2) return say(chatId, T.qName);
+    const existing = await S.findClub(name);
+    if (existing) { await S.clearState(uid); return say(chatId, T.qExists(existing.name)); }
+    await S.setState(uid, { step: 'req:about', data: { name }, at: Date.now() });
+    return say(chatId, T.qAbout(name));
+  }
+  if (st.step === 'req:about') {
+    await S.clearState(uid);
+    return sendRequest(chatId, uid, String(st.data?.name || ''), cleanText(text, 200));
   }
   if (!(await S.isAdmin(uid))) { await S.clearState(uid); return say(chatId, T.notOrganizer); }
   const name = cleanText(text, 40);
@@ -690,9 +764,13 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
   if ((m = /^rg:([A-Za-z0-9]{20})$/.exec(d))) { await signUpChat(chatId, uid, cb.from.id, m[1], false); return; }
   if ((m = /^cx:([A-Za-z0-9]{20})$/.exec(d))) { await cancelChat(chatId, uid, m[1]); return; }
 
-  // SU admins: clubs, leaders and branches
-  if (/^(clubs|cl:|ca$|li:|ln:|lr:|br$|ba$|bx:)/.test(d)) {
-    if (!(await S.isAdmin(uid))) { await say(chatId, T.notOrganizer); return; }
+  if (d === 'rq') { await startRequest(chatId, uid); return; }
+
+  // SU admins: clubs, leaders, club requests and branches
+  if (/^(clubs|cl:|ca$|li:|ln:|lr:|br$|ba$|bx:|qa:|qd:|rql$)/.test(d)) {
+    if (!(await S.isAdmin(uid))) { await say(chatId, T.notAdmin); return; }
+    if (d === 'rql') { await requestList(chatId); return; }
+    if ((m = /^q([ad]):([A-Za-z0-9]{20})$/.exec(d))) { await decideChat(chatId, uid, m[2], m[1] === 'a'); return; }
     if (d === 'clubs') { await clubList(chatId); return; }
     if ((m = /^cl:([A-Za-z0-9]{20})$/.exec(d))) { await clubCard(chatId, m[1]); return; }
     if (d === 'ca') { await S.setState(uid, { step: 'club:name', at: Date.now() }); await say(chatId, T.cAskName); return; }

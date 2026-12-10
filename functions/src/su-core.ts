@@ -12,6 +12,8 @@
 // - club leaders: projects/{id}/members/{uid} with role 'Leader', as in SUper; invited by a link
 //   (suInvites/{token} → the club, server only; the club's current token in projects/{id}/private/su,
 //   which only its leaders and admins can read, never on the club itself);
+// - club requests: suClubRequests/{id} (server only): a student asks to start a club, an SU admin
+//   approves (the club is made and the student becomes its leader) or declines;
 // - branches: SUper's list (settings/global.branches), added and retired as in Admin → Settings;
 // - what someone is in the middle of (a scan waiting for "I came", a new event): suState/{uid}
 //   (server only);
@@ -239,14 +241,75 @@ export async function acceptInvite(uid: string, token: string): Promise<{ club: 
   const invite = (await db.collection('suInvites').doc(token).get()).data();
   const club = invite ? await getClub(String(invite.clubId)) : null;
   if (!invite || !club) return null;
-  const member = db.doc(`projects/${club.id}/members/${uid}`);
-  const was = (await member.get()).data();
-  if (was?.role !== 'Leader') {
-    // SUper's titles: the first leader is the club's President, later ones Officers.
-    const first = (await db.collection(`projects/${club.id}/members`).where('role', '==', 'Leader').limit(1).get()).empty;
-    await member.set({ userId: uid, projectId: club.id, role: 'Leader', officerTitle: first ? 'President' : 'Officer', joinedAt: was?.joinedAt || FieldValue.serverTimestamp() }, { merge: true });
-  }
+  await addLeader(club.id, uid);
   return { club, invitedBy: String(invite.createdBy || '') };
+}
+/** Makes someone a leader of a club (SUper's titles: the first leader is its President, later ones Officers). */
+export async function addLeader(clubId: string, uid: string) {
+  const member = db.doc(`projects/${clubId}/members/${uid}`);
+  const was = (await member.get()).data();
+  if (was?.role === 'Leader') return;
+  const first = (await db.collection(`projects/${clubId}/members`).where('role', '==', 'Leader').limit(1).get()).empty;
+  await member.set({ userId: uid, projectId: clubId, role: 'Leader', officerTitle: first ? 'President' : 'Officer', joinedAt: was?.joinedAt || FieldValue.serverTimestamp() }, { merge: true });
+}
+
+// ---- club requests: a student asks to start a club; an SU admin approves or declines ----
+export type ClubRequest = { id: string; uid: string; name: string; about: string; status: 'pending' | 'approved' | 'declined'; decidedBy: string | null };
+const toRequest = (d: FirebaseFirestore.DocumentSnapshot): ClubRequest | null => {
+  const x = d.data();
+  return x ? { id: d.id, uid: String(x.uid), name: String(x.name), about: String(x.about || ''), status: x.status, decidedBy: x.decidedBy || null } : null;
+};
+export async function pendingRequestOf(uid: string) {
+  const snap = await db.collection('suClubRequests').where('uid', '==', uid).where('status', '==', 'pending').limit(1).get();
+  return snap.empty ? null : toRequest(snap.docs[0]);
+}
+export async function pendingRequests() {
+  const snap = await db.collection('suClubRequests').where('status', '==', 'pending').limit(20).get();
+  return snap.docs.map(toRequest).filter((r): r is ClubRequest => !!r);
+}
+export const findClub = async (name: string) => (await clubs()).find((c) => c.name.toLowerCase() === name.toLowerCase()) || null;
+export async function requestClub(uid: string, name: string, about: string): Promise<ClubRequest | { error: 'pending' | 'exists'; name: string }> {
+  const pending = await pendingRequestOf(uid);
+  if (pending) return { error: 'pending', name: pending.name };
+  const existing = await findClub(name);
+  if (existing) return { error: 'exists', name: existing.name };
+  const ref = db.collection('suClubRequests').doc();
+  await ref.set({ uid, name, about, status: 'pending', createdAt: FieldValue.serverTimestamp(), decidedBy: null, decidedAt: null });
+  return { id: ref.id, uid, name, about, status: 'pending', decidedBy: null };
+}
+/** An SU admin's answer. Approving makes the club (or uses one of the same name) and its leader. */
+export async function decideRequest(adminId: string, id: string, approve: boolean): Promise<{ request: ClubRequest; club?: Club; already?: boolean; taken?: Club } | null> {
+  if (!/^[A-Za-z0-9]{20}$/.test(id)) return null;
+  const ref = db.collection('suClubRequests').doc(id);
+  // A club of that name made since the request: never make the student its leader by accident.
+  if (approve) {
+    const r = toRequest(await ref.get());
+    const taken = r && r.status === 'pending' ? await findClub(r.name) : null;
+    if (r && taken) return { request: r, taken };
+  }
+  const result = await db.runTransaction(async (t) => {
+    const r = toRequest(await t.get(ref));
+    if (!r) return null;
+    if (r.status !== 'pending') return { request: r, already: true };
+    t.update(ref, { status: approve ? 'approved' : 'declined', decidedBy: adminId, decidedAt: FieldValue.serverTimestamp() });
+    return { request: { ...r, status: approve ? 'approved' as const : 'declined' as const, decidedBy: adminId } };
+  });
+  if (!result || result.already || !approve) return result;
+  const club = await ensureClub(result.request.name, adminId);
+  await addLeader(club.id, result.request.uid);
+  await writeAudit(adminId, 'approveSuClub', 'project', club.id, { requestedBy: result.request.uid });
+  return { ...result, club };
+}
+/** SU admins (SUper's SuperAdmins). */
+export async function adminIds() {
+  const out: string[] = [];
+  let page: string | undefined;
+  do {
+    const r = await getAuth().listUsers(1000, page);
+    out.push(...r.users.filter((u) => u.customClaims?.role === 'SuperAdmin').map((u) => u.uid));
+    page = r.pageToken;
+  } while (page);
+  return out;
 }
 export async function removeLeader(clubId: string, uid: string) {
   const member = db.doc(`projects/${clubId}/members/${uid}`);
@@ -681,13 +744,7 @@ export async function reportCsv(scope: Scope, kind: ReportKind, now = Date.now()
 
 /** Who gets the scheduled reports: SU admins (everything) and each club's leaders (their clubs). */
 export async function reportRecipients(): Promise<{ uid: string; scope: Scope }[]> {
-  const admins: string[] = [];
-  let page: string | undefined;
-  do {
-    const r = await getAuth().listUsers(1000, page);
-    admins.push(...r.users.filter((u) => u.customClaims?.role === 'SuperAdmin').map((u) => u.uid));
-    page = r.pageToken;
-  } while (page);
+  const admins = await adminIds();
   const out = new Map<string, Scope>();
   for (const uid of admins) out.set(uid, { all: true, clubIds: new Set(), name: 'Student Union', scope: 'All clubs' });
   for (const club of await clubs()) {

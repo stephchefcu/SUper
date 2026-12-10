@@ -141,7 +141,9 @@ without a dev bot, `emulator/suChannel { members: [telegram ids] }` stands in fo
 
 Who runs what: SU admins are SUper's SuperAdmins (everything, plus 🏷 Clubs and leaders and 📍 Branches in
 the bot). A club leader is a `Leader` member of an SU club, added by opening the invite link an admin
-gets from the club's page in the bot; leaders create and run only their own clubs' events.
+gets from the club's page in the bot; leaders create and run only their own clubs' events. Students can
+also ask to start a club (🏷 Start a club): SU admins get Approve / Decline in the bot (and 📥 Requests in
+🏷 Clubs and leaders), and approving makes the club with the student as its leader.
 
 Reports: 📊 Reports in the bot and the Mini App (this or last week or month; admins see every club,
 leaders their own). The bot sends last week's on Monday from 09:00 and last month's on the 1st from
