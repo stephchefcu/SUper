@@ -435,7 +435,7 @@ function draftCard(d: Draft) {
   const end = (d.startsAt || 0) + (d.minutes || 0) * 60000;
   const lines = [`<b>${esc(d.title)}</b>`, esc([d.clubName, d.branch].filter(Boolean).join(' · ')), '', `📅 ${S.fmtWhen(d.startsAt || 0)}–${S.fmtTime(end)}`];
   if (d.place) lines.push(`📍 ${esc(d.place)}`);
-  lines.push(`👥 ${d.seats ? `${d.seats} seats` : 'No seat limit'}`);
+  lines.push(`👥 ${d.seats ? `${d.seats} seat${d.seats === 1 ? '' : 's'}` : 'No seat limit'}`);
   return lines.join('\n');
 }
 const nextStep = (step: NewStep) => NEW_STEPS[NEW_STEPS.indexOf(step) + 1];
@@ -585,7 +585,7 @@ async function reportChat(chatId: number, uid: string, kind: S.ReportKind) {
 export async function sendReportCsv(chatId: number, scope: S.Scope, kind: S.ReportKind) {
   const r = await S.reportCsv(scope, kind);
   if (!r.rows) { await say(chatId, T.rCsvEmpty); return { ok: true }; }
-  return telegramUpload('sendDocument', 'document', { chat_id: chatId, caption: `📋 ${esc(scope.name)} · ${esc(r.label)}\n✅ ${r.rows} check-ins`, parse_mode: 'HTML' },
+  return telegramUpload('sendDocument', 'document', { chat_id: chatId, caption: `📋 ${esc(scope.name)} · ${esc(r.label)}\n✅ ${r.rows} check-in${r.rows === 1 ? '' : 's'}`, parse_mode: 'HTML' },
     { data: Buffer.from(r.csv), name: `su-${S.fileName(r.label)}.csv`, type: 'text/csv' });
 }
 /** Monday 09:00 (last week) and the 1st at 09:00 (last month), to SU admins and to each club's leaders. */
