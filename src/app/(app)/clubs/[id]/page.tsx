@@ -424,7 +424,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
         </Tabs>
 
         <aside className="hidden min-w-0 space-y-8 lg:block">
-          <div className="rounded-3xl border border-border bg-card p-5">{aboutSection}</div>
+          <div className="rounded-2xl border border-border bg-card p-5">{aboutSection}</div>
           <div>
           <h2 className="mb-4 text-lg font-bold tracking-tight">{t("project.team")}</h2>
           {teamList}

@@ -190,7 +190,7 @@ export function TelegramPrompt() {
   };
 
   return (
-    <div className="@container relative rounded-3xl border border-border">
+    <div className="@container relative rounded-2xl border border-border">
     <div className="flex flex-col gap-4 p-5 @2xl:flex-row @2xl:items-center @2xl:p-6">
       <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground"><Send className="size-5" /></span>
       <div className="min-w-0 flex-1 pr-6 @2xl:pr-0">

@@ -91,7 +91,7 @@ function DoorScreen({ id }: { id: string }) {
   return (
     <div className="max-w-3xl space-y-6">
       <BackLink href={`/events/${id}`} label={t("eventForm.backToEvent")} />
-      <div ref={box} className="flex flex-col items-center gap-6 rounded-3xl border border-border bg-card p-6 text-center sm:p-10">
+      <div ref={box} className="flex flex-col items-center gap-6 rounded-2xl border border-border bg-card p-6 text-center sm:p-10">
         <div>
           <p className="text-sm font-semibold text-muted-foreground">{t("door.scanToCheckIn")}</p>
           <h1 className="mt-1 font-brand text-3xl leading-tight font-bold tracking-tight sm:text-4xl">{event?.title || "…"}</h1>

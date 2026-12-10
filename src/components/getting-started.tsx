@@ -46,7 +46,7 @@ export function GettingStarted({ state }: { state: ReturnType<typeof useGettingS
   if (!shown) return null;
 
   return (
-    <section aria-labelledby="getting-started" className="relative rounded-3xl border border-border bg-card p-5 sm:p-6">
+    <section aria-labelledby="getting-started" className="relative rounded-2xl border border-border bg-card p-5 sm:p-6">
       <Button variant="ghost" size="icon-sm" onClick={close} aria-label={t("gettingStarted.hide")} className="absolute top-3 right-3 text-muted-foreground">
         <X />
       </Button>

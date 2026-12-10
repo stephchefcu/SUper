@@ -46,7 +46,7 @@ export function DetailSkeleton({ withLogo = false }: { withLogo?: boolean }) {
             <Bone className="h-4 w-4/5 rounded-md" />
           </div>
         </div>
-        <Bone className="hidden h-56 rounded-3xl lg:block" />
+        <Bone className="hidden h-56 rounded-2xl lg:block" />
       </div>
     </Loading>
   );

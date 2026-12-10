@@ -130,7 +130,7 @@ export function EventPreview({ title, category, coverImageUrl, startMs, endMs, p
   clubName: string; registration: RegistrationChoice; price: number | null; perks: string[]; weeks: number;
 }) {
   return (
-    <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+    <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
       <div className="relative aspect-video">
         {coverImageUrl ? <StorageImage src={coverImageUrl} alt="" sizes="360px" className="object-cover" /> : <CoverArt category={category} />}
       </div>

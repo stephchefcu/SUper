@@ -114,7 +114,7 @@ export default function DashboardPage() {
         <div className="sticky top-8 space-y-6">
           <HomeProfileCard userData={user?.userData || {}} name={user?.displayName || user?.username || ""} photo={user?.userData?.avatarUrl || user?.photoURL}
             clubs={projects ? projects.length : null} tickets={tickets ? tickets.length : null} />
-          <div className="rounded-3xl border border-border bg-card p-5">
+          <div className="rounded-2xl border border-border bg-card p-5">
             <section>
               <SectionTitle title={t("yourProjects")} />
               {projects === null ? (

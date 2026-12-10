@@ -329,7 +329,7 @@ export function TeamSection({ eventId, settings, teamCount, open, signUpOpen }: 
 
       {/* Your team */}
       {mine && user && (
-        <div className="space-y-4 rounded-3xl border border-border bg-card p-5">
+        <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-brand text-xl font-bold tracking-tight">{mine.name}</p>
             <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${mine.status === "Registered" ? "bg-success/10 text-success" : "bg-primary/10 text-primary"}`}>
