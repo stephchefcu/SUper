@@ -13,7 +13,7 @@ import {
   userError,
 } from './core';
 import { TELEGRAM_BOT_SECRET, telegramApi } from './telegram-api';
-import { handleSuCallback, handleSuMessage, SU_COMMANDS, suMenuButton } from './su';
+import { handleSuCallback, handleSuMessage, SU_COMMANDS, suAccount, suMenuButton } from './su';
 
 // SUper's own Telegram messages: notifications, held notifications and the weekly digest. Off while
 // the bot is SU (students mustn't see SUper yet); set to true when SUper launches. Linking from
@@ -471,12 +471,14 @@ export const onNotificationCreated = fnWith({ secrets: TELEGRAM_BOT_SECRET }).fi
     return null;
   }));
 
-// ---- Sign in with Telegram (accounts that already connected Telegram) ----
+// ---- Sign in (and sign up) with Telegram ----
 // The sign-in page sends the student to Telegram's own login page (oauth.telegram.org, for the bot's
 // domain), which sends them back to /telegram-login with their Telegram id, signed with the bot
 // token. signInWithTelegram checks that signature and how fresh it is, finds the account linked to
 // that Telegram (telegramChats/{id}: a private chat's id is the user's id) and returns a custom token.
-// Telegram alone never creates an account: new students register with email.
+// A Telegram with no account gets one, the same kind SU's bot makes (suAccount), so one Telegram is
+// always one account whether it first came through the website or the bot. It has no username yet,
+// so the app asks for one next (/claim), as after a first Google sign-in.
 const TELEGRAM_LOGIN_MAX_AGE_S = 10 * 60;
 
 function requireAppCheck(context: functions.https.CallableContext) {
@@ -521,8 +523,12 @@ export const signInWithTelegram = fnWith({ secrets: TELEGRAM_BOT_SECRET }).https
   const age = Date.now() / 1000 - Number(fields.auth_date);
   if (age > TELEGRAM_LOGIN_MAX_AGE_S || age < -300) throw userError('deadline-exceeded', 'telegramLoginExpired');
 
-  const uid = (await db.collection('telegramChats').doc(fields.id).get()).data()?.uid as string | undefined;
-  if (!uid) throw userError('not-found', 'telegramNotLinked');
+  let uid = (await db.collection('telegramChats').doc(fields.id).get()).data()?.uid as string | undefined;
+  if (!uid) {
+    const made = await suAccount({ id: Number(fields.id), first_name: fields.first_name, last_name: fields.last_name, username: fields.username });
+    if (!made) throw userError('not-found', 'telegramNotLinked');
+    uid = made.uid;
+  }
   const p = (await db.collection('users').doc(uid).get()).data();
   if (!p || p.isDeleted) throw userError('not-found', 'telegramNotLinked');
   if (p.isSuspended) throw userError('permission-denied', 'suspended');

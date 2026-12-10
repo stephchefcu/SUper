@@ -5,9 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
-import { AuthShell, Field, GoogleButton, OrDivider, TelegramButton } from "@/components/auth-shell";
-import { httpsCallable } from "firebase/functions";
-import { functions } from "@/lib/firebase";
+import { AuthShell, Field, GoogleButton, OrDivider, TelegramButton, useTelegramSignIn } from "@/components/auth-shell";
 import { useAuth, googleSignInError } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { errorText } from "@/lib/errors";
@@ -62,19 +60,7 @@ export default function LoginPage() {
     }
   };
 
-  // Telegram's own login page, for the bot's domain; it comes back to /telegram-login.
-  const [telegramBusy, setTelegramBusy] = useState(false);
-  const handleTelegramLogin = async () => {
-    setError("");
-    setTelegramBusy(true);
-    try {
-      const res = await httpsCallable<object, { url: string }>(functions, "getTelegramLoginUrl")({});
-      window.location.href = res.data.url;
-    } catch (err) {
-      setError(errorText(err, t("failed")));
-      setTelegramBusy(false);
-    }
-  };
+  const telegram = useTelegramSignIn(setError, t("failed"));
 
   // A failed Google sign-in (reported by the auth provider) shows in the form's error line.
   const [shownGoogleError, setShownGoogleError] = useState<string | null>(null);
@@ -108,9 +94,8 @@ export default function LoginPage() {
   return (
     <AuthShell title={t("title")} switcher="signIn">
       <div className="space-y-2.5">
-        <GoogleButton onClick={handleGoogleLogin} disabled={loading || submitting || telegramBusy} />
-        <TelegramButton onClick={handleTelegramLogin} disabled={loading || submitting || telegramBusy} label={t("telegram")} />
-        <p className="text-center text-xs text-muted-foreground">{t("telegramHint")}</p>
+        <GoogleButton onClick={handleGoogleLogin} disabled={loading || submitting || telegram.busy} />
+        <TelegramButton onClick={telegram.start} disabled={loading || submitting || telegram.busy} label={t("telegram")} />
       </div>
       <OrDivider />
 

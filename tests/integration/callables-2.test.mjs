@@ -359,7 +359,7 @@ describe("Usage analytics (Admin > Usage)", () => {
 });
 
 // ---------------------------------------------------------------------------------------
-describe("Sign in with Telegram (accounts that connected Telegram)", () => {
+describe("Sign in with Telegram", () => {
   const BOT_TOKEN = "emulator-placeholder"; // tests/integration/prepare.mjs
   const webhookSecret = createHmac("sha256", BOT_TOKEN).update("super-telegram-webhook").digest("hex");
   // What Telegram's login page returns: the fields plus their signature.
@@ -370,16 +370,15 @@ describe("Sign in with Telegram (accounts that connected Telegram)", () => {
   };
   const now = () => Math.floor(Date.now() / 1000);
 
-  test("a linked Telegram signs in to its account; anything else is refused", async () => {
+  test("a linked Telegram signs in to its account; forged or stale sign-ins are refused", async () => {
     const u = id("tgsign");
     const token = await createTestUser(u);
     const tgId = 8800000 + currentSeq();
     const link = await call("createTelegramLink", {}, { token });
     const code = new URL(link.data.url).searchParams.get("start");
     await postTelegramUpdate({ message: { chat: { id: tgId, type: "private" }, from: { username: "tg" }, text: `/start ${code}` } }, webhookSecret);
-    // Pressing Start alone doesn't link (or allow sign-in) until the code is confirmed in SUper.
+    // Pressing Start alone doesn't link until the code is confirmed in SUper.
     assert.equal((await db.doc(`telegramChats/${tgId}`).get()).exists, false);
-    assert.equal((await call("signInWithTelegram", signed({ id: tgId, first_name: "Tg", username: "tg", auth_date: now() }))).error?.status, "NOT_FOUND");
     await db.doc(`telegramLinkCodes/${code}`).update({ "pending.codeHash": createHash("sha256").update(`${code}:123456`).digest("hex") });
     assert.ok((await call("confirmTelegramLink", { code: "123456" }, { token })).data?.linked);
     assert.equal((await db.doc(`telegramChats/${tgId}`).get()).data()?.uid, u);
@@ -397,9 +396,27 @@ describe("Sign in with Telegram (accounts that connected Telegram)", () => {
     assert.equal((await call("signInWithTelegram", tampered)).error?.status, "PERMISSION_DENIED");
     const old = await call("signInWithTelegram", signed({ id: tgId, auth_date: now() - 3600 }));
     assert.equal(old.error?.status, "DEADLINE_EXCEEDED");
-    const stranger = await call("signInWithTelegram", signed({ id: tgId + 1, auth_date: now() }));
-    assert.equal(stranger.error?.status, "NOT_FOUND");
-    assert.equal(stranger.error?.details?.messageKey, "telegramNotLinked");
+  });
+
+  // A custom token is a JWT whose payload names the account it signs in to.
+  const tokenUid = (token) => JSON.parse(Buffer.from(String(token).split(".")[1], "base64url").toString()).uid;
+
+  test("a Telegram with no account gets one (the bot's kind) and signs in to it again", async () => {
+    const tgId = 8900000 + currentSeq();
+    const first = await call("signInWithTelegram", signed({ id: tgId, first_name: "Nodira", last_name: "K", username: "nodira_k", auth_date: now() }));
+    assert.ok(first.data?.token, JSON.stringify(first.error));
+    const uid = (await db.doc(`telegramChats/${tgId}`).get()).data()?.uid;
+    assert.equal(uid, `tg${tgId}`);
+    assert.equal(tokenUid(first.data.token), uid);
+    const profile = (await db.doc(`users/${uid}`).get()).data();
+    assert.equal(profile.fullName, "Nodira K");
+    assert.equal(profile.username, ""); // the app asks for one next (/claim)
+
+    const again = await call("signInWithTelegram", signed({ id: tgId, first_name: "Nodira", auth_date: now() }));
+    assert.equal(tokenUid(again.data?.token), uid);
+
+    await db.doc(`users/${uid}`).update({ isSuspended: true });
+    assert.equal((await call("signInWithTelegram", signed({ id: tgId, auth_date: now() }))).error?.status, "PERMISSION_DENIED");
   });
 });
 

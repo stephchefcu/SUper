@@ -229,12 +229,12 @@
     "invalid": "Email yoki parol noto‘g‘ri.",
     "tooMany": "Urinishlar juda ko‘p. Keyinroq urinib ko‘ring.",
     "failed": "Kirib bo‘lmadi. Qaytadan urinib ko‘ring.",
-    "telegram": "Telegram orqali kirish",
-    "telegramHint": "Sozlamalarda Telegram’ni ulagan hisoblar uchun."
+    "telegram": "Telegram orqali kirish"
   },
   "register": {
     "title": "Hisob yarating",
     "google": "Google orqali ro‘yxatdan o‘tish",
+    "telegram": "Telegram orqali ro‘yxatdan o‘tish",
     "username": "Foydalanuvchi nomi",
     "usernameHint": "Ochiq taxallusingiz, masalan @alex. Keyin uni o‘zgartirib bo‘lmaydi.",
     "email": "Email",
@@ -1214,7 +1214,7 @@
       "ticketNotFound": "Bu tadbir uchun chipta topilmadi.",
       "ownRepliesOnly": "Faqat o‘zingizning javoblaringizni o‘zgartira olasiz.",
       "ownPostsDeleteOnly": "Faqat o‘zingizning postlaringizni o‘chira olasiz.",
-      "telegramNotLinked": "Bu Telegram SUper hisobiga ulanmagan. Email yoki Google orqali kiring, so‘ng Sozlamalarda Telegram’ni ulang.",
+      "telegramNotLinked": "Bu Telegram bilan SUper’ga kirib bo‘lmaydi. Email yoki Google orqali kiring.",
       "telegramLoginExpired": "Telegram orqali kirish juda uzoq davom etdi. Qaytadan urinib ko‘ring.",
       "telegramLoginInvalid": "Telegram bu kirishni tasdiqlay olmadi. Qaytadan urinib ko‘ring.",
       "telegramLoginUnavailable": "Telegram orqali kirish hozir mavjud emas.",
