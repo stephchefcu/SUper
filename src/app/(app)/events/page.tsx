@@ -199,8 +199,9 @@ export default function EventsPage() {
   return (
     <div className="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       <aside className="hidden lg:block">
-        <div className="sticky top-8 space-y-6">
-          <Button onClick={handleCreateEventClick} className="w-full"><Plus data-icon="inline-start" />{t("create")}</Button>
+        {/* Only the lists here: "Create event" sits by the title, so the ruby in this menu always means
+            "the list you're on" and never looks like a second button */}
+        <div className="sticky top-8">
           <nav aria-label={t("title")} className="space-y-1">
             {lists.map((o) => (
               <button key={o.value} type="button" onClick={() => setTab(o.value)} aria-current={tab === o.value ? "page" : undefined}
@@ -245,7 +246,7 @@ export default function EventsPage() {
             </PopoverContent>
           </Popover>
         )}
-          <Button onClick={handleCreateEventClick} className="lg:hidden"><Plus data-icon="inline-start" />{t("create")}</Button>
+          <Button onClick={handleCreateEventClick}><Plus data-icon="inline-start" />{t("create")}</Button>
         </>}
       />
 

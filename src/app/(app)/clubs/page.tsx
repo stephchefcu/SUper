@@ -91,10 +91,9 @@ export default function ProjectsPage() {
 
   return (
     <div className="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
-      {/* Left (laptops), as in the design: start a club and your clubs */}
+      {/* Left (laptops): your clubs. "Start a club" sits by the title, where every page keeps its main action */}
       <aside className="hidden lg:block">
         <div className="sticky top-8 space-y-6">
-          <Link href="/clubs/create" className={buttonVariants({ className: "w-full" })}><Plus data-icon="inline-start" />{t("projects.start")}</Link>
           {!!myProjects?.some((p) => p.approvalStatus !== "Archived") && (
             <section aria-labelledby="your-clubs-side">
               <h2 id="your-clubs-side" className="mb-2 px-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("clubs.yours")}</h2>
@@ -122,7 +121,7 @@ export default function ProjectsPage() {
             <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input placeholder={t("projects.search")} aria-label={t("projects.search")} value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />
           </div>
-          <Link href="/clubs/create" className={buttonVariants({ className: "lg:hidden" })}><Plus data-icon="inline-start" />{t("projects.start")}</Link>
+          <Link href="/clubs/create" className={buttonVariants()}><Plus data-icon="inline-start" />{t("projects.start")}</Link>
         </div>}
       />
 
