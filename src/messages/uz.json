@@ -1511,7 +1511,13 @@
     "any": "Istalgan",
     "followMeans": "Ularning postlarini lentangizda ko‘rasiz. Ular tasdiqlashi shart emas.",
     "contactMeans": "Havolalar (Telegram, Instagram…) almashishni so‘rang. Avval ular rozi bo‘ladi.",
-    "followVsContact": "Postlarini ko‘rish uchun obuna bo‘ling. Telegram kabi havolalarni almashish uchun kontakt qo‘shing, ular rozi bo‘lgach."
+    "followVsContact": "Postlarini ko‘rish uchun obuna bo‘ling. Telegram kabi havolalarni almashish uchun kontakt qo‘shing, ular rozi bo‘lgach.",
+    "lookingForHow": {
+      "title": "“Jamoadosh izlanmoqda” qanday ishlaydi",
+      "p1": "Nima kerakligini yozing: loyiha uchun jamoadoshlar, birga o‘qiydigan sherik yoki mentor.",
+      "p2": "Boshqalar qisqa izoh bilan ariza beradi. Siz gaplashmoqchi bo‘lganlarni qabul qilasiz.",
+      "p3": "Har bir post siz tanlagan muddatdan keyin yopiladi (bir kundan bir oygacha), shuning uchun ro‘yxat doim dolzarb."
+    }
   },
   "eventExtras": {
     "oneFriendGoing": "{name} boradi",
@@ -1756,7 +1762,8 @@
       }
     },
     "more": "Profilingizni qaytadan sozlamoqchimisiz?",
-    "setup": "Tezkor sozlashni boshlash"
+    "setup": "Tezkor sozlashni boshlash",
+    "onThisPage": "Ushbu sahifada"
   },
   "grades": {
     "9": "9-sinf",

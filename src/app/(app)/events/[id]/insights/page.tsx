@@ -144,7 +144,7 @@ export default function EventInsightsPage(props: { params: Promise<{ id: string 
   return (
     <div className="xl:grid xl:grid-cols-[12rem_minmax(0,1fr)] xl:gap-10">
       <aside className="hidden xl:block"><EventRail eventId={event.id} title={event.title} ended={event.endMs <= now} /></aside>
-      <div className="min-w-0 max-w-5xl space-y-8">
+      <div className="min-w-0 space-y-8">
       <BackLink href={`/events/${event.id}`} label={event.title || t("eventInsights.event")} />
       <PageHeader
         title={t("eventInsights.title")}

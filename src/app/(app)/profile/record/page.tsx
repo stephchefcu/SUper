@@ -46,7 +46,8 @@ export default function ActivityRecordPage() {
 
   const empty = !record.attended.length && !record.organized.length && !record.projects.length;
   return (
-    <div className="max-w-3xl space-y-8">
+    // A document to read and print: centered on the page
+    <div className="mx-auto max-w-3xl space-y-8">
       <div className="print:hidden"><BackLink href="/profile" label={t("nav.myProfile")} /></div>
       <PageHeader title={t("record.title")} description={t("record.description")}
         actions={!empty && (

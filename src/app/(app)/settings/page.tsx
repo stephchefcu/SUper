@@ -2,7 +2,7 @@
 
 // Settings: language (this device), notifications (each kind in SUper and in
 // Telegram, quiet hours for Telegram, the Saturday digest), and where privacy and the account live.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { doc, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
@@ -22,6 +22,7 @@ import { AccountSection, BlockedSection, PrivacySection } from "@/components/acc
 import { errorText } from "@/lib/errors";
 import { t } from "@/i18n/translate";
 import { sideMenuItem } from "@/components/side-menu";
+import { useSectionInView } from "@/lib/use-section-in-view";
 
 const KINDS = ["eventReminders", "clubNews", "applicationUpdates", "collabRequests", "contacts", "mentions", "comments"] as const;
 type Kind = (typeof KINDS)[number];
@@ -30,38 +31,10 @@ const ALL_ON = Object.fromEntries(KINDS.map((k) => [k, true])) as Flags;
 
 const SECTIONS = ["notifications", "privacy", "profile", "account"] as const;
 
-type Section = (typeof SECTIONS)[number];
 
-// Which part of Settings you're reading: the last one whose heading has scrolled past the top third
-// of the screen (or the last one, once you're at the bottom). A part picked in the menu stays lit
-// while the page jumps to it, even if it's too short to reach the top.
-function useSectionInView() {
-  const [reading, setReading] = useState<Section>(SECTIONS[0]);
-  const pickedAt = useRef(0);
-  const pick = (id: Section) => { pickedAt.current = Date.now(); setReading(id); };
-  useEffect(() => {
-    const update = () => {
-      if (Date.now() - pickedAt.current < 1000) return;
-      const line = window.innerHeight / 3;
-      let current: Section = SECTIONS[0];
-      for (const id of SECTIONS) {
-        const el = document.getElementById(id);
-        if (el && el.getBoundingClientRect().top <= line) current = id;
-      }
-      const last = document.getElementById(SECTIONS[SECTIONS.length - 1]);
-      if (last && last.getBoundingClientRect().bottom <= window.innerHeight + 4) current = SECTIONS[SECTIONS.length - 1];
-      setReading(current);
-    };
-    update();
-    // The page scrolls inside the app's frame, not the window: listen to every scroll.
-    document.addEventListener("scroll", update, { capture: true, passive: true });
-    return () => document.removeEventListener("scroll", update, { capture: true });
-  }, []);
-  return { reading, pick };
-}
 
 export default function SettingsPage() {
-  const { reading, pick } = useSectionInView();
+  const { reading, pick } = useSectionInView(SECTIONS);
   const { user } = useAuth();
   const { linked } = useTelegramLink();
   const [inApp, setInApp] = useState<Flags | null>(null);
@@ -104,7 +77,8 @@ export default function SettingsPage() {
           ))}
         </nav>
       </aside>
-    <div className="min-w-0 max-w-3xl space-y-10">
+    {/* A form to read down: centered in the space beside the menu */}
+    <div className="mx-auto w-full min-w-0 max-w-3xl space-y-10">
       <PageHeader title={t("settingsPage.title")} description={t("settingsPage.intro")} />
 
       {LANGUAGES_SHOWN && (

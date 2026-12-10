@@ -5,7 +5,10 @@
 import Link from "next/link";
 import { Award, CalendarDays, Folder, MessagesSquare, Send, ShieldCheck, UserSearch, type LucideIcon } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
-import { PageHeader } from "@/components/page-header";
+import { PageHeader, WithSideColumn } from "@/components/page-header";
+import { SectionTitle } from "@/components/section-title";
+import { sideMenuItem } from "@/components/side-menu";
+import { useSectionInView } from "@/lib/use-section-in-view";
 import { t } from "@/i18n/translate";
 
 const SECTIONS: { key: string; icon: LucideIcon; href: string; points: number }[] = [
@@ -18,15 +21,30 @@ const SECTIONS: { key: string; icon: LucideIcon; href: string; points: number }[
   { key: "safety", icon: ShieldCheck, href: "/profile", points: 3 },
 ];
 const FAQ = ["free", "cancel", "who", "minor", "lost"];
+// The parts of the page, in order, for "On this page".
+const PARTS = [...SECTIONS.map((s) => `guide-${s.key}`), "guide-faq"];
 
 export default function GuidePage() {
+  const { reading, pick } = useSectionInView(PARTS);
+  const label = (id: string) => (id === "guide-faq" ? t("guide.faqTitle") : t(`guide.sections.${id.slice(6)}.title`));
   return (
-    <div className="max-w-4xl space-y-10">
+    // Beside the guide (laptops): its parts, the one you're reading lit up. Phones skip it.
+    <WithSideColumn className="space-y-10" sideClassName="hidden lg:block" side={
+      <nav aria-labelledby="guide-on-page">
+        <div id="guide-on-page"><SectionTitle title={t("guide.onThisPage")} /></div>
+        <div className="space-y-1">
+          {PARTS.map((id) => (
+            <a key={id} href={`#${id}`} onClick={() => pick(id)} aria-current={reading === id ? "location" : undefined}
+              className={`w-full truncate ${sideMenuItem(reading === id)}`}>{label(id)}</a>
+          ))}
+        </div>
+      </nav>
+    }>
       <PageHeader title={t("guide.title")} description={t("guide.intro")} />
 
       <ol className="grid gap-4 md:grid-cols-2">
         {SECTIONS.map(({ key, icon: Icon, href, points }, i) => (
-          <li key={key} className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6">
+          <li key={key} id={`guide-${key}`} className="flex scroll-mt-24 flex-col gap-4 rounded-2xl border border-border bg-card p-6">
             <div className="flex items-center gap-3">
               <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="size-5" /></span>
               <div className="min-w-0">
@@ -47,7 +65,7 @@ export default function GuidePage() {
         ))}
       </ol>
 
-      <section className="space-y-3">
+      <section id="guide-faq" className="scroll-mt-24 space-y-3">
         <h2 className="text-lg font-bold tracking-tight">{t("guide.faqTitle")}</h2>
         <div className="divide-y divide-border rounded-2xl border border-border bg-card">
           {FAQ.map((q) => (
@@ -67,6 +85,6 @@ export default function GuidePage() {
       <p className="text-center text-sm text-muted-foreground">
         {t("guide.more")} <Link href="/welcome" className="font-semibold text-primary hover:underline">{t("guide.setup")}</Link>
       </p>
-    </div>
+    </WithSideColumn>
   );
 }

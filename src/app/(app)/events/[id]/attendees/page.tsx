@@ -65,7 +65,7 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
 
   if (error) return <PageMessage>{error}</PageMessage>;
   // While loading, keep the space for the steps rail so the page doesn't shift when it appears
-  if (!data) return <div className="xl:grid xl:grid-cols-[12rem_minmax(0,1fr)] xl:gap-10"><div className="hidden xl:block" /><div className="max-w-4xl space-y-6"><RowsSkeleton count={6} /></div></div>;
+  if (!data) return <div className="xl:grid xl:grid-cols-[12rem_minmax(0,1fr)] xl:gap-10"><div className="hidden xl:block" /><div className="space-y-6"><RowsSkeleton count={6} /></div></div>;
 
   const all = data.attendees;
   const going = all.filter((a) => a.status === "Registered" || a.status === "CheckedIn");
@@ -91,7 +91,7 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
   return (
     <div className="xl:grid xl:grid-cols-[12rem_minmax(0,1fr)] xl:gap-10">
       <aside className="hidden xl:block"><EventRail eventId={id} ended={!!data.endMs && data.endMs <= now} /></aside>
-      <div className="min-w-0 max-w-4xl space-y-6">
+      <div className="min-w-0 space-y-6">
       <BackLink href={`/events/${id}`} label={t("eventForm.backToEvent")} />
       <PageHeader title={t("attendees.title")} description={t("attendees.intro")} />
 

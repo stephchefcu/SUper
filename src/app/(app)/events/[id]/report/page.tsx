@@ -70,7 +70,8 @@ export default function EventReportPage(props: { params: Promise<{ id: string }>
   return (
     <div className="xl:grid xl:grid-cols-[12rem_minmax(0,1fr)] xl:gap-10">
       <aside className="hidden xl:block"><EventRail eventId={id} title={event.title} ended /></aside>
-      <div className="min-w-0 max-w-2xl space-y-6">
+      {/* A form: centered in the space beside the event's menu */}
+      <div className="mx-auto w-full min-w-0 max-w-2xl space-y-6">
       <BackLink href={`/events/${id}`} label={event.title} />
       <PageHeader
         title={editing ? t("eventReport.editTitle") : t("eventReport.title")}

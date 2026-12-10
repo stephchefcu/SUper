@@ -16,7 +16,9 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PageHeader } from "@/components/page-header";
+import { PageHeader, WithSideColumn } from "@/components/page-header";
+import { MyPeopleYouMayKnow } from "@/components/home-columns";
+import { SectionTitle } from "@/components/section-title";
 import { Segmented } from "@/components/segmented";
 import { SearchSelect } from "@/components/search-select";
 import { PlaceFields } from "@/components/place-fields";
@@ -85,9 +87,32 @@ function People() {
         <PageHeader title={t("people.title")} description={t("people.subtitle")} />
         <Segmented<Tab> value={tab} onChange={switchTab} className="max-w-md lg:hidden"
           options={tabs.map(({ value, label }) => ({ value, label }))} />
-        {tab === "find" ? <FindPeople /> : tab === "lookingFor" ? <div className="max-w-2xl"><CommunityFeed variant="lookingFor" /></div> : <Contacts onRequests={setRequestCount} />}
+        {tab === "find" ? <FindPeople /> : tab === "lookingFor" ? <LookingFor /> : <Contacts onRequests={setRequestCount} />}
       </div>
     </div>
+  );
+}
+
+// Looking for: the posts, and beside them (laptops) how it works and people you may know.
+function LookingFor() {
+  const { user } = useAuth();
+  return (
+    <WithSideColumn side={<>
+      <section>
+        <SectionTitle title={t("people.lookingForHow.title")} />
+        <ol className="space-y-3 text-sm">
+          {([1, 2, 3] as const).map((n) => (
+            <li key={n} className="flex gap-3">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">{n}</span>
+              <span className="text-muted-foreground">{t(`people.lookingForHow.p${n}`)}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <MyPeopleYouMayKnow userData={user?.userData} />
+    </>}>
+      <CommunityFeed variant="lookingFor" />
+    </WithSideColumn>
   );
 }
 
