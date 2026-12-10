@@ -17,6 +17,7 @@ import { peopleApi, type PersonCard, type Relation } from "@/lib/people";
 import { t } from "@/i18n/translate";
 import { useLoad } from "@/lib/use-load";
 import { sameCity } from "@/lib/cities";
+import { CardGoing } from "@/components/card-going";
 
 
 export function HomeProfileCard({ userData, name, photo, clubs, tickets }: {
@@ -120,6 +121,7 @@ export function EventRow({ event, hosting }: { event: Doc; hosting: boolean }) {
         ) : going > 0 ? (
           <span className="mt-0.5 block text-xs text-muted-foreground">{t("dashboard.going", { count: going })}</span>
         ) : null}
+        {!hosting && <CardGoing eventId={event.id} endsAt={event.endDateTime?.toMillis?.() ?? null} className="mt-1.5" />}
       </div>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
     </Link>

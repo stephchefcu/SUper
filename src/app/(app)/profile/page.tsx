@@ -11,12 +11,12 @@ import { SectionTitle } from "@/components/section-title";
 import { DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
 import { branchGradeLine } from "@/components/branch-grade";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Award, Shield, Share2, QrCode, Pencil } from "lucide-react";
+import { Award, Shield, QrCode, Pencil } from "lucide-react";
+import { ShareMenu } from "@/components/share-menu";
 import Link from "next/link";
 import { db } from "@/lib/firebase";
 import { collection, query, where, getDocs, orderBy, limit as dbLimit, collectionGroup, getDoc } from "firebase/firestore";
 import { getWaitlistPositions, recentTickets } from "@/lib/events";
-import { toast } from "sonner";
 import { LINK_LABELS, profileLinkHref } from "@/lib/links";
 import { countryName } from "@/lib/countries";
 import { satMonthLabel } from "@/lib/people";
@@ -152,9 +152,7 @@ export default function ProfilePage() {
         ]}
         actions={<>
           <Button onClick={() => setEditing("about")} className={HEADER_BUTTON_MAIN}><Pencil data-icon="inline-start" /> {t("profile.edit")}</Button>
-          <Button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/@${user.username}`); toast.success(t("profile.linkCopied")); }} className={HEADER_BUTTON}>
-            <Share2 data-icon="inline-start" /> {t("profile.share")}
-          </Button>
+          <ShareMenu path={`/@${user.username}`} title={user.displayName || `@${user.username}`} className={`${HEADER_BUTTON} border-transparent`} />
         </>}
         links={externalLinks.map(([key, url]) => ({ label: LINK_LABELS[key] || key, href: url }))}
       />

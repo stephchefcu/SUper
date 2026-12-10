@@ -24,7 +24,7 @@ import { t } from "@/i18n/translate";
 import { sideMenuItem } from "@/components/side-menu";
 import { useSectionInView } from "@/lib/use-section-in-view";
 
-const KINDS = ["eventReminders", "clubNews", "applicationUpdates", "collabRequests", "contacts", "mentions", "comments"] as const;
+const KINDS = ["eventReminders", "clubNews", "invites", "applicationUpdates", "collabRequests", "contacts", "mentions", "comments"] as const;
 type Kind = (typeof KINDS)[number];
 type Flags = Record<Kind, boolean>;
 const ALL_ON = Object.fromEntries(KINDS.map((k) => [k, true])) as Flags;

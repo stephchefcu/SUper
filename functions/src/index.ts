@@ -56,6 +56,7 @@ export {
   updateMember,
   updateProjectSettings,
   editProject,
+  suggestClubs,
 } from './clubs';
 export {
   getClubStanding,
@@ -86,6 +87,8 @@ export {
   getWaitlistPositions,
   setEventGuest,
   getEventGoing,
+  getEventsGoing,
+  eventInvites,
   eventTeam,
   checkInTicket,
   getEventAttendees,

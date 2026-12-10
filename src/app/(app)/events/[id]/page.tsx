@@ -32,6 +32,7 @@ import { t } from "@/i18n/translate";
 import { formatDate } from "@/i18n/dates";
 import { serverText } from "@/lib/server-text";
 import { ImageUpload } from "@/components/image-upload";
+import { InviteContactsButton } from "@/components/event-invite";
 import { CoHostInviteBanner, EventFaq, HostCard, MapLinks, PerksAndAudience, SeriesStrip, ShareButtons, SimilarEvents } from "@/components/event-more";
 
 import { formatUzs } from "@/lib/money";
@@ -259,6 +260,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   const shortDate = formatDate(dateObj, { weekday: 'short', day: 'numeric', month: 'short' });
   const timeStr = formatTime(dateObj);
   const showActions = userContext !== "organizer" && event.status !== "Cancelled";
+  // Inviting contacts: a live event that hasn't ended (the server checks the same).
+  const canInvite = event.approvalStatus === "Approved" && event.status !== "Cancelled" && !ended;
   // Registering and cancelling close when the event starts (the server enforces the same);
   // registering can also close earlier, at the host's deadline.
   const started = (event.startDateTime?.toMillis?.() ?? 0) <= now;
@@ -466,6 +469,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                 <SaveEventButton eventId={event.id} compact />
                 {!ended && <AddToCalendar event={calendarEvent} compact />}
                 {event.approvalStatus === "Approved" && <ShareButtons eventId={event.id} title={event.title} compact />}
+                {canInvite && <InviteContactsButton eventId={event.id} compact />}
               </div>
             )}
             {/* Organizer tools: check-in first, then edit and insights; cancelling sits in the menu. */}
@@ -685,6 +689,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                 {!ended && <AddToCalendar event={calendarEvent} compact />}
                 {event.approvalStatus === "Approved" && <ShareButtons eventId={event.id} title={event.title} compact />}
               </div>
+              {canInvite && <InviteContactsButton eventId={event.id} block />}
               {userContext === "standard" && !isSoldOut && !teamSettings && <p className="text-center text-xs text-muted-foreground">{t("eventPage.qrHint")}</p>}
               {closesLabel && <p className="text-center text-xs font-semibold text-muted-foreground">{t("eventExtras.closesAt", { when: closesLabel })}</p>}
             </div>
@@ -733,6 +738,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
           <div className="flex justify-center empty:hidden"><GoingFriends eventId={event.id} /></div>
           <div className="space-y-2 text-left">
             <h3 className="text-base font-bold tracking-tight">{t("eventMore.inviteFriends")}</h3>
+            <InviteContactsButton eventId={event.id} block />
             <ShareButtons eventId={event.id} title={event.title} block />
           </div>
           <AlsoThisWeek eventId={event.id} />

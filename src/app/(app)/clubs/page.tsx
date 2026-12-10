@@ -17,6 +17,7 @@ import { useAuth } from "@/components/auth-provider";
 import { useSettings } from "@/lib/useSettings";
 import { t } from "@/i18n/translate";
 import { ClubBadge } from "@/components/club-settings";
+import { ClubsYouMightLike } from "@/components/clubs-you-might-like";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface ProjectDoc { id: string; [key: string]: any }
@@ -159,6 +160,7 @@ export default function ProjectsPage() {
               </div>
             </section>
           )}
+          {!search && !category && kind === "all" && <ClubsYouMightLike exclude={(myProjects || []).map((p) => p.id)} />}
           {projects === null ? <CardsSkeleton /> : filteredProjects.length === 0 ? (
             <EmptyState
               title={search || category ? t("projects.noMatch") : t("projects.none")}

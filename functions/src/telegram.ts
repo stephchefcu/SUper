@@ -279,6 +279,7 @@ const PREF_OF_TYPE: [RegExp, NotificationPref][] = [
   [/^Comment$/, 'comments'],
   [/^Contact/, 'contacts'],
   [/^NewClubEvent$/, 'clubNews'],
+  [/^EventInvite$/, 'invites'],
 ];
 function notificationPrefOf(type: string): NotificationPref | null {
   return PREF_OF_TYPE.find(([re]) => re.test(type))?.[1] ?? null;
@@ -343,7 +344,7 @@ export const sendQueuedTelegram = fnWith({ secrets: TELEGRAM_BOT_SECRET }).pubsu
     return null;
   }));
 
-const NOTIFICATION_PREFS: NotificationPref[] = ['eventReminders', 'applicationUpdates', 'collabRequests', 'mentions', 'comments', 'contacts', 'clubNews'];
+const NOTIFICATION_PREFS: NotificationPref[] = ['eventReminders', 'applicationUpdates', 'collabRequests', 'mentions', 'comments', 'contacts', 'clubNews', 'invites'];
 
 // Settings → Notifications: per kind in SUper and in Telegram, quiet hours and the weekly digest.
 export const updateNotificationSettings = fn.https.onCall(reported('updateNotificationSettings', async (data, context) => {

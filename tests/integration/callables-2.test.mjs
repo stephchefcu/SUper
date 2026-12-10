@@ -785,6 +785,76 @@ describe("event extras: +1 guests, deadline, who's going, teams", () => {
     assert.equal(res.data?.friendsCount, 2);
   });
 
+  const connect = async (a, b) => {
+    await db.doc(`users/${a}/connections/${b}`).set({ uid: b, via: "request" });
+    await db.doc(`users/${b}/connections/${a}`).set({ uid: a, via: "request" });
+  };
+
+  test("who's going on event cards: one call for many events, as each one's setting allows", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const [first, second, other] = [await makeEvent(projectId, { capacity: 10 }), await makeEvent(projectId, { capacity: 10 }), await makeEvent(projectId, { capacity: 10 })];
+    const [me, contact, hidden] = await students(3);
+    for (const s of [contact, hidden]) await connect(me.uid, s.uid);
+    await db.doc(`users/${hidden.uid}/private/account`).set({ privacy: { showGoing: "nobody" } }, { merge: true });
+    assert.ok((await call("joinEvent", { eventId: first }, { token: contact.token })).data);
+    assert.ok((await call("joinEvent", { eventId: second }, { token: hidden.token })).data);
+    assert.ok((await call("joinEvent", { eventId: other }, { token: contact.token })).data);
+
+    const res = await call("getEventsGoing", { eventIds: [first, second] }, { token: me.token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    assert.deepEqual(Object.keys(res.data.events), [first], "only the events asked for, and not the hidden one");
+    assert.equal(res.data.events[first].count, 1);
+    assert.equal(res.data.events[first].faces[0].uid, contact.uid);
+  });
+
+  test("inviting contacts: only contacts, not twice, not those going; the Invites switch silences it", async () => {
+    const leader = id("lead");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader), { capacity: 10 });
+    const [me, friend, quiet, going, stranger] = await students(5);
+    for (const s of [friend, quiet, going]) await connect(me.uid, s.uid);
+    await db.doc(`users/${quiet.uid}/private/account`).set({ notificationPrefs: { invites: false } }, { merge: true });
+    assert.ok((await call("joinEvent", { eventId }, { token: going.token })).data);
+
+    let res = await call("eventInvites", { action: "list", eventId }, { token: me.token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    assert.deepEqual(res.data.going, [going.uid]);
+    assert.deepEqual(res.data.invited, []);
+
+    res = await call("eventInvites", { action: "send", eventId, uids: [friend.uid, quiet.uid, going.uid, stranger.uid] }, { token: me.token });
+    assert.deepEqual(res.data, { invited: 2, skipped: 2 }, JSON.stringify(res.error));
+    assert.equal((await notificationsOf(friend.uid, "EventInvite")).length, 1);
+    assert.equal((await notificationsOf(quiet.uid, "EventInvite")).length, 0, "invites turned off");
+    assert.equal((await notificationsOf(stranger.uid, "EventInvite")).length, 0, "not a contact");
+
+    // Not twice.
+    res = await call("eventInvites", { action: "send", eventId, uids: [friend.uid] }, { token: me.token });
+    assert.deepEqual(res.data, { invited: 0, skipped: 1 });
+    assert.equal((await notificationsOf(friend.uid, "EventInvite")).length, 1);
+    res = await call("eventInvites", { action: "list", eventId }, { token: me.token });
+    assert.deepEqual(res.data.invited.sort(), [friend.uid, quiet.uid].sort());
+
+    // Closed once the event has ended.
+    const ended = await makeEvent(await makeProject(leader), { endDateTime: Timestamp.fromMillis(Date.now() - HOUR) });
+    res = await call("eventInvites", { action: "send", eventId: ended, uids: [friend.uid] }, { token: me.token });
+    assert.equal(res.error?.details?.messageKey, "inviteClosed");
+  });
+
+  test("clubs you might like: where people you know are, never the ones you're in", async () => {
+    const [me, friend] = await students(2);
+    await connect(me.uid, friend.uid);
+    const mine = await makeProject(me.uid);
+    const friends = await makeProject(friend.uid);
+    const res = await call("suggestClubs", {}, { token: me.token });
+    assert.ok(res.data, JSON.stringify(res.error));
+    const ids = res.data.clubs.map((c) => c.id);
+    assert.equal(ids[0], friends, JSON.stringify(res.data.clubs.slice(0, 2)));
+    assert.equal(res.data.clubs[0].knownCount, 1);
+    assert.ok(!ids.includes(mine));
+  });
+
   test("teams: create, invite, accept, register (tickets for all), leave, disband", async () => {
     const leader = id("lead");
     await createTestUser(leader);

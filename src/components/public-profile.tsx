@@ -21,6 +21,7 @@ import { TITLE_CLASS } from "@/components/page-header";
 import { ProfileSkeleton } from "@/components/skeletons";
 import { ProjectRow } from "@/components/project-tile";
 import { ProfileHeader, ProfileDetails, HEADER_BUTTON, HEADER_BUTTON_MAIN } from "@/components/profile-header";
+import { ShareMenu } from "@/components/share-menu";
 import { SectionTitle } from "@/components/section-title";
 import { MediaCarousel } from "@/components/media-carousel";
 import { errorText } from "@/lib/errors";
@@ -202,6 +203,7 @@ export function PublicProfile({ uid }: { uid: string }) {
           ) : rel?.request === "received" ? null : rel?.canRequest ? (
             <Button onClick={() => setRequestOpen(true)} disabled={relBusy} className={HEADER_BUTTON} title={t("people.contactMeans")}><Contact data-icon="inline-start" /> {t("people.addContact")}</Button>
           ) : null}
+          {profile.username && <ShareMenu path={`/@${profile.username}`} title={name} className={`${HEADER_BUTTON} border-transparent`} />}
           <Button onClick={block} disabled={relBusy} className={HEADER_BUTTON} aria-label={t("people.blockTitle", { name })}>
             <Ban data-icon="inline-start" /> {t("people.block")}
           </Button>

@@ -138,7 +138,9 @@ const RATE_LIMITS = {
   contactResponse: { max: 60, windowMs: HOUR }, // accept, decline, withdraw, remove
   block: { max: 30, windowMs: HOUR },
   peopleSearch: { max: 60, windowMs: MINUTE }, // findPeople, getRelationship, listContacts
-  eventGoing: { max: 60, windowMs: MINUTE }, // getEventGoing
+  eventGoing: { max: 60, windowMs: MINUTE }, // getEventGoing, getEventsGoing (event cards)
+  eventInvite: { max: 30, windowMs: HOUR }, // eventInvites: listing who you can invite, sending invites
+  clubSuggestions: { max: 20, windowMs: HOUR }, // suggestClubs (the app keeps the answer for a day)
   eventGuest: { max: 10, windowMs: HOUR }, // setEventGuest
   teamAction: { max: 60, windowMs: HOUR }, // eventTeam: create, invite, answer, leave, register
   activityRecord: { max: 30, windowMs: HOUR }, // getActivityRecord reads a student's whole history
@@ -285,7 +287,7 @@ export function requireBoolean(value: unknown, field: string): boolean {
 }
 
 // Notification preferences (/private/account notificationPrefs): a type that is turned off is not sent.
-export type NotificationPref = 'eventReminders' | 'applicationUpdates' | 'collabRequests' | 'mentions' | 'comments' | 'contacts' | 'clubNews';
+export type NotificationPref = 'eventReminders' | 'applicationUpdates' | 'collabRequests' | 'mentions' | 'comments' | 'contacts' | 'clubNews' | 'invites';
 export const accountRef = (uid: string) => db.doc(`users/${uid}/private/account`);
 export const prefAllows = (account: FirebaseFirestore.DocumentSnapshot | undefined, pref: NotificationPref) =>
   account?.data()?.notificationPrefs?.[pref] !== false;

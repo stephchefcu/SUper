@@ -1,15 +1,15 @@
 // Taking part in an event: registering and the waitlist, +1 guests, teams, who's going,
 // applications, the organizers' attendee list, check-in by QR and the door QR.
 import * as functions from 'firebase-functions/v1';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import * as crypto from 'crypto';
 import {
-  accountRef, db, enforceRateLimit, fn, HOUR, isDocId, millis, noteText, notificationDoc, NotificationKey,
+  accountRef, DAY, db, enforceRateLimit, fn, HOUR, isDocId, millis, noteText, notificationDoc, NotificationKey, prefAllows,
   reported, requireActiveCaller, requireBoolean, requireDocId, requireString, requireStringArray,
   serverMessage, TextValues, userError,
 } from './core';
 import { screenText } from './moderation';
-import { blockedEitherWay, blockedSet, isActiveProfile, privacyOf } from './people';
+import { blockedEitherWay, isActiveProfile, knownPeople, privacyOf } from './people';
 import { requireEventOrganizer } from './events';
 
 // Answers to an event's registration questions: one per question, each required, up to 300 characters.
@@ -334,17 +334,7 @@ export const getEventGoing = fn.https.onCall(reported('getEventGoing', async (da
   const event = (await db.collection('events').doc(eventId).get()).data();
   if (!event || event.approvalStatus !== 'Approved') throw userError('not-found', 'eventMissing');
 
-  const [connections, following, blocked] = await Promise.all([
-    db.collection(`users/${me}/connections`).select().limit(GOING_SCAN).get(),
-    db.collection(`users/${me}/following`).select().limit(GOING_SCAN).get(),
-    blockedSet(me),
-  ]);
-  const contacts = new Set(connections.docs.map((d) => d.id));
-  // following/{user_<uid>}; older follows are stored under the bare uid.
-  const followed = following.docs.map((d) => d.id)
-    .map((id) => id.startsWith('user_') ? id.slice(5) : /^(project|topic)_/.test(id) ? '' : id)
-    .filter(Boolean);
-  const known = [...new Set([...contacts, ...followed])].filter((u) => u !== me && !blocked.has(u)).slice(0, GOING_SCAN);
+  const { contacts, known } = await knownPeople(me, GOING_SCAN);
 
   const going: string[] = [];
   for (let i = 0; i < known.length; i += 100) {
@@ -369,6 +359,139 @@ export const getEventGoing = fn.https.onCall(reported('getEventGoing', async (da
       avatarUrl: p?.avatarUrl || null, contact: contacts.has(u),
     })),
   };
+}));
+
+// Who's going, for a page of event cards (Events, Home's Coming up): per event, how many people you
+// know are going and the first few faces, as each one's going-privacy allows. One lookup for the
+// whole page: the recent registrations of the people you know (last CARDS_LOOKBACK), read from
+// their side, instead of every event × every person.
+const CARDS_EVENTS_MAX = 30;
+const CARDS_KNOWN_MAX = 300;
+const CARDS_FACES = 3;
+const CARDS_LOOKBACK = 120 * DAY;
+const CARDS_SCAN_PER_CHUNK = 150;
+export const getEventsGoing = fn.https.onCall(reported('getEventsGoing', async (data, context) => {
+  const me = await requireActiveCaller(context);
+  await enforceRateLimit(me, 'eventGoing');
+  const eventIds = [...new Set(requireStringArray(data?.eventIds, 'eventIds', CARDS_EVENTS_MAX, 128))];
+  if (!eventIds.every(isDocId)) throw new functions.https.HttpsError('invalid-argument', 'Invalid eventIds.');
+  const wanted = new Set(eventIds);
+  const { contacts, known } = await knownPeople(me, CARDS_KNOWN_MAX);
+  if (!known.length || !wanted.size) return { events: {} };
+
+  const since = Timestamp.fromMillis(Date.now() - CARDS_LOOKBACK);
+  const chunks: string[][] = [];
+  for (let i = 0; i < known.length; i += 30) chunks.push(known.slice(i, i + 30));
+  const snaps = await Promise.all(chunks.map((chunk) => db.collectionGroup('attendees')
+    .where('userId', 'in', chunk).where('joinedAt', '>=', since).orderBy('joinedAt', 'desc')
+    .select('userId', 'status').limit(CARDS_SCAN_PER_CHUNK).get()));
+  const going = new Map<string, string[]>(); // eventId -> uids
+  for (const snap of snaps) {
+    for (const a of snap.docs) {
+      const eventId = a.ref.parent.parent?.id;
+      if (!eventId || !wanted.has(eventId) || !['Registered', 'CheckedIn'].includes(a.data().status)) continue;
+      going.set(eventId, [...(going.get(eventId) || []), String(a.data().userId)]);
+    }
+  }
+  const people = [...new Set([...going.values()].flat())];
+  if (!people.length) return { events: {} };
+  const [profiles, accounts] = await Promise.all([
+    db.getAll(...people.map((u) => db.collection('users').doc(u))),
+    db.getAll(...people.map((u) => accountRef(u))),
+  ]);
+  const shown = new Map<string, FirebaseFirestore.DocumentData>();
+  people.forEach((u, i) => {
+    const p = profiles[i].data();
+    const show = privacyOf(accounts[i].data()).showGoing;
+    if (isActiveProfile(p) && (show === 'everyone' || (show === 'connections' && contacts.has(u)))) shown.set(u, p!);
+  });
+  const events: Record<string, { count: number; faces: { uid: string; name: string; avatarUrl: string | null }[] }> = {};
+  for (const [eventId, uids] of going) {
+    // Contacts first, then the people you follow.
+    const visible = uids.filter((u) => shown.has(u)).sort((a, b) => Number(contacts.has(b)) - Number(contacts.has(a)));
+    if (!visible.length) continue;
+    events[eventId] = {
+      count: visible.length,
+      faces: visible.slice(0, CARDS_FACES).map((u) => {
+        const p = shown.get(u)!;
+        return { uid: u, name: String(p.fullName || p.username || ''), avatarUrl: p.avatarUrl || null };
+      }),
+    };
+  }
+  return { events };
+}));
+
+// Inviting contacts to an event (eventInvites, action):
+// - list { eventId }: your contacts with, for each, whether they're already going (or waitlisted,
+//   or have applied) and whether you've invited them already.
+// - send { eventId, uids }: invite up to INVITE_BATCH_MAX contacts. Each gets an EventInvite
+//   notification (Settings → Notifications → Invites) linking to the event. Skipped without error:
+//   anyone not your contact, blocked either way, already going, or already invited by you. A student
+//   sends at most INVITES_MAX invites per event. Only to a live event that hasn't ended.
+// Invites are kept in events/{eventId}/invites/{uid} { inviterIds, lastInvitedAt } (server only).
+const INVITE_BATCH_MAX = 20;
+const INVITES_MAX = 30;
+const INVITE_CONTACTS_MAX = 300;
+const TAKING_PART = ['Registered', 'CheckedIn', 'Waitlisted', 'Applied'];
+export const eventInvites = fn.https.onCall(reported('eventInvites', async (data, context) => {
+  const me = await requireActiveCaller(context);
+  await enforceRateLimit(me, 'eventInvite');
+  const action = requireString(data?.action, 'action', 10);
+  const eventId = requireDocId(data?.eventId, 'eventId');
+  const eventRef = db.collection('events').doc(eventId);
+  const event = (await eventRef.get()).data();
+  if (!event || event.approvalStatus !== 'Approved') throw userError('not-found', 'eventMissing');
+  const open = event.status !== 'Cancelled' && (millis(event.endDateTime) ?? 0) > Date.now();
+
+  if (action === 'list') {
+    const { contacts } = await knownPeople(me, INVITE_CONTACTS_MAX);
+    const uids = [...contacts];
+    if (!uids.length) return { open, going: [], invited: [] };
+    const [attendees, invites] = await Promise.all([
+      db.getAll(...uids.map((u) => eventRef.collection('attendees').doc(u))),
+      db.getAll(...uids.map((u) => eventRef.collection('invites').doc(u))),
+    ]);
+    return {
+      open,
+      going: uids.filter((_, i) => TAKING_PART.includes(attendees[i].data()?.status)),
+      invited: uids.filter((_, i) => (invites[i].data()?.inviterIds || []).includes(me)),
+    };
+  }
+  if (action !== 'send') throw new functions.https.HttpsError('invalid-argument', 'Invalid action.');
+  if (!open) throw userError('failed-precondition', 'inviteClosed');
+  const uids = [...new Set(requireStringArray(data?.uids, 'uids', INVITE_BATCH_MAX, 128))].filter((u) => u !== me);
+  if (!uids.length || !uids.every(isDocId)) throw new functions.https.HttpsError('invalid-argument', 'Invalid uids.');
+  const sent = (await eventRef.collection('invites').where('inviterIds', 'array-contains', me).count().get()).data().count;
+  if (sent >= INVITES_MAX) throw userError('resource-exhausted', 'invitesUsed', { n: INVITES_MAX });
+  if (sent + uids.length > INVITES_MAX) throw userError('resource-exhausted', 'invitesLimit', { n: INVITES_MAX - sent });
+
+  const [{ contacts }, attendees, invites, profiles, accounts, mine] = await Promise.all([
+    knownPeople(me, INVITE_CONTACTS_MAX),
+    db.getAll(...uids.map((u) => eventRef.collection('attendees').doc(u))),
+    db.getAll(...uids.map((u) => eventRef.collection('invites').doc(u))),
+    db.getAll(...uids.map((u) => db.collection('users').doc(u))),
+    db.getAll(...uids.map((u) => accountRef(u))),
+    db.collection('users').doc(me).get(),
+  ]);
+  const p = mine.data() || {};
+  const name = String(p.fullName || (p.username ? `@${p.username}` : 'A student'));
+  const batch = db.batch();
+  let invited = 0;
+  uids.forEach((u, i) => {
+    if (!contacts.has(u) || !isActiveProfile(profiles[i].data()) || TAKING_PART.includes(attendees[i].data()?.status)
+      || (invites[i].data()?.inviterIds || []).includes(me)) return;
+    invited += 1;
+    batch.set(invites[i].ref, { inviterIds: FieldValue.arrayUnion(me), lastInvitedAt: FieldValue.serverTimestamp() }, { merge: true });
+    if (prefAllows(accounts[i], 'invites')) {
+      batch.set(db.collection('notifications').doc(), notificationDoc({
+        receiverId: u, senderId: me, type: 'EventInvite',
+        ...noteText('eventInvite', { name, title: String(event.title || '') }),
+        linkUrl: `/events/${eventId}`,
+      }));
+    }
+  });
+  if (invited) await batch.commit();
+  return { invited, skipped: uids.length - invited };
 }));
 
 const teamPerson = (p: FirebaseFirestore.DocumentData | undefined) => ({
