@@ -229,12 +229,12 @@
     "invalid": "Неверная почта или пароль.",
     "tooMany": "Слишком много попыток. Попробуйте позже.",
     "failed": "Не удалось войти. Попробуйте ещё раз.",
-    "telegram": "Войти через Telegram",
-    "telegramHint": "Для аккаунтов, которые подключили Telegram в настройках."
+    "telegram": "Войти через Telegram"
   },
   "register": {
     "title": "Создайте аккаунт",
     "google": "Регистрация через Google",
+    "telegram": "Регистрация через Telegram",
     "username": "Имя пользователя",
     "usernameHint": "Ваш публичный ник, например @alex. Изменить его потом нельзя.",
     "email": "Почта",
@@ -1214,7 +1214,7 @@
       "ticketNotFound": "Билет на это событие не найден.",
       "ownRepliesOnly": "Изменять можно только свои ответы.",
       "ownPostsDeleteOnly": "Удалять можно только свои посты.",
-      "telegramNotLinked": "Этот Telegram не подключён к аккаунту SUper. Войдите по почте или через Google, затем подключите Telegram в настройках.",
+      "telegramNotLinked": "С этим Telegram войти в SUper нельзя. Войдите по почте или через Google.",
       "telegramLoginExpired": "Вход через Telegram занял слишком много времени. Попробуйте ещё раз.",
       "telegramLoginInvalid": "Telegram не подтвердил этот вход. Попробуйте ещё раз.",
       "telegramLoginUnavailable": "Вход через Telegram сейчас недоступен.",

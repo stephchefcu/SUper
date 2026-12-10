@@ -89,7 +89,7 @@
     "ticketNotFound": "Ticket not found for this event.",
     "ownRepliesOnly": "You can only change your own replies.",
     "ownPostsDeleteOnly": "You can only delete your own posts.",
-    "telegramNotLinked": "This Telegram isn't connected to a SUper account. Sign in with email or Google, then connect Telegram in Settings.",
+    "telegramNotLinked": "This Telegram can't sign in to SUper. Sign in with email or Google instead.",
     "telegramLoginExpired": "That Telegram sign-in took too long. Try again.",
     "telegramLoginInvalid": "Telegram couldn't confirm this sign-in. Try again.",
     "telegramLoginUnavailable": "Sign in with Telegram isn't available right now.",

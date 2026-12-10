@@ -5,7 +5,7 @@ import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
-import { AuthShell, Field, GoogleButton, OrDivider } from "@/components/auth-shell";
+import { AuthShell, Field, GoogleButton, OrDivider, TelegramButton, useTelegramSignIn } from "@/components/auth-shell";
 import { useAuth, googleSignInError } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { normalizeUsername, usernameError } from "@/lib/username";
@@ -43,6 +43,8 @@ export default function RegisterPage() {
       setError(googleSignInError(err));
     }
   };
+
+  const telegram = useTelegramSignIn(setError, t("failed"));
 
   // A failed Google sign-in (reported by the auth provider) shows in the form's error line.
   const [shownGoogleError, setShownGoogleError] = useState<string | null>(null);
@@ -97,7 +99,10 @@ export default function RegisterPage() {
 
   return (
     <AuthShell title={t("title")} switcher="signUp">
-      <GoogleButton onClick={handleGoogleLogin} disabled={loading || submitting} label={t("google")} />
+      <div className="space-y-3">
+        <GoogleButton onClick={handleGoogleLogin} disabled={loading || submitting || telegram.busy} label={t("google")} />
+        <TelegramButton onClick={telegram.start} disabled={loading || submitting || telegram.busy} label={t("telegram")} />
+      </div>
       <OrDivider />
 
       <form onSubmit={handleEmailRegister} className="space-y-4">

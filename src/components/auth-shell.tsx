@@ -1,7 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import { httpsCallable } from "firebase/functions";
 import { useTranslations } from "next-intl";
+import { functions } from "@/lib/firebase";
+import { errorText } from "@/lib/errors";
 import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/language-switcher";
 
@@ -123,7 +127,26 @@ export function GoogleButton({ onClick, disabled, label }: { onClick: () => void
   );
 }
 
-// Sign in with Telegram (accounts that connected Telegram): Telegram's paper plane on its blue.
+// Sign in or sign up with Telegram: off to Telegram's own login page (for the bot's domain), which
+// comes back to /telegram-login. A Telegram with no account gets one there, so sign-in and sign-up
+// use the same button. onError gets a message to show in the form.
+export function useTelegramSignIn(onError: (message: string) => void, failed: string) {
+  const [busy, setBusy] = useState(false);
+  const start = async () => {
+    onError("");
+    setBusy(true);
+    try {
+      const res = await httpsCallable<object, { url: string }>(functions, "getTelegramLoginUrl")({});
+      window.location.href = res.data.url;
+    } catch (err) {
+      onError(errorText(err, failed));
+      setBusy(false);
+    }
+  };
+  return { busy, start };
+}
+
+// Telegram's paper plane on its blue.
 export function TelegramButton({ onClick, disabled, label }: { onClick: () => void; disabled?: boolean; label: string }) {
   return (
     <Button type="button" variant="outline" size="lg" onClick={onClick} disabled={disabled} className="w-full">
