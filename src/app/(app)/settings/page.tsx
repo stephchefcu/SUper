@@ -96,7 +96,7 @@ export default function SettingsPage() {
 
   return (
     // Laptops: a menu on the left that jumps to each part (as in the design)
-    <div className="grid gap-8 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-12">
+    <div className="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       <aside className="hidden lg:block">
         <nav aria-label={t("settingsPage.title")} className="sticky top-8 space-y-1">
           {([["notifications", t("settingsPage.notifications")], ["privacy", t("people.privacyTitle")], ["profile", t("settingsPage.profileTitle")], ["account", t("nav.account")]] as const).map(([id, label]) => (

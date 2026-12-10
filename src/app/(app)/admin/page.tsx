@@ -145,7 +145,7 @@ export default function AdminDashboardPage() {
     <div className="space-y-6">
       <PageHeader title="Admin" description="Every action here is recorded in the audit log." />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[13rem_1fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[14rem_1fr]">
         <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 no-scrollbar lg:mx-0 lg:flex-col lg:px-0" aria-label="Admin sections">
           {tabs.map(t => (
             <button key={t.id} onClick={() => setActiveTab(t.id)} className={TAB_CLASS(activeTab === t.id)} aria-current={activeTab === t.id ? "page" : undefined}>
