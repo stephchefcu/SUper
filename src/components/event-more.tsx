@@ -126,12 +126,14 @@ export function CoHostInviteBanner({ eventId, hostName, invites }: { eventId: st
   );
 }
 
-/** The host club (and co-hosts) with Follow. */
+/** The host club (and co-hosts) with Follow (not for the club's own members). */
 export function HostCard({ projectId, coHostIds = [] }: { projectId: string; coHostIds?: string[] }) {
   const { user } = useAuth();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [clubs, setClubs] = useState<{ id: string; data: any }[]>([]);
   const [following, setFollowing] = useState(false);
+  // Members (officers included) already get the club's posts and events: no Follow for them.
+  const [member, setMember] = useState(false);
   const coKey = coHostIds.join(",");
 
   useEffect(() => {
@@ -143,6 +145,7 @@ export function HostCard({ projectId, coHostIds = [] }: { projectId: string; coH
   useEffect(() => {
     if (!user) return;
     getDoc(doc(db, "users", user.uid, "following", `project_${projectId}`)).then((s) => setFollowing(s.exists())).catch(() => {});
+    getDoc(doc(db, `projects/${projectId}/members`, user.uid)).then((s) => setMember(s.exists())).catch(() => {});
   }, [user, projectId]);
 
   const toggle = async () => {
@@ -172,7 +175,7 @@ export function HostCard({ projectId, coHostIds = [] }: { projectId: string; coH
             {t("eventMore.members", { n: host.data.memberCount || 1 })}
           </p>
         </div>
-        {user && (
+        {user && !member && (
           <Button variant={following ? "secondary" : "outline"} size="sm" className="w-full sm:w-auto" onClick={toggle}>
             {following ? <><Check data-icon="inline-start" /> {t("eventMore.following")}</> : t("eventMore.follow")}
           </Button>

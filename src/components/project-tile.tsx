@@ -4,6 +4,7 @@ import { isShownImage, StorageImage } from "@/components/storage-image";
 import { LogoImage } from "@/components/logo-image";
 import { categoryStyle } from "@/lib/category-style";
 import { t } from "@/i18n/translate";
+import { officerTitleKey } from "@/lib/projects";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ProjectLike = { id?: string; [key: string]: any };
@@ -21,9 +22,10 @@ export function ProjectLogo({ project, size = 40, className = "" }: { project: P
   );
 }
 
-// A project in a list: logo, name and category, and the person's role on the right (Leader in ruby).
+// A project in a list: logo, name and category, and the person's role on the right (an officer's
+// title, as the club page shows it, in ruby).
 // An archived club is grayed out (logo, name and role), so the active ones stand out.
-export function ProjectRow({ project, role, roleTitle }: { project: ProjectLike & { id: string }; role?: string; roleTitle?: string }) {
+export function ProjectRow({ project, role, roleTitle, officerTitle }: { project: ProjectLike & { id: string }; role?: string; roleTitle?: string; officerTitle?: string }) {
   const archived = project.approvalStatus === "Archived" || !!project.archivedAt;
   const status = archived ? t("projects.archived")
     : project.approvalStatus === "Pending" ? t("projects.inReview")
@@ -40,7 +42,7 @@ export function ProjectRow({ project, role, roleTitle }: { project: ProjectLike 
       </span>
       {role && (
         <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${role === "Leader" && !archived ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>
-          {role === "Leader" ? t("projects.leader") : roleTitle || t("projects.member")}
+          {role === "Leader" ? t(`clubs.titles.${officerTitleKey(officerTitle || "Officer")}`) : roleTitle || t("projects.member")}
         </span>
       )}
     </Link>
