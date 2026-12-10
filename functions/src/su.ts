@@ -124,6 +124,14 @@ const T = {
   cWelcome: (n: string) => `✅ You're now a leader of <b>${esc(n)}</b>!\n\nYou can create ${esc(n)} events, show their QR at the door and see your club's numbers.`,
   cLeaderAdded: (who: string, n: string) => `👤 ${esc(who)} is now a leader of <b>${esc(n)}</b>.`,
 
+  // organizers: reports
+  btnReports: '📊 Reports',
+  rCsv: '📋 Full list (CSV)',
+  rApp: '📱 Open in the app',
+  rKinds: { tw: 'This week', lw: 'Last week', tm: 'This month', lm: 'Last month' } as Record<S.ReportKind, string>,
+  rNone: 'No check-ins in this period.',
+  rCsvEmpty: 'No check-ins in this period, so there is no list.',
+
   // admins: branches
   btnBranches: '📍 Branches',
   bList: (list: string[]) => `📍 <b>Branches</b>\n\n${list.map((b) => `• ${esc(b)}`).join('\n')}\n\nRemoving a branch hides it from new events; old events keep it.`,
@@ -311,7 +319,10 @@ async function home(chatId: number, uid: string, name: string) {
     [{ text: T.btnEvents, callback_data: 'list' }, { text: T.btnMine, callback_data: 'mine' }],
   ];
   const role = await S.roleOf(uid);
-  if (role !== 'student') rows.push([{ text: T.btnNew, callback_data: 'new' }, { text: T.btnAdminEvents, callback_data: 'admin' }]);
+  if (role !== 'student') {
+    rows.push([{ text: T.btnNew, callback_data: 'new' }, { text: T.btnAdminEvents, callback_data: 'admin' }]);
+    rows.push([{ text: T.btnReports, callback_data: 'rep:lw' }]);
+  }
   if (role === 'admin') rows.push([{ text: T.btnClubs, callback_data: 'clubs' }, { text: T.btnBranches, callback_data: 'br' }]);
   return say(chatId, T.welcome(name), rows);
 }
@@ -535,6 +546,63 @@ async function branchList(chatId: number) {
   return say(chatId, T.bList(list), rows);
 }
 
+// ---- organizers: reports ----
+function vs(a: number, b: number, word: string) {
+  if (!b) return a ? ` (none ${word})` : '';
+  const pct = Math.round(((a - b) / b) * 100);
+  return ` (${pct >= 0 ? '+' : ''}${pct}% vs ${word})`;
+}
+export function reportText(r: S.Report, title: string) {
+  const lines = [`📊 <b>${esc(title)}</b>`, `${esc(r.label)} · ${esc(r.scope === 'All clubs' ? 'all clubs' : r.name)}`, ''];
+  if (!r.checkins && !r.events.length) return [...lines, T.rNone].join('\n');
+  lines.push(
+    `👥 People: <b>${r.people}</b>${vs(r.people, r.prev.people, r.prev.word)}`,
+    `✅ Check-ins: <b>${r.checkins}</b>${vs(r.checkins, r.prev.checkins, r.prev.word)}`,
+    `🌱 First time: <b>${r.firstTime}</b>`,
+  );
+  if (r.joined !== null) lines.push(`📢 Joined the channel through the bot: <b>${r.joined}</b>`);
+  lines.push(`📅 Events: <b>${r.events.length}</b>`);
+  if (r.branches.length > 1) lines.push('', '<b>By branch</b>', ...r.branches.map((b) => `${esc(b.name)}: ${b.people}`));
+  if (r.events.length) {
+    lines.push('', '<b>Events</b>', ...r.events.slice(0, 15).map((e) => `• ${S.fmtWhen(e.startsAt)} · ${esc(e.title)}${r.scope === 'All clubs' && e.club ? ` (${esc(e.club)})` : ''}: <b>${e.n}</b>`));
+    if (r.events.length > 15) lines.push(`…and ${r.events.length - 15} more`);
+  }
+  if (r.top.length) lines.push('', '<b>Most active</b>', ...r.top.map((t, i) => `${i + 1}. ${esc(t.name)}: ${t.n} events`));
+  return lines.join('\n');
+}
+const reportTitle = (kind: S.ReportKind) => (kind === 'tw' || kind === 'lw' ? 'Weekly report' : 'Monthly report');
+function reportRows(kind: S.ReportKind): Button[][] {
+  const tab = (k: S.ReportKind) => ({ text: (k === kind ? '• ' : '') + T.rKinds[k], callback_data: `rep:${k}` });
+  return [[tab('tw'), tab('lw')], [tab('tm'), tab('lm')], [{ text: T.rCsv, callback_data: `rc:${kind}` }, { text: T.rApp, web_app: { url: appUrl('?tab=report') } }]];
+}
+async function reportChat(chatId: number, uid: string, kind: S.ReportKind) {
+  const scope = await S.scopeFor(uid);
+  if (!scope) return say(chatId, T.notOrganizer);
+  return say(chatId, reportText(await S.buildReport(scope, kind), reportTitle(kind)), reportRows(kind));
+}
+export async function sendReportCsv(chatId: number, scope: S.Scope, kind: S.ReportKind) {
+  const r = await S.reportCsv(scope, kind);
+  if (!r.rows) { await say(chatId, T.rCsvEmpty); return { ok: true }; }
+  return telegramUpload('sendDocument', 'document', { chat_id: chatId, caption: `📋 ${esc(scope.name)} · ${esc(r.label)}\n✅ ${r.rows} check-ins`, parse_mode: 'HTML' },
+    { data: Buffer.from(r.csv), name: `su-${S.fileName(r.label)}.csv`, type: 'text/csv' });
+}
+/** Monday 09:00 (last week) and the 1st at 09:00 (last month), to SU admins and to each club's leaders. */
+export async function sendReports(now: number) {
+  for (const due of S.reportsDue(now)) {
+    if (!(await S.claimReport(due.key))) continue;
+    const people = await S.reportRecipients();
+    const chats = await S.chatsOf(people.map((p) => p.uid));
+    for (const { uid, scope } of people) {
+      const chatId = chats.get(uid);
+      if (!chatId) continue;
+      const r = await S.buildReport(scope, due.kind, now);
+      if (!scope.all && !r.events.length) continue; // a club with nothing on: no message
+      await say(chatId, reportText(r, reportTitle(due.kind)), [[{ text: T.rCsv, callback_data: `rc:${due.kind}` }, { text: T.rApp, web_app: { url: appUrl('?tab=report') } }]]);
+      await new Promise((res) => setTimeout(res, 40));
+    }
+  }
+}
+
 // ---- incoming messages and button taps ----
 export async function handleSuMessage(chatId: number, from: TgUser, text: string) {
   const me = await suAccount(from);
@@ -638,11 +706,17 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
   }
 
   // organizers below: SU admins, and club leaders for their clubs' events
-  const organizerOnly = /^(admin|new$|n[cbwdpsf]|ev:|csv:|ci:|rp:|cn:|cny:)/.test(d);
+  const organizerOnly = /^(admin|new$|n[cbwdpsf]|ev:|csv:|ci:|rp:|cn:|cny:|rep:|rc:)/.test(d);
   if (!organizerOnly) { await home(chatId, uid, cb.from.first_name || me.name); return; }
   if (!(await S.isOrganizer(uid))) { await say(chatId, T.notOrganizer); return; }
   if (d === 'admin') { await adminList(chatId, uid); return; }
   if (d === 'new') { await newEvent(chatId, uid); return; }
+  if ((m = /^rep:(tw|lw|tm|lm)$/.exec(d))) { await reportChat(chatId, uid, m[1] as S.ReportKind); return; }
+  if ((m = /^rc:(tw|lw|tm|lm)$/.exec(d))) {
+    const scope = await S.scopeFor(uid);
+    if (scope) await sendReportCsv(chatId, scope, m[1] as S.ReportKind);
+    return;
+  }
   if (/^n[cbwdpsf]/.test(d)) { await draftButton(chatId, uid, d); return; }
   const target = /^[a-z]+:([A-Za-z0-9]{20})/.exec(d)?.[1];
   if (target && !(await S.canManage(uid, await S.getEvent(target)))) { await say(chatId, T.notYours); return; }
@@ -666,11 +740,13 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
   if ((m = /^cny:([A-Za-z0-9]{20})$/.exec(d))) { await cancelEventChat(chatId, m[1]); return; }
 }
 
-// ---- reminders: a day before and an hour before, to everyone signed up ----
-// Every 10 minutes (one small scheduled job; reports join it later).
+// ---- the scheduled job: reminders, and the reports when they're due ----
+// Every 10 minutes (one small scheduled job).
 export const suTick = fnWith({ secrets: TELEGRAM_BOT_SECRET, timeoutSeconds: 300 }).pubsub.schedule('every 10 minutes')
   .onRun(reported('suTick', async () => {
-    await sendReminders(Date.now());
+    const now = Date.now();
+    await sendReminders(now);
+    await sendReports(now);
     return null;
   }));
 
@@ -744,7 +820,7 @@ const routes: Record<string, Route> = {
     const role = await S.roleOf(uid);
     return {
       user: { id: uid, name }, role, clubs: role === 'leader' ? await S.ledClubs(uid) : [],
-      tabs: role === 'student' ? ['checkin', 'me', 'events'] : ['checkin', 'me', 'events', 'org'],
+      tabs: role === 'student' ? ['checkin', 'me', 'events'] : ['checkin', 'me', 'events', 'org', 'report'],
       stats: await S.statsFor(uid), channel: S.SU_CHANNEL, channelUrl: S.channelUrl(),
     };
   },
@@ -843,6 +919,18 @@ const routes: Record<string, Route> = {
     need(['open', 'closed', 'auto'].includes(String(b.mode)), 400, 'Bad mode');
     await S.setCheckin(ev.id, b.mode as S.CheckinMode);
     return { event: pub((await S.getEvent(ev.id))!) };
+  },
+  async 'org/report'({ uid }, b) {
+    const scope = await S.scopeFor(uid);
+    need(scope, 403, 'Only SU admins and club leaders can do this');
+    const kind = S.REPORT_KINDS.includes(b.kind as S.ReportKind) ? b.kind as S.ReportKind : 'lw';
+    return S.buildReport(scope, kind);
+  },
+  async 'org/report-csv'({ uid, tg }, b) {
+    const scope = await S.scopeFor(uid);
+    need(scope, 403, 'Only SU admins and club leaders can do this');
+    const kind = S.REPORT_KINDS.includes(b.kind as S.ReportKind) ? b.kind as S.ReportKind : 'lw';
+    return { sent: !!(await sendReportCsv(tg.id, scope, kind)).ok };
   },
   async 'org/csv'({ uid, tg }, b) {
     const ev = await managed(uid, b.eventId);

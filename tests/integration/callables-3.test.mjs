@@ -841,7 +841,7 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     const student = await newPerson();
     const me = await api("me", as(admin));
     assert.equal(me.body.role, "admin");
-    assert.deepEqual(me.body.tabs, ["checkin", "me", "events", "org"]);
+    assert.deepEqual(me.body.tabs, ["checkin", "me", "events", "org", "report"]);
     assert.equal((await api("org/create", as(student), { title: "Mine", clubName: "Mine", minutes: 60 })).status, 403);
     assert.equal((await api("org/create", as(admin), { title: "x", clubName: "Debate", minutes: 60 })).status, 400, "title too short");
     assert.equal((await api("org/create", as(admin), { title: "Long one", clubName: "Debate", minutes: 5000 })).status, 400);
@@ -987,7 +987,7 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     const me = await api("me", as(leader));
     assert.equal(me.body.role, "leader");
     assert.deepEqual(me.body.clubs, [{ id: club.id, name: "Zakovat" }]);
-    assert.deepEqual(me.body.tabs, ["checkin", "me", "events", "org"]);
+    assert.deepEqual(me.body.tabs, ["checkin", "me", "events", "org", "report"]);
 
     // Their own club only; no new clubs.
     const other = await createEvent(admin, { clubName: "Chess" });
@@ -1083,6 +1083,83 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     const student = await newPerson();
     await tap(student, "ba");
     assert.equal((await db.doc(`suState/tg${student}`).get()).exists, false, "students can't");
+  });
+
+  // ---- step 4: reports ----
+  const WEEK = 7 * 24 * HOUR;
+  // Tashkent's Monday 00:00 of this week, as the report counts weeks.
+  const mondayOf = (ms) => { const d = new Date(ms + 5 * HOUR); const day = (d.getUTCDay() + 6) % 7; return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day) - 5 * HOUR; };
+  /** An SU event made through the app, then moved to a past time, with people checked in. */
+  const pastEvent = async (admin, startsAt, people, over = {}) => {
+    const ev = await createEvent(admin, over);
+    await db.doc(`events/${ev.id}`).update({ startDateTime: Timestamp.fromMillis(startsAt), endDateTime: Timestamp.fromMillis(startsAt + 2 * HOUR) });
+    for (const t of people) {
+      await db.doc(`events/${ev.id}/attendees/tg${t}`).set({ userId: `tg${t}`, status: "CheckedIn", fan: true, checkedInAt: Timestamp.fromMillis(startsAt + 10 * 60000) });
+    }
+    return ev;
+  };
+
+  test("reports: people, check-ins, first-timers, channel joins, by branch and event; leaders see their own clubs", async () => {
+    const admin = await newAdmin();
+    const lastWeek = mondayOf(Date.now()) - WEEK + 2 * 24 * HOUR + 14 * HOUR; // last Wednesday 19:00
+    const twoWeeksAgo = lastWeek - WEEK;
+    const [a, b, c] = [await newPerson("Aziza"), await newPerson("Bobur"), await newPerson("Charos")];
+    const club = `Reports ${Date.now()}`;
+    await pastEvent(admin, twoWeeksAgo, [a], { clubName: club, branch: "Drujba" });
+    const e1 = await pastEvent(admin, lastWeek, [a, b], { clubName: club, branch: "Drujba", title: "Book club" });
+    await pastEvent(admin, lastWeek + HOUR, [a, c], { clubName: `${club} B`, branch: "Chilanzar", title: "Chess" });
+
+    const r = (await api("org/report", as(admin), { kind: "lw" })).body;
+    assert.equal(r.name, "Student Union");
+    assert.match(r.label, /^\d/);
+    const mine = r.events.filter((e) => e.club.startsWith(club));
+    assert.deepEqual(mine.map((e) => e.n), [2, 2]);
+    assert.ok(r.people >= 3 && r.checkins >= 4);
+    assert.ok(r.top.some((t) => t.name === "Aziza" && t.n === 2), "Aziza came twice");
+    assert.ok(r.branches.find((x) => x.name === "Drujba").people >= 2);
+    assert.equal(typeof r.joined, "number");
+
+    // A leader of the first club: only its events; Aziza came before, so one first-timer (Bobur).
+    const clubId = (await db.doc(`events/${e1.id}`).get()).data().projectId;
+    await tap(admin, `li:${clubId}`);
+    const leader = await newPerson("Leader");
+    await say(leader, `/start lead_${(await db.doc(`projects/${clubId}/private/su`).get()).data().invite}`);
+    const lr = (await api("org/report", as(leader), { kind: "lw" })).body;
+    assert.equal(lr.name, club);
+    assert.equal(lr.joined, null, "channel joins are for admins");
+    assert.deepEqual([lr.people, lr.checkins, lr.firstTime, lr.events.length], [2, 2, 1, 1]);
+    assert.deepEqual(lr.prev, { people: 1, checkins: 1, word: "the week before" });
+    assert.deepEqual(lr.branches, [{ name: "Drujba", people: 2 }]);
+    assert.equal((await api("org/report-csv", as(leader), { kind: "lw" })).body.sent, true);
+    assert.equal((await api("org/report", as(a), { kind: "lw" })).status, 403, "students can't");
+    assert.equal(await tap(leader, "rep:lw"), 200);
+    assert.equal(await tap(leader, "rc:lm"), 200);
+
+    // Joining the channel after the bot asked is counted this week.
+    await useChannel();
+    const j = await newPerson();
+    const ev = await createEvent(admin, { startsAt: "2030-05-01T10:00" });
+    await api("register", as(j), { eventId: ev.id });
+    await joinChannel(j);
+    await api("register", as(j), { eventId: ev.id, fresh: true });
+    assert.ok((await db.doc(`suJoins/tg${j}`).get()).exists);
+    assert.ok((await api("org/report", as(admin), { kind: "tw" })).body.joined >= 1);
+  });
+
+  test("reports go out on Monday from 09:00 (last week) and on the 1st from 09:00 (last month), once", async () => {
+    await scheduled(); // loads the functions here, on the emulators (no bot token, so nothing is really sent)
+    const core = await import("../../functions/lib/su-core.js");
+    const { sendReports } = await import("../../functions/lib/su.js");
+    const at = (iso) => Date.parse(`${iso}+05:00`);
+    assert.deepEqual(core.reportsDue(at("2030-12-09T08:55:00")), []);
+    assert.deepEqual(core.reportsDue(at("2030-12-09T09:05:00")).map((d) => d.kind), ["lw"]);
+    assert.deepEqual(core.reportsDue(at("2030-12-10T09:05:00")), [], "only that day");
+    assert.deepEqual(core.reportsDue(at("2030-12-01T09:05:00")).map((d) => d.kind), ["lm"]);
+    assert.deepEqual(core.reportsDue(at("2031-09-01T10:00:00")), [{ kind: "lw", key: "week-2031-08-25" }, { kind: "lm", key: "month-2031-08" }]);
+    await sendReports(at("2031-09-01T10:00:00"));
+    assert.ok((await db.doc("suReports/week-2031-08-25").get()).exists);
+    assert.ok((await db.doc("suReports/month-2031-08").get()).exists);
+    assert.equal(await core.claimReport("month-2031-08"), false, "a second run doesn't send it again");
   });
 });
 
