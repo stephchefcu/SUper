@@ -24,7 +24,7 @@
   --accent: #F4F4F5;
   --accent-foreground: #0A0A0A;
 
-  --destructive: #B91C1C;
+  --destructive: #C93A12;           /* vermilion, not ruby: errors must not read as the brand */
   --destructive-foreground: #FFFFFF;
 
   --success: #137538;

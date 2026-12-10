@@ -9,6 +9,7 @@ import { auth } from "@/lib/firebase";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { errorText } from "@/lib/errors";
 import { useTranslations } from "next-intl";
+import { FormError } from "@/components/form-error";
 
 export default function ForgotPasswordPage() {
   const t = useTranslations("forgot");
@@ -45,7 +46,7 @@ export default function ForgotPasswordPage() {
           <Field label={t("email")} htmlFor="email">
             <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </Field>
-          {status === "error" && <p role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{errorMessage}</p>}
+          {status === "error" && <FormError>{errorMessage}</FormError>}
           <Button size="lg" type="submit" disabled={status === "loading"} loading={status === "loading"} className="w-full">
             {status === "loading" ? t("sending") : t("send")}
           </Button>

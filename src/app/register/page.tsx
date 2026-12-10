@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { normalizeUsername, usernameError } from "@/lib/username";
 import { errorText } from "@/lib/errors";
 import { useTranslations } from "next-intl";
+import { FormError } from "@/components/form-error";
 
 export default function RegisterPage() {
   const { signInWithGoogle, googleError, signUpWithEmail, user, loading } = useAuth();
@@ -133,7 +134,7 @@ export default function RegisterPage() {
           </span>
         </label>
 
-        {error && <p role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{error}</p>}
+        {error && <FormError>{error}</FormError>}
 
         <Button size="lg" type="submit" disabled={submitting} loading={submitting} className="w-full">
           {submitting ? t("creating") : t("create")}

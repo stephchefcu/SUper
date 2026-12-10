@@ -12,6 +12,7 @@ import { useAuth, googleSignInError } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
 import { errorText } from "@/lib/errors";
 import { useTranslations } from "next-intl";
+import { FormError } from "@/components/form-error";
 
 /**
  * ?next=/events/abc: a path inside SUper only (never another site). Checked the way the browser will
@@ -129,7 +130,7 @@ export default function LoginPage() {
           <Link href="/forgot-password" className="font-medium text-primary hover:underline">{t("forgot")}</Link>
         </div>
 
-        {error && <p role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{error}</p>}
+        {error && <FormError>{error}</FormError>}
 
         <Button size="lg" type="submit" disabled={submitting} loading={submitting} className="w-full">
           {submitting ? t("signingIn") : t("signIn")}
