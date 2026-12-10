@@ -322,7 +322,8 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
               </DialogContent>
             </Dialog>
           )}
-          {project.approvalStatus === "Approved" && (
+          {/* Members (officers included) already get the club's posts and events: no Follow for them */}
+          {project.approvalStatus === "Approved" && userRole === "none" && (
             <Button onClick={handleFollow} variant={following ? "secondary" : "outline"}>
               {following ? t("project.following") : t("project.follow")}
             </Button>

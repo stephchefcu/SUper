@@ -269,7 +269,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   const deadlinePassed = closesMs !== null && closesMs <= now;
   const registrationClosed = started || deadlinePassed;
   const closesLabel = closesMs && !deadlinePassed
-    ? formatDate(new Date(closesMs), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+    ? formatDate(new Date(closesMs), { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
     : null;
   // Organizer check-in (scanning and the door QR) works from 2 hours before the start until the end.
   const checkInClosedNote = checkInNote(dateObj.getTime(), endObj?.getTime() ?? null, now);
@@ -599,7 +599,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             <Fact
               icon={<Users />}
               title={spotsLeft !== null ? (spotsLeft > 0 ? t("eventPage.spotsLeft", { count: spotsLeft }) : t("eventPage.full")) : registeredAttendees > 0 ? t(ended ? "events.went" : "events.going", { count: registeredAttendees }) : t("eventPage.openToAll")}
-              detail={capacity > 0 ? t("eventPage.registeredOf", { n: registeredAttendees, total: capacity }) : registeredAttendees > 0 ? t("eventPage.openToAll") : t("eventPage.beFirst")}
+              detail={capacity > 0 ? t("eventPage.registeredOf", { n: registeredAttendees, total: capacity }) : registeredAttendees > 0 ? t("eventPage.openToAll") : t(ended ? "eventPage.nobodyWent" : isOrganizer ? "eventPage.nobodyRegistered" : "eventPage.beFirst")}
             />
 
             {price && <Fact icon={<Wallet />} title={formatUzs(price.amount)} detail={[price.note, t("eventPage.feeInPerson")].filter(Boolean).join(" · ")} />}
@@ -647,7 +647,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                 </div>
               )}
               <p className="text-sm text-muted-foreground">
-                {registeredAttendees === 0 ? t("eventPage.nobodyYet") : t(ended ? "events.went" : "events.going", { count: registeredAttendees })}
+                {registeredAttendees === 0 ? t(ended ? "eventPage.nobodyWent" : isOrganizer ? "eventPage.nobodyRegistered" : "eventPage.nobodyYet") : t(ended ? "events.went" : "events.going", { count: registeredAttendees })}
               </p>
             </div>
             {event.approvalStatus === "Approved" && <div className="mt-4"><GoingFriends eventId={event.id} list /></div>}

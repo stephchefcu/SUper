@@ -1,7 +1,7 @@
 "use client";
 
 // Home's "Getting started" checklist for new students: six first steps that tick themselves off from
-// what SUper already knows (profile, photo, Telegram, follows, tickets, goals). It hides once every
+// what SUper already knows (profile, photo, Telegram, follows, tickets, goals or a Looking for post). It hides once every
 // step is done, or when the student closes it (remembered on this device).
 import Link from "next/link";
 import { useState } from "react";
@@ -14,8 +14,10 @@ const HIDDEN_KEY = "gettingStartedHidden";
 
 // Whether the checklist shows, and its steps. Home uses `shown` to leave out the separate Telegram
 // card while the checklist (which has its own Telegram step) is up.
+// "Say what you're looking for" counts goals on the profile or a "Looking for" post on Network: to a
+// student both are saying what they're looking for.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function useGettingStarted(userData: Record<string, any>, hasTickets: boolean | null) {
+export function useGettingStarted(userData: Record<string, any>, hasTickets: boolean | null, hasLookingForPost = false) {
   // Remembered on this device (Home renders only in the browser, after sign-in).
   const [hidden, setHidden] = useState(() => {
     try { return localStorage.getItem(HIDDEN_KEY) === "1"; } catch { return false; }
@@ -27,7 +29,7 @@ export function useGettingStarted(userData: Record<string, any>, hasTickets: boo
     { key: "telegram", href: "/settings#notifications", done: !!userData.telegram?.chatId },
     { key: "follow", href: "/clubs", done: (userData.followingCount || 0) > 0 },
     { key: "event", href: "/events", done: hasTickets === true },
-    { key: "people", href: "/profile?edit=lookingFor", done: Array.isArray(userData.goals) && userData.goals.length > 0 },
+    { key: "people", href: "/profile?edit=lookingFor", done: (Array.isArray(userData.goals) && userData.goals.length > 0) || hasLookingForPost },
   ];
   const done = steps.filter((s) => s.done).length;
   // Shown right away, not after the ticket check: appearing late pushed the rest of Home down. Until

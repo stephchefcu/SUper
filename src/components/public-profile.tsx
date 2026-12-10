@@ -27,6 +27,7 @@ import { MediaCarousel } from "@/components/media-carousel";
 import { errorText } from "@/lib/errors";
 import { LINK_LABELS, profileLinkHref } from "@/lib/links";
 import { t } from "@/i18n/translate";
+import { officerTitleFor } from "@/lib/projects";
 import { formatDate } from "@/i18n/dates";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -83,7 +84,7 @@ export function PublicProfile({ uid }: { uid: string }) {
         // Projects still in review (or archived) are readable only by their members: skipped here.
         const p = await getDoc(doc(db, "projects", m.data().projectId || m.ref.parent.parent!.id)).catch(() => null);
         const pd = p?.data();
-        return p && pd && pd.approvalStatus === "Approved" ? { id: p.id, ...pd, role: m.data().role, roleTitle: m.data().roleTitle } : null;
+        return p && pd && pd.approvalStatus === "Approved" ? { id: p.id, ...pd, role: m.data().role, roleTitle: m.data().roleTitle, officerTitle: await officerTitleFor(m) } : null;
       }));
       if (cancelled) return;
       const visible = projects.filter(Boolean) as Doc[];
@@ -246,7 +247,7 @@ export function PublicProfile({ uid }: { uid: string }) {
           <p className="text-sm text-muted-foreground">{t("profile.noProjectsOther")}</p>
         ) : (
           <div className="divide-y divide-border">
-            {projects.map(p => <ProjectRow key={p.id} project={p} role={p.role} roleTitle={p.roleTitle} />)}
+            {projects.map(p => <ProjectRow key={p.id} project={p} role={p.role} roleTitle={p.roleTitle} officerTitle={p.officerTitle} />)}
           </div>
         )}
       </section>

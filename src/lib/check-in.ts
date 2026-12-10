@@ -19,6 +19,6 @@ export function checkInNote(startMs: number, endMs: number | null | undefined, n
   const phase = checkInPhase(startMs, endMs, now);
   if (phase === "open") return "";
   if (phase === "closed") return t("checkIn.closed");
-  const when = formatDate(new Date(startMs - CHECK_IN_LEAD_MS), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const when = formatDate(new Date(startMs - CHECK_IN_LEAD_MS), { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   return t("checkIn.opens", { when });
 }

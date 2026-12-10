@@ -471,6 +471,8 @@
     "about": "Tadbir haqida",
     "whosComing": "Kimlar boradi",
     "nobodyYet": "Hali hech kim yo‘q. Birinchi bo‘lib ro‘yxatdan o‘ting.",
+    "nobodyRegistered": "Hali hech kim ro‘yxatdan o‘tmagan.",
+    "nobodyWent": "Hech kim ro‘yxatdan o‘tmagan.",
     "free": "Bepul",
     "open": "Ochiq",
     "qrHint": "Kirish uchun QR chipta olasiz.",
@@ -2248,7 +2250,7 @@
     "myTickets": "Chiptalarim",
     "clubs": "Klublar",
     "clubsCount": "Klublar",
-    "ticketsCount": "Kelgusi",
+    "ticketsCount": "Chiptalar",
     "shortcuts": "Tezkor havolalar",
     "peopleYouMayKnow": "Tanishingiz mumkin bo‘lganlar",
     "findPeople": "Odamlarni topish"

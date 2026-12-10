@@ -471,6 +471,8 @@
     "about": "About",
     "whosComing": "Who's coming",
     "nobodyYet": "Nobody yet. Be the first to register.",
+    "nobodyRegistered": "No one has registered yet.",
+    "nobodyWent": "No one registered.",
     "free": "Free",
     "open": "Open",
     "qrHint": "You'll get a QR ticket to check in.",
@@ -2248,7 +2250,7 @@
     "myTickets": "My tickets",
     "clubs": "Clubs",
     "clubsCount": "Clubs",
-    "ticketsCount": "Upcoming",
+    "ticketsCount": "Tickets",
     "shortcuts": "Shortcuts",
     "peopleYouMayKnow": "People you may know",
     "findPeople": "Find people"

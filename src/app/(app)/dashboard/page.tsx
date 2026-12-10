@@ -13,12 +13,14 @@ import { Suspense, useState, useEffect } from "react";
 import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query, Timestamp, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { recentTickets } from "@/lib/events";
+import { officerTitleFor, officerTitleKey } from "@/lib/projects";
 import { QRCodeSVG } from "qrcode.react";
 import { useTranslations } from "next-intl";
 import { GettingStarted, useGettingStarted } from "@/components/getting-started";
 import { formatDate } from "@/i18n/dates";
 import { useLoad } from "@/lib/use-load";
 import { useNow } from "@/lib/use-now";
+import { endOfThisWeek } from "@/lib/weeks";
 import { TelegramPrompt } from "@/components/telegram-connect";
 import { EventRow, HomeProfileCard, PeopleYouMayKnow } from "@/components/home-columns";
 import { ClubsYouMightLike } from "@/components/clubs-you-might-like";
@@ -28,18 +30,24 @@ import { CommunityFeed } from "@/components/community/feed";
 type Doc = { id: string; [key: string]: any };
 type Ticket = { event: Doc; status: string; ticketId?: string };
 
-const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 // What's yours first: your next ticket, events for you, what's being discussed, your projects.
 export default function DashboardPage() {
   const { user } = useAuth();
   const t = useTranslations("dashboard");
+  const tAll = useTranslations();
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [upcoming, setUpcoming] = useState<Doc[] | null>(null);
   const [projects, setProjects] = useState<Doc[] | null>(null);
   // Ever registered for an event (any ticket, past too): the "Register for an event" step.
   const [everRegistered, setEverRegistered] = useState<boolean | null>(null);
-  const gettingStarted = useGettingStarted(user?.userData || {}, everRegistered);
+  // A "Looking for" post on Network also ticks "Say what you're looking for" (asked only while it isn't done).
+  const hasGoals = Array.isArray(user?.userData?.goals) && user.userData.goals.length > 0;
+  const lookingForPost = useLoad(user?.uid && !hasGoals ? user.uid : null, () =>
+    getDocs(query(collection(db, "posts"), where("authorId", "==", user?.uid), where("postType", "==", "Collab"), where("isDeleted", "==", false), limit(1)))
+      .then((snap) => !snap.empty).catch(() => false));
+  const gettingStarted = useGettingStarted(user?.userData || {}, everRegistered, lookingForPost === true);
+  const profileCardShown = everRegistered !== null && !gettingStarted.shown;
   // "At your branch": the next events at the student's branch.
   const myBranch: string = typeof user?.userData?.branch === "string" ? user.userData.branch : "";
   const branchEvents = useLoad(myBranch || null, () =>
@@ -77,7 +85,7 @@ export default function DashboardPage() {
       const projectDocs = await Promise.all((memberships?.docs || []).map(async (m) => {
         const p = await getDoc(doc(db, "projects", m.data().projectId || m.ref.parent.parent!.id)).catch(() => null);
         const pd = p?.data();
-        return pd && !pd.archivedAt ? { id: p!.id, ...pd, role: m.data().role, roleTitle: m.data().roleTitle } : null;
+        return pd && !pd.archivedAt ? { id: p!.id, ...pd, role: m.data().role, roleTitle: m.data().roleTitle, officerTitle: await officerTitleFor(m) } : null;
       }));
 
       if (cancelled) return;
@@ -94,7 +102,7 @@ export default function DashboardPage() {
   const firstName = user?.displayName?.split(" ")[0] || user?.username || "";
   const hour = new Date().getHours();
   const greetingKey = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
-  const thisWeek = (tickets || []).filter((t) => (eventStart(t.event)?.getTime() ?? Infinity) < now + WEEK).length;
+  const thisWeek = (tickets || []).filter((t) => (eventStart(t.event)?.getTime() ?? Infinity) < endOfThisWeek(now)).length;
   const today = formatDate(new Date(), { weekday: "long", day: "numeric", month: "long" });
   const next = (tickets || []).find((t) => t.status !== "Waitlisted");
   const ledIds = new Set((projects || []).filter((p) => p.role === "Leader").map((p) => p.id));
@@ -130,7 +138,7 @@ export default function DashboardPage() {
                       <span className="min-w-0 flex-1 leading-tight">
                         <span className="block truncate font-semibold">{p.name}</span>
                         <span className="block truncate text-sm text-muted-foreground">
-                          {p.role === "Leader" ? t("leader") : p.roleTitle || t("member")}{p.approvalStatus !== "Approved" ? ` · ${p.approvalStatus === "Pending" ? t("inReview") : p.approvalStatus}` : ""}
+                          {p.role === "Leader" ? tAll(`clubs.titles.${officerTitleKey(p.officerTitle || "Officer")}`) : p.roleTitle || t("member")}{p.approvalStatus !== "Approved" ? ` · ${p.approvalStatus === "Pending" ? t("inReview") : p.approvalStatus}` : ""}
                         </span>
                       </span>
                     </Link>
@@ -140,7 +148,8 @@ export default function DashboardPage() {
               <Link href="/clubs" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">{t("findProjects")}</Link>
             </section>
           </div>
-          <ProfileCompletionCard score={completion} missing={profileMissing(user)} />
+          {/* The checklist already asks for the photo and the basics: one tracker at a time */}
+          {profileCardShown && <ProfileCompletionCard score={completion} missing={profileMissing(user)} />}
         </div>
       </aside>
 
@@ -223,7 +232,7 @@ export default function DashboardPage() {
                     <span className="min-w-0 flex-1 leading-tight">
                       <span className="block truncate font-semibold">{p.name}</span>
                       <span className="block truncate text-sm text-muted-foreground">
-                        {p.role === "Leader" ? t("leader") : p.roleTitle || t("member")}{p.approvalStatus !== "Approved" ? ` · ${p.approvalStatus === "Pending" ? t("inReview") : p.approvalStatus}` : ""}
+                        {p.role === "Leader" ? tAll(`clubs.titles.${officerTitleKey(p.officerTitle || "Officer")}`) : p.roleTitle || t("member")}{p.approvalStatus !== "Approved" ? ` · ${p.approvalStatus === "Pending" ? t("inReview") : p.approvalStatus}` : ""}
                       </span>
                     </span>
                   </Link>
@@ -240,7 +249,7 @@ export default function DashboardPage() {
             country={typeof user?.userData?.place?.country === "string" ? user.userData.place.country : ""}
             city={typeof user?.userData?.place?.city === "string" ? user.userData.place.city : ""} />
           <ClubsYouMightLike side exclude={(projects || []).map((p) => p.id)} />
-          <div className="xl:hidden"><ProfileCompletionCard score={completion} missing={profileMissing(user)} /></div>
+          {profileCardShown && <div className="xl:hidden"><ProfileCompletionCard score={completion} missing={profileMissing(user)} /></div>}
         </div>
       </aside>
 

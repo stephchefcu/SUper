@@ -21,6 +21,7 @@ import { LINK_LABELS, profileLinkHref } from "@/lib/links";
 import { countryName } from "@/lib/countries";
 import { satMonthLabel } from "@/lib/people";
 import { t } from "@/i18n/translate";
+import { officerTitleFor } from "@/lib/projects";
 import { formatDate } from "@/i18n/dates";
 import { postTypeName } from "@/lib/post-types";
 
@@ -74,7 +75,7 @@ export default function ProfilePage() {
         if (!projectRef) return;
         const projDoc = await getDoc(projectRef);
         if (!projDoc.exists()) return;
-        const pData = { id: projDoc.id, ...projDoc.data() };
+        const pData = { id: projDoc.id, ...projDoc.data(), roleTitle: docSnap.data().roleTitle, officerTitle: await officerTitleFor(docSnap) };
         if (docSnap.data().role === 'Leader') led.push(pData); else joined.push(pData);
       }));
       setLedProjects(led);
@@ -167,7 +168,7 @@ export default function ProfilePage() {
             <p className="text-sm text-muted-foreground">{t("profile.noProjects")} <Link href="/clubs" className="font-semibold text-primary hover:underline">{t("profile.findOne")}</Link></p>
           ) : (
             <div className="divide-y divide-border">
-              {projects.map(p => <ProjectRow key={p.id} project={p} role={p.role} />)}
+              {projects.map(p => <ProjectRow key={p.id} project={p} role={p.role} roleTitle={p.roleTitle} officerTitle={p.officerTitle} />)}
             </div>
           )}
         </section>

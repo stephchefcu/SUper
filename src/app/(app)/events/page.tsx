@@ -6,6 +6,7 @@ import { Bookmark, CalendarDays, ChevronDown, MapPin, Plus, Ticket } from "lucid
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useState, useEffect, useMemo } from "react";
 import { useNow } from "@/lib/use-now";
+import { endOfNextWeek, endOfThisWeek } from "@/lib/weeks";
 import { collection, query, orderBy, onSnapshot, limit, where, collectionGroup, getDocs, getDoc, doc, Timestamp } from "firebase/firestore";
 import { getWaitlistPositions, recentTickets } from "@/lib/events";
 import { db } from "@/lib/firebase";
@@ -26,7 +27,6 @@ import { sideMenuItem } from "@/components/side-menu";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface EventDoc { id: string; [key: string]: any }
 
-const DAY = 24 * 60 * 60 * 1000;
 const PLACE_KEY = "events_place"; // this browser's last location filter: { place, city }
 const ONLINE = "online";
 
@@ -86,6 +86,9 @@ export default function EventsPage() {
   const onlineEvents = onlineFeed?.place === place ? onlineFeed.list : null;
   const countries = useMemo(() => countryOptions(), []);
   const now = useNow();
+  // Calendar weeks (Monday to Sunday): on a Thursday, next Tuesday is "Next week", not "This week".
+  const thisWeekEnds = endOfThisWeek(now);
+  const nextWeekEnds = endOfNextWeek(now);
   const choosePlace = (nextPlace: string, nextCity = "") => {
     setPlace(nextPlace);
     setCity(nextCity);
@@ -149,8 +152,8 @@ export default function EventsPage() {
   const quickMatch = (e: EventDoc) => {
     const s = eventStart(e);
     const ms = s?.getTime() ?? 0;
-    if (quick === "week") return ms < now + 7 * DAY;
-    if (quick === "weekend") return ms < now + 7 * DAY && !!s && (s.getDay() === 6 || s.getDay() === 0);
+    if (quick === "week") return ms < thisWeekEnds;
+    if (quick === "weekend") return ms < thisWeekEnds && !!s && (s.getDay() === 6 || s.getDay() === 0);
     if (quick === "free") return !e.price?.amount;
     if (quick === "dropin") return e.registrationType === "dropin";
     return true;
@@ -180,9 +183,9 @@ export default function EventsPage() {
   const placeName = place === ONLINE ? "" : city || (place ? countryName(place) : "");
 
   const groups: ["thisWeek" | "nextWeek" | "later", EventDoc[]][] = [
-    ["thisWeek", filtered.filter(e => (eventStart(e)?.getTime() ?? 0) < now + 7 * DAY)],
-    ["nextWeek", filtered.filter(e => { const s = eventStart(e)?.getTime() ?? 0; return s >= now + 7 * DAY && s < now + 14 * DAY; })],
-    ["later", filtered.filter(e => (eventStart(e)?.getTime() ?? 0) >= now + 14 * DAY)],
+    ["thisWeek", filtered.filter(e => (eventStart(e)?.getTime() ?? 0) < thisWeekEnds)],
+    ["nextWeek", filtered.filter(e => { const s = eventStart(e)?.getTime() ?? 0; return s >= thisWeekEnds && s < nextWeekEnds; })],
+    ["later", filtered.filter(e => (eventStart(e)?.getTime() ?? 0) >= nextWeekEnds)],
   ];
 
   const card = (event: EventDoc) => (
