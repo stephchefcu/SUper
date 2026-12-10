@@ -2,6 +2,7 @@ import Link from "next/link";
 import { StorageImage } from "@/components/storage-image";
 import { MapPin, QrCode, Video } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { CardGoing } from "@/components/card-going";
 import { categoryStyle } from "@/lib/category-style";
 import { countryName } from "@/lib/countries";
 import { t } from "@/i18n/translate";
@@ -152,6 +153,7 @@ export function EventCard({ event, ticketStatus, waitlistPosition, compact = fal
           {event.registrationType === "dropin" && <span>· {t("events.dropIn")}</span>}
           {going > 0 && <span>· {t("events.going", { count: going })}</span>}
         </p>
+        <CardGoing eventId={event.id} endsAt={event.endDateTime?.toMillis?.() ?? null} className="pt-1" />
         {ticketStatus && (
           <div className="pt-1.5">
             {ticketStatus === "Waitlisted" ? (

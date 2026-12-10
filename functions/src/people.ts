@@ -86,6 +86,23 @@ export async function blockedSet(uid: string): Promise<Set<string>> {
   return new Set([...mine.docs.map((d) => d.id), ...theirs.docs.map((d) => d.ref.parent.parent?.id || '')].filter(Boolean));
 }
 
+// The people a student knows: contacts, then the people they follow, without anyone blocked either
+// way, at most `max`. Used for who's going (event pages and cards) and clubs you might like.
+export async function knownPeople(uid: string, max: number): Promise<{ contacts: Set<string>; known: string[] }> {
+  const [connections, following, blocked] = await Promise.all([
+    db.collection(`users/${uid}/connections`).select().limit(max).get(),
+    db.collection(`users/${uid}/following`).select().limit(max).get(),
+    blockedSet(uid),
+  ]);
+  const contacts = new Set(connections.docs.map((d) => d.id).filter((u) => !blocked.has(u)));
+  // following/{user_<uid>}; older follows are stored under the bare uid; clubs and topics are skipped.
+  const followed = following.docs.map((d) => d.id)
+    .map((id) => id.startsWith('user_') ? id.slice(5) : /^(project|topic)_/.test(id) ? '' : id)
+    .filter(Boolean);
+  const known = [...new Set([...contacts, ...followed])].filter((u) => u !== uid && !blocked.has(u)).slice(0, max);
+  return { contacts, known };
+}
+
 // Writes that make two students contacts (both sides), for a batch or transaction.
 export function connectionWrites(a: string, b: string, via: 'request' | 'collab' | 'project'): Array<[FirebaseFirestore.DocumentReference, FirebaseFirestore.DocumentData]> {
   const since = FieldValue.serverTimestamp();

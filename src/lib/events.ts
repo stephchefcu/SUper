@@ -131,3 +131,21 @@ export function downloadIcs(e: { id: string; title: string; startMs: number; end
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
+
+export interface CardGoing { count: number; faces: { uid: string; name: string; avatarUrl: string | null }[] }
+
+/** For a page of event cards: per event, the people you know who are going (as their privacy allows). */
+export async function getEventsGoing(eventIds: string[]) {
+  const fn = httpsCallable<{ eventIds: string[] }, { events: Record<string, CardGoing> }>(functions, 'getEventsGoing');
+  return (await fn({ eventIds })).data.events;
+}
+
+/** Inviting contacts: who's already going or invited (list), or send invites (send). */
+export async function listEventInvites(eventId: string) {
+  const fn = httpsCallable<{ action: 'list'; eventId: string }, { open: boolean; going: string[]; invited: string[] }>(functions, 'eventInvites');
+  return (await fn({ action: 'list', eventId })).data;
+}
+export async function sendEventInvites(eventId: string, uids: string[]) {
+  const fn = httpsCallable<{ action: 'send'; eventId: string; uids: string[] }, { invited: number; skipped: number }>(functions, 'eventInvites');
+  return (await fn({ action: 'send', eventId, uids })).data;
+}

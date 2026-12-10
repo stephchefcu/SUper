@@ -21,6 +21,7 @@ import { useLoad } from "@/lib/use-load";
 import { useNow } from "@/lib/use-now";
 import { TelegramPrompt } from "@/components/telegram-connect";
 import { EventRow, HomeProfileCard, PeopleYouMayKnow } from "@/components/home-columns";
+import { ClubsYouMightLike } from "@/components/clubs-you-might-like";
 import { CommunityFeed } from "@/components/community/feed";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -238,6 +239,7 @@ export default function DashboardPage() {
           <PeopleYouMayKnow branch={myBranch} grade={typeof user?.userData?.grade === "string" ? user.userData.grade : ""}
             country={typeof user?.userData?.place?.country === "string" ? user.userData.place.country : ""}
             city={typeof user?.userData?.place?.city === "string" ? user.userData.place.city : ""} />
+          <ClubsYouMightLike side exclude={(projects || []).map((p) => p.id)} />
           <div className="xl:hidden"><ProfileCompletionCard score={completion} missing={profileMissing(user)} /></div>
         </div>
       </aside>

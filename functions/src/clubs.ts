@@ -9,7 +9,7 @@ import {
   requireString, requireStringArray, requireSuperAdmin, requireVerifiedEmail, userError, writeAudit,
 } from './core';
 import { INTERACTIVE_AI, requireUploadUrl, screenMedia, screenText } from './moderation';
-import { blockRef, connectionWrites, parseBranch } from './people';
+import { blockRef, connectionWrites, isActiveProfile, knownPeople, parseBranch } from './people';
 
 export const cleanupZombieProjects = fn.firestore
   .document('projects/{projectId}/members/{memberId}')
@@ -730,4 +730,73 @@ export const editProject = fnWith(INTERACTIVE_AI).https.onCall(reported('editPro
     return { result: 'pendingReview' };
   }
   throw userError('failed-precondition', 'archivedReadOnly');
+}));
+
+// ---- Clubs you might like (Clubs, Home) ----
+// Live clubs you're not in and don't follow: first the ones where people you know are members (most
+// of them first), then newer clubs, those in the categories of your own clubs first. With each, up
+// to two of the people you know there (membership is public on club pages). The app keeps the
+// answer for a day, so this runs about once a day per student.
+const SUGGEST_CLUBS = 4;
+const SUGGEST_KNOWN_MAX = 300;
+const SUGGEST_FILL = 40; // newest clubs read to fill up the list
+export const suggestClubs = fn.https.onCall(reported('suggestClubs', async (_data, context) => {
+  const me = await requireActiveCaller(context);
+  await enforceRateLimit(me, 'clubSuggestions');
+  const [{ known }, mine, following, newest] = await Promise.all([
+    knownPeople(me, SUGGEST_KNOWN_MAX),
+    db.collectionGroup('members').where('userId', '==', me).select().get(),
+    db.collection(`users/${me}/following`).select().get(),
+    db.collection('projects').where('approvalStatus', '==', 'Approved').orderBy('createdAt', 'desc').limit(SUGGEST_FILL).get(),
+  ]);
+  const mineIds = [...new Set(mine.docs.map((m) => m.ref.parent.parent?.id || '').filter(Boolean))];
+  const followedIds = following.docs.map((f) => f.id).filter((id) => id.startsWith('project_')).map((id) => id.slice(8));
+  const skip = new Set([...mineIds, ...followedIds]);
+
+  // Where the people you know are members.
+  const chunks: string[][] = [];
+  for (let i = 0; i < known.length; i += 30) chunks.push(known.slice(i, i + 30));
+  const memberships = await Promise.all(chunks.map((chunk) =>
+    db.collectionGroup('members').where('userId', 'in', chunk).select('userId').get()));
+  const knownIn = new Map<string, string[]>(); // clubId -> uids
+  for (const snap of memberships) {
+    for (const m of snap.docs) {
+      const clubId = m.ref.parent.parent?.id;
+      if (clubId && !skip.has(clubId)) knownIn.set(clubId, [...new Set([...(knownIn.get(clubId) || []), String(m.data().userId)])]);
+    }
+  }
+  const byKnown = [...knownIn.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 20).map(([id]) => id);
+  const own = [...skip].slice(0, 30);
+  const [knownClubs, ownClubs] = await Promise.all([
+    byKnown.length ? db.getAll(...byKnown.map((id) => db.collection('projects').doc(id))) : Promise.resolve([]),
+    own.length ? db.getAll(...own.map((id) => db.collection('projects').doc(id))) : Promise.resolve([]),
+  ]);
+  const myCategories = new Set(ownClubs.map((c) => c.data()?.category).filter(Boolean));
+  const live = (c: FirebaseFirestore.DocumentSnapshot) => c.data()?.approvalStatus === 'Approved' && !c.data()?.archivedAt && !skip.has(c.id);
+
+  const picked = knownClubs.filter(live);
+  const fill = newest.docs.filter((c) => live(c) && !knownIn.has(c.id))
+    .sort((a, b) => Number(myCategories.has(b.data().category)) - Number(myCategories.has(a.data().category))
+      || (b.data().memberCount || 0) - (a.data().memberCount || 0));
+  const ranked = [...picked, ...fill].slice(0, SUGGEST_CLUBS);
+
+  const namesWanted = [...new Set(ranked.flatMap((c) => (knownIn.get(c.id) || []).slice(0, 2)))];
+  const profiles = namesWanted.length ? await db.getAll(...namesWanted.map((u) => db.collection('users').doc(u))) : [];
+  const nameOf = new Map(profiles.filter((p) => isActiveProfile(p.data())).map((p) => [p.id, String(p.data()?.fullName || p.data()?.username || '')]));
+  return {
+    clubs: ranked.map((c) => {
+      const d = c.data() || {};
+      const knownIds = knownIn.get(c.id) || [];
+      return {
+        id: c.id,
+        name: String(d.name || ''),
+        category: String(d.category || ''),
+        logoUrl: d.logoUrl || null,
+        memberCount: d.memberCount || 0,
+        clubType: d.clubType || null,
+        knownCount: knownIds.length,
+        knownNames: knownIds.map((u) => nameOf.get(u)).filter(Boolean).slice(0, 2),
+      };
+    }),
+  };
 }));

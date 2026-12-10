@@ -1068,7 +1068,8 @@
       "mentions": "Eslatib o‘tishlar",
       "comments": "Izohlar va javoblar",
       "contacts": "Kontakt so‘rovlari",
-      "clubNews": "Klublaringizning yangi tadbirlari"
+      "clubNews": "Klublaringizning yangi tadbirlari",
+      "invites": "Tadbirlarga takliflar"
     },
     "prefsHint": {
       "eventReminders": "Tadbirlaringiz oldidan, ular o‘zgarganda va jamoaga takliflar.",
@@ -1077,7 +1078,8 @@
       "mentions": "Kimdir sizni post yoki izohda @eslatganda.",
       "comments": "Kimdir postingizga izoh yozganda yoki izohingizga javob berganda.",
       "contacts": "Talaba sizga kontakt so‘rovi yuborganda yoki sizning so‘rovingizni qabul qilganda.",
-      "clubNews": "Obuna bo‘lgan yoki a’zo bo‘lgan klubingiz tadbir e’lon qilganda."
+      "clubNews": "Obuna bo‘lgan yoki a’zo bo‘lgan klubingiz tadbir e’lon qilganda.",
+      "invites": "Kontaktingiz sizni tadbirga taklif qilganda."
     },
     "password": "Parol",
     "newPassword": "Yangi parol",
@@ -1293,7 +1295,10 @@
       "budgetReasonRequired": "Nega rad etilganini yozing.",
       "budgetsOff": "Klub byudjetlari hali ochilmagan. SU ochilganini e’lon qiladi.",
       "postEventInvalid": "Bu tadbir faol emas, uni postga qo‘shib bo‘lmaydi.",
-      "clubHasHistory": "Bu klubda tadbirlar, postlar yoki boshqa a’zolar bor, shuning uchun uni faqat arxivlash mumkin."
+      "clubHasHistory": "Bu klubda tadbirlar, postlar yoki boshqa a’zolar bor, shuning uchun uni faqat arxivlash mumkin.",
+      "inviteClosed": "Bu tadbir tugagan yoki bekor qilingan, shuning uchun taklif yuborib bo‘lmaydi.",
+      "invitesLimit": "Bu tadbirga yana faqat {n} kishini taklif qila olasiz.",
+      "invitesUsed": "Bu tadbir uchun barcha {n} ta taklifni yubordingiz."
     },
     "notifications": {
       "waitlistPromoted": "Joy bo‘shadi: siz “{title}” tadbiriga ro‘yxatdan o‘tdingiz!",
@@ -1346,7 +1351,8 @@
       "budgetApproved": "SU moliya bo‘limi \"{title}\" ni tasdiqladi. {note}",
       "budgetDeclined": "SU moliya bo‘limi \"{title}\" ni rad etdi: {note}",
       "newClubEvent": "{club} yangi tadbir e’lon qildi: \"{title}\"",
-      "clubRoleAccepted": "Qabul qilindingiz! {club} sizni {role} sifatida qabul qildi."
+      "clubRoleAccepted": "Qabul qilindingiz! {club} sizni {role} sifatida qabul qildi.",
+      "eventInvite": "{name} sizni “{title}” tadbiriga taklif qildi."
     }
   },
   "telegram": {
@@ -1583,7 +1589,8 @@
     "startTeam": "Jamoa tuzish",
     "teamCreatedToast": "Jamoa tuzildi. Endi o‘yinchilarni taklif qiling.",
     "players": "{count} o‘yinchi",
-    "teamFailed": "Jamoani yangilab bo‘lmadi."
+    "teamFailed": "Jamoani yangilab bo‘lmadi.",
+    "cardGoing": "{count, plural, other {Tanishlaringizdan # kishi boradi}}"
   },
   "eventPerks": {
     "addToCalendar": "Taqvimga qo‘shish",
@@ -1865,7 +1872,14 @@
     },
     "nextUp": "Navbatdagi",
     "noEvents": "Hozircha tadbirlar yo‘q.",
-    "yours": "Klublaringiz"
+    "yours": "Klublaringiz",
+    "mightLike": {
+      "title": "Sizga yoqishi mumkin bo‘lgan klublar",
+      "one": "{name} a’zo",
+      "two": "{name} va {other} a’zo",
+      "many": "{name} va yana {count, plural, other {# ta tanishingiz}} a’zo",
+      "all": "Barcha klublar"
+    }
   },
   "standing": {
     "tab": "Holat",
@@ -2338,5 +2352,21 @@
       "q1": "Qayerda va qachon yig‘ilamiz?",
       "q2": "Narxi qancha?"
     }
+  },
+  "eventInvite": {
+    "button": "Taklif qilish",
+    "title": "Kontaktlarni taklif qilish",
+    "hint": "Ularga SUper va Telegramda bildirishnoma keladi (agar takliflarni o‘chirib qo‘ymagan bo‘lsalar).",
+    "search": "Kontaktlaringizni qidiring",
+    "going": "Boradi",
+    "invited": "Taklif qilingan",
+    "noContacts": "Hozircha kontaktlar yo‘q. Tanishlaringizni “Odamlar” bo‘limida qo‘shing, keyin shu yerdan taklif qiling.",
+    "findPeople": "Odamlarni topish",
+    "noMatch": "Mos kontakt topilmadi.",
+    "send": "{count, plural, =0 {Taklif yuborish} other {# ta taklif yuborish}}",
+    "sent": "{count, plural, other {# ta taklif yuborildi}}",
+    "noneSent": "Ular allaqachon boradi yoki taklif qilingan.",
+    "failed": "Takliflarni yuborib bo‘lmadi. Qayta urinib ko‘ring.",
+    "loadFailed": "Kontaktlaringizni yuklab bo‘lmadi. Qayta urinib ko‘ring."
   }
 }

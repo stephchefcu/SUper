@@ -1068,7 +1068,8 @@
       "mentions": "Mentions",
       "comments": "Comments and replies",
       "contacts": "Contact requests",
-      "clubNews": "New events from your clubs"
+      "clubNews": "New events from your clubs",
+      "invites": "Invites to events"
     },
     "prefsHint": {
       "eventReminders": "Before your events start, when they change, and team invites.",
@@ -1077,7 +1078,8 @@
       "mentions": "When someone @mentions you in a post or comment.",
       "comments": "When someone comments on your post or replies to your comment.",
       "contacts": "When a student sends you a contact request or accepts yours.",
-      "clubNews": "When a club you follow or belong to posts an event."
+      "clubNews": "When a club you follow or belong to posts an event.",
+      "invites": "When a contact invites you to an event."
     },
     "password": "Password",
     "newPassword": "New password",
@@ -1293,7 +1295,10 @@
       "budgetReasonRequired": "Say why it's declined.",
       "budgetsOff": "Club budgets aren't open yet. SU will announce when they are.",
       "postEventInvalid": "That event isn't live, so it can't be added to a post.",
-      "clubHasHistory": "This club has events, posts or other members, so it can only be archived."
+      "clubHasHistory": "This club has events, posts or other members, so it can only be archived.",
+      "inviteClosed": "This event has ended or was cancelled, so invites are closed.",
+      "invitesLimit": "You can invite only {n} more people to this event.",
+      "invitesUsed": "You've sent all {n} invites you can for this event."
     },
     "notifications": {
       "waitlistPromoted": "A spot opened up: you're now registered for \"{title}\"!",
@@ -1346,7 +1351,8 @@
       "budgetApproved": "SU Finance approved \"{title}\". {note}",
       "budgetDeclined": "SU Finance declined \"{title}\": {note}",
       "newClubEvent": "{club} has a new event: \"{title}\"",
-      "clubRoleAccepted": "You're in! {club} accepted you as {role}."
+      "clubRoleAccepted": "You're in! {club} accepted you as {role}.",
+      "eventInvite": "{name} invited you to “{title}”."
     }
   },
   "telegram": {
@@ -1583,7 +1589,8 @@
     "startTeam": "Start a team",
     "teamCreatedToast": "Team created. Now invite your players.",
     "players": "{count, plural, one {# player} other {# players}}",
-    "teamFailed": "Couldn't update the team."
+    "teamFailed": "Couldn't update the team.",
+    "cardGoing": "{count, plural, one {# you know is going} other {# you know are going}}"
   },
   "eventPerks": {
     "addToCalendar": "Add to calendar",
@@ -1865,7 +1872,14 @@
     },
     "nextUp": "Next up",
     "noEvents": "No events yet.",
-    "yours": "Your clubs"
+    "yours": "Your clubs",
+    "mightLike": {
+      "title": "Clubs you might like",
+      "one": "{name} is a member",
+      "two": "{name} and {other} are members",
+      "many": "{name} and {count, plural, one {# other} other {# others}} you know are members",
+      "all": "All clubs"
+    }
   },
   "standing": {
     "tab": "Standing",
@@ -2338,5 +2352,21 @@
       "q1": "Where and when do we meet?",
       "q2": "How much does it cost?"
     }
+  },
+  "eventInvite": {
+    "button": "Invite",
+    "title": "Invite contacts",
+    "hint": "They get a notification in SUper and in Telegram, unless they've turned invites off.",
+    "search": "Search your contacts",
+    "going": "Going",
+    "invited": "Invited",
+    "noContacts": "No contacts yet. Add people you know in People, then invite them here.",
+    "findPeople": "Find people",
+    "noMatch": "No contacts match.",
+    "send": "{count, plural, =0 {Send invites} one {Send # invite} other {Send # invites}}",
+    "sent": "{count, plural, one {Invite sent} other {# invites sent}}",
+    "noneSent": "They're already going or already invited.",
+    "failed": "Couldn't send the invites. Try again.",
+    "loadFailed": "Couldn't load your contacts. Try again."
   }
 }

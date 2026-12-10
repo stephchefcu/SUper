@@ -89,7 +89,8 @@
       "budgetApproved": "SU moliya bo‘limi \"{title}\" ni tasdiqladi. {note}",
       "budgetDeclined": "SU moliya bo‘limi \"{title}\" ni rad etdi: {note}",
       "newClubEvent": "{club} yangi tadbir e’lon qildi: \"{title}\"",
-      "clubRoleAccepted": "Qabul qilindingiz! {club} sizni {role} sifatida qabul qildi."
+      "clubRoleAccepted": "Qabul qilindingiz! {club} sizni {role} sifatida qabul qildi.",
+      "eventInvite": "{name} sizni “{title}” tadbiriga taklif qildi."
     }
   },
   "ru": {
@@ -162,7 +163,8 @@
       "budgetApproved": "SU Finance одобрили «{title}». {note}",
       "budgetDeclined": "SU Finance отклонили «{title}»: {note}",
       "newClubEvent": "У {club} новое мероприятие: «{title}»",
-      "clubRoleAccepted": "Вас приняли! {club}: роль «{role}»."
+      "clubRoleAccepted": "Вас приняли! {club}: роль «{role}».",
+      "eventInvite": "{name} приглашает вас на «{title}»."
     }
   }
 }

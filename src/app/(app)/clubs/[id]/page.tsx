@@ -48,6 +48,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { officerTitleKey, officerTitleOf, presidentIdOf } from "@/lib/projects";
 import { ClubLookingFor, ClubPostsList, hasOpenRoles, useClubPosts } from "@/components/club-posts";
 import { useNow } from "@/lib/use-now";
+import { ShareMenu } from "@/components/share-menu";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface GenericDoc { id: string; [key: string]: any }
@@ -326,6 +327,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
               {following ? t("project.following") : t("project.follow")}
             </Button>
           )}
+          {project.approvalStatus === "Approved" && <ShareMenu path={`/clubs/${params.id}`} title={project.name} />}
           {userRole === "Member" && (
             <Button onClick={handleLeave} variant="ghost" className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive">{t("project.leave")}</Button>
           )}
