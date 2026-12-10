@@ -364,9 +364,9 @@ function ApprovalsView({ counts, onChange }: { counts: AttentionCounts; onChange
               className={`w-full rounded-xl border p-3.5 text-left transition-colors ${selected?.id === item.id && selected?.kind === item.kind ? "border-primary/40 bg-primary/5" : "border-border bg-card hover:border-foreground/20"}`}
             >
               <div className="flex items-center gap-2 mb-1">
-                <Badge variant="outline" className="text-[10px] font-bold">{isEdit(item) ? "Edit" : "New"}</Badge>
+                <Badge variant="outline" className="text-xs font-bold">{isEdit(item) ? "Edit" : "New"}</Badge>
                 {(item.changesRequested || item.updatedAt) && !isEdit(item) && (
-                  <Badge variant="outline" className="text-[10px] font-bold text-primary border-primary/30">Updated</Badge>
+                  <Badge variant="outline" className="text-xs font-bold text-primary border-primary/30">Updated</Badge>
                 )}
               </div>
               <p className="font-bold truncate">{title(item)}</p>
@@ -729,7 +729,7 @@ function UserDirectory() {
                   </div>
                 </td>
                 <td className="px-4 py-3 text-muted-foreground">{privateData[u.id]?.email || "-"}</td>
-                <td className="px-4 py-3"><Badge variant="outline" className="font-bold text-[10px]">{privateData[u.id]?.role || "Student"}</Badge></td>
+                <td className="px-4 py-3"><Badge variant="outline" className="font-bold text-xs">{privateData[u.id]?.role || "Student"}</Badge></td>
                 <td className="px-4 py-3">
                   {u.isSuspended
                     ? <Badge variant="outline" className="bg-destructive/10 text-destructive border-0 font-bold">Suspended</Badge>
@@ -806,7 +806,7 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="w-full max-w-md space-y-4 rounded-3xl bg-card p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
+      <div className="w-full max-w-md space-y-4 rounded-2xl bg-card p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="flex items-start justify-between">
           <div>
             <h3 className="font-brand text-xl font-bold tracking-tight">{user.fullName || user.displayName || (user.username ? `@${user.username}` : "No name yet")}</h3>
@@ -996,7 +996,7 @@ function FeedbackInboxView({ onChange }: { onChange: () => void }) {
           {tickets.map(t => (
             <button key={t.id} onClick={() => setSelected(t)} className={`w-full rounded-xl border p-3.5 text-left transition-colors ${selected?.id === t.id ? "border-primary/40 bg-primary/5" : "border-border bg-card hover:border-foreground/20"}`}>
               <div className="flex justify-between items-start mb-1">
-                <Badge variant="outline" className="text-[10px] font-bold">{t.category || "General"}</Badge>
+                <Badge variant="outline" className="text-xs font-bold">{t.category || "General"}</Badge>
                 <span className="text-xs text-muted-foreground">{fmtDate(t.createdAt)}</span>
               </div>
               <p className="font-bold text-sm truncate">{t.details}</p>

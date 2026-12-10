@@ -21,7 +21,6 @@ export default function RegisterPage() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -66,10 +65,6 @@ export default function RegisterPage() {
       setError(t("passwordShort"));
       return;
     }
-    if (password !== confirmPassword) {
-      setError(t("passwordsDiffer"));
-      return;
-    }
     if (!acceptedTerms) {
       setError(t("acceptTerms"));
       return;
@@ -99,7 +94,6 @@ export default function RegisterPage() {
   };
 
   const passwordValid = password.length >= 8;
-  const passwordsMatch = password === confirmPassword && confirmPassword.length > 0;
 
   return (
     <AuthShell title={t("title")} switcher="signUp">
@@ -113,15 +107,11 @@ export default function RegisterPage() {
         <Field label={t("email")} htmlFor="email">
           <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
+        {/* One password field: the eye button shows what was typed, so no "confirm password" */}
         <Field label={t("password")} htmlFor="password" hint={
           <p className={`text-xs ${password.length > 0 ? (passwordValid ? "text-success" : "text-destructive") : "text-muted-foreground"}`}>{t("passwordHint")}</p>
         }>
           <PasswordInput id="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        </Field>
-        <Field label={t("confirmPassword")} htmlFor="confirmPassword" hint={
-          confirmPassword.length > 0 && !passwordsMatch ? <p className="text-xs text-destructive">{t("passwordsDiffer")}</p> : null
-        }>
-          <PasswordInput id="confirmPassword" autoComplete="new-password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
         </Field>
 
         <label className="flex cursor-pointer items-start gap-2.5 text-sm">

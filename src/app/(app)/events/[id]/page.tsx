@@ -453,7 +453,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             </div>
           )}
           <h1 className={`text-3xl leading-tight md:text-4xl lg:text-5xl ${TITLE_CLASS}`}>{event.title}</h1>
-          <p className="text-muted-foreground">
+          {/* Laptops have the host card beside this, so "Hosted by" is said once there */}
+          <p className="text-muted-foreground lg:hidden">
             {t("eventPage.hostedBy")} <Link href={`/clubs/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>
           </p>
         </div>
@@ -603,6 +604,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
             />
 
             {price && <Fact icon={<Wallet />} title={formatUzs(price.amount)} detail={[price.note, t("eventPage.feeInPerson")].filter(Boolean).join(" · ")} />}
+            {/* Free: said here when there's no registering card that says it (the host's own view) */}
+            {!price && !showActions && <Fact icon={<Wallet />} title={t("eventPage.free")} detail={t("eventPage.freeHint")} />}
             {event.membersOnly && <Fact icon={<Users />} title={t("eventPage.membersOnly")} detail={t("eventPage.membersOnlyHint")} />}
           </div>
 
