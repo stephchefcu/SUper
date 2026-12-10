@@ -151,9 +151,9 @@ jobs:
           --project "${{ vars.FIREBASE_PROD_PROJECT }}"
           --non-interactive --force
 
-      # SU Club's Mini App (hosting/su-club) at su-satashkent.web.app, a Hosting site of the test
-      # project only. After the functions, since its /api/** goes to the suClubApi function.
-      - name: Deploy the SU Club Mini App
+      # SU's Mini App (hosting/su) at su-satashkent.web.app, a Hosting site of the test
+      # project only. After the functions, since its /api/** goes to the suApi function.
+      - name: Deploy the SU Mini App
         if: vars.FIREBASE_PROD_PROJECT == 'super-satashkent'
         run: >
           npx firebase deploy

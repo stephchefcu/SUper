@@ -703,7 +703,7 @@ describe("comments: authors edit and delete their own", () => {
 });
 
 // ---------------------------------------------------------------------------------------
-describe("SU Club: accounts from Telegram, the bot's home message and the Mini App API", () => {
+describe("SU: accounts from Telegram, the bot's home message and the Mini App API", () => {
   // The emulator's placeholder bot token (tests/integration/prepare.mjs) signs the webhook and the Mini App's init data.
   const BOT_TOKEN = "emulator-placeholder";
   const secret = createHmac("sha256", BOT_TOKEN).update("super-telegram-webhook").digest("hex");
@@ -719,7 +719,7 @@ describe("SU Club: accounts from Telegram, the bot's home message and the Mini A
     return params.toString();
   };
   const api = async (route, headers = {}, body = {}) => {
-    const res = await fetch(`http://${process.env.FUNCTIONS_EMULATOR_HOST || "127.0.0.1:5001"}/demo-super/us-central1/suClubApi/api/${route}`, {
+    const res = await fetch(`http://${process.env.FUNCTIONS_EMULATOR_HOST || "127.0.0.1:5001"}/demo-super/us-central1/suApi/api/${route}`, {
       method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body),
     });
     return { status: res.status, body: await res.json().catch(() => ({})) };
@@ -733,7 +733,7 @@ describe("SU Club: accounts from Telegram, the bot's home message and the Mini A
     const uid = `tg${t}`;
     const profile = (await db.doc(`users/${uid}`).get()).data();
     assert.equal(profile.fullName, "Dilnoza K");
-    assert.equal(profile.source, "suClub");
+    assert.equal(profile.source, "su");
     assert.equal(profile.isSuspended, false);
     const account = (await db.doc(`users/${uid}/private/account`).get()).data();
     assert.equal(account.email, null, "no email is asked");
@@ -792,24 +792,24 @@ describe("SU Club: accounts from Telegram, the bot's home message and the Mini A
     assert.equal(JSON.stringify(ok.body).includes("SUper"), false, "nothing names SUper");
   });
 
-  test("Me counts only SU Club events the student checked in to: this month, weeks in a row, history", async () => {
+  test("Me counts only SU events the student checked in to: this month, weeks in a row, history", async () => {
     const t = tgId();
     const uid = `tg${t}`;
     assert.equal(await message(t, "/start"), 200);
     const day = 24 * HOUR;
     const ev = async (agoMs, over = {}) => {
       const ref = db.collection("events").doc();
-      await ref.set({ title: `Club night ${agoMs}`, projectName: "Debate Club", branch: "Drujba", suClub: true, approvalStatus: "Approved", status: "Upcoming",
+      await ref.set({ title: `Club night ${agoMs}`, projectName: "Debate Club", branch: "Drujba", su: true, approvalStatus: "Approved", status: "Upcoming",
         startDateTime: Timestamp.fromMillis(Date.now() - agoMs), endDateTime: Timestamp.fromMillis(Date.now() - agoMs + 2 * HOUR), ...over });
       return ref.id;
     };
     const came = await ev(HOUR);
     const lastWeek = await ev(7 * day);
-    const notSuClub = await ev(2 * HOUR, { suClub: false });
+    const notSu = await ev(2 * HOUR, { su: false });
     const onlySignedUp = await ev(3 * HOUR);
     await db.doc(`events/${came}/attendees/${uid}`).set({ userId: uid, status: "CheckedIn" });
     await db.doc(`events/${lastWeek}/attendees/${uid}`).set({ userId: uid, status: "CheckedIn" });
-    await db.doc(`events/${notSuClub}/attendees/${uid}`).set({ userId: uid, status: "CheckedIn" });
+    await db.doc(`events/${notSu}/attendees/${uid}`).set({ userId: uid, status: "CheckedIn" });
     await db.doc(`events/${onlySignedUp}/attendees/${uid}`).set({ userId: uid, status: "Registered" });
 
     const me = await api("me", { "x-telegram-init-data": initData({ id: t, first_name: "Dilnoza" }) });

@@ -13,7 +13,7 @@
 //   search.ts             search terms on clubs, events and people
 //   moderation.ts         AI text and image screening, the blocklist, upload checks, thumbnails
 //   telegram.ts           the Telegram bot (notifications, digest, linking) and Telegram sign-in
-//   su-club.ts            SU Club: the Telegram bot and Mini App students use before SUper launches
+//   su.ts            SU: the Telegram bot and Mini App students use before SUper launches
 //   usage.ts              first-party usage counts for Admin → Usage
 //   admin.ts              the Admin portal's callables (and student feedback)
 
@@ -148,7 +148,7 @@ export {
   getTelegramLoginUrl,
   signInWithTelegram,
 } from './telegram';
-export { suClubApi } from './su-club';
+export { suApi } from './su';
 export {
   logUsage,
   adminUsageStats,

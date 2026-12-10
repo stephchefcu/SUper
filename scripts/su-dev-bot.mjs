@@ -1,7 +1,7 @@
-// Try SU Club in real Telegram against the local emulators, through a separate dev bot (never the
+// Try SU in real Telegram against the local emulators, through a separate dev bot (never the
 // real one). Make a bot in @BotFather, then put its token in functions/.env.local:
 //
-//   SU_CLUB_DEV_BOT_TOKEN=123456:ABC...
+//   SU_DEV_BOT_TOKEN=123456:ABC...
 //
 // and run `npm run emulators` (it reads that file) and, in another terminal, this script. It fetches
 // the dev bot's messages from Telegram (long polling: no public address needed) and hands each one to
@@ -12,9 +12,9 @@ import { createHmac } from "node:crypto";
 
 const read = (path) => { try { return readFileSync(new URL(path, import.meta.url), "utf8"); } catch { return ""; } };
 const setting = (text, name) => (new RegExp(`^${name}=(.+)$`, "m").exec(text) || [])[1]?.trim();
-const devToken = process.env.SU_CLUB_DEV_BOT_TOKEN || setting(read("../functions/.env.local"), "SU_CLUB_DEV_BOT_TOKEN");
+const devToken = process.env.SU_DEV_BOT_TOKEN || setting(read("../functions/.env.local"), "SU_DEV_BOT_TOKEN");
 if (!devToken) {
-  console.error("Put SU_CLUB_DEV_BOT_TOKEN=<your dev bot's token> in functions/.env.local first (see the top of this file).");
+  console.error("Put SU_DEV_BOT_TOKEN=<your dev bot's token> in functions/.env.local first (see the top of this file).");
   process.exit(1);
 }
 // The local webhook checks the secret Telegram would send, made from the emulator's bot token.

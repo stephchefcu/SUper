@@ -1,6 +1,6 @@
 // Notifications through the SUper Telegram bot (linking, settings, quiet hours, the weekly digest)
-// and signing in with Telegram. While SU Club runs on this bot (su-club.ts), SUper's own messages are
-// switched off (SUPER_TELEGRAM_MESSAGES): students use the bot as SU Club and don't see SUper.
+// and signing in with Telegram. While SU runs on this bot (su.ts), SUper's own messages are
+// switched off (SUPER_TELEGRAM_MESSAGES): students use the bot as SU and don't see SUper.
 import * as functions from 'firebase-functions/v1';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
@@ -13,10 +13,10 @@ import {
   userError,
 } from './core';
 import { TELEGRAM_BOT_SECRET, telegramApi } from './telegram-api';
-import { handleSuClubCallback, handleSuClubMessage, SU_CLUB_COMMANDS, suClubMenuButton } from './su-club';
+import { handleSuCallback, handleSuMessage, SU_COMMANDS, suMenuButton } from './su';
 
 // SUper's own Telegram messages: notifications, held notifications and the weekly digest. Off while
-// the bot is SU Club (students mustn't see SUper yet); set to true when SUper launches. Linking from
+// the bot is SU (students mustn't see SUper yet); set to true when SUper launches. Linking from
 // SUper's Settings and signing in with Telegram keep working either way.
 const SUPER_TELEGRAM_MESSAGES = false;
 
@@ -52,14 +52,14 @@ const telegramWebhookSecret = () =>
 const telegramWebhookUrl = () => `https://${FUNCTIONS_REGION}-${process.env.GCLOUD_PROJECT}.cloudfunctions.net/telegramWebhook`;
 
 // The webhook is registered the first time someone connects, and again whenever its URL, the bot
-// token or the bot's setup (updates it receives, SU Club's menu button and commands) changes: no
+// token or the bot's setup (updates it receives, SU's menu button and commands) changes: no
 // setup step. Checked on every update too, so a deploy that changes the setup applies it with the
 // next message. serverState/* is not readable by clients.
 const WEBHOOK_UPDATES = ['message', 'callback_query'];
 async function ensureTelegramWebhook() {
   if (process.env.FUNCTIONS_EMULATOR === 'true' || !process.env.TELEGRAM_BOT_TOKEN) return;
   const ref = db.doc('serverState/telegramWebhook');
-  const setup = JSON.stringify({ updates: WEBHOOK_UPDATES, menu: suClubMenuButton(), commands: SU_CLUB_COMMANDS });
+  const setup = JSON.stringify({ updates: WEBHOOK_UPDATES, menu: suMenuButton(), commands: SU_COMMANDS });
   const want = {
     url: telegramWebhookUrl(),
     secretId: crypto.createHash('sha256').update(telegramWebhookSecret()).digest('hex').slice(0, 16),
@@ -69,9 +69,9 @@ async function ensureTelegramWebhook() {
   if (have?.url === want.url && have?.secretId === want.secretId && have?.setupId === want.setupId) return;
   const res = await telegramApi('setWebhook', { url: want.url, secret_token: telegramWebhookSecret(), allowed_updates: WEBHOOK_UPDATES });
   if (!res.ok) throw new Error(`Telegram setWebhook failed: ${res.description}`);
-  // SU Club's button next to the message box and its commands (failures here don't block the webhook).
-  await telegramApi('setChatMenuButton', { menu_button: suClubMenuButton() });
-  await telegramApi('setMyCommands', { commands: SU_CLUB_COMMANDS });
+  // SU's button next to the message box and its commands (failures here don't block the webhook).
+  await telegramApi('setChatMenuButton', { menu_button: suMenuButton() });
+  await telegramApi('setMyCommands', { commands: SU_COMMANDS });
   await ref.set({ ...want, setAt: FieldValue.serverTimestamp() });
 }
 
@@ -230,14 +230,14 @@ type TelegramUpdate = {
 };
 type TelegramFrom = { id: number; is_bot?: boolean; username?: string; first_name?: string; last_name?: string; language_code?: string };
 
-// Everything students send is SU Club's (su-club.ts). The one exception is /start with a code from
+// Everything students send is SU's (su.ts). The one exception is /start with a code from
 // SUper's Settings (linking a SUper account to this chat), which still works for SUper's own users.
 async function handleTelegramUpdate(update: TelegramUpdate) {
   if (update.callback_query) {
     const cb = update.callback_query;
     if (cb.message?.chat?.type && cb.message.chat.type !== 'private') return;
     if (!Number.isInteger(cb.from?.id)) return;
-    await handleSuClubCallback(cb);
+    await handleSuCallback(cb);
     return;
   }
   const message = update.message;
@@ -258,17 +258,17 @@ async function handleTelegramUpdate(update: TelegramUpdate) {
     await sendBotMessage(chatId, botText(language, 'confirmCode', { code: started.digits }), { text: botText(language, 'openSettings'), url: `${SITE_URL}/profile` });
     return;
   }
-  // /stop unties a chat linked from SUper's Settings (SU Club accounts live on their chat, so not those).
+  // /stop unties a chat linked from SUper's Settings (SU accounts live on their chat, so not those).
   if (command === '/stop') {
     const chat = (await db.collection('telegramChats').doc(String(chatId)).get()).data();
-    if (chat?.uid && chat.source !== 'suClub') {
+    if (chat?.uid && chat.source !== 'su') {
       await unlinkTelegramChat(chat.uid, chatId);
       await sendBotMessage(chatId, botText(replyLanguage((await accountRef(chat.uid).get()).data()?.language), 'disconnected'));
       return;
     }
   }
   // In a private chat the chat id is the person's Telegram id.
-  await handleSuClubMessage(chatId, { ...message.from, id: chatId }, text);
+  await handleSuMessage(chatId, { ...message.from, id: chatId }, text);
 }
 
 // Telegram calls this for every message to the bot. Anything without the secret is refused; a

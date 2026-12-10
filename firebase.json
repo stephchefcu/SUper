@@ -18,7 +18,7 @@
   "hosting": [
     {
       "site": "su-satashkent",
-      "public": "hosting/su-club",
+      "public": "hosting/su",
       "cleanUrls": false,
       "redirects": [
         {
@@ -36,7 +36,7 @@
         {
           "source": "/api/**",
           "function": {
-            "functionId": "suClubApi",
+            "functionId": "suApi",
             "region": "us-central1"
           }
         }

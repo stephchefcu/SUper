@@ -1,5 +1,5 @@
-// SU Club Mini App. Plain JavaScript, no build step. Talks to /api/... on the same site (the Hosting
-// site sends those to the suClubApi function). Attendance has no badges: events this month, weeks in a
+// SU Mini App. Plain JavaScript, no build step. Talks to /api/... on the same site (the Hosting
+// site sends those to the suApi function). Attendance has no badges: events this month, weeks in a
 // row and history only.
 (function () {
   'use strict';
@@ -39,7 +39,7 @@
     const headers = { 'content-type': 'application/json' };
     if (tg) { headers['x-telegram-init-data'] = tg.initData; } else if (DEV_USER) { headers['x-dev-user'] = DEV_USER; }
     let r, j;
-    try { r = await fetch('/api/' + route, { method: 'POST', headers, body: JSON.stringify(body || {}) }); j = await r.json(); } catch (e) { throw new Error("Can't reach SU Club. Check your internet and try again."); }
+    try { r = await fetch('/api/' + route, { method: 'POST', headers, body: JSON.stringify(body || {}) }); j = await r.json(); } catch (e) { throw new Error("Can't reach SU. Check your internet and try again."); }
     if (!r.ok) { const err = new Error(j.error || 'Something went wrong'); err.status = r.status; throw err; }
     return j;
   }
@@ -69,7 +69,7 @@
     alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   };
-  const brand = () => `<div class="brand"><img src="/app/logo.jpg" alt="Student Union logo" class="logo"><div><b>SU Club</b><span>Student Union · SATashkent</span></div></div>`;
+  const brand = () => `<div class="brand"><img src="/app/logo.jpg" alt="Student Union logo" class="logo"><div><b>Student Union</b><span>SATashkent</span></div></div>`;
 
   // ── tabs ───────────────────────────────────────────────────────────────────
   function tabsFor(me) {
@@ -477,7 +477,7 @@
   async function boot() {
     if (tg) { tg.ready(); tg.expand(); try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (e) { /* older Telegram */ } }
     if (!tg && !DEV_USER) {
-      view(`${brand()}<div class="join-mid"><div class="icon-tile">${I(P.alert, 44, '#A6172B')}</div><h1 style="font-size:24px">Open SU Club in Telegram</h1><p>This app works inside Telegram. Open the SU Club bot and tap the menu button.</p></div>`, { tabs: false });
+      view(`${brand()}<div class="join-mid"><div class="icon-tile">${I(P.alert, 44, '#A6172B')}</div><h1 style="font-size:24px">Open SU in Telegram</h1><p>This app works inside Telegram. Open the SU bot and tap the menu button.</p></div>`, { tabs: false });
       return;
     }
     try { S.me = await api('me'); } catch (e) { return failed(e, boot); }
