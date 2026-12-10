@@ -1172,5 +1172,69 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.equal((await db.doc(`suState/tg${admin}`).get()).data().step, "new:title", "/new starts a new event");
     assert.equal((await db.doc(`suState/tg${student}`).get()).exists, false, "students can't");
   });
+
+  // ---- students ask to start a club; SU admins approve or decline ----
+  const requestsOf = async (t) => (await db.collection("suClubRequests").where("uid", "==", `tg${t}`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+
+  test("a student asks to start a club; an SU admin approves it and the student leads it", async () => {
+    const admin = await newAdmin();
+    const s = await newPerson("Nodira");
+    const name = `Chess ${Date.now()}`;
+    await tap(s, "rq");
+    await say(s, name);
+    assert.equal((await db.doc(`suState/tg${s}`).get()).data().step, "req:about");
+    await say(s, "Weekly games and a spring tournament");
+    const [req] = await requestsOf(s);
+    assert.deepEqual([req.name, req.about, req.status], [name, "Weekly games and a spring tournament", "pending"]);
+    assert.equal((await db.doc(`suState/tg${s}`).get()).exists, false);
+
+    // One request at a time; a student can't decide.
+    await tap(s, "rq");
+    assert.equal((await db.doc(`suState/tg${s}`).get()).exists, false, "told it's pending instead");
+    await tap(s, `qa:${req.id}`);
+    assert.equal((await db.doc(`suClubRequests/${req.id}`).get()).data().status, "pending");
+
+    await tap(admin, `qa:${req.id}`);
+    const done = (await db.doc(`suClubRequests/${req.id}`).get()).data();
+    assert.deepEqual([done.status, done.decidedBy], ["approved", `tg${admin}`]);
+    const club = await clubNamed(name);
+    assert.ok(club, "the club was made");
+    assert.equal(club.data().su, true);
+    const member = (await db.doc(`projects/${club.id}/members/tg${s}`).get()).data();
+    assert.deepEqual([member.role, member.officerTitle], ["Leader", "President"]);
+    assert.equal((await api("me", as(s))).body.role, "leader");
+    // A second tap (or another admin) changes nothing.
+    await tap(admin, `qd:${req.id}`);
+    assert.equal((await db.doc(`suClubRequests/${req.id}`).get()).data().status, "approved");
+
+    // Asking for a club that exists is refused at once.
+    const t = await newPerson();
+    await tap(t, "rq");
+    await say(t, name.toLowerCase());
+    assert.deepEqual(await requestsOf(t), []);
+    assert.equal((await db.doc(`suState/tg${t}`).get()).exists, false);
+  });
+
+  test("a declined request makes nothing; a club made meanwhile isn't handed over", async () => {
+    const admin = await newAdmin();
+    const s = await newPerson();
+    const name = `Robotics ${Date.now()}`;
+    await tap(s, "rq"); await say(s, name); await say(s, "Build robots");
+    const [req] = await requestsOf(s);
+    await tap(admin, `qd:${req.id}`);
+    assert.equal((await db.doc(`suClubRequests/${req.id}`).get()).data().status, "declined");
+    assert.equal(await clubNamed(name), undefined);
+    assert.equal((await api("me", as(s))).body.role, "student");
+
+    // Ask again; an admin makes a club of that name first; approving then hands nothing over.
+    await tap(s, "rq"); await say(s, name); await say(s, "Build robots");
+    const again = (await requestsOf(s)).find((r) => r.status === "pending");
+    await createEvent(admin, { clubName: name });
+    await tap(admin, `qa:${again.id}`);
+    assert.equal((await db.doc(`suClubRequests/${again.id}`).get()).data().status, "pending", "left for the admin to decide");
+    const club = await clubNamed(name);
+    assert.equal((await db.doc(`projects/${club.id}/members/tg${s}`).get()).exists, false);
+    await tap(admin, "rql");
+  });
 });
 
