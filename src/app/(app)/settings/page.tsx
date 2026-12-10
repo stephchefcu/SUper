@@ -7,7 +7,7 @@ import Link from "next/link";
 import { doc, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { toast } from "sonner";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Bell, Lock, User, KeyRound } from "lucide-react";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
@@ -72,8 +72,8 @@ export default function SettingsPage() {
     <div className="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       <aside className="hidden lg:block">
         <nav aria-label={t("settingsPage.title")} className="sticky top-8 space-y-1">
-          {([["notifications", t("settingsPage.notifications")], ["privacy", t("people.privacyTitle")], ["profile", t("settingsPage.profileTitle")], ["account", t("nav.account")]] as const).map(([id, label]) => (
-            <a key={id} href={`#${id}`} onClick={() => pick(id)} aria-current={reading === id ? "location" : undefined} className={sideMenuItem(reading === id)}>{label}</a>
+          {([["notifications", t("settingsPage.notifications"), Bell], ["privacy", t("people.privacyTitle"), Lock], ["profile", t("settingsPage.profileTitle"), User], ["account", t("nav.account"), KeyRound]] as const).map(([id, label, Icon]) => (
+            <a key={id} href={`#${id}`} onClick={() => pick(id)} aria-current={reading === id ? "location" : undefined} className={sideMenuItem(reading === id)}><Icon className="size-4" aria-hidden />{label}</a>
           ))}
         </nav>
       </aside>

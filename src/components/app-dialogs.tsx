@@ -122,7 +122,7 @@ export function AppDialogs() {
 
   return (
     <Dialog open={!!pending} onOpenChange={(open) => { if (!open) close(false); }}>
-      <DialogContent showCloseButton={false} className="sm:max-w-md p-6 gap-5 rounded-2xl">
+      <DialogContent showCloseButton={false} className="sm:max-w-md p-6 gap-5">
         <DialogHeader>
           <DialogTitle className="text-lg font-bold leading-snug">{pending?.title}</DialogTitle>
           {pending?.description && <DialogDescription className="leading-relaxed">{pending.description}</DialogDescription>}

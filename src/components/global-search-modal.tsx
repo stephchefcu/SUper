@@ -260,7 +260,7 @@ export function ResultPicture({ r }: { r: SearchResult }) {
     <span className="relative size-10 shrink-0 overflow-hidden rounded-xl bg-secondary">
       {r.image ? <StorageImage src={r.image} alt="" sizes="40px" /> : r.startMs ? (
         <span className="flex size-full flex-col items-center justify-center leading-none text-white" style={{ background: categoryStyle(r.category).color }}>
-          <span className="text-[9px] font-bold tracking-wider uppercase opacity-80">{formatDate(new Date(r.startMs), { month: "short" })}</span>
+          <span className="text-[10px] font-bold tracking-wider uppercase opacity-80">{formatDate(new Date(r.startMs), { month: "short" })}</span>
           <span className="mt-0.5 font-brand text-base font-bold">{new Date(r.startMs).getDate()}</span>
         </span>
       ) : <CoverArt category={r.category} />}

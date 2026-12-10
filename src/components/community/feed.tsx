@@ -523,10 +523,10 @@ export function PostHeader({ post, onFlag, onDeleted }: { post: PostData, onFlag
             <p className="text-sm leading-tight font-semibold">{post.authorName}</p>
           )}
           {isProject && (
-            <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">{t("projectInsights.project")}</span>
+            <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">{t("projectInsights.project")}</span>
           )}
           {post.authorType === "User" && post.authorLeaderOf && (
-            <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{t("community.leads", { project: post.authorLeaderOf })}</span>
+            <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-muted-foreground">{t("community.leads", { project: post.authorLeaderOf })}</span>
           )}
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground">
