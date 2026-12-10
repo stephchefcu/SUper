@@ -314,7 +314,7 @@ export async function createEvent(uid: string, n: NewEvent): Promise<SuEvent> {
   // The fields of an event made in SUper (submitEvent), live at once like an official club's.
   batch.set(ref, {
     projectId: n.club.id, organizerName: n.club.name,
-    title: n.title, category: 'Club', description: '', coverImageUrl: null,
+    title: n.title, category: 'Club', format: null, description: '', coverImageUrl: null,
     locationType: 'In-person', location: n.place, country: null, city: null, tags: [],
     startDateTime: Timestamp.fromMillis(n.startsAt), endDateTime: Timestamp.fromMillis(n.startsAt + n.minutes * MINUTE),
     capacity: n.seats > 0 ? n.seats : null, allowGuests: false, registrationClosesAt: null, team: null,
