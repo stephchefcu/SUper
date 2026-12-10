@@ -74,21 +74,20 @@ function SearchResults() {
 
   return (
     // Laptops: filters in a column on the left, results grouped by kind (as in the design)
-    <div className="grid gap-8 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
+    <div className="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
+      {/* Shown before the first search too, so the page lines up with the other pages that have a menu */}
       <aside className="hidden lg:block">
-        {q.trim() && (
-          <div className="sticky top-8 space-y-5">
-            <div className="space-y-1" role="tablist" aria-orientation="vertical">
-              {TABS.map((x) => (
-                <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)}
-                  className={`w-full justify-between ${sideMenuItem(tab === x)}`}>
-                  {t(`searchPage.tabs.${x}`)} <span className="tabular-nums">{results ? count(x) : ""}</span>
-                </button>
-              ))}
-            </div>
-            {(tab === "all" || tab === "event") && <div className="px-3.5">{upcomingBox}</div>}
+        <div className="sticky top-8 space-y-5">
+          <div className="space-y-1" role="tablist" aria-orientation="vertical">
+            {TABS.map((x) => (
+              <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)}
+                className={`w-full justify-between ${sideMenuItem(tab === x)}`}>
+                {t(`searchPage.tabs.${x}`)} <span className="tabular-nums">{results && q.trim() ? count(x) : ""}</span>
+              </button>
+            ))}
           </div>
-        )}
+          {(tab === "all" || tab === "event") && <div className="px-3.5">{upcomingBox}</div>}
+        </div>
       </aside>
       <div className="min-w-0 space-y-6">
       <PageHeader title={t("searchPage.title")} description={t("searchPage.intro")} />

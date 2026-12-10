@@ -91,7 +91,8 @@ export default function CreateProjectPage() {
   };
 
   return (
-    <div className="max-w-3xl space-y-6">
+    // A form: centered on the page
+    <div className="mx-auto max-w-3xl space-y-6">
       <BackLink href="/clubs" label={t("nav.projects")} />
       <PageHeader title={t("projects.start")} description={t("projectForm.intro")} />
 

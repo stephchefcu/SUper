@@ -98,7 +98,7 @@ export function SystemAnnouncements() {
   if (announcements.length === 0) return null;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl shrink-0 flex-col gap-2 px-4 pt-4 md:px-8 md:pt-6">
+    <div className="mx-auto flex w-full max-w-7xl shrink-0 flex-col gap-2 px-4 pt-4 md:px-8 md:pt-6">
       {announcements.map(a => {
         const isAlert = a.type === "Alert";
         const isMaintenance = a.type === "Maintenance";

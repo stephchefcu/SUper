@@ -114,6 +114,7 @@
   "events": {
     "online": "Onlayn",
     "locationTba": "Joy keyinroq ma’lum qilinadi",
+    "cityTba": "{city} · joy keyinroq",
     "dateTba": "Sana keyinroq ma’lum qilinadi",
     "tba": "Tez orada",
     "going": "{count} kishi boradi",
@@ -1302,6 +1303,7 @@
       "collabDeclined": "Muallif boshqa nomzodlarni tanladi.",
       "eventTimeChanged": "“{title}” tadbirining vaqti o‘zgardi. Tafsilotlarni tekshiring.",
       "eventPlaceChanged": "“{title}” tadbirining joyi o‘zgardi. Tafsilotlarni tekshiring.",
+      "eventPlaceAnnounced": "“{title}” tadbirining joyi e’lon qilindi. Tafsilotlarni tekshiring.",
       "eventTimePlaceChanged": "“{title}” tadbirining vaqti va joyi o‘zgardi. Tafsilotlarni tekshiring.",
       "collabRequest": "Kimdir “Jamoadosh izlanmoqda” postingizga ariza berdi: “{title}”",
       "reminderHour": "Eslatma: “{title}” bir soat ichida boshlanadi.",
@@ -1509,7 +1511,13 @@
     "any": "Istalgan",
     "followMeans": "Ularning postlarini lentangizda ko‘rasiz. Ular tasdiqlashi shart emas.",
     "contactMeans": "Havolalar (Telegram, Instagram…) almashishni so‘rang. Avval ular rozi bo‘ladi.",
-    "followVsContact": "Postlarini ko‘rish uchun obuna bo‘ling. Telegram kabi havolalarni almashish uchun kontakt qo‘shing, ular rozi bo‘lgach."
+    "followVsContact": "Postlarini ko‘rish uchun obuna bo‘ling. Telegram kabi havolalarni almashish uchun kontakt qo‘shing, ular rozi bo‘lgach.",
+    "lookingForHow": {
+      "title": "“Jamoadosh izlanmoqda” qanday ishlaydi",
+      "p1": "Nima kerakligini yozing: loyiha uchun jamoadoshlar, birga o‘qiydigan sherik yoki mentor.",
+      "p2": "Boshqalar qisqa izoh bilan ariza beradi. Siz gaplashmoqchi bo‘lganlarni qabul qilasiz.",
+      "p3": "Har bir post siz tanlagan muddatdan keyin yopiladi (bir kundan bir oygacha), shuning uchun ro‘yxat doim dolzarb."
+    }
   },
   "eventExtras": {
     "oneFriendGoing": "{name} boradi",
@@ -1754,7 +1762,8 @@
       }
     },
     "more": "Profilingizni qaytadan sozlamoqchimisiz?",
-    "setup": "Tezkor sozlashni boshlash"
+    "setup": "Tezkor sozlashni boshlash",
+    "onThisPage": "Ushbu sahifada"
   },
   "grades": {
     "9": "9-sinf",
@@ -1928,6 +1937,8 @@
     "startInFuture": "Kelajakdagi boshlanish vaqtini tanlang.",
     "needAddress": "Manzil yoki xonani kiriting.",
     "needLink": "Uchrashuv havolasini kiriting.",
+    "addressLater": "Manzil yoki xona hali aniq emas",
+    "addressLaterHint": "Tadbirda “Joy keyinroq ma’lum qilinadi” deb ko‘rinadi. Keyinroq qo‘shsangiz, chiptasi borlarning barchasiga xabar boradi.",
     "teamNumbers": "Jamoa raqamlarini tekshiring: kamida 2 o‘yinchi va 2 jamoa, maksimum minimumdan kam bo‘lmasin.",
     "needPrice": "To‘lov miqdorini kiriting yoki to‘lovni o‘chiring.",
     "closesBeforeStart": "Ro‘yxatdan o‘tish tadbir boshlanishidan oldin yopilishi kerak.",
@@ -2299,5 +2310,33 @@
     "afterPublishing": "E'londan keyin",
     "eventPage": "Tadbir sahifasi",
     "report": "Hisobot"
+  },
+  "eventFormats": {
+    "label": "Qanday tadbir?",
+    "hint": "Odatiy davomiylik, qatnashish usuli va ko‘p beriladigan savollarni belgilaydi. Hammasini o‘zgartirish mumkin.",
+    "meetup": "Uchrashuv",
+    "workshop": "Amaliy mashg‘ulot",
+    "talk": "Ma’ruza",
+    "competition": "Musobaqa",
+    "social": "Ko‘ngilochar",
+    "trip": "Sayohat",
+    "other": "Boshqa"
+  },
+  "eventFormatFaq": {
+    "workshop": {
+      "q1": "O‘zim bilan nima olib kelishim kerak?",
+      "q2": "Tajriba kerakmi?"
+    },
+    "talk": {
+      "q1": "Ma’ruza vaqtida savol bersa bo‘ladimi?"
+    },
+    "competition": {
+      "q1": "Jamoasiz qatnashsam bo‘ladimi?",
+      "q2": "Qanday sovrinlar bor?"
+    },
+    "trip": {
+      "q1": "Qayerda va qachon yig‘ilamiz?",
+      "q2": "Narxi qancha?"
+    }
   }
 }

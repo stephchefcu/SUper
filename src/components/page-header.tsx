@@ -26,6 +26,20 @@ export function PageHeader({ title, description, actions, className = "" }: {
   );
 }
 
+// A page with a narrow column on the right, as on Home: the page, then things worth seeing beside it
+// (coming up, people you may know, what's on this page). On phones the column comes after the page.
+// It stays in view while the page scrolls, so the column doesn't end in blank space.
+export function WithSideColumn({ children, side, className = "space-y-6", sideClassName = "" }: {
+  children: React.ReactNode; side: React.ReactNode; className?: string; sideClassName?: string;
+}) {
+  return (
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className={`min-w-0 ${className}`}>{children}</div>
+      <aside className={`min-w-0 ${sideClassName}`}><div className="space-y-10 lg:sticky lg:top-8">{side}</div></aside>
+    </div>
+  );
+}
+
 // "← Back to Events" above detail pages.
 export function BackLink({ href, label }: { href: string; label: string }) {
   return (

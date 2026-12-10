@@ -33,7 +33,7 @@ export function eventPlace(event: EventLike) {
   if (event.locationType === "Virtual") return t("events.online");
   const address: string = event.location || "";
   const city: string = event.city || "";
-  if (!address) return city || t("events.locationTba");
+  if (!address) return city ? t("events.cityTba", { city }) : t("events.locationTba");
   return city && !address.toLowerCase().includes(city.toLowerCase()) ? `${address} · ${city}` : address;
 }
 

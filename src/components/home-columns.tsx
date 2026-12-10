@@ -1,9 +1,15 @@
 "use client";
 
 // Home's side columns, as in the design: your profile card on the left (wide screens), and on the
-// right people you may know from your branch (or country).
+// right people you may know from your branch (or country) and events coming up. The right-hand
+// blocks also sit beside other pages (Notifications, Network → Looking for).
 import Link from "next/link";
-import { CalendarCheck, Settings, User, UsersRound } from "lucide-react";
+import { CalendarCheck, CalendarDays, ChevronRight, Settings, User, UsersRound } from "lucide-react";
+import { collection, getDocs, limit, orderBy, query, Timestamp, where } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { DateBlock, eventPlace, eventStart, formatTime } from "@/components/event-card";
+import { EmptyState } from "@/components/empty-state";
+import { RowsSkeleton } from "@/components/skeletons";
 import { PersonAvatar } from "@/components/person-avatar";
 import { SectionTitle } from "@/components/section-title";
 import { branchGradeLine } from "@/components/branch-grade";
@@ -91,4 +97,61 @@ export function PeopleYouMayKnow({ branch, grade, country, city }: { branch: str
       </div>
     </section>
   );
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Doc = { id: string; [key: string]: any };
+
+/** An event as one row (date block, title, host · time · place), for the narrow side columns. */
+export function EventRow({ event, hosting }: { event: Doc; hosting: boolean }) {
+  const start = eventStart(event);
+  const going = event.registeredCount || 0;
+  return (
+    <Link href={`/events/${event.id}`} className="group flex items-center gap-4 py-3.5 first:pt-0">
+      <DateBlock date={start} highlight={hosting} />
+      <div className="min-w-0 flex-1">
+        <h3 className="truncate font-semibold transition-colors group-hover:text-primary">{event.title}</h3>
+        <p className="truncate text-sm text-muted-foreground">
+          {[event.organizerName, start ? formatTime(start) : null, eventPlace(event)].filter(Boolean).join(" · ")}
+        </p>
+        {/* Under the title, not beside it: these rows sit in Home's narrow right column */}
+        {hosting ? (
+          <span className="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{t("dashboard.hosting")}</span>
+        ) : going > 0 ? (
+          <span className="mt-0.5 block text-xs text-muted-foreground">{t("dashboard.going", { count: going })}</span>
+        ) : null}
+      </div>
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+    </Link>
+  );
+}
+
+/** The next few events anyone can join, soonest first: one small query (six events). */
+export function ComingUp() {
+  const events = useLoad("coming-up", () =>
+    getDocs(query(collection(db, "events"), where("approvalStatus", "==", "Approved"),
+      where("startDateTime", ">=", Timestamp.now()), orderBy("startDateTime", "asc"), limit(6)))
+      .then((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Doc).filter((e) => e.status !== "Cancelled").slice(0, 4))
+      .catch((): Doc[] => []));
+  return (
+    <section>
+      <SectionTitle title={t("dashboard.comingUp")} href="/events" link={t("dashboard.allEvents")} />
+      {events === undefined ? (
+        <RowsSkeleton count={3} />
+      ) : events.length === 0 ? (
+        <EmptyState compact icon={CalendarDays} title={t("dashboard.noUpcomingTitle")} description={t("dashboard.noUpcoming")} action={{ label: t("dashboard.seeClubs"), href: "/clubs" }} />
+      ) : (
+        <div className="divide-y divide-border">
+          {events.map((e) => <EventRow key={e.id} event={e} hosting={false} />)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** People you may know, for the signed-in student (their branch, grade, country and city). */
+export function MyPeopleYouMayKnow({ userData }: { userData?: Record<string, unknown> | null }) {
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const place = (userData?.place || {}) as Record<string, unknown>;
+  return <PeopleYouMayKnow branch={str(userData?.branch)} grade={str(userData?.grade)} country={str(place.country)} city={str(place.city)} />;
 }
