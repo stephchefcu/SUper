@@ -142,7 +142,7 @@ export default function WelcomePage() {
 
   return (
     // Laptops: the steps on the left and, on the right, how your profile looks so far (as in the design)
-    <div ref={topRef} className="grid max-w-5xl scroll-mt-4 gap-10 pb-12 lg:grid-cols-[minmax(0,1fr)_280px]">
+    <div ref={topRef} className="mx-auto grid max-w-5xl scroll-mt-4 gap-10 pb-12 lg:grid-cols-[minmax(0,1fr)_280px]">
     <div className="min-w-0 space-y-8">
       {/* Where you are: three steps */}
       <ol className="flex items-center gap-2" aria-label={t("stepsAria")}>
