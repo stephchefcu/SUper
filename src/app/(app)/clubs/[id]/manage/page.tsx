@@ -305,7 +305,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-8 md:data-[orientation=horizontal]:flex-row">
         
         {/* Left Navigation Menu */}
-        <div className="w-full md:w-64 shrink-0">
+        <div className="w-full md:w-56 shrink-0">
           {/* The club you're managing, at the top of the menu (as in the design) */}
           <Link href={`/clubs/${params.id}`} className="mb-3 hidden items-center gap-3 rounded-2xl border border-border bg-card p-3 transition-colors hover:bg-muted md:flex">
             <ProjectLogo project={project} size={40} />

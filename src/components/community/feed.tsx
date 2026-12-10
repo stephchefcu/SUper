@@ -272,8 +272,9 @@ function MomentCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
       <PostHeader post={post} onFlag={onFlag} />
       {post.content && <ClampedText text={post.content} lines={3} />}
       {post.media && post.media.length > 0 && (
-        <div className="max-w-sm overflow-hidden rounded-2xl">
-          <MediaCarousel media={post.media} sizes="384px" shape="square" />
+        // Every post's photos fill the column at one size (square), whatever was uploaded.
+        <div className="overflow-hidden rounded-2xl">
+          <MediaCarousel media={post.media} sizes="(max-width: 768px) 100vw, 720px" shape="square" />
         </div>
       )}
       {post.eventId && <PostEventCard eventId={post.eventId} />}

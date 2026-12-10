@@ -21,6 +21,7 @@ import { countryName, countryOptions } from "@/lib/countries";
 import { citySuggestions, sameCity } from "@/lib/cities";
 import { SearchSelect } from "@/components/search-select";
 import { useTranslations } from "next-intl";
+import { sideMenuItem } from "@/components/side-menu";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface EventDoc { id: string; [key: string]: any }
@@ -188,55 +189,72 @@ export default function EventsPage() {
     <EventCard key={event.id} event={event} ticketStatus={myEventIds.get(event.id)} waitlistPosition={waitlistPositions[event.id]} />
   );
 
+  // The three lists: a menu on the left on laptops (as on Clubs and Network), tabs above on smaller screens.
+  const lists = [
+    { value: "all", label: t("allTab"), icon: <CalendarDays className="size-4" /> },
+    { value: "tickets", label: `${t("ticketsTab")}${upcomingTickets > 0 ? ` (${upcomingTickets})` : ""}`, icon: <Ticket className="size-4" /> },
+    { value: "saved", label: `${t("savedTab")}${saved?.length ? ` (${saved.length})` : ""}`, icon: <Bookmark className="size-4" /> },
+  ];
+
   return (
-    <div className="space-y-8">
+    <div className="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
+      <aside className="hidden lg:block">
+        <div className="sticky top-8 space-y-6">
+          <Button onClick={handleCreateEventClick} className="w-full"><Plus data-icon="inline-start" />{t("create")}</Button>
+          <nav aria-label={t("title")} className="space-y-1">
+            {lists.map((o) => (
+              <button key={o.value} type="button" onClick={() => setTab(o.value)} aria-current={tab === o.value ? "page" : undefined}
+                className={`w-full ${sideMenuItem(tab === o.value)}`}>
+                {o.icon}{o.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </aside>
+      <div className="min-w-0 space-y-8">
       <PageHeader
         title={t("title")}
         description={t("description")}
-        actions={<Button onClick={handleCreateEventClick}><Plus data-icon="inline-start" />{t("create")}</Button>}
+        actions={<>
+        {/* Where: one chip ("Uzbekistan · All cities") that opens the country and city pickers */}
+        {tab === "all" && (
+          <Popover>
+            <PopoverTrigger render={
+              <button type="button" aria-label={`${t("location")}: ${place === "" ? t("everywhere") : place === ONLINE ? t("onlineOnly") : `${countryName(place)} · ${city || t("allCities")}`}`}
+                className="inline-flex h-10 max-w-full items-center gap-1.5 rounded-full border border-border px-3.5 text-sm font-medium transition-colors hover:border-foreground/30 sm:self-auto">
+                <MapPin className="size-4 shrink-0 text-primary" />
+                <span className="truncate">
+                  {place === "" ? t("everywhere") : place === ONLINE ? t("onlineOnly") : `${countryName(place)} · ${city || t("allCities")}`}
+                </span>
+                <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+              </button>
+            } />
+            <PopoverContent align="end" className="w-72 space-y-3 p-3">
+              <div className="space-y-1.5">
+                <label htmlFor="events-place" className="text-sm font-semibold">{t("location")}</label>
+                <SearchSelect id="events-place" value={place ? placeLabel(place) : ""} onChange={pickPlace} placeholder={t("everywhere")}
+                  options={[t("everywhere"), t("onlineOnly"), ...countries.map(c => c.name)]}
+                  searchText={name => countries.find(c => c.name === name)?.searchText || ""} />
+              </div>
+              {place && place !== ONLINE && (
+                <div className="space-y-1.5">
+                  <label htmlFor="events-city" className="text-sm font-semibold">{t("city")}</label>
+                  <SearchSelect id="events-city" value={city} onChange={(v) => choosePlace(place, v)} placeholder={t("allCities")} options={cities} />
+                </div>
+              )}
+            </PopoverContent>
+          </Popover>
+        )}
+          <Button onClick={handleCreateEventClick} className="lg:hidden"><Plus data-icon="inline-start" />{t("create")}</Button>
+        </>}
       />
 
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
-            <TabsList className="w-full sm:w-auto">
-              <TabsTrigger value="all">{t("allTab")}</TabsTrigger>
-              <TabsTrigger value="tickets">{t("ticketsTab")}{upcomingTickets > 0 ? ` (${upcomingTickets})` : ""}</TabsTrigger>
-              <TabsTrigger value="saved">{t("savedTab")}{saved?.length ? ` (${saved.length})` : ""}</TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <div className="flex items-center gap-2">
-          {/* Where: one chip ("Uzbekistan · All cities") that opens the country and city pickers */}
-          {tab === "all" && (
-            <Popover>
-              <PopoverTrigger render={
-                <button type="button" aria-label={`${t("location")}: ${place === "" ? t("everywhere") : place === ONLINE ? t("onlineOnly") : `${countryName(place)} · ${city || t("allCities")}`}`}
-                  className="inline-flex h-9 max-w-full items-center gap-1.5 self-start rounded-full border border-border px-3.5 text-sm font-medium transition-colors hover:border-foreground/30 sm:self-auto">
-                  <MapPin className="size-4 shrink-0 text-primary" />
-                  <span className="truncate">
-                    {place === "" ? t("everywhere") : place === ONLINE ? t("onlineOnly") : `${countryName(place)} · ${city || t("allCities")}`}
-                  </span>
-                  <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-                </button>
-              } />
-              <PopoverContent align="end" className="w-72 space-y-3 p-3">
-                <div className="space-y-1.5">
-                  <label htmlFor="events-place" className="text-sm font-semibold">{t("location")}</label>
-                  <SearchSelect id="events-place" value={place ? placeLabel(place) : ""} onChange={pickPlace} placeholder={t("everywhere")}
-                    options={[t("everywhere"), t("onlineOnly"), ...countries.map(c => c.name)]}
-                    searchText={name => countries.find(c => c.name === name)?.searchText || ""} />
-                </div>
-                {place && place !== ONLINE && (
-                  <div className="space-y-1.5">
-                    <label htmlFor="events-city" className="text-sm font-semibold">{t("city")}</label>
-                    <SearchSelect id="events-city" value={city} onChange={(v) => choosePlace(place, v)} placeholder={t("allCities")} options={cities} />
-                  </div>
-                )}
-              </PopoverContent>
-            </Popover>
-          )}
-          </div>
-        </div>
+        <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="lg:hidden">
+          <TabsList className="w-full sm:w-auto">
+            {lists.map((o) => <TabsTrigger key={o.value} value={o.value}>{o.label}</TabsTrigger>)}
+          </TabsList>
+        </Tabs>
         {/* One row: quick filters, then categories */}
         <CategoryFilter categories={settings.projectCategories} value={category} onChange={setCategory} leading={<>
           {myBranch && <Chip label={t("myBranch", { branch: myBranch })} active={branchOnly} onClick={() => setBranchOnly((v) => !v)} />}
@@ -247,20 +265,20 @@ export default function EventsPage() {
       </div>
 
       {shown === null ? (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
           {[1, 2, 3].map(i => <div key={i} className="aspect-[16/10] animate-pulse rounded-2xl bg-secondary" />)}
         </div>
       ) : tab === "saved" ? (
         !saved ? null : saved.length === 0 ? (
           <EmptyState icon={Bookmark} title={t("noSaved")} description={t("noSavedHint")} action={{ label: t("browseEvents"), onClick: () => setTab("all") }} />
         ) : (
-          <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:gap-y-8 md:grid-cols-2 lg:grid-cols-3">{ofCategory(saved).map(card)}</div>
+          <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:gap-y-8 md:grid-cols-2 xl:grid-cols-3">{ofCategory(saved).map(card)}</div>
         )
       ) : tab === "tickets" ? (
         tickets.length === 0 ? (
           <EmptyState icon={Ticket} title={t("noTickets")} description={t("noTicketsHint")} action={{ label: t("browseEvents"), onClick: () => setTab("all") }} />
         ) : (
-          <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:gap-y-8 md:grid-cols-2 lg:grid-cols-3">{tickets.map(card)}</div>
+          <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:gap-y-8 md:grid-cols-2 xl:grid-cols-3">{tickets.map(card)}</div>
         )
       ) : filtered.length === 0 ? (
         <EmptyState
@@ -279,12 +297,12 @@ export default function EventsPage() {
               <h2 className="mb-4 text-lg font-bold tracking-tight">
                 {t(label)} <span className="ml-1.5 font-sans text-base font-medium text-muted-foreground">{list.length}</span>
               </h2>
-              <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:gap-y-8 md:grid-cols-2 lg:grid-cols-3">{list.map(card)}</div>
+              <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:gap-y-8 md:grid-cols-2 xl:grid-cols-3">{list.map(card)}</div>
             </section>
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }
-

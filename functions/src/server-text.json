@@ -181,6 +181,7 @@
     "collabDeclined": "The author has moved forward with other applicants.",
     "eventTimeChanged": "The time of \"{title}\" changed. Check the new details.",
     "eventPlaceChanged": "The location of \"{title}\" changed. Check the new details.",
+    "eventPlaceAnnounced": "The location of \"{title}\" is now announced. Check the details.",
     "eventTimePlaceChanged": "The time and location of \"{title}\" changed. Check the new details.",
     "collabRequest": "Someone applied to your “Looking for” post: \"{title}\"",
     "reminderHour": "Reminder: \"{title}\" starts within the hour.",

@@ -343,7 +343,10 @@ export const onEventUpdate = fn.firestore
       || (before.city ?? null) !== (after.city ?? null) || (before.country ?? null) !== (after.country ?? null);
     if (!timeChanged && !placeChanged) return null;
 
-    const what = timeChanged && placeChanged ? 'eventTimePlaceChanged' : timeChanged ? 'eventTimeChanged' : 'eventPlaceChanged';
+    // An in-person event saved with its address "to be announced" now has one.
+    const announced = !before.location && !!after.location && after.locationType !== 'Virtual' && before.locationType === after.locationType;
+    const what = timeChanged && placeChanged ? 'eventTimePlaceChanged' : timeChanged ? 'eventTimeChanged'
+      : announced ? 'eventPlaceAnnounced' : 'eventPlaceChanged';
     const attendees = await change.after.ref.collection('attendees')
       .where('status', 'in', ['Registered', 'Waitlisted']).get();
     await notifyMany(attendees.docs.map((a) => a.id), {
@@ -408,7 +411,7 @@ export const sendEventReminders = fnWith({ timeoutSeconds: 300 })
 
 // ---- Events: submission, edits and cancellation ----
 interface EventInput {
-  title: string; category: string; description: string; coverImageUrl: string | null;
+  title: string; category: string; format: string | null; description: string; coverImageUrl: string | null;
   locationType: string; location: string; country: string | null; city: string | null;
   tags: string[]; startMs: number; endMs: number; capacity: number | null;
   allowGuests: boolean; registrationClosesMs: number | null; team: TeamSettings | null;
@@ -424,6 +427,8 @@ interface EventInput {
 type RegistrationType = 'rsvp' | 'apply' | 'dropin';
 const REGISTRATION_TYPES: RegistrationType[] = ['rsvp', 'apply', 'dropin'];
 const EVENT_LANGUAGES = ['uz', 'ru', 'en'];
+// The kind of event, picked first in the create wizard (src/lib/event-formats.ts). Optional.
+const EVENT_FORMATS = ['meetup', 'workshop', 'talk', 'competition', 'social', 'trip', 'other'];
 const CO_HOSTS_MAX = 2;
 
 function parseEventExtras(data: Record<string, unknown>, hasTeam: boolean) {
@@ -485,6 +490,12 @@ export function parsePlace(data: Record<string, unknown>) {
   return { country: country || null, city: city || null };
 }
 
+function parseFormat(v: unknown): string | null {
+  if (v === undefined || v === null || v === '') return null;
+  if (typeof v !== 'string' || !EVENT_FORMATS.includes(v)) throw new functions.https.HttpsError('invalid-argument', 'Invalid format.');
+  return v;
+}
+
 // Shared by submitEvent and editEvent. The event must start in the future and end after it starts.
 async function parseEventInput(data: Record<string, unknown>): Promise<EventInput> {
   const locationType = requireString(data?.locationType, 'locationType', 20);
@@ -518,10 +529,12 @@ async function parseEventInput(data: Record<string, unknown>): Promise<EventInpu
     team,
     title: requireString(data?.title, 'title', 150),
     category: requireString(data?.category, 'category', 100, false),
+    format: parseFormat(data?.format),
     description: requireString(data?.description, 'description', 20000),
     coverImageUrl: requireUploadUrl(data?.coverImageUrl, 'coverImageUrl') || null,
     locationType,
-    location: requireString(data?.location, 'location', 500),
+    // An in-person event may leave its address or room "to be announced" (empty); an online one needs its link.
+    location: requireString(data?.location, 'location', 500, locationType === 'Virtual'),
     ...parseEventPlace(data, locationType),
     tags: requireStringArray(data?.tags, 'tags', 10, 50),
     startMs,
@@ -539,13 +552,14 @@ async function screenEventInput(f: EventInput, uid: string, currentCover: string
     f.coverImageUrl && f.coverImageUrl !== currentCover ? screenMedia([f.coverImageUrl], 'reviewed', uid) : null,
   ]);
   // Virtual links are structured, so invite links are allowed in `location` only.
-  await screenText([f.location], { allowContacts: f.locationType === 'Virtual', classify: f.locationType !== 'Virtual' });
+  if (f.location) await screenText([f.location], { allowContacts: f.locationType === 'Virtual', classify: f.locationType !== 'Virtual' });
 }
 
 function eventFields(f: EventInput) {
   return {
     title: f.title,
     category: f.category,
+    format: f.format,
     description: f.description,
     coverImageUrl: f.coverImageUrl,
     locationType: f.locationType,

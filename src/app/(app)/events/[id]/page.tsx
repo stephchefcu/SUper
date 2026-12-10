@@ -36,6 +36,7 @@ import { CoHostInviteBanner, EventFaq, HostCard, MapLinks, PerksAndAudience, Ser
 
 import { formatUzs } from "@/lib/money";
 import { useLoad } from "@/lib/use-load";
+import { isEventFormat } from "@/lib/event-formats";
 import { useNow } from "@/lib/use-now";
 import { checkInNote } from "@/lib/check-in";
 
@@ -442,7 +443,12 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         )}
       </div>
         <div className="min-w-0 space-y-3">
-          {event.category && <CategoryTag category={event.category} />}
+          {(event.category || isEventFormat(event.format)) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {event.category && <CategoryTag category={event.category} />}
+              {isEventFormat(event.format) && <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-muted-foreground">{t(`eventFormats.${event.format}`)}</span>}
+            </div>
+          )}
           <h1 className={`text-3xl leading-tight md:text-4xl lg:text-5xl ${TITLE_CLASS}`}>{event.title}</h1>
           <p className="text-muted-foreground">
             {t("eventPage.hostedBy")} <Link href={`/clubs/${event.projectId}`} className="font-semibold text-primary hover:underline">{event.organizerName}</Link>

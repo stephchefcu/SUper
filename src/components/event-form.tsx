@@ -34,6 +34,7 @@ import { formatUzs } from "@/lib/money";
 import dynamic from "next/dynamic";
 import { useNow } from "@/lib/use-now";
 import { useLoad } from "@/lib/use-load";
+import { EVENT_FORMATS, FORMAT_DEFAULTS, defaultLength, isEventFormat, type EventFormat } from "@/lib/event-formats";
 
 const NO_CITIES: string[] = [];
 
@@ -67,12 +68,16 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const [coHostIds, setCoHostIds] = useState<string[]>([]);
   const [coHostsAccepted, setCoHostsAccepted] = useState<string[]>([]);
   const [category, setCategory] = useState("");
+  const [format, setFormat] = useState<EventFormat | "">("");
   // When & where
   const [weeks, setWeeks] = useState(1);
   const [dateStr, setDateStr] = useState("");
   const [endDateStr, setEndDateStr] = useState("");
   const [locationType, setLocationType] = useState("physical");
   const [location, setLocation] = useState("");
+  // In person, with the exact address or room not known yet: the event says "to be announced" and
+  // ticket holders hear when it's added.
+  const [locationTba, setLocationTba] = useState(false);
   // A new event starts in the host's own country and city (from their profile); they can change it.
   const [country, setCountry] = useState<string>(editEventId ? "" : user?.userData?.country || "");
   const [city, setCity] = useState<string>(editEventId ? "" : user?.userData?.city || "");
@@ -136,10 +141,12 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
       setCoHostIds([...(e.coHostIds || []), ...(e.coHostInvites || [])]);
       setCoHostsAccepted(e.coHostIds || []);
       setCategory(e.category || "");
+      setFormat(isEventFormat(e.format) ? e.format : "");
       setDateStr(e.startDateTime ? toLocalInput(e.startDateTime.toMillis()) : "");
       setEndDateStr(e.endDateTime ? toLocalInput(e.endDateTime.toMillis()) : "");
       setLocationType(e.locationType === "Virtual" ? "virtual" : "physical");
       setLocation(e.location || "");
+      setLocationTba(e.locationType !== "Virtual" && !e.location);
       setCountry(e.country || "");
       setCity(e.city || "");
       setBranch(e.branch || "");
@@ -176,11 +183,42 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const hostClub = myClubs.find((c) => c.id === hostProjectId);
   const hostName = editing?.organizerName || hostClub?.name || "";
   const goesLive = editEventId ? editing?.approvalStatus === "Approved" : hostClub?.clubType !== "group";
+  const physicalTba = locationType === "physical" && locationTba;
   const place = locationType === "virtual" ? t("events.online")
-    : [location, city].filter(Boolean).join(" · ");
+    : [physicalTba ? t("events.locationTba") : location, city].filter(Boolean).join(" · ");
   const priceAmount = priceOn && Number(price) > 0 ? Math.round(Number(price)) : null;
   const isTeam = registration === "team";
   const isDropIn = registration === "dropin";
+
+  // Picking a start time moves the end with it: the same length as before, or the kind's usual
+  // length (an hour when no kind is picked).
+  const changeStart = (value: string) => {
+    setDateStr(value);
+    const start = value ? new Date(value).getTime() : NaN;
+    if (Number.isNaN(start)) return;
+    const length = startMs && endMs && endMs > startMs ? endMs - startMs : defaultLength(format);
+    setEndDateStr(toLocalInput(start + length));
+  };
+
+  // Picking a kind of event fills in what such events usually need (lib/event-formats); the host can
+  // change any of it. An event that's already out keeps its settings.
+  const suggestedFaq = (f: EventFormat | "") =>
+    f ? Array.from({ length: FORMAT_DEFAULTS[f].faq }, (_, i) => t(`eventFormatFaq.${f}.q${i + 1}`)) : [];
+  const chooseFormat = (f: EventFormat) => {
+    setFormat(f);
+    if (editEventId || f === format) return;
+    const d = FORMAT_DEFAULTS[f];
+    if (!registrationLocked) setRegistration(d.registration);
+    // The end follows the new kind's usual length, unless the host set their own.
+    if (startMs && (!endMs || endMs - startMs === defaultLength(format))) setEndDateStr(toLocalInput(startMs + defaultLength(f)));
+    // The previous kind's questions go if nobody answered them; this kind's are added.
+    const old = suggestedFaq(format);
+    setFaq((cur) => {
+      const kept = cur.filter((x) => x.a.trim() || !old.includes(x.q));
+      const add = suggestedFaq(f).filter((q) => !kept.some((x) => x.q === q)).map((q) => ({ q, a: "" }));
+      return [...kept, ...add].slice(0, 6);
+    });
+  };
 
   // The first problem on a step, or "" when it's ready.
   const problem = (i: number): string => {
@@ -195,7 +233,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
       if (endMs <= startMs) return t("wizard.endAfterStart");
       if (!editEventId && startMs <= now) return t("wizard.startInFuture");
       if (locationType === "physical" && (!country || !city.trim())) return t("eventForm.addPlace");
-      if (!location.trim()) return locationType === "physical" ? t("wizard.needAddress") : t("wizard.needLink");
+      if (!location.trim() && !physicalTba) return locationType === "physical" ? t("wizard.needAddress") : t("wizard.needLink");
     }
     if (s === "details" && !toPlainText(description)) return t("eventForm.addDescription");
     if (s === "registration") {
@@ -225,10 +263,10 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
     setLoading(true);
     try {
       const fields = {
-        title, coverImageUrl, category,
+        title, coverImageUrl, category, format,
         startDateTime: startMs, endDateTime: endMs,
         locationType: locationType === "virtual" ? "Virtual" : "Physical",
-        location,
+        location: physicalTba ? "" : location,
         country: locationType === "physical" ? country : "",
         city: locationType === "physical" ? city : "",
         branch: locationType === "physical" ? branch : "",
@@ -313,6 +351,18 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                 <label htmlFor="event-title" className={field}>{t("eventForm.title")} *</label>
                 <Input id="event-title" value={title} maxLength={150} onChange={e => setTitle(e.target.value)} placeholder={t("eventForm.titlePlaceholder")} />
               </div>
+              <div>
+                <p id="event-format" className={field}>{t("eventFormats.label")}</p>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="event-format">
+                  {EVENT_FORMATS.map((f) => (
+                    <button key={f} type="button" role="radio" aria-checked={format === f} onClick={() => chooseFormat(f)}
+                      className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${format === f ? "border-foreground bg-foreground text-background" : "border-border hover:bg-secondary"}`}>
+                      {t(`eventFormats.${f}`)}
+                    </button>
+                  ))}
+                </div>
+                {!editEventId && <p className="mt-1.5 text-xs text-muted-foreground">{t("eventFormats.hint")}</p>}
+              </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {editEventId ? (
                   <div>
@@ -392,7 +442,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label htmlFor="event-start" className={field}>{weeks > 1 ? t("wizard.firstStarts") : t("eventForm.starts")} *</label>
-                  <Input id="event-start" type="datetime-local" value={dateStr} onChange={e => setDateStr(e.target.value)} />
+                  <Input id="event-start" type="datetime-local" value={dateStr} onChange={e => changeStart(e.target.value)} />
                 </div>
                 <div>
                   <label htmlFor="event-end" className={field}>{t("eventForm.ends")} *</label>
@@ -432,9 +482,18 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                 </div>
               )}
               <div>
-                <label htmlFor="event-location" className={field}>{locationType === "physical" ? t("eventForm.address") : t("eventForm.meetingLink")} *</label>
-                <Input id="event-location" value={location} maxLength={500} onChange={e => setLocation(e.target.value)}
-                  placeholder={locationType === "physical" ? t("eventForm.addressPlaceholder") : "https://zoom.us/j/..."} />
+                <label htmlFor="event-location" className={field}>{locationType === "physical" ? t("eventForm.address") : t("eventForm.meetingLink")}{physicalTba ? "" : " *"}</label>
+                <Input id="event-location" value={physicalTba ? "" : location} maxLength={500} disabled={physicalTba} onChange={e => setLocation(e.target.value)}
+                  placeholder={physicalTba ? t("events.locationTba") : locationType === "physical" ? t("eventForm.addressPlaceholder") : "https://zoom.us/j/..."} />
+                {locationType === "physical" && (
+                  <label className="mt-2.5 flex cursor-pointer items-start gap-2.5 text-sm">
+                    <input type="checkbox" checked={locationTba} onChange={(e) => setLocationTba(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-primary" />
+                    <span>
+                      <span className="font-medium">{t("wizard.addressLater")}</span>
+                      <span className="block text-xs text-muted-foreground">{t("wizard.addressLaterHint")}</span>
+                    </span>
+                  </label>
+                )}
               </div>
               <ClashWarning clashes={clashes} />
             </section>

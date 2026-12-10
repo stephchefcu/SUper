@@ -259,8 +259,8 @@ export function PublicProfile({ uid }: { uid: string }) {
               <article key={m.id} className="border-l-[3px] border-primary pl-4">
                 <p className="whitespace-pre-line">{m.content}</p>
                 {m.media?.length > 0 && (
-                  <div className="mt-3 max-w-sm overflow-hidden rounded-xl">
-                    <MediaCarousel media={m.media} sizes="384px" />
+                  <div className="mt-3 overflow-hidden rounded-2xl">
+                    <MediaCarousel media={m.media} sizes="(max-width: 768px) 100vw, 720px" shape="square" />
                   </div>
                 )}
                 {m.createdAt?.toDate && (
