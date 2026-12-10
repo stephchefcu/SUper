@@ -961,4 +961,128 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     const list = await api("events", as(p));
     assert.equal(list.body.events.some((e) => e.id === soon.id), false, "gone from the list");
   });
+
+  // ---- step 3: clubs and leaders, a new event in the chat, branches ----
+  const tap = (t, data) => postTelegramUpdate({ update_id: 5, callback_query: { id: `cb${t}`, from: { id: t, first_name: "Someone" }, data, message: { chat: { id: t, type: "private" }, message_id: 1 } } }, secret);
+  const say = async (t, text) => assert.equal(await message(t, text), 200);
+  const clubNamed = async (name) => (await db.collection("projects").where("su", "==", true).where("nameKey", "==", name.toLowerCase()).get()).docs[0];
+
+  test("an SU admin adds a club and invites its leader by link; the leader runs only that club's events", async () => {
+    const admin = await newAdmin();
+    await tap(admin, "ca");
+    await say(admin, "Zakovat");
+    const club = await clubNamed("Zakovat");
+    assert.ok(club, "the club was made");
+    assert.equal(club.data().su, true);
+    await tap(admin, `li:${club.id}`);
+    const token = (await db.doc(`projects/${club.id}/private/su`).get()).data().invite;
+    assert.match(token, /^[A-Za-z0-9_-]{12}$/);
+    assert.equal(club.data().suInvite, undefined, "the code isn't on the club, which everyone can read");
+
+    const leader = await newPerson("Laylo");
+    assert.equal((await api("me", as(leader))).body.role, "student");
+    await say(leader, `/start lead_${token}`);
+    const member = (await db.doc(`projects/${club.id}/members/tg${leader}`).get()).data();
+    assert.deepEqual([member.role, member.officerTitle], ["Leader", "President"]);
+    const me = await api("me", as(leader));
+    assert.equal(me.body.role, "leader");
+    assert.deepEqual(me.body.clubs, [{ id: club.id, name: "Zakovat" }]);
+    assert.deepEqual(me.body.tabs, ["checkin", "me", "events", "org"]);
+
+    // Their own club only; no new clubs.
+    const other = await createEvent(admin, { clubName: "Chess" });
+    const org = await api("org/events", as(leader));
+    assert.deepEqual(org.body.clubs.map((c) => c.id), [club.id]);
+    assert.equal(org.body.canAddClub, false);
+    assert.equal(org.body.events.some((e) => e.id === other.id), false);
+    const mine = await api("org/create", as(leader), { title: "Quiz night", clubId: club.id, minutes: 90 });
+    assert.equal(mine.status, 200, JSON.stringify(mine.body));
+    assert.equal((await api("org/create", as(leader), { title: "Not mine", clubId: (await clubNamed("Chess")).id, minutes: 90 })).status, 400);
+    assert.equal((await api("org/create", as(leader), { title: "New club", clubName: "Robotics", minutes: 90 })).status, 403);
+    assert.equal((await api("org/live", as(leader), { eventId: mine.body.event.id })).status, 200);
+    assert.equal((await api("org/live", as(leader), { eventId: other.id })).status, 403);
+    await tap(leader, `cny:${other.id}`);
+    assert.notEqual((await db.doc(`events/${other.id}`).get()).data().status, "Cancelled", "can't cancel another club's event");
+    await tap(leader, "clubs");
+    await tap(leader, `li:${club.id}`);
+    assert.equal((await db.doc(`projects/${club.id}/private/su`).get()).data().invite, token, "only admins make links");
+
+    // A second leader is an Officer; a new link stops the old one.
+    const second = await newPerson("Otabek");
+    await say(second, `/start lead_${token}`);
+    assert.equal((await db.doc(`projects/${club.id}/members/tg${second}`).get()).data().officerTitle, "Officer");
+    await tap(admin, `ln:${club.id}`);
+    assert.notEqual((await db.doc(`projects/${club.id}/private/su`).get()).data().invite, token);
+    const third = await newPerson();
+    await say(third, `/start lead_${token}`);
+    assert.equal((await db.doc(`projects/${club.id}/members/tg${third}`).get()).exists, false, "the old link no longer works");
+
+    // Removed: back to a student.
+    await tap(admin, `lr:${club.id}:tg${leader}`);
+    assert.equal((await db.doc(`projects/${club.id}/members/tg${leader}`).get()).exists, false);
+    assert.equal((await api("me", as(leader))).body.role, "student");
+    assert.equal((await api("org/live", as(leader), { eventId: mine.body.event.id })).status, 403);
+  });
+
+  test("a leader makes an event step by step in the chat", async () => {
+    const admin = await newAdmin();
+    const ev0 = await createEvent(admin, { clubName: "Photo Club" });
+    const club = (await db.doc(`events/${ev0.id}`).get()).data().projectId;
+    await tap(admin, `li:${club}`);
+    const token = (await db.doc(`projects/${club}/private/su`).get()).data().invite;
+    const leader = await newPerson("Madina");
+    await say(leader, `/start lead_${token}`);
+
+    await tap(leader, "new");
+    await say(leader, "Photo walk");
+    await say(leader, "Chess"); // not their club: asked again
+    assert.equal((await db.doc(`suState/tg${leader}`).get()).data().step, "new:club");
+    await tap(leader, `nc:${club}`);
+    await tap(leader, "nb:0");
+    await say(leader, "2030-31-02 18:00"); // not a date: asked again
+    assert.equal((await db.doc(`suState/tg${leader}`).get()).data().step, "new:when");
+    await say(leader, "2030-03-02 18:00");
+    await say(leader, "75");
+    await say(leader, "Courtyard");
+    await tap(leader, "ns");
+    const draft = (await db.doc(`suState/tg${leader}`).get()).data();
+    assert.equal(draft.step, "new:confirm");
+    await tap(leader, "nf:save");
+    assert.equal((await db.doc(`suState/tg${leader}`).get()).exists, false);
+    const made = (await db.collection("events").where("su", "==", true).where("title", "==", "Photo walk").get()).docs.map((d) => d.data());
+    assert.equal(made.length, 1);
+    assert.equal(made[0].projectId, club);
+    assert.equal(made[0].location, "Courtyard");
+    assert.equal(made[0].startDateTime.toMillis(), Date.UTC(2030, 2, 2, 13, 0));
+    assert.equal(made[0].endDateTime.toMillis() - made[0].startDateTime.toMillis(), 75 * 60000);
+    assert.equal(made[0].capacity, null);
+
+    // /cancel stops it; students can't start one.
+    await tap(leader, "new");
+    await say(leader, "/cancel");
+    assert.equal((await db.doc(`suState/tg${leader}`).get()).exists, false);
+    const student = await newPerson();
+    await tap(student, "new");
+    assert.equal((await db.doc(`suState/tg${student}`).get()).exists, false);
+  });
+
+  test("SU admins add and remove branches in the bot; removed ones are kept as retired", async () => {
+    const admin = await newAdmin();
+    await tap(admin, "ba");
+    await say(admin, "Samarkand");
+    let g = (await db.doc("settings/global").get()).data();
+    assert.ok(g.branches.includes("Samarkand"));
+    const i = g.branches.indexOf("Samarkand");
+    await tap(admin, `bx:${i}:00000000`); // a stale button does nothing
+    assert.ok((await db.doc("settings/global").get()).data().branches.includes("Samarkand"));
+    const { createHash } = await import("node:crypto");
+    await tap(admin, `bx:${i}:${createHash("sha256").update("Samarkand").digest("hex").slice(0, 8)}`);
+    g = (await db.doc("settings/global").get()).data();
+    assert.equal(g.branches.includes("Samarkand"), false);
+    assert.ok(g.retired.branches.includes("Samarkand"));
+    const student = await newPerson();
+    await tap(student, "ba");
+    assert.equal((await db.doc(`suState/tg${student}`).get()).exists, false, "students can't");
+  });
 });
+

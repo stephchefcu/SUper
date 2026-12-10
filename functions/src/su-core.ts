@@ -9,11 +9,17 @@
 // - sign-ups and check-ins: events/{id}/attendees/{uid} (Registered, Waitlisted, CheckedIn; someone
 //   who just comes is CheckedIn with fan: true), counted in registeredCount / waitlistCount /
 //   checkedInCount as SUper does;
-// - a scan waiting for "I came": suState/{uid} (server only).
+// - club leaders: projects/{id}/members/{uid} with role 'Leader', as in SUper; invited by a link
+//   (suInvites/{token} → the club, server only; the club's current token in projects/{id}/private/su,
+//   which only its leaders and admins can read, never on the club itself);
+// - branches: SUper's list (settings/global.branches), added and retired as in Admin → Settings;
+// - what someone is in the middle of (a scan waiting for "I came", a new event): suState/{uid}
+//   (server only).
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import * as crypto from 'crypto';
-import { accountRef, DAY, db, HOUR, millis, MINUTE } from './core';
+import { accountRef, DAY, db, HOUR, millis, MINUTE, writeAudit } from './core';
+import { forgetBranches } from './people';
 import { telegramApi } from './telegram-api';
 
 // ---- settings ----
@@ -102,13 +108,27 @@ export async function scanLink(eventId: string, secret: string, now = Date.now()
 export const signUpLink = async (eventId: string) => `https://t.me/${await botUsername()}?start=r${eventId}`;
 
 // ---- people and roles ----
-// SU admins are SUper's SuperAdmins. Club leaders arrive with managing from Telegram.
+// SU admins are SUper's SuperAdmins: everything. Club leaders: their own clubs' events.
 export type Role = 'admin' | 'leader' | 'student';
 export async function isAdmin(uid: string) {
   return (await getAuth().getUser(uid).catch(() => null))?.customClaims?.role === 'SuperAdmin';
 }
+/** The SU clubs someone leads. */
+export async function ledClubs(uid: string): Promise<Club[]> {
+  const memberships = await db.collectionGroup('members').where('userId', '==', uid).get();
+  const refs = memberships.docs.filter((d) => d.data().role === 'Leader').map((d) => d.ref.parent.parent!);
+  const docs = refs.length ? await db.getAll(...refs) : [];
+  return docs.filter((c) => c.exists && c.data()?.su === true && !c.data()?.archivedAt)
+    .map((c) => ({ id: c.id, name: String(c.data()?.name || '') })).sort((a, b) => a.name.localeCompare(b.name));
+}
 export async function roleOf(uid: string): Promise<Role> {
-  return (await isAdmin(uid)) ? 'admin' : 'student';
+  if (await isAdmin(uid)) return 'admin';
+  return (await ledClubs(uid)).length ? 'leader' : 'student';
+}
+export const isOrganizer = async (uid: string) => (await roleOf(uid)) !== 'student';
+/** Clubs someone may make events for: every club for admins, their own for leaders. */
+export async function clubsFor(uid: string): Promise<Club[]> {
+  return (await isAdmin(uid)) ? clubs() : ledClubs(uid);
 }
 /** The chat to message someone in (their Telegram, linked to their account). */
 export async function chatsOf(uids: string[]): Promise<Map<string, number>> {
@@ -149,6 +169,88 @@ export async function ensureClub(name: string, uid: string): Promise<Club> {
   return { id: ref.id, name };
 }
 
+// Branches: added and retired like SUper's Admin → Settings (never deleted, so old events keep theirs).
+export async function changeBranch(adminId: string, action: 'add' | 'retire', name: string): Promise<'done' | 'exists' | 'missing'> {
+  const ref = db.doc('settings/global');
+  const result = await db.runTransaction(async (t) => {
+    const current = (await t.get(ref)).data() || {};
+    const active: string[] = Array.isArray(current.branches) && current.branches.length ? [...current.branches] : [...DEFAULT_BRANCHES];
+    const retired: string[] = [...(current.retired?.branches || [])];
+    const has = (list: string[]) => list.find((b) => b.toLowerCase() === name.toLowerCase());
+    if (action === 'add') {
+      if (has(active)) return 'exists' as const;
+      const old = has(retired);
+      if (old) retired.splice(retired.indexOf(old), 1);
+      active.push(old || name);
+    } else {
+      const found = has(active);
+      if (!found) return 'missing' as const;
+      active.splice(active.indexOf(found), 1);
+      retired.push(found);
+    }
+    t.set(ref, { branches: active, retired: { ...(current.retired || {}), branches: retired } }, { merge: true });
+    return 'done' as const;
+  });
+  if (result === 'done') {
+    forgetBranches();
+    await writeAudit(adminId, action === 'add' ? 'addTaxonomy' : 'retireTaxonomy', 'taxonomy', 'branches', { value: name, via: 'su' });
+  }
+  return result;
+}
+
+/** A short tag of a branch name, so a Remove button acts only on the branch it was shown for. */
+export const branchTag = (name: string) => crypto.createHash('sha256').update(name).digest('hex').slice(0, 8);
+export const removeLabel = (name: string) => `✖ Remove ${name}`.slice(0, 60);
+
+// ---- club leaders ----
+export async function getClub(id: string): Promise<Club | null> {
+  if (!/^[A-Za-z0-9]{20}$/.test(id)) return null;
+  const d = await db.collection('projects').doc(id).get();
+  return d.exists && d.data()?.su === true ? { id: d.id, name: String(d.data()?.name || '') } : null;
+}
+export async function leadersOf(clubId: string) {
+  const members = await db.collection(`projects/${clubId}/members`).where('role', '==', 'Leader').get();
+  const ids = members.docs.map((d) => d.id);
+  if (!ids.length) return [];
+  const [profiles, accounts] = await Promise.all([db.getAll(...ids.map((u) => db.collection('users').doc(u))), db.getAll(...ids.map((u) => accountRef(u)))]);
+  return ids.map((uid, i) => ({ uid, name: String(profiles[i].data()?.fullName || 'Leader'), username: accounts[i].data()?.telegram?.username || null }));
+}
+/** The club's leader invite token, made the first time (or a new one, which makes the old link stop working). */
+export async function inviteToken(clubId: string, uid: string, fresh = false) {
+  const ref = db.doc(`projects/${clubId}/private/su`);
+  const current = (await ref.get()).data()?.invite as string | undefined;
+  if (current && !fresh) return current;
+  const token = crypto.randomBytes(9).toString('base64url');
+  const batch = db.batch();
+  if (current) batch.delete(db.collection('suInvites').doc(current));
+  batch.set(db.collection('suInvites').doc(token), { clubId, createdBy: uid, createdAt: FieldValue.serverTimestamp() });
+  batch.set(ref, { invite: token }, { merge: true });
+  await batch.commit();
+  return token;
+}
+export const inviteLink = async (token: string) => `https://t.me/${await botUsername()}?start=lead_${token}`;
+/** Someone opened a leader invite link: they become a leader of the club. Returns the club and who invited them. */
+export async function acceptInvite(uid: string, token: string): Promise<{ club: Club; invitedBy: string } | null> {
+  if (!/^[A-Za-z0-9_-]{12}$/.test(token)) return null;
+  const invite = (await db.collection('suInvites').doc(token).get()).data();
+  const club = invite ? await getClub(String(invite.clubId)) : null;
+  if (!invite || !club) return null;
+  const member = db.doc(`projects/${club.id}/members/${uid}`);
+  const was = (await member.get()).data();
+  if (was?.role !== 'Leader') {
+    // SUper's titles: the first leader is the club's President, later ones Officers.
+    const first = (await db.collection(`projects/${club.id}/members`).where('role', '==', 'Leader').limit(1).get()).empty;
+    await member.set({ userId: uid, projectId: club.id, role: 'Leader', officerTitle: first ? 'President' : 'Officer', joinedAt: was?.joinedAt || FieldValue.serverTimestamp() }, { merge: true });
+  }
+  return { club, invitedBy: String(invite.createdBy || '') };
+}
+export async function removeLeader(clubId: string, uid: string) {
+  const member = db.doc(`projects/${clubId}/members/${uid}`);
+  if ((await member.get()).data()?.role !== 'Leader') return false;
+  await member.delete();
+  return true;
+}
+
 // ---- events ----
 export type CheckinMode = 'auto' | 'open' | 'closed';
 export type SuEvent = {
@@ -186,14 +288,19 @@ export async function upcomingEvents(now = Date.now()): Promise<SuEvent[]> {
   return snap.docs.map(toEvent).filter((e): e is SuEvent => !!e && e.status === 'open')
     .sort((a, b) => a.startsAt - b.startsAt).slice(0, 30);
 }
-/** Events an organizer runs, from the last week onward (cancelled ones too). */
+/** Events an organizer runs (admins: all; leaders: their clubs'), from the last week onward, cancelled ones too. */
 export async function managedEvents(uid: string, now = Date.now()): Promise<SuEvent[]> {
-  if (!(await isAdmin(uid))) return [];
+  const admin = await isAdmin(uid);
+  const mine = admin ? null : new Set((await ledClubs(uid)).map((c) => c.id));
+  if (mine && !mine.size) return [];
   const snap = await db.collection('events').where('su', '==', true).where('endDateTime', '>', Timestamp.fromMillis(now - WEEK)).get();
-  return snap.docs.map(toEvent).filter((e): e is SuEvent => !!e).sort((a, b) => a.startsAt - b.startsAt).slice(0, 40);
+  return snap.docs.map(toEvent).filter((e): e is SuEvent => !!e && (!mine || mine.has(e.clubId)))
+    .sort((a, b) => a.startsAt - b.startsAt).slice(0, 40);
 }
 export async function canManage(uid: string, ev: SuEvent | null) {
-  return !!ev && (await isAdmin(uid));
+  if (!ev) return false;
+  if (await isAdmin(uid)) return true;
+  return (await ledClubs(uid)).some((c) => c.id === ev.clubId);
 }
 
 export type NewEvent = { title: string; club: Club; branch: string; place: string; startsAt: number; minutes: number; seats: number };
@@ -351,7 +458,9 @@ export async function markGateShown(uid: string) {
 }
 
 // ---- what someone is in the middle of (a scan waiting for "I came", the channel check) ----
-type State = { step: 'scanned' | 'gate'; eventId: string; at: number; kind?: 'came' | 'signup' };
+// step 'scanned' / 'gate' (check-in and the channel check: eventId, at, kind), or a question the
+// chat is waiting on (a new event's steps, a club or branch name: data).
+export type State = { step: string; eventId?: string; at?: number; kind?: 'came' | 'signup'; data?: Record<string, unknown> };
 const stateRef = (uid: string) => db.collection('suState').doc(uid);
 export const getState = async (uid: string) => ((await stateRef(uid).get()).data() as State | undefined) || null;
 export const setState = (uid: string, s: State) => stateRef(uid).set(s);
@@ -378,7 +487,7 @@ export async function came(uid: string, telegramId: number, eventId: string, fre
   if (!ev) return { error: 'notfound' as const };
   if ((await attendee(eventId, uid).get()).data()?.status === 'CheckedIn') return { error: 'already' as const, event: ev };
   const st = await getState(uid);
-  if (!st || st.eventId !== eventId || now - st.at > SCAN_VALID_MS) return { error: 'scan' as const, event: ev };
+  if (!st || !['scanned', 'gate'].includes(st.step) || st.eventId !== eventId || now - (st.at || 0) > SCAN_VALID_MS) return { error: 'scan' as const, event: ev };
   if (!(await isMember(uid, telegramId, fresh, now))) {
     await markGateShown(uid);
     await setState(uid, { step: 'gate', kind: 'came', eventId, at: st.at });

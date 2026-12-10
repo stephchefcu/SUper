@@ -135,6 +135,10 @@ with a dev bot). `SU_QR_OPENS_APP=on` makes the live QR open the Mini App straig
 has a main Mini App in BotFather; otherwise it opens the chat with an I came button. In the emulator
 without a dev bot, `emulator/suChannel { members: [telegram ids] }` stands in for the channel.
 
+Who runs what: SU admins are SUper's SuperAdmins (everything, plus 🏷 Clubs and leaders and 📍 Branches in
+the bot). A club leader is a `Leader` member of an SU club, added by opening the invite link an admin
+gets from the club's page in the bot; leaders create and run only their own clubs' events.
+
 ## Tests (the CI gate)
 
 ```bash

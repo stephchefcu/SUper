@@ -78,8 +78,60 @@ const T = {
   reminderHour: (card: string) => `⏰ Starts in 1 hour!\n\n${card}\n\nAt the door, scan the QR and tap ✅ I came.`,
   eventCancelledNotice: (t: string, when: string) => `❌ Sorry, <b>${esc(t)}</b> (${when}) has been cancelled.`,
 
+  // organizers: a new event, step by step
+  notOrganizer: 'Only SU admins and club leaders can do this.',
+  notYours: 'This event belongs to another club.',
+  aTitle: 'New event ➕\n\n1/7 · <b>Title</b>? (e.g. Zakovat quiz league)\n\nSend /cancel anytime to stop.',
+  aClubPick: '2/7 · Which <b>club</b>?',
+  aClubPickAdmin: '2/7 · Which <b>club</b>? Tap one, or send a new club name.',
+  aClub: '2/7 · Which <b>club</b>? (e.g. Zakovat, Co-Act, Photo Club)',
+  aBranch: '3/7 · Which <b>branch</b>?',
+  aWhen: (ex: string) => `4/7 · <b>When</b> does it start?\nTap the button, or send a date like <code>${ex}</code>`,
+  aNow: '▶️ Starting now',
+  aWhenBad: (ex: string) => `I couldn't read that. Use this format: <code>${ex}</code>`,
+  aDur: '5/7 · How <b>long</b>? (or send minutes, e.g. 90)',
+  aDurBad: 'Send a number of minutes between 10 and 1440.',
+  aPlace: '6/7 · <b>Where</b>? (room, address)',
+  aSeats: '7/7 · Seat limit for sign-ups? Send a number, or tap No limit.',
+  aNoLimit: 'No limit',
+  aSeatsBad: 'Send a whole number, or tap No limit.',
+  skip: 'Skip ⏭',
+  aPreview: (card: string) => `Check it 👇\n\n${card}`,
+  aSavePost: '📢 Save + post to channel',
+  aSaveOnly: '✅ Save only',
+  aDiscard: '🗑 Discard',
+  aDiscarded: 'Discarded.',
+  aStopped: 'Stopped. Nothing was saved.',
+  aSaved: '✅ Saved.',
+  aPosted: (ch: string) => `✅ Saved and posted to ${esc(ch)}.`,
+  aSavedPostFailed: (ch: string) => `⚠️ Saved, but I couldn't post to ${esc(ch)}. Make the bot an admin there with "Post messages" on, then use 📢 Post to channel.`,
+
+  // admins: clubs and leaders
+  btnClubs: '🏷 Clubs and leaders',
+  cList: 'Clubs 👇 Tap one to manage its leaders.',
+  cNone: 'No clubs yet. Add one, then send its leader an invite link.',
+  cAdd: '➕ Add a club',
+  cAskName: 'Name of the club? (e.g. Zakovat, Debate, Photo Club)\n\nSend /cancel to stop.',
+  cExists: (n: string) => `<b>${esc(n)}</b> already exists.`,
+  cCard: (n: string, leaders: { name: string; username: string | null }[]) => `🏷 <b>${esc(n)}</b>\n\n`
+    + (leaders.length ? 'Leaders:\n' + leaders.map((l) => `• ${esc(l.name)}${l.username ? ' @' + esc(l.username) : ''}`).join('\n') : 'No leaders yet.')
+    + '\n\nLeaders can create events for this club, show its QR and see its numbers.',
+  cInvite: 'Invite a leader',
+  cNewLink: 'New link (old one stops working)',
+  cInviteText: (n: string, link: string) => `Send this link to the leader of <b>${esc(n)}</b>. When they open it, they become a leader of the club.\n\n${link}\n\nAnyone with the link can become a leader, so send it only to them.`,
+  cRemoved: (who: string, n: string) => `${esc(who)} is no longer a leader of ${esc(n)}.`,
+  cBadLink: 'This leader link is no longer valid. Ask an SU admin for a new one.',
+  cWelcome: (n: string) => `✅ You're now a leader of <b>${esc(n)}</b>!\n\nYou can create ${esc(n)} events, show their QR at the door and see your club's numbers.`,
+  cLeaderAdded: (who: string, n: string) => `👤 ${esc(who)} is now a leader of <b>${esc(n)}</b>.`,
+
+  // admins: branches
+  btnBranches: '📍 Branches',
+  bList: (list: string[]) => `📍 <b>Branches</b>\n\n${list.map((b) => `• ${esc(b)}`).join('\n')}\n\nRemoving a branch hides it from new events; old events keep it.`,
+  bAdd: '➕ Add a branch',
+  bAskName: 'Name of the new branch?\n\nSend /cancel to stop.',
+  bExists: (n: string) => `<b>${esc(n)}</b> is already on the list.`,
+
   // organizers: running an event
-  notOrganizer: 'Only SU admins can do this.',
   aList: 'Events 👇 (tap one to manage it)',
   aNone: 'No events yet. Tap ➕ New event.',
   aCancelAsk: (t: string) => `Cancel <b>${esc(t)}</b>? Everyone signed up will be told.`,
@@ -258,7 +310,9 @@ async function home(chatId: number, uid: string, name: string) {
     [{ text: T.btnApp, web_app: { url: appUrl() } }],
     [{ text: T.btnEvents, callback_data: 'list' }, { text: T.btnMine, callback_data: 'mine' }],
   ];
-  if (await S.isAdmin(uid)) rows.push([{ text: T.btnAdminEvents, callback_data: 'admin' }, { text: T.btnNew, web_app: { url: appUrl('?tab=org') } }]);
+  const role = await S.roleOf(uid);
+  if (role !== 'student') rows.push([{ text: T.btnNew, callback_data: 'new' }, { text: T.btnAdminEvents, callback_data: 'admin' }]);
+  if (role === 'admin') rows.push([{ text: T.btnClubs, callback_data: 'clubs' }, { text: T.btnBranches, callback_data: 'br' }]);
   return say(chatId, T.welcome(name), rows);
 }
 const row = (ev: SuEvent, mark = '') => [{ text: `${mark}${S.fmtWhen(ev.startsAt)} · ${ev.title}`.slice(0, 60), callback_data: `se:${ev.id}` }];
@@ -284,10 +338,10 @@ async function myEventsChat(chatId: number, uid: string) {
   return say(chatId, T.myList, mine.map((m) => row(m.event, m.status === 'Waitlisted' ? '⏳ ' : '✅ ')));
 }
 
-// ---- organizers: running an event (creating one is in the Mini App) ----
+// ---- organizers: running an event ----
 async function adminList(chatId: number, uid: string) {
   const evs = await S.managedEvents(uid);
-  if (!evs.length) return say(chatId, T.aNone, [[{ text: T.btnNew, web_app: { url: appUrl('?tab=org') } }]]);
+  if (!evs.length) return say(chatId, T.aNone, [[{ text: T.btnNew, callback_data: 'new' }]]);
   return say(chatId, T.aList, evs.slice(0, 30).map((e) => [{ text: `${e.status === 'cancelled' ? '❌ ' : ''}${S.fmtWhen(e.startsAt)} · ${e.title}`.slice(0, 60), callback_data: `ev:${e.id}` }]));
 }
 async function adminCard(chatId: number, eventId: string) {
@@ -324,12 +378,178 @@ async function cancelEventChat(chatId: number, eventId: string) {
   return say(chatId, T.aCancelDone(people.length));
 }
 
+// ---- organizers: a new event, step by step ----
+// Each answer is kept in suState/{uid} (step 'new:<what>'), so the chat can ask the next question.
+type Draft = { title?: string; clubId?: string; clubName?: string; branch?: string; startsAt?: number; minutes?: number; place?: string; seats?: number };
+const NEW_STEPS = ['title', 'club', 'branch', 'when', 'dur', 'place', 'seats', 'confirm'] as const;
+type NewStep = typeof NEW_STEPS[number];
+const whenExample = () => `${S.fmtStamp(Date.now() + DAY).slice(0, 10)} 18:00`;
+const ask = (uid: string, step: NewStep, data: Draft) => S.setState(uid, { step: `new:${step}`, data, at: Date.now() });
+
+async function newEvent(chatId: number, uid: string) {
+  if (!(await S.isOrganizer(uid))) return say(chatId, T.notOrganizer);
+  await ask(uid, 'title', {});
+  return say(chatId, T.aTitle);
+}
+/** Asks the question for a step (after saving what came before). */
+async function askStep(chatId: number, uid: string, step: NewStep, d: Draft) {
+  await ask(uid, step, d);
+  switch (step) {
+    case 'title': return say(chatId, T.aTitle);
+    case 'club': {
+      const admin = await S.isAdmin(uid);
+      const list = await S.clubsFor(uid);
+      const rows = list.slice(0, 30).map((c) => [{ text: c.name, callback_data: `nc:${c.id}` }]);
+      return say(chatId, admin ? (list.length ? T.aClubPickAdmin : T.aClub) : T.aClubPick, rows);
+    }
+    case 'branch': {
+      const list = [...(await S.branches()), S.OTHER_BRANCH];
+      const rows: Button[][] = [];
+      list.forEach((b, i) => { if (i % 2 === 0) rows.push([]); rows[rows.length - 1].push({ text: b, callback_data: `nb:${i}` }); });
+      return say(chatId, T.aBranch, rows);
+    }
+    case 'when': return say(chatId, T.aWhen(whenExample()), [[{ text: T.aNow, callback_data: 'nw' }]]);
+    case 'dur': return say(chatId, T.aDur, [[60, 90, 120, 180].map((m) => ({ text: `${m / 60} h`, callback_data: `nd:${m}` }))]);
+    case 'place': return say(chatId, T.aPlace, [[{ text: T.skip, callback_data: 'np' }]]);
+    case 'seats': return say(chatId, T.aSeats, [[{ text: T.aNoLimit, callback_data: 'ns' }]]);
+    case 'confirm': return say(chatId, T.aPreview(draftCard(d)), [
+      [{ text: T.aSavePost, callback_data: 'nf:post' }],
+      [{ text: T.aSaveOnly, callback_data: 'nf:save' }, { text: T.aDiscard, callback_data: 'nf:drop' }],
+    ]);
+  }
+}
+function draftCard(d: Draft) {
+  const end = (d.startsAt || 0) + (d.minutes || 0) * 60000;
+  const lines = [`<b>${esc(d.title)}</b>`, esc([d.clubName, d.branch].filter(Boolean).join(' · ')), '', `📅 ${S.fmtWhen(d.startsAt || 0)}–${S.fmtTime(end)}`];
+  if (d.place) lines.push(`📍 ${esc(d.place)}`);
+  lines.push(`👥 ${d.seats ? `${d.seats} seats` : 'No seat limit'}`);
+  return lines.join('\n');
+}
+const nextStep = (step: NewStep) => NEW_STEPS[NEW_STEPS.indexOf(step) + 1];
+/** A typed answer to the question the chat is waiting on. */
+async function draftAnswer(chatId: number, uid: string, step: NewStep, d: Draft, text: string) {
+  const t = text.trim();
+  switch (step) {
+    case 'title': {
+      const title = cleanText(t, 80);
+      if (title.length < 2) return say(chatId, T.aTitle);
+      return askStep(chatId, uid, 'club', { ...d, title });
+    }
+    case 'club': {
+      // Leaders tap one of their clubs; admins may also type a club's name (a new name makes the club).
+      const name = cleanText(t, 40);
+      const list = await S.clubsFor(uid);
+      const found = list.find((c) => c.name.toLowerCase() === name.toLowerCase());
+      if (found) return askStep(chatId, uid, 'branch', { ...d, clubId: found.id, clubName: found.name });
+      if (!(await S.isAdmin(uid)) || name.length < 2) return askStep(chatId, uid, 'club', d);
+      return askStep(chatId, uid, 'branch', { ...d, clubId: undefined, clubName: name });
+    }
+    case 'when': {
+      const at = S.parseLocal(t);
+      if (!at || at < Date.now() - 12 * HOUR) return say(chatId, T.aWhenBad(whenExample()), [[{ text: T.aNow, callback_data: 'nw' }]]);
+      return askStep(chatId, uid, 'dur', { ...d, startsAt: at });
+    }
+    case 'dur': {
+      const minutes = Number(t);
+      if (!Number.isInteger(minutes) || minutes < 10 || minutes > 1440) return say(chatId, T.aDurBad);
+      return askStep(chatId, uid, 'place', { ...d, minutes });
+    }
+    case 'place': return askStep(chatId, uid, 'seats', { ...d, place: cleanText(t, 100) });
+    case 'seats': {
+      const seats = Number(t);
+      if (!Number.isInteger(seats) || seats < 0 || seats > 100000) return say(chatId, T.aSeatsBad, [[{ text: T.aNoLimit, callback_data: 'ns' }]]);
+      return askStep(chatId, uid, 'confirm', { ...d, seats });
+    }
+    default: return askStep(chatId, uid, step, d); // branch and confirm are buttons: ask again
+  }
+}
+/** The organizer's buttons in the new-event steps (nc: club, nb: branch, nw: now, nd: length, np: no place, ns: no limit, nf: finish). */
+async function draftButton(chatId: number, uid: string, data: string) {
+  const st = await S.getState(uid);
+  const step = st?.step.startsWith('new:') ? st.step.slice(4) as NewStep : null;
+  if (!st || !step) return say(chatId, T.aStopped);
+  const d = (st.data || {}) as Draft;
+  let m: RegExpExecArray | null;
+  if (step === 'club' && (m = /^nc:([A-Za-z0-9]{20})$/.exec(data))) {
+    const club = (await S.clubsFor(uid)).find((c) => c.id === m![1]);
+    return club ? askStep(chatId, uid, 'branch', { ...d, clubId: club.id, clubName: club.name }) : askStep(chatId, uid, 'club', d);
+  }
+  if (step === 'branch' && (m = /^nb:(\d+)$/.exec(data))) {
+    const list = [...(await S.branches()), S.OTHER_BRANCH];
+    const branch = list[Number(m[1])];
+    return branch ? askStep(chatId, uid, 'when', { ...d, branch }) : askStep(chatId, uid, 'branch', d);
+  }
+  if (step === 'when' && data === 'nw') return askStep(chatId, uid, 'dur', { ...d, startsAt: Math.floor(Date.now() / 60000) * 60000 });
+  if (step === 'dur' && (m = /^nd:(\d+)$/.exec(data))) return askStep(chatId, uid, 'place', { ...d, minutes: Number(m[1]) });
+  if (step === 'place' && data === 'np') return askStep(chatId, uid, 'seats', { ...d, place: '' });
+  if (step === 'seats' && data === 'ns') return askStep(chatId, uid, 'confirm', { ...d, seats: 0 });
+  if (step === 'confirm' && (m = /^nf:(post|save|drop)$/.exec(data))) {
+    await S.clearState(uid);
+    if (m[1] === 'drop') return say(chatId, T.aDiscarded);
+    // Leaders only for their own clubs (checked again: a leader may have been removed meanwhile).
+    let club = d.clubId ? (await S.clubsFor(uid)).find((c) => c.id === d.clubId) : undefined;
+    if (!club && !d.clubId && d.clubName && (await S.isAdmin(uid))) club = await S.ensureClub(d.clubName, uid);
+    if (!club || !d.title || !d.branch || !d.startsAt || !d.minutes) return say(chatId, T.notOrganizer);
+    const ev = await S.createEvent(uid, { title: d.title, club, branch: d.branch, place: d.place || '', startsAt: d.startsAt, minutes: d.minutes, seats: d.seats || 0 });
+    if (m[1] === 'post') await say(chatId, (await postToChannel(ev)) ? T.aPosted(S.SU_CHANNEL) : T.aSavedPostFailed(S.SU_CHANNEL));
+    else await say(chatId, T.aSaved);
+    return adminCard(chatId, ev.id);
+  }
+  return askStep(chatId, uid, step, d); // an old button from an earlier question
+}
+
+// ---- admins: clubs and their leaders ----
+async function clubList(chatId: number) {
+  const list = await S.clubs();
+  const rows: Button[][] = list.slice(0, 40).map((c) => [{ text: c.name, callback_data: `cl:${c.id}` }]);
+  rows.push([{ text: T.cAdd, callback_data: 'ca' }]);
+  return say(chatId, list.length ? T.cList : T.cNone, rows);
+}
+async function clubCard(chatId: number, clubId: string) {
+  const club = await S.getClub(clubId);
+  if (!club) return clubList(chatId);
+  const leaders = await S.leadersOf(club.id);
+  const rows: Button[][] = leaders.map((l) => [{ text: S.removeLabel(l.name), callback_data: `lr:${club.id}:${l.uid}` }]);
+  rows.unshift([{ text: T.cInvite, callback_data: `li:${club.id}` }]);
+  rows.push([{ text: '⬅️ Clubs', callback_data: 'clubs' }]);
+  return say(chatId, T.cCard(club.name, leaders), rows);
+}
+async function inviteChat(chatId: number, uid: string, clubId: string, fresh: boolean) {
+  const club = await S.getClub(clubId);
+  if (!club) return clubList(chatId);
+  const link = await S.inviteLink(await S.inviteToken(club.id, uid, fresh));
+  return say(chatId, T.cInviteText(club.name, link), [[{ text: T.cNewLink, callback_data: `ln:${club.id}` }], [{ text: '⬅️ ' + club.name, callback_data: `cl:${club.id}` }]]);
+}
+async function acceptInviteChat(chatId: number, uid: string, name: string, token: string) {
+  const r = await S.acceptInvite(uid, token);
+  if (!r) return say(chatId, T.cBadLink);
+  if (r.invitedBy && r.invitedBy !== uid) await tell([r.invitedBy], T.cLeaderAdded(name, r.club.name), [[{ text: '🏷 ' + r.club.name, callback_data: `cl:${r.club.id}` }]]);
+  return say(chatId, T.cWelcome(r.club.name), [[{ text: T.btnNew, callback_data: 'new' }, { text: T.btnAdminEvents, callback_data: 'admin' }]]);
+}
+
+// ---- admins: branches ----
+async function branchList(chatId: number) {
+  const list = await S.branches();
+  const rows: Button[][] = list.map((b, i) => [{ text: S.removeLabel(b), callback_data: `bx:${i}:${S.branchTag(b)}` }]);
+  rows.unshift([{ text: T.bAdd, callback_data: 'ba' }]);
+  return say(chatId, T.bList(list), rows);
+}
+
 // ---- incoming messages and button taps ----
 export async function handleSuMessage(chatId: number, from: TgUser, text: string) {
   const me = await suAccount(from);
   if (!me) { await say(chatId, T.blocked); return; }
   let m: RegExpExecArray | null;
-  if ((m = /^\/start\s+(c[A-Za-z0-9]{20}_\d{6})\s*$/.exec(text))) {
+  // An answer to a question the chat asked (a new event's step, a club or branch name).
+  const st = await S.getState(me.uid);
+  const asking = st && (st.step.startsWith('new:') || st.step === 'club:name' || st.step === 'branch:name') ? st : null;
+  if (asking && /^\/cancel\b/.test(text)) { await S.clearState(me.uid); await say(chatId, T.aStopped); return; }
+  if (asking && !text.startsWith('/')) { await answerQuestion(chatId, me.uid, asking, text); return; }
+  if (asking) await S.clearState(me.uid); // another command: drop the question
+
+  if ((m = /^\/start\s+lead_([A-Za-z0-9_-]{12})\s*$/.exec(text))) {
+    await acceptInviteChat(chatId, me.uid, me.name, m[1]);
+  } else if ((m = /^\/start\s+(c[A-Za-z0-9]{20}_\d{6})\s*$/.exec(text))) {
     const s = S.parseScan(m[1])!;
     await scannedChat(chatId, me.uid, s.eventId, s.token);
   } else if ((m = /^\/start\s+r([A-Za-z0-9]{20})\s*$/.exec(text))) {
@@ -338,9 +558,31 @@ export async function handleSuMessage(chatId: number, from: TgUser, text: string
     await listEvents(chatId);
   } else if (/^\/my\b/.test(text)) {
     await myEventsChat(chatId, me.uid);
+  } else if (/^\/new\b/.test(text)) {
+    await newEvent(chatId, me.uid);
   } else {
     await home(chatId, me.uid, from.first_name || me.name);
   }
+}
+
+async function answerQuestion(chatId: number, uid: string, st: S.State, text: string) {
+  if (st.step.startsWith('new:')) {
+    // Asked again of someone who is no longer an organizer (a leader removed meanwhile): stop.
+    if (!(await S.isOrganizer(uid))) { await S.clearState(uid); return say(chatId, T.notOrganizer); }
+    return draftAnswer(chatId, uid, st.step.slice(4) as NewStep, (st.data || {}) as Draft, text);
+  }
+  if (!(await S.isAdmin(uid))) { await S.clearState(uid); return say(chatId, T.notOrganizer); }
+  const name = cleanText(text, 40);
+  if (name.length < 2) return say(chatId, st.step === 'club:name' ? T.cAskName : T.bAskName);
+  await S.clearState(uid);
+  if (st.step === 'club:name') {
+    const existing = (await S.clubs()).find((c) => c.name.toLowerCase() === name.toLowerCase());
+    if (existing) { await say(chatId, T.cExists(existing.name)); return clubCard(chatId, existing.id); }
+    const club = await S.ensureClub(name, uid);
+    return clubCard(chatId, club.id);
+  }
+  if ((await S.changeBranch(uid, 'add', name)) === 'exists') await say(chatId, T.bExists(name));
+  return branchList(chatId);
 }
 
 export async function handleSuCallback(cb: { id: string; from: TgUser; data?: string; message?: { chat?: { id: number } } }) {
@@ -370,11 +612,40 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
   if ((m = /^rg:([A-Za-z0-9]{20})$/.exec(d))) { await signUpChat(chatId, uid, cb.from.id, m[1], false); return; }
   if ((m = /^cx:([A-Za-z0-9]{20})$/.exec(d))) { await cancelChat(chatId, uid, m[1]); return; }
 
-  // organizers below
-  const organizerOnly = /^(admin|ev:|csv:|ci:|rp:|cn:|cny:)/.test(d);
+  // SU admins: clubs, leaders and branches
+  if (/^(clubs|cl:|ca$|li:|ln:|lr:|br$|ba$|bx:)/.test(d)) {
+    if (!(await S.isAdmin(uid))) { await say(chatId, T.notOrganizer); return; }
+    if (d === 'clubs') { await clubList(chatId); return; }
+    if ((m = /^cl:([A-Za-z0-9]{20})$/.exec(d))) { await clubCard(chatId, m[1]); return; }
+    if (d === 'ca') { await S.setState(uid, { step: 'club:name', at: Date.now() }); await say(chatId, T.cAskName); return; }
+    if ((m = /^l([in]):([A-Za-z0-9]{20})$/.exec(d))) { await inviteChat(chatId, uid, m[2], m[1] === 'n'); return; }
+    if ((m = /^lr:([A-Za-z0-9]{20}):([A-Za-z0-9]{1,40})$/.exec(d))) {
+      const club = await S.getClub(m[1]);
+      const who = (await S.leadersOf(m[1])).find((l) => l.uid === m![2]);
+      if (club && who && (await S.removeLeader(club.id, who.uid))) await say(chatId, T.cRemoved(who.name, club.name));
+      await clubCard(chatId, m[1]);
+      return;
+    }
+    if (d === 'br') { await branchList(chatId); return; }
+    if (d === 'ba') { await S.setState(uid, { step: 'branch:name', at: Date.now() }); await say(chatId, T.bAskName); return; }
+    if ((m = /^bx:(\d+):([a-z0-9]+)$/.exec(d))) {
+      // The tag makes sure the list hasn't changed since the button was shown.
+      const name = (await S.branches())[Number(m[1])];
+      if (name && S.branchTag(name) === m[2]) await S.changeBranch(uid, 'retire', name);
+      await branchList(chatId);
+      return;
+    }
+  }
+
+  // organizers below: SU admins, and club leaders for their clubs' events
+  const organizerOnly = /^(admin|new$|n[cbwdpsf]|ev:|csv:|ci:|rp:|cn:|cny:)/.test(d);
   if (!organizerOnly) { await home(chatId, uid, cb.from.first_name || me.name); return; }
-  if (!(await S.isAdmin(uid))) { await say(chatId, T.notOrganizer); return; }
+  if (!(await S.isOrganizer(uid))) { await say(chatId, T.notOrganizer); return; }
   if (d === 'admin') { await adminList(chatId, uid); return; }
+  if (d === 'new') { await newEvent(chatId, uid); return; }
+  if (/^n[cbwdpsf]/.test(d)) { await draftButton(chatId, uid, d); return; }
+  const target = /^[a-z]+:([A-Za-z0-9]{20})/.exec(d)?.[1];
+  if (target && !(await S.canManage(uid, await S.getEvent(target)))) { await say(chatId, T.notYours); return; }
   if ((m = /^ev:([A-Za-z0-9]{20})$/.exec(d))) { await adminCard(chatId, m[1]); return; }
   if ((m = /^csv:([A-Za-z0-9]{20})$/.exec(d))) { await sendCsv(chatId, m[1]); return; }
   if ((m = /^ci:([A-Za-z0-9]{20}):(open|closed|auto)$/.exec(d))) {
@@ -459,11 +730,12 @@ const STATUS: Record<string, string> = { Registered: 'going', Waitlisted: 'waitl
 
 type Who = { uid: string; name: string; tg: TgUser };
 type Route = (who: Who, body: Record<string, unknown>) => Promise<unknown>;
-const organizer = async (uid: string) => need(await S.isAdmin(uid), 403, 'Only SU admins can do this');
+const organizer = async (uid: string) => need(await S.isOrganizer(uid), 403, 'Only SU admins and club leaders can do this');
 async function managed(uid: string, id: unknown) {
   await organizer(uid);
   const ev = await S.getEvent(String(id ?? ''));
   need(ev, 404, 'Event not found');
+  need(await S.canManage(uid, ev), 403, 'This event belongs to another club');
   return ev;
 }
 
@@ -471,7 +743,7 @@ const routes: Record<string, Route> = {
   async me({ uid, name }) {
     const role = await S.roleOf(uid);
     return {
-      user: { id: uid, name }, role, clubs: [],
+      user: { id: uid, name }, role, clubs: role === 'leader' ? await S.ledClubs(uid) : [],
       tabs: role === 'student' ? ['checkin', 'me', 'events'] : ['checkin', 'me', 'events', 'org'],
       stats: await S.statsFor(uid), channel: S.SU_CHANNEL, channelUrl: S.channelUrl(),
     };
@@ -519,9 +791,9 @@ const routes: Record<string, Route> = {
   // organizers
   async 'org/events'({ uid }) {
     await organizer(uid);
-    const [clubs, branches, events] = await Promise.all([S.clubs(), S.branches(), S.managedEvents(uid)]);
+    const [clubs, admin, branches, events] = await Promise.all([S.clubsFor(uid), S.isAdmin(uid), S.branches(), S.managedEvents(uid)]);
     return {
-      clubs, canAddClub: true, branches: [...branches, S.OTHER_BRANCH],
+      clubs, canAddClub: admin, branches: [...branches, S.OTHER_BRANCH],
       events: events.map((e) => ({ ...pub(e), counted: e.checked, signedUp: e.going })),
     };
   },
@@ -543,9 +815,10 @@ const routes: Record<string, Route> = {
     const branch = branches.includes(String(b.branch)) ? String(b.branch) : S.OTHER_BRANCH;
     let club: S.Club | undefined;
     if (b.clubId) {
-      club = (await S.clubs()).find((c) => c.id === b.clubId);
+      club = (await S.clubsFor(uid)).find((c) => c.id === b.clubId);
       need(club, 400, 'Pick a club');
     } else {
+      need(await S.isAdmin(uid), 403, 'Pick one of your clubs');
       const clubName = cleanText(b.clubName, 40);
       need(clubName.length >= 2, 400, 'Pick a club');
       club = await S.ensureClub(clubName, uid);
