@@ -64,7 +64,8 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
   }, [data, q]);
 
   if (error) return <PageMessage>{error}</PageMessage>;
-  if (!data) return <div className="max-w-4xl space-y-6"><RowsSkeleton count={6} /></div>;
+  // While loading, keep the space for the steps rail so the page doesn't shift when it appears
+  if (!data) return <div className="xl:grid xl:grid-cols-[12rem_minmax(0,1fr)] xl:gap-10"><div className="hidden xl:block" /><div className="max-w-4xl space-y-6"><RowsSkeleton count={6} /></div></div>;
 
   const all = data.attendees;
   const going = all.filter((a) => a.status === "Registered" || a.status === "CheckedIn");
