@@ -315,23 +315,23 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
             </span>
           </Link>
           <TabsList className="flex h-auto! w-full gap-1 overflow-x-auto bg-transparent p-0 no-scrollbar md:flex-col md:items-stretch">
-            <TabsTrigger value="general" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+            <TabsTrigger value="general" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm data-active:shadow-primary/20">
               <Settings className="mr-3 size-4" /> {t("manage.general")}
             </TabsTrigger>
-            <TabsTrigger value="recruitment" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+            <TabsTrigger value="recruitment" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm data-active:shadow-primary/20">
               <UserPlus className="mr-3 size-4" /> {t("manage.recruiting")}
             </TabsTrigger>
-            <TabsTrigger value="applications" className="group h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+            <TabsTrigger value="applications" className="group h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm data-active:shadow-primary/20">
               <Inbox className="mr-3 size-4" /> {t("manage.requests")}
               {applications.length > 0 && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground group-data-active:bg-white group-data-active:text-[#9B111E]">{applications.length}</span>}
             </TabsTrigger>
-            <TabsTrigger value="roster" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+            <TabsTrigger value="roster" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm data-active:shadow-primary/20">
               <Users className="mr-3 size-4" /> {t("manage.members")}
             </TabsTrigger>
-            {settings.features.standing && <TabsTrigger value="standing" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+            {settings.features.standing && <TabsTrigger value="standing" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm data-active:shadow-primary/20">
               <Award className="mr-3 size-4" /> {t("standing.tab")}
             </TabsTrigger>}
-            {settings.features.budgets && <TabsTrigger value="budget" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none">
+            {settings.features.budgets && <TabsTrigger value="budget" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm data-active:shadow-primary/20">
               <Wallet className="mr-3 size-4" /> {t("budget.tab")}
             </TabsTrigger>}
             <TabsTrigger value="danger" className="h-10 flex-none justify-start rounded-xl px-3.5 text-destructive hover:bg-destructive/5 hover:text-destructive data-active:bg-destructive/10 data-active:text-destructive data-active:shadow-none">

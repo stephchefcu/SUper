@@ -28,6 +28,7 @@ import { EmptyState } from "@/components/empty-state";
 import { errorText } from "@/lib/errors";
 import dynamic from "next/dynamic";
 import { FilterSelect } from "@/components/filter-select";
+import { sideMenuItem } from "@/components/side-menu";
 
 
 // Each Admin section loads when it is opened (charts, trackers and editors aren't needed up front).
@@ -106,8 +107,7 @@ function CountBadge({ n, onPrimary = false }: { n: number; onPrimary?: boolean }
   );
 }
 
-const TAB_CLASS = (active: boolean) =>
-  `flex h-10 shrink-0 items-center gap-3 rounded-xl px-3.5 text-sm font-semibold whitespace-nowrap transition-colors lg:w-full ${active ? "bg-primary text-primary-foreground shadow-sm shadow-primary/20" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`;
+const TAB_CLASS = (active: boolean) => `shrink-0 lg:w-full ${sideMenuItem(active)}`;
 
 export default function AdminDashboardPage() {
   const { user, loading: authLoading } = useAuth();
