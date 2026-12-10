@@ -69,7 +69,7 @@ function People() {
   return (
     // Laptops: the three parts of Network as a menu on the left (as in the design); smaller screens
     // keep them as a switch under the title.
-    <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
+    <div className="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       <aside className="hidden lg:block">
         <nav aria-label={t("people.title")} className="sticky top-8 space-y-1 rounded-3xl border border-border bg-card p-3">
           {tabs.map((o) => (

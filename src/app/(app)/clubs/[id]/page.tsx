@@ -249,7 +249,7 @@ export default function ProjectDetailsPage(props: { params: Promise<{ id: string
   );
 
   return (
-    <div className="max-w-6xl space-y-8 pb-16">
+    <div className="space-y-8 pb-16">
       <BackLink href="/clubs" label={t("nav.projects")} />
 
       {userRole === "Leader" && (

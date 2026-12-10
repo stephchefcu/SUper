@@ -73,7 +73,7 @@ function SearchResults() {
 
   return (
     // Laptops: filters in a column on the left, results grouped by kind (as in the design)
-    <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
+    <div className="grid gap-8 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
       <aside className="hidden lg:block">
         {q.trim() && (
           <div className="sticky top-8 space-y-5">

@@ -404,7 +404,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   };
 
   return (
-    <div className="relative max-w-6xl space-y-6">
+    <div className="relative space-y-6">
       <BackLink href="/events" label={t("nav.events")} />
 
       {isOrganizer && event.approvalStatus === "Rejected" && (

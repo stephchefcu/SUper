@@ -90,7 +90,7 @@ export default function ProjectsPage() {
   });
 
   return (
-    <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
+    <div className="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       {/* Left (laptops), as in the design: start a club and your clubs */}
       <aside className="hidden lg:block">
         <div className="sticky top-8 space-y-6">

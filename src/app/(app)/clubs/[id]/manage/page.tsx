@@ -298,7 +298,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
   if (loading || !project) return <FormSkeleton />;
 
   return (
-    <div className="max-w-6xl space-y-6">
+    <div className="space-y-6">
       <BackLink href={`/clubs/${params.id}`} label={project.name} />
       <PageHeader title={t("manage.title")} description={t("manage.intro")} />
 

@@ -289,7 +289,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const coHostOptions = allClubs.filter((c) => c.id !== hostProjectId && !coHostIds.includes(c.id)).map((c) => c.name);
 
   return (
-    <div className="max-w-6xl space-y-6">
+    <div className="space-y-6">
       <BackLink href={editEventId ? `/events/${editEventId}` : "/events"} label={editEventId ? t("eventForm.backToEvent") : t("nav.events")} />
       <PageHeader
         title={editEventId ? t("eventForm.editTitle") : t("eventForm.createTitle")}

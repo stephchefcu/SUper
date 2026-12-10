@@ -89,7 +89,7 @@ function DoorScreen({ id }: { id: string }) {
   if (error) return <PageMessage>{error} <Link href={`/events/${id}`} className="font-semibold text-primary hover:underline">{t("eventForm.backToEvent")}</Link></PageMessage>;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="max-w-3xl space-y-6">
       <BackLink href={`/events/${id}`} label={t("eventForm.backToEvent")} />
       <div ref={box} className="flex flex-col items-center gap-6 rounded-3xl border border-border bg-card p-6 text-center sm:p-10">
         <div>

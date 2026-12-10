@@ -106,7 +106,7 @@ export default function DashboardPage() {
   const completion: number = user?.userData?.profileCompletion ?? 0;
 
   return (
-    <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[240px_minmax(0,1fr)_300px] xl:gap-8">
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[240px_minmax(0,1fr)_300px] xl:gap-8">
       {/* Left (laptops): who you are, your clubs and your profile, as in the design */}
       <aside className="hidden min-w-0 space-y-6 xl:col-start-1 xl:row-span-2 xl:row-start-1 xl:block">
         {/* top-8 = the page's own top padding, so the card starts level with the greeting (a larger
