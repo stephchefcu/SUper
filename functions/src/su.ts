@@ -81,6 +81,7 @@ const T = {
   // organizers: a new event, step by step
   notOrganizer: 'Only SU admins and club leaders can do this.',
   notYours: 'This event belongs to another club.',
+  notAdmin: 'Only SU admins can do this.',
   aTitle: 'New event ➕\n\n1/7 · <b>Title</b>? (e.g. Zakovat quiz league)\n\nSend /cancel anytime to stop.',
   aClubPick: '2/7 · Which <b>club</b>?',
   aClubPickAdmin: '2/7 · Which <b>club</b>? Tap one, or send a new club name.',
@@ -126,6 +127,7 @@ const T = {
 
   // organizers: reports
   btnReports: '📊 Reports',
+  rPick: '📊 Which period?',
   rCsv: '📋 Full list (CSV)',
   rApp: '📱 Open in the app',
   rKinds: { tw: 'This week', lw: 'Last week', tm: 'This month', lm: 'Last month' } as Record<S.ReportKind, string>,
@@ -626,8 +628,16 @@ export async function handleSuMessage(chatId: number, from: TgUser, text: string
     await listEvents(chatId);
   } else if (/^\/my\b/.test(text)) {
     await myEventsChat(chatId, me.uid);
+  } else if (/^\/clubs\b/.test(text)) {
+    await ((await S.isAdmin(me.uid)) ? clubList(chatId) : say(chatId, T.notAdmin));
+  } else if (/^\/(new|admin|report)\b/.test(text) && !(await S.isOrganizer(me.uid))) {
+    await say(chatId, T.notOrganizer);
   } else if (/^\/new\b/.test(text)) {
     await newEvent(chatId, me.uid);
+  } else if (/^\/admin\b/.test(text)) {
+    await adminList(chatId, me.uid);
+  } else if (/^\/report\b/.test(text)) {
+    await say(chatId, T.rPick, [[{ text: T.rKinds.tw, callback_data: 'rep:tw' }, { text: T.rKinds.lw, callback_data: 'rep:lw' }], [{ text: T.rKinds.tm, callback_data: 'rep:tm' }, { text: T.rKinds.lm, callback_data: 'rep:lm' }]]);
   } else {
     await home(chatId, me.uid, from.first_name || me.name);
   }

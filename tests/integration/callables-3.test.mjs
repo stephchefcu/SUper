@@ -1161,5 +1161,16 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.ok((await db.doc("suReports/month-2031-08").get()).exists);
     assert.equal(await core.claimReport("month-2031-08"), false, "a second run doesn't send it again");
   });
+
+  test("the chat commands: /clubs for SU admins, /admin, /new and /report for organizers", async () => {
+    const admin = await newAdmin();
+    const student = await newPerson();
+    for (const cmd of ["/clubs", "/admin", "/report", "/new"]) {
+      await say(admin, cmd);
+      await say(student, cmd);
+    }
+    assert.equal((await db.doc(`suState/tg${admin}`).get()).data().step, "new:title", "/new starts a new event");
+    assert.equal((await db.doc(`suState/tg${student}`).get()).exists, false, "students can't");
+  });
 });
 
