@@ -108,13 +108,45 @@ under App Check > Manage debug tokens).
 ### Fully local (emulators, no cloud project)
 
 ```bash
-npm run emulators         # builds functions, starts Auth/Firestore/Functions/Storage on demo-super
+npm run emulators         # builds functions, starts Auth/Firestore/Functions/Storage/Hosting on demo-super
 npm run seed:emulators    # demo users, projects, events and posts
 ```
 
 Then run `npm run dev` with `NEXT_PUBLIC_USE_EMULATORS=true` in `.env.local`. The seeded accounts and
 their password are at the top of `scripts/emulator-seed.mjs`. The AI screening of posts and images
 doesn't run here, because the emulator has no Vertex AI.
+
+### SU (the Telegram bot and Mini App)
+
+Before SUper launches, students use SU only: the bot (SUper's bot, `functions/src/su.ts`)
+and its Mini App (`hosting/su`, served at su-satashkent.web.app, a Hosting site of the test
+project; `/api/**` goes to the `suApi` function). SUper's own Telegram messages are off
+(`SUPER_TELEGRAM_MESSAGES` in `functions/src/telegram.ts`), and nothing in SU names SUper.
+
+To try it locally in real Telegram, use a separate dev bot (never the real one): make one in
+@BotFather, put `SU_DEV_BOT_TOKEN=<its token>` in `functions/.env.demo-su-dev` (not committed), then
+run `npm run bot:dev` (add `-- --alt-ports` if `npm run emulators` is already running). It starts the
+emulators as their own project (`demo-su-dev`, so the dev bot never reaches the integration tests), opens
+a temporary https address for the Mini App if `cloudflared` is installed (Telegram needs https), and
+passes the dev bot's messages to the local bot. The first person to message the dev bot becomes an SU
+admin there; adding the dev bot to a test channel as an admin makes it the channel check's channel
+(restart to apply). Without Telegram, the Mini App also runs in a browser at
+http://127.0.0.1:5050/app/?dev=<a Telegram id> (the `dev` part works only in the emulator).
+
+Settings (functions env files): `SU_CHANNEL` is the channel students join before a sign-up or
+check-in counts (default `@SATashkent_SU`; the bot must be an admin there; a private channel is its id,
+with its invite link in `SU_CHANNEL_URL`). `SU_QR_OPENS_APP=on` makes the live QR open the Mini App straight away, once the bot
+has a main Mini App in BotFather; otherwise it opens the chat with an I came button. In the emulator
+without a dev bot, `emulator/suChannel { members: [telegram ids] }` stands in for the channel.
+
+Who runs what: SU admins are SUper's SuperAdmins (everything, plus 🏷 Clubs and leaders and 📍 Branches in
+the bot). A club leader is a `Leader` member of an SU club, added by opening the invite link an admin
+gets from the club's page in the bot; leaders create and run only their own clubs' events.
+
+Reports: 📊 Reports in the bot and the Mini App (this or last week or month; admins see every club,
+leaders their own). The bot sends last week's on Monday from 09:00 and last month's on the 1st from
+09:00 (Tashkent), from the same 10-minute job as the reminders; `suReports/{week-… | month-…}` marks one
+as sent.
 
 ## Tests (the CI gate)
 
@@ -148,6 +180,7 @@ npm run test:integration    # callables and triggers in the emulator
 | `import-taxonomy.mjs` | Loads `taxonomy.json` into System Settings (add-only) |
 | `backfill-moderation-fields.mjs` | Adds `isQuarantined` / `isDeleted` to older posts and comments |
 | `seed.mjs` | Development seed data |
+| `su-dev-bot.mjs` | `npm run bot:dev`: SU in real Telegram through a dev bot, against the emulators |
 
 ## Monitoring
 
