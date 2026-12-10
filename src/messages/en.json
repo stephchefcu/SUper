@@ -114,6 +114,7 @@
   "events": {
     "online": "Online",
     "locationTba": "Location to be announced",
+    "cityTba": "{city} · place TBA",
     "dateTba": "Date to be announced",
     "tba": "TBA",
     "going": "{count} going",
@@ -1302,6 +1303,7 @@
       "collabDeclined": "The author has moved forward with other applicants.",
       "eventTimeChanged": "The time of \"{title}\" changed. Check the new details.",
       "eventPlaceChanged": "The location of \"{title}\" changed. Check the new details.",
+      "eventPlaceAnnounced": "The location of \"{title}\" is now announced. Check the details.",
       "eventTimePlaceChanged": "The time and location of \"{title}\" changed. Check the new details.",
       "collabRequest": "Someone applied to your “Looking for” post: \"{title}\"",
       "reminderHour": "Reminder: \"{title}\" starts within the hour.",
@@ -1928,6 +1930,8 @@
     "startInFuture": "Pick a start time in the future.",
     "needAddress": "Add the address or room.",
     "needLink": "Add the meeting link.",
+    "addressLater": "The address or room isn't fixed yet",
+    "addressLaterHint": "The event shows “Location to be announced”. Add it later and everyone with a ticket gets a notification.",
     "teamNumbers": "Check the team numbers: at least 2 players and 2 teams, and max not below min.",
     "needPrice": "Enter the fee, or turn the fee off.",
     "closesBeforeStart": "Registration has to close before the event starts.",
@@ -2299,5 +2303,33 @@
     "afterPublishing": "After publishing",
     "eventPage": "Event page",
     "report": "Report"
+  },
+  "eventFormats": {
+    "label": "What kind of event?",
+    "hint": "Sets a usual length, how people join and common questions. You can change all of it.",
+    "meetup": "Meetup",
+    "workshop": "Workshop",
+    "talk": "Talk",
+    "competition": "Competition",
+    "social": "Social",
+    "trip": "Trip",
+    "other": "Other"
+  },
+  "eventFormatFaq": {
+    "workshop": {
+      "q1": "What should I bring?",
+      "q2": "Do I need any experience?"
+    },
+    "talk": {
+      "q1": "Can I ask questions during the talk?"
+    },
+    "competition": {
+      "q1": "Can I join without a team?",
+      "q2": "What are the prizes?"
+    },
+    "trip": {
+      "q1": "Where and when do we meet?",
+      "q2": "How much does it cost?"
+    }
   }
 }
