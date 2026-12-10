@@ -14,6 +14,7 @@ import {
 } from './core';
 import { TELEGRAM_BOT_SECRET, telegramApi } from './telegram-api';
 import { handleSuCallback, handleSuMessage, SU_COMMANDS, suAccount, suMenuButton } from './su';
+import { mergeBotAccount } from './su-core';
 
 // SUper's own Telegram messages: notifications, held notifications and the weekly digest. Off while
 // the bot is SU (students mustn't see SUper yet); set to true when SUper launches. Linking from
@@ -212,13 +213,21 @@ export const confirmTelegramLink = fnWith({ secrets: TELEGRAM_BOT_SECRET }).http
     });
     t.delete(codeRef);
     const p = profile.data() || {};
-    return { result: 'linked' as const, chatId, language: replyLanguage(account.data()?.language), name: p.fullName || p.username || pending.firstName || '' };
+    return { result: 'linked' as const, chatId, previousUid: previousUid && previousUid !== uid ? String(previousUid) : null, language: replyLanguage(account.data()?.language), name: p.fullName || p.username || pending.firstName || '' };
   });
 
   if (outcome.result === 'wrong') throw userError('invalid-argument', 'telegramCodeWrong', { n: outcome.left });
   if (outcome.result === 'tooMany') throw userError('failed-precondition', 'telegramCodeTooMany');
   if (outcome.result === 'none') throw userError('failed-precondition', 'telegramNothingToConfirm');
   if (outcome.result === 'linked') {
+    // The account the bot made for this Telegram, if any, joins this one (SU's history moves over).
+    if (outcome.previousUid) {
+      try {
+        await mergeBotAccount(outcome.previousUid, uid);
+      } catch (e) {
+        console.error(`Could not merge bot account ${outcome.previousUid} into ${uid}`, e);
+      }
+    }
     await sendBotMessage(outcome.chatId, botText(outcome.language, 'connected', { name: outcome.name }), { text: botText(outcome.language, 'open'), url: SITE_URL });
   }
   return { success: true, linked: outcome.result === 'linked' };

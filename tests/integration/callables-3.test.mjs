@@ -5,7 +5,7 @@
 import { test, describe, before } from "node:test";
 import assert from "node:assert/strict";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { db, auth, createTestUser, call, eventually, postTelegramUpdate } from "./helpers.mjs";
 import { id, HOUR, makeProject, makeEvent, attendee, eventDoc, withCleanClassifier, resetEmulators, scheduled } from "./fixtures.mjs";
 
@@ -1235,6 +1235,83 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     const club = await clubNamed(name);
     assert.equal((await db.doc(`projects/${club.id}/members/tg${s}`).get()).exists, false);
     await tap(admin, "rql");
+  });
+
+  // ---- one person, one account: connecting Telegram in SUper's Settings merges the bot account ----
+  const linkTelegram = async (token, t) => {
+    const link = await call("createTelegramLink", {}, { token });
+    assert.ok(link.data, JSON.stringify(link.error));
+    const code = new URL(link.data.url).searchParams.get("start");
+    await say(t, `/start ${code}`);
+    await db.doc(`telegramLinkCodes/${code}`).update({ "pending.codeHash": createHash("sha256").update(`${code}:123456`).digest("hex") });
+    const ok = await call("confirmTelegramLink", { code: "123456" }, { token });
+    assert.equal(ok.data?.linked, true, JSON.stringify(ok));
+  };
+
+  test("connecting Telegram in Settings moves the bot account's history into the SUper account", async () => {
+    const admin = await newAdmin();
+    const u = id("main");
+    const token = await createTestUser(u);
+    const t = await newPerson("Dilshod");
+    const bot = `tg${t}`;
+
+    // The bot account: a club it leads (asked for and approved), sign-ups, a check-in, the channel join.
+    const name = `Origami ${Date.now()}`;
+    await tap(t, "rq"); await say(t, name); await say(t, "Folding paper");
+    const [req] = (await db.collection("suClubRequests").where("uid", "==", bot).get()).docs;
+    await tap(admin, `qa:${req.id}`);
+    const club = await clubNamed(name);
+    const [ev1, ev2, ev3] = [await createEvent(admin), await createEvent(admin), await createEvent(admin)];
+    const set = (ev, uid, data, counts) => Promise.all([
+      db.doc(`events/${ev.id}/attendees/${uid}`).set({ userId: uid, spots: 1, ...data }),
+      Object.keys(counts).length ? db.doc(`events/${ev.id}`).update(counts) : null,
+    ]);
+    await set(ev1, bot, { status: "CheckedIn", fan: true }, { checkedInCount: 1 });
+    await set(ev2, bot, { status: "Registered" }, { registeredCount: 1, waitlistCount: 1 });
+    await set(ev2, u, { status: "Waitlisted" }, {});
+    await set(ev3, bot, { status: "Registered" }, { registeredCount: 2, checkedInCount: 1 });
+    await set(ev3, u, { status: "CheckedIn" }, {});
+    await db.doc(`suJoins/${bot}`).set({ at: Timestamp.now() });
+
+    await linkTelegram(token, t);
+
+    // The bot account is gone; the Telegram is the SUper account's.
+    assert.equal((await db.doc(`users/${bot}`).get()).exists, false);
+    assert.equal((await db.doc(`users/${bot}/private/account`).get()).exists, false);
+    await assert.rejects(auth.getUser(bot));
+    assert.equal((await db.doc(`telegramChats/${t}`).get()).data().uid, u);
+    // Sign-ups moved; where both had one, the better stayed and the counts add up.
+    const at = async (ev, uid) => (await db.doc(`events/${ev.id}/attendees/${uid}`).get()).data();
+    assert.equal(await at(ev1, bot), undefined);
+    assert.deepEqual([(await at(ev1, u)).status, (await at(ev1, u)).userId], ["CheckedIn", u]);
+    assert.equal((await at(ev2, u)).status, "Registered", "Registered beats Waitlisted");
+    assert.equal((await at(ev3, u)).status, "CheckedIn", "CheckedIn beats Registered");
+    const counts = async (ev) => { const d = (await db.doc(`events/${ev.id}`).get()).data(); return [d.registeredCount, d.waitlistCount, d.checkedInCount]; };
+    assert.deepEqual(await counts(ev1), [0, 0, 1]);
+    assert.deepEqual(await counts(ev2), [1, 0, 0]);
+    assert.deepEqual(await counts(ev3), [1, 0, 1]);
+    // The club, the request and the channel join are theirs now.
+    assert.equal((await db.doc(`projects/${club.id}/members/${u}`).get()).data().role, "Leader");
+    assert.equal((await db.doc(`projects/${club.id}/members/${bot}`).get()).exists, false);
+    assert.equal((await db.doc(`suClubRequests/${req.id}`).get()).data().uid, u);
+    assert.equal((await db.doc(`suJoins/${u}`).get()).exists, true);
+    assert.equal((await db.doc(`suJoins/${bot}`).get()).exists, false);
+    const clubDoc = await eventually(async () => { const d = (await db.doc(`projects/${club.id}`).get()).data(); return d.leaderCount === 1 && d; });
+    assert.equal(clubDoc.approvalStatus, "Approved", "never leaderless, so never archived");
+    // The bot now works as the SUper account.
+    const me = await api("me", as(t));
+    assert.equal(me.status, 200, JSON.stringify(me.body));
+    assert.equal(me.body.role, "leader");
+  });
+
+  test("an account set up on the website isn't merged away", async () => {
+    const u = id("main");
+    const token = await createTestUser(u);
+    const t = await newPerson();
+    await db.doc(`users/tg${t}`).update({ username: `web${t}` });
+    await linkTelegram(token, t);
+    assert.equal((await db.doc(`users/tg${t}`).get()).exists, true);
+    assert.equal((await db.doc(`telegramChats/${t}`).get()).data().uid, u);
   });
 });
 

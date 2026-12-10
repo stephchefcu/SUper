@@ -144,6 +144,9 @@ the bot). A club leader is a `Leader` member of an SU club, added by opening the
 gets from the club's page in the bot; leaders create and run only their own clubs' events. Students can
 also ask to start a club (🏷 Start a club): SU admins get Approve / Decline in the bot (and 📥 Requests in
 🏷 Clubs and leaders), and approving makes the club with the student as its leader.
+Someone who already has a SUper account and starts the bot gets a bot account first; when they connect
+that Telegram in SUper's Settings, the bot account's sign-ups, check-ins, clubs and requests move into their
+SUper account and the bot account is deleted (only if it was never set up on the website).
 
 Reports: 📊 Reports in the bot and the Mini App (this or last week or month; admins see every club,
 leaders their own). The bot sends last week's on Monday from 09:00 and last month's on the 1st from
