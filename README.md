@@ -124,14 +124,18 @@ project; `/api/**` goes to the `suApi` function). SUper's own Telegram messages 
 (`SUPER_TELEGRAM_MESSAGES` in `functions/src/telegram.ts`), and nothing in SU names SUper.
 
 To try it locally in real Telegram, use a separate dev bot (never the real one): make one in
-@BotFather, put `SU_DEV_BOT_TOKEN=<its token>` in `functions/.env.local`, then run
-`npm run emulators` and, in another terminal, `npm run bot:dev`. Message the dev bot; the emulator
-answers through it. The Mini App runs at http://127.0.0.1:5050/app/?dev=<a Telegram id> (in a normal
-browser; the `dev` part works only in the emulator).
+@BotFather, put `SU_DEV_BOT_TOKEN=<its token>` in `functions/.env.demo-su-dev` (not committed), then
+run `npm run bot:dev` (add `-- --alt-ports` if `npm run emulators` is already running). It starts the
+emulators as their own project (`demo-su-dev`, so the dev bot never reaches the integration tests), opens
+a temporary https address for the Mini App if `cloudflared` is installed (Telegram needs https), and
+passes the dev bot's messages to the local bot. The first person to message the dev bot becomes an SU
+admin there; adding the dev bot to a test channel as an admin makes it the channel check's channel
+(restart to apply). Without Telegram, the Mini App also runs in a browser at
+http://127.0.0.1:5050/app/?dev=<a Telegram id> (the `dev` part works only in the emulator).
 
 Settings (functions env files): `SU_CHANNEL` is the channel students join before a sign-up or
-check-in counts (default `@SATashkent_SU`; the bot must be an admin there; use a private test channel
-with a dev bot). `SU_QR_OPENS_APP=on` makes the live QR open the Mini App straight away, once the bot
+check-in counts (default `@SATashkent_SU`; the bot must be an admin there; a private channel is its id,
+with its invite link in `SU_CHANNEL_URL`). `SU_QR_OPENS_APP=on` makes the live QR open the Mini App straight away, once the bot
 has a main Mini App in BotFather; otherwise it opens the chat with an I came button. In the emulator
 without a dev bot, `emulator/suChannel { members: [telegram ids] }` stands in for the channel.
 

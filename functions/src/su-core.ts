@@ -32,7 +32,8 @@ export const CHECKIN_BEFORE_MS = 30 * MINUTE;
 export const CHECKIN_AFTER_MS = 30 * MINUTE;
 // The channel students join before signing up or being counted (a test channel while testing).
 export const SU_CHANNEL = process.env.SU_CHANNEL || '@SATashkent_SU';
-export const channelUrl = () => (SU_CHANNEL.startsWith('@') ? `https://t.me/${SU_CHANNEL.slice(1)}` : 'https://t.me/');
+// A private channel has no public name: SU_CHANNEL is then its id and SU_CHANNEL_URL its invite link.
+export const channelUrl = () => process.env.SU_CHANNEL_URL || (SU_CHANNEL.startsWith('@') ? `https://t.me/${SU_CHANNEL.slice(1)}` : 'https://t.me/');
 const DEFAULT_BRANCHES = ['Drujba', 'Shahriston', 'Chilanzar', 'Andijan', 'Bukhara', 'Fergana'];
 export const OTHER_BRANCH = 'Other / online';
 

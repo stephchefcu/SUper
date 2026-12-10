@@ -958,8 +958,9 @@ async function screenData(b: Record<string, unknown>) {
 }
 
 // Only in the emulator: the app opened in a normal browser can say who it is (x-dev-user: a Telegram id).
+// Never through the dev bot's public tunnel (Cloudflare marks those requests): there, Telegram's sign-in only.
 const devUser = (req: functions.https.Request): TgUser | null => {
-  if (process.env.FUNCTIONS_EMULATOR !== 'true') return null;
+  if (process.env.FUNCTIONS_EMULATOR !== 'true' || req.get('cf-connecting-ip') || req.get('cf-ray')) return null;
   const id = Number(req.get('x-dev-user'));
   return Number.isInteger(id) && id > 0 ? { id, first_name: `Dev ${id}` } : null;
 };

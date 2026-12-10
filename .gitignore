@@ -44,3 +44,6 @@ next-env.d.ts
 
 # local-only config files (e.g. the moderation blocklist, stored in /config/moderation)
 *.local.txt
+
+# npm run bot:dev -- --alt-ports (temporary)
+firebase.su-dev.json
