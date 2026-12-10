@@ -108,13 +108,26 @@ under App Check > Manage debug tokens).
 ### Fully local (emulators, no cloud project)
 
 ```bash
-npm run emulators         # builds functions, starts Auth/Firestore/Functions/Storage on demo-super
+npm run emulators         # builds functions, starts Auth/Firestore/Functions/Storage/Hosting on demo-super
 npm run seed:emulators    # demo users, projects, events and posts
 ```
 
 Then run `npm run dev` with `NEXT_PUBLIC_USE_EMULATORS=true` in `.env.local`. The seeded accounts and
 their password are at the top of `scripts/emulator-seed.mjs`. The AI screening of posts and images
 doesn't run here, because the emulator has no Vertex AI.
+
+### SU Club (the Telegram bot and Mini App)
+
+Before SUper launches, students use SU Club only: the bot (SUper's bot, `functions/src/su-club.ts`)
+and its Mini App (`hosting/su-club`, served at su-satashkent.web.app, a Hosting site of the test
+project; `/api/**` goes to the `suClubApi` function). SUper's own Telegram messages are off
+(`SUPER_TELEGRAM_MESSAGES` in `functions/src/telegram.ts`), and nothing in SU Club names SUper.
+
+To try it locally in real Telegram, use a separate dev bot (never the real one): make one in
+@BotFather, put `SU_CLUB_DEV_BOT_TOKEN=<its token>` in `functions/.env.local`, then run
+`npm run emulators` and, in another terminal, `npm run bot:dev`. Message the dev bot; the emulator
+answers through it. The Mini App runs at http://127.0.0.1:5050/app/?dev=<a Telegram id> (in a normal
+browser; the `dev` part works only in the emulator).
 
 ## Tests (the CI gate)
 
@@ -148,6 +161,7 @@ npm run test:integration    # callables and triggers in the emulator
 | `import-taxonomy.mjs` | Loads `taxonomy.json` into System Settings (add-only) |
 | `backfill-moderation-fields.mjs` | Adds `isQuarantined` / `isDeleted` to older posts and comments |
 | `seed.mjs` | Development seed data |
+| `su-club-dev-bot.mjs` | `npm run bot:dev`: SU Club in real Telegram through a dev bot, against the emulators |
 
 ## Monitoring
 

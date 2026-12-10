@@ -1,5 +1,6 @@
 // Notifications through the SUper Telegram bot (linking, settings, quiet hours, the weekly digest)
-// and signing in with Telegram.
+// and signing in with Telegram. While SU Club runs on this bot (su-club.ts), SUper's own messages are
+// switched off (SUPER_TELEGRAM_MESSAGES): students use the bot as SU Club and don't see SUper.
 import * as functions from 'firebase-functions/v1';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
@@ -11,7 +12,13 @@ import {
   millis, MINUTE, NotificationPref, reported, requireActiveCaller, requireString, Sentry, TextValues,
   userError,
 } from './core';
-import { upcomingEventsText } from './events';
+import { TELEGRAM_BOT_SECRET, telegramApi } from './telegram-api';
+import { handleSuClubCallback, handleSuClubMessage, SU_CLUB_COMMANDS, suClubMenuButton } from './su-club';
+
+// SUper's own Telegram messages: notifications, held notifications and the weekly digest. Off while
+// the bot is SU Club (students mustn't see SUper yet); set to true when SUper launches. Linking from
+// SUper's Settings and signing in with Telegram keep working either way.
+const SUPER_TELEGRAM_MESSAGES = false;
 
 // Notification TTL: Firestore's TTL policy deletes on expireAt (set to createdAt + 90 days on create).
 // Once read, a notification lives at most 30 more days. TTL deletion can lag; the UI never relies on it.
@@ -34,24 +41,9 @@ export const onNotificationRead = fn.firestore
 // /stop in the chat, or Disconnect in SUper, unlinks. Nothing is sent while running in the emulator.
 export const SITE_URL = (process.env.SITE_URL || 'https://super-test--super-satashkent.us-central1.hosted.app').replace(/\/+$/, '');
 const TELEGRAM_BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME || 'super_satashkent_bot';
-const TELEGRAM_BOT_SECRET = ['TELEGRAM_BOT_TOKEN'];
 const LINK_CODE_TTL_MS = 15 * MINUTE;
 export type BotLanguage = keyof typeof TELEGRAM_TEXT;
 type BotTextKey = keyof typeof TELEGRAM_TEXT.en.bot;
-
-async function telegramApi(method: string, body: Record<string, unknown>): Promise<{ ok: boolean; error_code?: number; description?: string }> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token) return { ok: false, description: 'TELEGRAM_BOT_TOKEN is not configured' };
-  if (process.env.FUNCTIONS_EMULATOR === 'true') return { ok: true };
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    });
-    return (await res.json()) as { ok: boolean; error_code?: number; description?: string };
-  } catch (e) {
-    return { ok: false, description: String(e) };
-  }
-}
 
 // Telegram sends this with every update (secret_token in setWebhook); derived from the bot token, so
 // a new token also means a new secret, with nothing more to store.
@@ -59,16 +51,27 @@ const telegramWebhookSecret = () =>
   crypto.createHmac('sha256', process.env.TELEGRAM_BOT_TOKEN || '').update('super-telegram-webhook').digest('hex');
 const telegramWebhookUrl = () => `https://${FUNCTIONS_REGION}-${process.env.GCLOUD_PROJECT}.cloudfunctions.net/telegramWebhook`;
 
-// The webhook is registered the first time someone connects, and again whenever its URL or the bot
-// token changes: no setup step. serverState/* is not readable by clients.
+// The webhook is registered the first time someone connects, and again whenever its URL, the bot
+// token or the bot's setup (updates it receives, SU Club's menu button and commands) changes: no
+// setup step. Checked on every update too, so a deploy that changes the setup applies it with the
+// next message. serverState/* is not readable by clients.
+const WEBHOOK_UPDATES = ['message', 'callback_query'];
 async function ensureTelegramWebhook() {
   if (process.env.FUNCTIONS_EMULATOR === 'true' || !process.env.TELEGRAM_BOT_TOKEN) return;
   const ref = db.doc('serverState/telegramWebhook');
-  const want = { url: telegramWebhookUrl(), secretId: crypto.createHash('sha256').update(telegramWebhookSecret()).digest('hex').slice(0, 16) };
+  const setup = JSON.stringify({ updates: WEBHOOK_UPDATES, menu: suClubMenuButton(), commands: SU_CLUB_COMMANDS });
+  const want = {
+    url: telegramWebhookUrl(),
+    secretId: crypto.createHash('sha256').update(telegramWebhookSecret()).digest('hex').slice(0, 16),
+    setupId: crypto.createHash('sha256').update(setup).digest('hex').slice(0, 16),
+  };
   const have = (await ref.get()).data();
-  if (have?.url === want.url && have?.secretId === want.secretId) return;
-  const res = await telegramApi('setWebhook', { url: want.url, secret_token: telegramWebhookSecret(), allowed_updates: ['message'] });
+  if (have?.url === want.url && have?.secretId === want.secretId && have?.setupId === want.setupId) return;
+  const res = await telegramApi('setWebhook', { url: want.url, secret_token: telegramWebhookSecret(), allowed_updates: WEBHOOK_UPDATES });
   if (!res.ok) throw new Error(`Telegram setWebhook failed: ${res.description}`);
+  // SU Club's button next to the message box and its commands (failures here don't block the webhook).
+  await telegramApi('setChatMenuButton', { menu_button: suClubMenuButton() });
+  await telegramApi('setMyCommands', { commands: SU_CLUB_COMMANDS });
   await ref.set({ ...want, setAt: FieldValue.serverTimestamp() });
 }
 
@@ -221,17 +224,32 @@ export const confirmTelegramLink = fnWith({ secrets: TELEGRAM_BOT_SECRET }).http
   return { success: true, linked: outcome.result === 'linked' };
 }));
 
-async function handleTelegramUpdate(update: { message?: { chat?: { id: number; type: string }; from?: { username?: string; first_name?: string; language_code?: string }; text?: string } }) {
+type TelegramUpdate = {
+  message?: { chat?: { id: number; type: string }; from?: TelegramFrom; text?: string };
+  callback_query?: { id: string; from: TelegramFrom; data?: string; message?: { chat?: { id: number; type: string }; message_id?: number } };
+};
+type TelegramFrom = { id: number; is_bot?: boolean; username?: string; first_name?: string; last_name?: string; language_code?: string };
+
+// Everything students send is SU Club's (su-club.ts). The one exception is /start with a code from
+// SUper's Settings (linking a SUper account to this chat), which still works for SUper's own users.
+async function handleTelegramUpdate(update: TelegramUpdate) {
+  if (update.callback_query) {
+    const cb = update.callback_query;
+    if (cb.message?.chat?.type && cb.message.chat.type !== 'private') return;
+    if (!Number.isInteger(cb.from?.id)) return;
+    await handleSuClubCallback(cb);
+    return;
+  }
   const message = update.message;
-  if (!message?.chat || message.chat.type !== 'private') return; // the admin group and channels are ignored
+  if (!message?.chat || message.chat.type !== 'private' || !message.from || message.from.is_bot) return; // groups and channels are ignored
   const chatId = message.chat.id;
   const text = (message.text || '').trim();
-  const linkedUid = (await db.collection('telegramChats').doc(String(chatId)).get()).data()?.uid as string | undefined;
-  const linkedLanguage = linkedUid ? replyLanguage((await accountRef(linkedUid).get()).data()?.language) : null;
-  const language = linkedLanguage || replyLanguage((message.from?.language_code || '').slice(0, 2));
-
   const [command, argument] = text.split(/\s+/, 2);
-  if (command === '/start' && argument) {
+  if (command === '/start' && argument && /^[A-Za-z0-9_-]{24}$/.test(argument)
+    && (await db.collection('telegramLinkCodes').doc(argument).get()).exists) {
+    const linkedUid = (await db.collection('telegramChats').doc(String(chatId)).get()).data()?.uid as string | undefined;
+    const linkedLanguage = linkedUid ? replyLanguage((await accountRef(linkedUid).get()).data()?.language) : null;
+    const language = linkedLanguage || replyLanguage((message.from.language_code || '').slice(0, 2));
     const started = await startTelegramLink(argument, chatId, message.from);
     if (!started) {
       await sendBotMessage(chatId, botText(language, 'codeInvalid'), { text: botText(language, 'openSettings'), url: `${SITE_URL}/profile` });
@@ -240,16 +258,17 @@ async function handleTelegramUpdate(update: { message?: { chat?: { id: number; t
     await sendBotMessage(chatId, botText(language, 'confirmCode', { code: started.digits }), { text: botText(language, 'openSettings'), url: `${SITE_URL}/profile` });
     return;
   }
-  if (command === '/stop' && linkedUid) {
-    await unlinkTelegramChat(linkedUid, chatId);
-    await sendBotMessage(chatId, botText(language, 'disconnected'));
-    return;
+  // /stop unties a chat linked from SUper's Settings (SU Club accounts live on their chat, so not those).
+  if (command === '/stop') {
+    const chat = (await db.collection('telegramChats').doc(String(chatId)).get()).data();
+    if (chat?.uid && chat.source !== 'suClub') {
+      await unlinkTelegramChat(chat.uid, chatId);
+      await sendBotMessage(chatId, botText(replyLanguage((await accountRef(chat.uid).get()).data()?.language), 'disconnected'));
+      return;
+    }
   }
-  if (command === '/events') {
-    await sendBotMessage(chatId, await upcomingEventsText(language), { text: botText(language, 'allEvents'), url: `${SITE_URL}/events` });
-    return;
-  }
-  await sendBotMessage(chatId, botText(language, linkedUid ? 'linkedHelp' : 'welcome'), linkedUid ? undefined : { text: botText(language, 'openSettings'), url: `${SITE_URL}/profile` });
+  // In a private chat the chat id is the person's Telegram id.
+  await handleSuClubMessage(chatId, { ...message.from, id: chatId }, text);
 }
 
 // Telegram calls this for every message to the bot. Anything without the secret is refused; a
@@ -261,6 +280,7 @@ export const telegramWebhook = fnWith({ secrets: TELEGRAM_BOT_SECRET }).https.on
     return;
   }
   try {
+    await ensureTelegramWebhook();
     await handleTelegramUpdate(req.body || {});
   } catch (e) {
     console.error('Telegram update failed', e);
@@ -308,6 +328,7 @@ function quietHoursEnd(q: { to?: string } | undefined, ms = Date.now()) {
 // are dropped; more than three for one person become a single "you have N new notifications".
 export const sendQueuedTelegram = fnWith({ secrets: TELEGRAM_BOT_SECRET }).pubsub.schedule('every 15 minutes')
   .onRun(reported('sendQueuedTelegram', async () => {
+    if (!SUPER_TELEGRAM_MESSAGES) return null;
     const due = await db.collection('telegramQueue').where('sendAfter', '<=', Timestamp.now()).limit(500).get();
     const byUser = new Map<string, FirebaseFirestore.QueryDocumentSnapshot[]>();
     due.docs.forEach((d) => byUser.set(d.data().uid, [...(byUser.get(d.data().uid) || []), d]));
@@ -376,6 +397,7 @@ export const updateNotificationSettings = fn.https.onCall(reported('updateNotifi
 export const sendWeeklyDigest = fnWith({ secrets: TELEGRAM_BOT_SECRET, timeoutSeconds: 540 }).pubsub
   .schedule('0 20 * * 6').timeZone('Asia/Tashkent')
   .onRun(reported('sendWeeklyDigest', async () => {
+    if (!SUPER_TELEGRAM_MESSAGES) return null;
     const now = Date.now();
     const [chats, upcoming] = await Promise.all([
       db.collection('telegramChats').get(),
@@ -428,7 +450,7 @@ export const onNotificationCreated = fnWith({ secrets: TELEGRAM_BOT_SECRET }).fi
   .document('notifications/{notifId}')
   .onCreate(reported('onNotificationCreated', async (snap) => {
     const n = snap.data();
-    if (!n?.receiverId) return null;
+    if (!SUPER_TELEGRAM_MESSAGES || !n?.receiverId) return null;
     const account = (await accountRef(n.receiverId).get()).data();
     const chatId = account?.telegram?.chatId as number | undefined;
     if (!chatId || account?.deletionScheduledFor) return null;

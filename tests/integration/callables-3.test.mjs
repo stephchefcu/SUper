@@ -701,3 +701,124 @@ describe("comments: authors edit and delete their own", () => {
     assert.equal((await postRef.get()).data().commentCount, 0);
   });
 });
+
+// ---------------------------------------------------------------------------------------
+describe("SU Club: accounts from Telegram, the bot's home message and the Mini App API", () => {
+  // The emulator's placeholder bot token (tests/integration/prepare.mjs) signs the webhook and the Mini App's init data.
+  const BOT_TOKEN = "emulator-placeholder";
+  const secret = createHmac("sha256", BOT_TOKEN).update("super-telegram-webhook").digest("hex");
+  const message = (tgId, text, from = {}) => postTelegramUpdate({
+    update_id: tgId, message: { message_id: 1, chat: { id: tgId, type: "private" }, from: { id: tgId, first_name: "Dilnoza", last_name: "K", username: "dilnoza_k", ...from }, text },
+  }, secret);
+  // Init data signed the way Telegram signs it for a Mini App.
+  const initData = (user, authDate = Math.floor(Date.now() / 1000), token = BOT_TOKEN) => {
+    const params = new URLSearchParams({ auth_date: String(authDate), query_id: "q1", user: JSON.stringify(user) });
+    const check = [...params.entries()].map(([k, v]) => `${k}=${v}`).sort().join("\n");
+    const key = createHmac("sha256", "WebAppData").update(token).digest();
+    params.set("hash", createHmac("sha256", key).update(check).digest("hex"));
+    return params.toString();
+  };
+  const api = async (route, headers = {}, body = {}) => {
+    const res = await fetch(`http://${process.env.FUNCTIONS_EMULATOR_HOST || "127.0.0.1:5001"}/demo-super/us-central1/suClubApi/api/${route}`, {
+      method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => ({})) };
+  };
+  let seq = 0;
+  const tgId = () => 880000000 + Date.now() % 100000 * 10 + seq++;
+
+  test("a student's first message makes their account from the Telegram profile; later messages reuse it", async () => {
+    const t = tgId();
+    assert.equal(await message(t, "/start"), 200);
+    const uid = `tg${t}`;
+    const profile = (await db.doc(`users/${uid}`).get()).data();
+    assert.equal(profile.fullName, "Dilnoza K");
+    assert.equal(profile.source, "suClub");
+    assert.equal(profile.isSuspended, false);
+    const account = (await db.doc(`users/${uid}/private/account`).get()).data();
+    assert.equal(account.email, null, "no email is asked");
+    assert.equal(account.role, "Student");
+    assert.equal(account.telegram.chatId, t);
+    assert.equal(account.telegram.username, "dilnoza_k");
+    assert.deepEqual((await db.doc(`telegramChats/${t}`).get()).data().uid, uid);
+
+    // A new Telegram name is picked up; still one account.
+    assert.equal(await message(t, "hello", { first_name: "Dilnoza", last_name: "Karimova", username: "dk" }), 200);
+    assert.equal((await db.doc(`users/${uid}`).get()).data().fullName, "Dilnoza Karimova");
+    assert.equal((await db.doc(`users/${uid}/private/account`).get()).data().telegram.username, "dk");
+    const accounts = await db.collection("telegramChats").where("uid", "==", uid).get();
+    assert.equal(accounts.size, 1);
+
+    // Buttons (callback queries) go through the same account.
+    const cb = await postTelegramUpdate({ update_id: 2, callback_query: { id: "cb1", from: { id: t, first_name: "Dilnoza" }, data: "home", message: { chat: { id: t, type: "private" }, message_id: 5 } } }, secret);
+    assert.equal(cb, 200);
+  });
+
+  test("a chat linked from SUper's Settings uses that SUper account, and /stop still unties it", async () => {
+    const u = id("sclinked");
+    const token = await createTestUser(u, { profile: { fullName: "Linked Person" } });
+    const t = tgId();
+    const code = new URL((await call("createTelegramLink", {}, { token })).data.url).searchParams.get("start");
+    assert.equal(await message(t, `/start ${code}`), 200);
+    await db.doc(`telegramLinkCodes/${code}`).update({ "pending.codeHash": (await import("node:crypto")).createHash("sha256").update(`${code}:123456`).digest("hex") });
+    assert.ok((await call("confirmTelegramLink", { code: "123456" }, { token })).data?.linked);
+
+    const me = await api("me", { "x-telegram-init-data": initData({ id: t, first_name: "Someone" }) });
+    assert.equal(me.status, 200, JSON.stringify(me.body));
+    assert.equal(me.body.user.id, u);
+    assert.equal(me.body.user.name, "Linked Person");
+    assert.equal((await db.doc(`users/tg${t}`).get()).exists, false, "no second account");
+
+    assert.equal(await message(t, "/stop"), 200);
+    assert.equal((await db.doc(`telegramChats/${t}`).get()).exists, false);
+  });
+
+  test("the Mini App API trusts only Telegram's signature", async () => {
+    const t = tgId();
+    assert.equal((await api("me")).status, 401, "no init data");
+    assert.equal((await api("me", { "x-telegram-init-data": initData({ id: t, first_name: "A" }, undefined, "another-bot-token") })).status, 401, "signed by another bot");
+    const old = Math.floor(Date.now() / 1000) - 8 * 24 * 3600;
+    assert.equal((await api("me", { "x-telegram-init-data": initData({ id: t, first_name: "A" }, old) })).status, 401, "too old");
+    const forged = initData({ id: t, first_name: "A" }).replace(encodeURIComponent(String(t)), encodeURIComponent(String(t + 1)));
+    assert.equal((await api("me", { "x-telegram-init-data": forged })).status, 401, "changed after signing");
+    assert.equal((await api("nothing-here", { "x-telegram-init-data": initData({ id: t, first_name: "A" }) })).status, 404);
+
+    const ok = await api("me", { "x-telegram-init-data": initData({ id: t, first_name: "Aziz" }) });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal(ok.body.user.id, `tg${t}`, "opening the app first also makes the account");
+    assert.equal(ok.body.role, "student");
+    assert.deepEqual(ok.body.tabs, ["checkin", "me"]);
+    assert.equal(ok.body.stats.total, 0);
+    assert.equal(JSON.stringify(ok.body).includes("SUper"), false, "nothing names SUper");
+  });
+
+  test("Me counts only SU Club events the student checked in to: this month, weeks in a row, history", async () => {
+    const t = tgId();
+    const uid = `tg${t}`;
+    assert.equal(await message(t, "/start"), 200);
+    const day = 24 * HOUR;
+    const ev = async (agoMs, over = {}) => {
+      const ref = db.collection("events").doc();
+      await ref.set({ title: `Club night ${agoMs}`, projectName: "Debate Club", branch: "Drujba", suClub: true, approvalStatus: "Approved", status: "Upcoming",
+        startDateTime: Timestamp.fromMillis(Date.now() - agoMs), endDateTime: Timestamp.fromMillis(Date.now() - agoMs + 2 * HOUR), ...over });
+      return ref.id;
+    };
+    const came = await ev(HOUR);
+    const lastWeek = await ev(7 * day);
+    const notSuClub = await ev(2 * HOUR, { suClub: false });
+    const onlySignedUp = await ev(3 * HOUR);
+    await db.doc(`events/${came}/attendees/${uid}`).set({ userId: uid, status: "CheckedIn" });
+    await db.doc(`events/${lastWeek}/attendees/${uid}`).set({ userId: uid, status: "CheckedIn" });
+    await db.doc(`events/${notSuClub}/attendees/${uid}`).set({ userId: uid, status: "CheckedIn" });
+    await db.doc(`events/${onlySignedUp}/attendees/${uid}`).set({ userId: uid, status: "Registered" });
+
+    const me = await api("me", { "x-telegram-init-data": initData({ id: t, first_name: "Dilnoza" }) });
+    assert.equal(me.status, 200, JSON.stringify(me.body));
+    const s = me.body.stats;
+    assert.equal(s.total, 2);
+    assert.deepEqual(s.history.map((h) => h.id), [came, lastWeek]);
+    assert.equal(s.history[0].club, "Debate Club");
+    assert.equal(s.streak, 2, "this week and last week");
+    assert.ok(s.month >= 1 && s.month <= 2);
+  });
+});

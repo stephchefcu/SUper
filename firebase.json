@@ -15,6 +15,54 @@
       ]
     }
   ],
+  "hosting": [
+    {
+      "site": "su-satashkent",
+      "public": "hosting/su-club",
+      "cleanUrls": false,
+      "redirects": [
+        {
+          "source": "/",
+          "destination": "/app/",
+          "type": 301
+        },
+        {
+          "source": "/privacy",
+          "destination": "/app/privacy.html",
+          "type": 301
+        }
+      ],
+      "rewrites": [
+        {
+          "source": "/api/**",
+          "function": {
+            "functionId": "suClubApi",
+            "region": "us-central1"
+          }
+        }
+      ],
+      "headers": [
+        {
+          "source": "**/*.@(html|js|css)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "**/*.jpg",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=86400"
+            }
+          ]
+        }
+      ]
+    }
+  ],
   "emulators": {
     "auth": {
       "port": 9099
@@ -31,7 +79,10 @@
     "ui": {
       "enabled": false
     },
-    "singleProjectMode": true
+    "singleProjectMode": true,
+    "hosting": {
+      "port": 5050
+    }
   },
   "apphosting": [
     {
@@ -42,6 +93,7 @@
         ".git",
         ".next",
         "functions",
+        "hosting",
         "tests",
         "firebase-debug.log",
         "*.log",

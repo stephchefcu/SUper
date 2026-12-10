@@ -151,6 +151,16 @@ jobs:
           --project "${{ vars.FIREBASE_PROD_PROJECT }}"
           --non-interactive --force
 
+      # SU Club's Mini App (hosting/su-club) at su-satashkent.web.app, a Hosting site of the test
+      # project only. After the functions, since its /api/** goes to the suClubApi function.
+      - name: Deploy the SU Club Mini App
+        if: vars.FIREBASE_PROD_PROJECT == 'super-satashkent'
+        run: >
+          npx firebase deploy
+          --only hosting:su-satashkent
+          --project "${{ vars.FIREBASE_PROD_PROJECT }}"
+          --non-interactive
+
   # Production (docs/PRODUCTION.md): the same deploy, from the `production` branch only, so main can
   # keep moving on the test site. Releasing = merging main into production (the production App
   # Hosting backend rolls out that branch). Off until the repository has the variable

@@ -10,7 +10,8 @@
     "test:rules": "firebase emulators:exec --only firestore,storage --project demo-super \"node --test tests/rules/rules.test.mjs\"",
     "test:integration": "node tests/integration/prepare.mjs && npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions --project demo-super \"node --test --test-concurrency=1 --test-timeout=300000 tests/integration/callables.test.mjs\" && firebase emulators:exec --only auth,firestore,functions --project demo-super \"node --test --test-concurrency=1 --test-timeout=300000 tests/integration/callables-2.test.mjs\" && firebase emulators:exec --only auth,firestore,functions --project demo-super \"node --test --test-concurrency=1 --test-timeout=300000 tests/integration/callables-3.test.mjs\"",
     "emulators": "node scripts/start-emulators.mjs",
-    "seed:emulators": "node scripts/emulator-seed.mjs"
+    "seed:emulators": "node scripts/emulator-seed.mjs",
+    "bot:dev": "node scripts/su-club-dev-bot.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",

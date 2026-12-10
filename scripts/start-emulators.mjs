@@ -16,6 +16,6 @@ if (process.platform === "win32" && !env.JAVA_TOOL_OPTIONS) {
   mkdirSync("C:/jsock", { recursive: true });
   env.JAVA_TOOL_OPTIONS = "-Djdk.net.unixdomain.tmpdir=C:/jsock";
 }
-const child = spawn("npx", ["firebase", "emulators:start", "--only", "auth,firestore,functions,storage", "--project", "demo-super"],
+const child = spawn("npx", ["firebase", "emulators:start", "--only", "auth,firestore,functions,storage,hosting", "--project", "demo-super"],
   { stdio: "inherit", shell: true, env });
 child.on("exit", (code) => process.exit(code ?? 0));
