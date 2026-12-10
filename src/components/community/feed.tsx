@@ -98,6 +98,17 @@ export function CommunityFeed({ variant }: { variant: "home" | "lookingFor" }) {
   };
 
   const observerTarget = useRef<HTMLDivElement>(null);
+  // Phones: the floating post button shows only once "Share something" has scrolled up out of view,
+  // so above the feed (Home's checklist and events) it doesn't sit on top of their content.
+  const composerBox = useRef<HTMLDivElement>(null);
+  const [pastComposer, setPastComposer] = useState(false);
+  useEffect(() => {
+    const box = composerBox.current;
+    if (!box) return;
+    const observer = new IntersectionObserver(([entry]) => setPastComposer(!entry.isIntersecting && entry.boundingClientRect.top < 0));
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
   const forYouPool = useRef<PostData[] | null>(null);
   const forYouOffset = useRef(0);
 
@@ -212,7 +223,7 @@ export function CommunityFeed({ variant }: { variant: "home" | "lookingFor" }) {
       {lookingFor && <p className="text-sm text-muted-foreground">{t("community.sectionHint.Collab")}</p>}
 
       {/* Share something: opens the composer */}
-      <div className="flex items-center gap-3 rounded-2xl border border-border p-2.5 pl-3.5">
+      <div ref={composerBox} className="flex items-center gap-3 rounded-2xl border border-border p-2.5 pl-3.5">
         <PersonAvatar name={user?.displayName || user?.username} src={user?.photoURL} size={36} />
         <button type="button" onClick={() => setComposerOpen(true)}
           className="min-w-0 flex-1 truncate py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground">
@@ -243,14 +254,15 @@ export function CommunityFeed({ variant }: { variant: "home" | "lookingFor" }) {
             description={activeTab === "foryou" ? t("community.emptyForYouHint") : lookingFor ? t("community.emptyCollabHint") : t("community.emptyHint")}
           />
         )}
-        <div ref={observerTarget} className="h-10" />
+        {/* Phones: room under the last post, so it can scroll clear of the floating post button */}
+        <div ref={observerTarget} className="h-10 max-md:h-24" />
       </div>
 
-      {/* Phones: a button to post that stays in reach */}
-      <Button size="icon-lg" aria-label={lookingFor ? t("community.newCollab") : t("community.createPost")} onClick={() => setComposerOpen(true)}
-        className="fixed right-5 bottom-24 z-30 size-14 rounded-2xl shadow-lg shadow-primary/30 md:hidden">
+      {/* Phones: a button to post that stays in reach once you're scrolling the feed */}
+      {pastComposer && <Button size="icon-lg" aria-label={lookingFor ? t("community.newCollab") : t("community.createPost")} onClick={() => setComposerOpen(true)}
+        className="fixed right-5 bottom-24 z-30 size-14 rounded-2xl shadow-lg shadow-primary/30 animate-in fade-in zoom-in-90 md:hidden">
         <Plus className="size-6" />
-      </Button>
+      </Button>}
       <CreatePostModal open={composerOpen} postType={postType} initialAs={composeAs} onOpenChange={setComposerOpen} />
       <DeepLinkedPost />
     </section>

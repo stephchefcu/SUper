@@ -10,6 +10,7 @@ import { auth, functions } from "@/lib/firebase";
 import { AuthShell } from "@/components/auth-shell";
 import { buttonVariants } from "@/components/ui/button";
 import { errorText } from "@/lib/errors";
+import { FormError } from "@/components/form-error";
 
 // Telegram's login page sends the student back here with #tgAuthResult=<base64 JSON> (their Telegram
 // id and Telegram's signature). signInWithTelegram checks it and returns a sign-in token for the SUper
@@ -57,7 +58,7 @@ export default function TelegramLoginPage() {
     <AuthShell title={error ? t("failed") : t("signingIn")}>
       {error ? (
         <div className="space-y-4">
-          <p role="alert" className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{error}</p>
+          <FormError>{error}</FormError>
           <Link href="/" className={buttonVariants({ size: "lg", className: "w-full" })}>{t("back")}</Link>
         </div>
       ) : (

@@ -12,7 +12,7 @@ import Link from "next/link";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { query, where, doc, getDoc, getDocs, collection, collectionGroup, limit } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
-import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CircleAlert, X } from "lucide-react";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/components/auth-provider";
 import { useRouter } from "next/navigation";
@@ -220,35 +220,61 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
     });
   };
 
-  // The first problem on a step, or "" when it's ready.
-  const problem = (i: number): string => {
+  // Everything still missing on a step, each under its own field, in the order the fields appear.
+  const problems = (i: number): { field: FieldKey; message: string }[] => {
     const s = WIZARD_STEPS[i];
+    const out: { field: FieldKey; message: string }[] = [];
+    const add = (field: FieldKey, message: string) => out.push({ field, message });
     if (s === "basics") {
-      if (!title.trim()) return t("wizard.needTitle");
-      if (!hostProjectId) return t("eventForm.pickProject");
-      if (!category) return t("eventForm.chooseCategory");
+      if (!title.trim()) add("title", t("wizard.needTitle"));
+      if (!hostProjectId) add("host", t("eventForm.pickProject"));
+      if (!category) add("category", t("eventForm.chooseCategory"));
     }
     if (s === "when") {
-      if (!startMs || !endMs) return t("wizard.needTimes");
-      if (endMs <= startMs) return t("wizard.endAfterStart");
-      if (!editEventId && startMs <= now) return t("wizard.startInFuture");
-      if (locationType === "physical" && (!country || !city.trim())) return t("eventForm.addPlace");
-      if (!location.trim() && !physicalTba) return locationType === "physical" ? t("wizard.needAddress") : t("wizard.needLink");
+      if (!startMs) add("start", t("wizard.needStart"));
+      else if (!editEventId && startMs <= now) add("start", t("wizard.startInFuture"));
+      if (!endMs) add("end", t("wizard.needEnd"));
+      else if (startMs && endMs <= startMs) add("end", t("wizard.endAfterStart"));
+      if (locationType === "physical" && !country) add("country", t("wizard.needCountry"));
+      if (locationType === "physical" && !city.trim()) add("city", t("wizard.needCity"));
+      if (!location.trim() && !physicalTba) add("location", locationType === "physical" ? t("wizard.needAddress") : t("wizard.needLink"));
     }
-    if (s === "details" && !toPlainText(description)) return t("eventForm.addDescription");
+    if (s === "details" && !toPlainText(description)) add("description", t("eventForm.addDescription"));
     if (s === "registration") {
-      if (isTeam && !(Number(team.min) >= 2 && Number(team.max) >= Number(team.min) && Number(team.maxTeams) >= 2)) return t("wizard.teamNumbers");
-      if (priceOn && !(Number(price) > 0)) return t("wizard.needPrice");
-      if (closesStr && startMs && new Date(closesStr).getTime() > startMs) return t("wizard.closesBeforeStart");
+      if (isTeam && !(Number(team.min) >= 2 && Number(team.max) >= Number(team.min) && Number(team.maxTeams) >= 2)) add("team", t("wizard.teamNumbers"));
+      if (closesStr && startMs && new Date(closesStr).getTime() > startMs) add("closes", t("wizard.closesBeforeStart"));
+      if (priceOn && !(Number(price) > 0)) add("price", t("wizard.needPrice"));
     }
-    return "";
+    return out;
   };
-  const firstProblemStep = WIZARD_STEPS.findIndex((_, i) => problem(i));
+  const firstProblemStep = WIZARD_STEPS.findIndex((_, i) => problems(i).length > 0);
   const canJump = (i: number) => !!editEventId || i <= step || firstProblemStep === -1 || i <= firstProblemStep;
 
+  // A step's messages show once its Next (or Publish) was pressed, and each goes away as it's fixed.
+  const [checkedSteps, setCheckedSteps] = useState<number[]>([]);
+  const shownProblems = checkedSteps.includes(step) ? problems(step) : [];
+  const errorOf = (f: FieldKey) => shownProblems.find((p) => p.field === f)?.message;
+  // Props that mark a field as wrong for screen readers and the red outline.
+  const invalid = (f: FieldKey) => errorOf(f) ? { "aria-invalid": true as const, "aria-describedby": `${FIELD_IDS[f]}-error` } : {};
+  const fieldError = (f: FieldKey) => <FieldError id={FIELD_IDS[f]} message={errorOf(f)} />;
+  // Point at the step's first problem: show the messages, then (once that step is on screen, a frame
+  // later) scroll to its field and put the cursor there.
+  const showProblems = (i: number) => {
+    setCheckedSteps((c) => (c.includes(i) ? c : [...c, i]));
+    setStep(i);
+    const first = problems(i)[0]?.field;
+    if (!first) return;
+    requestAnimationFrame(() => {
+      const box = document.getElementById(FIELD_IDS[first]);
+      box?.scrollIntoView({ behavior: "smooth", block: "center" });
+      // The field itself, or the first thing to type in inside it (the description editor, the team numbers).
+      const target = box?.matches("input, button, textarea, [contenteditable]") ? box : box?.querySelector<HTMLElement>("input, button, [contenteditable]");
+      target?.focus({ preventScroll: true });
+    });
+  };
+
   const next = () => {
-    const p = problem(step);
-    if (p) { toast.error(p); return; }
+    if (problems(step).length) { showProblems(step); return; }
     setStep((s) => Math.min(s + 1, WIZARD_STEPS.length - 1));
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -256,8 +282,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const submit = async () => {
     if (!user) { toast.error(t("eventForm.signIn")); return; }
     if (firstProblemStep !== -1) {
-      setStep(firstProblemStep);
-      toast.error(problem(firstProblemStep));
+      showProblems(firstProblemStep);
       return;
     }
     setLoading(true);
@@ -349,7 +374,8 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
               <h2 className="text-lg font-bold tracking-tight">{t("eventForm.basics")}</h2>
               <div>
                 <label htmlFor="event-title" className={field}>{t("eventForm.title")} *</label>
-                <Input id="event-title" value={title} maxLength={150} onChange={e => setTitle(e.target.value)} placeholder={t("eventForm.titlePlaceholder")} />
+                <Input id="event-title" value={title} maxLength={150} onChange={e => setTitle(e.target.value)} placeholder={t("eventForm.titlePlaceholder")} {...invalid("title")} />
+                {fieldError("title")}
               </div>
               <div>
                 <p id="event-format" className={field}>{t("eventFormats.label")}</p>
@@ -374,17 +400,19 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                     <label className={field}>{t("eventForm.hostProject")} *</label>
                     <Select value={hostProjectId} items={Object.fromEntries(myClubs.map((c) => [c.id, c.name]))}
                       onValueChange={val => { setHostProjectId(String(val || "")); setCoHostIds((c) => c.filter((x) => x !== val)); }}>
-                      <SelectTrigger aria-label={t("eventForm.hostProject")}><SelectValue placeholder={t("eventForm.pickProjectPlaceholder")} /></SelectTrigger>
+                      <SelectTrigger id="event-host" aria-label={t("eventForm.hostProject")} {...invalid("host")}><SelectValue placeholder={t("eventForm.pickProjectPlaceholder")} /></SelectTrigger>
                       <SelectContent>
                         {myClubs.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
+                    {fieldError("host")}
                     {myClubs.length === 0 && <p className="mt-1.5 text-xs text-muted-foreground">{t("wizard.noClubs")} <Link href="/clubs/create" className="font-semibold text-primary hover:underline">{t("wizard.startClub")}</Link></p>}
                   </div>
                 )}
                 <div>
                   <label htmlFor="event-category" className={field}>{t("eventForm.category")} *</label>
-                  <SearchSelect id="event-category" value={category} onChange={setCategory} options={settings.projectCategories} placeholder={t("eventForm.categoryPlaceholder")} />
+                  <SearchSelect id="event-category" value={category} onChange={setCategory} options={settings.projectCategories} placeholder={t("eventForm.categoryPlaceholder")} invalid={!!errorOf("category")} />
+                  {fieldError("category")}
                 </div>
               </div>
               <div>
@@ -442,11 +470,13 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label htmlFor="event-start" className={field}>{weeks > 1 ? t("wizard.firstStarts") : t("eventForm.starts")} *</label>
-                  <Input id="event-start" type="datetime-local" value={dateStr} onChange={e => changeStart(e.target.value)} />
+                  <Input id="event-start" type="datetime-local" value={dateStr} onChange={e => changeStart(e.target.value)} {...invalid("start")} />
+                  {fieldError("start")}
                 </div>
                 <div>
                   <label htmlFor="event-end" className={field}>{t("eventForm.ends")} *</label>
-                  <Input id="event-end" type="datetime-local" value={endDateStr} min={dateStr || undefined} onChange={e => setEndDateStr(e.target.value)} />
+                  <Input id="event-end" type="datetime-local" value={endDateStr} min={dateStr || undefined} onChange={e => setEndDateStr(e.target.value)} {...invalid("end")} />
+                  {fieldError("end")}
                 </div>
               </div>
               <div>
@@ -466,11 +496,13 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                     <label htmlFor="event-country" className={field}>{t("place.country")} *</label>
                     <SearchSelect id="event-country" value={country ? countryName(country) : ""} placeholder={t("place.countryPlaceholder")}
                       onChange={name => setCountry(countries.find(c => c.name === name)?.code || "")} options={countries.map(c => c.name)}
-                      searchText={name => countries.find(c => c.name === name)?.searchText || ""} />
+                      searchText={name => countries.find(c => c.name === name)?.searchText || ""} invalid={!!errorOf("country")} />
+                    {fieldError("country")}
                   </div>
                   <div>
                     <label htmlFor="event-city" className={field}>{t("place.city")} *</label>
-                    <Input id="event-city" maxLength={80} list="event-cities" value={city} onChange={e => setCity(e.target.value)} placeholder={t("place.cityPlaceholder")} />
+                    <Input id="event-city" maxLength={80} list="event-cities" value={city} onChange={e => setCity(e.target.value)} placeholder={t("place.cityPlaceholder")} {...invalid("city")} />
+                    {fieldError("city")}
                     <datalist id="event-cities">{knownCities.map(c => <option key={c} value={c} />)}</datalist>
                   </div>
                   <div className="md:col-span-2">
@@ -484,7 +516,8 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
               <div>
                 <label htmlFor="event-location" className={field}>{locationType === "physical" ? t("eventForm.address") : t("eventForm.meetingLink")}{physicalTba ? "" : " *"}</label>
                 <Input id="event-location" value={physicalTba ? "" : location} maxLength={500} disabled={physicalTba} onChange={e => setLocation(e.target.value)}
-                  placeholder={physicalTba ? t("events.locationTba") : locationType === "physical" ? t("eventForm.addressPlaceholder") : "https://zoom.us/j/..."} />
+                  placeholder={physicalTba ? t("events.locationTba") : locationType === "physical" ? t("eventForm.addressPlaceholder") : "https://zoom.us/j/..."} {...invalid("location")} />
+                {fieldError("location")}
                 {locationType === "physical" && (
                   <label className="mt-2.5 flex cursor-pointer items-start gap-2.5 text-sm">
                     <input type="checkbox" checked={locationTba} onChange={(e) => setLocationTba(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-primary" />
@@ -502,9 +535,10 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
           {current === "details" && (
             <section className="space-y-6">
               <h2 className="text-lg font-bold tracking-tight">{t("wizard.step.details")}</h2>
-              <div>
+              <div id="event-description" className={errorOf("description") ? "rounded-xl ring-3 ring-destructive/20 [&_.ql-container]:border-destructive [&_.ql-toolbar]:border-destructive" : ""}>
                 <p className={field}>{t("eventForm.description")} *</p>
                 <RichTextEditor value={description} onChange={setDescription} placeholder={t("eventForm.descriptionPlaceholder")} label={t("eventForm.description")} />
+                {fieldError("description")}
               </div>
               <div>
                 <p className={field}>{t("eventForm.tags")}</p>
@@ -567,14 +601,17 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
               {registrationLocked && <p className="text-xs text-muted-foreground">{t("wizard.registrationLocked")}</p>}
 
               {isTeam && (
+                <div id="event-team">
                 <div className="grid max-w-lg grid-cols-3 gap-3">
                   {(["min", "max", "maxTeams"] as const).map((k) => (
                     <div key={k}>
                       <label htmlFor={`team-${k}`} className="mb-1.5 block text-xs font-semibold">{t(`eventForm.team_${k}`)}</label>
                       <Input id={`team-${k}`} type="number" min={2} max={k === "maxTeams" ? 500 : 30} value={team[k]}
-                        onChange={e => setTeam((x) => ({ ...x, [k]: e.target.value }))} />
+                        onChange={e => setTeam((x) => ({ ...x, [k]: e.target.value }))} {...invalid("team")} />
                     </div>
                   ))}
+                </div>
+                {fieldError("team")}
                 </div>
               )}
 
@@ -588,7 +625,8 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                   )}
                   <div>
                     <label htmlFor="event-closes" className={field}>{t("eventForm.closes")}</label>
-                    <Input id="event-closes" type="datetime-local" value={closesStr} onChange={e => setClosesStr(e.target.value)} max={dateStr || undefined} />
+                    <Input id="event-closes" type="datetime-local" value={closesStr} onChange={e => setClosesStr(e.target.value)} max={dateStr || undefined} {...invalid("closes")} />
+                    {fieldError("closes")}
                     <p className="mt-1.5 text-xs text-muted-foreground">{t("eventForm.closesHint")}</p>
                   </div>
                 </div>
@@ -615,7 +653,8 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
                     <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
                       <div>
                         <label htmlFor="event-price" className="mb-1.5 block text-xs font-semibold">{t("wizard.feeAmount")}</label>
-                        <Input id="event-price" type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="130000" />
+                        <Input id="event-price" type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="130000" {...invalid("price")} />
+                        {fieldError("price")}
                       </div>
                       <div>
                         <label htmlFor="event-price-note" className="mb-1.5 block text-xs font-semibold">{t("wizard.feeNote")}</label>
@@ -708,5 +747,23 @@ function ToggleRow({ title, hint, checked, onChange, bare = false }: { title: st
       </div>
       <Switch checked={checked} onCheckedChange={(v) => onChange(!!v)} aria-label={title} />
     </div>
+  );
+}
+
+// The fields a step can find a problem with, and the element each message points at.
+type FieldKey = "title" | "host" | "category" | "start" | "end" | "country" | "city" | "location" | "description" | "team" | "closes" | "price";
+const FIELD_IDS: Record<FieldKey, string> = {
+  title: "event-title", host: "event-host", category: "event-category", start: "event-start", end: "event-end",
+  country: "event-country", city: "event-city", location: "event-location", description: "event-description",
+  team: "event-team", closes: "event-closes", price: "event-price",
+};
+
+// What's wrong with a field, right under it.
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p id={`${id}-error`} className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-destructive">
+      <CircleAlert className="size-3.5 shrink-0" aria-hidden /> {message}
+    </p>
   );
 }

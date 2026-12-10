@@ -23,7 +23,7 @@ export function EventRail({ eventId, title, wizard, ended = false, approved = tr
     { href: eventId ? `/events/${eventId}/attendees` : "", label: t("eventPage.attendees"), show: true },
     { href: eventId ? `/events/${eventId}/insights` : "", label: t("eventPage.insights"), show: approved },
     { href: eventId ? `/events/${eventId}/report` : "", label: t("eventRail.report"), show: approved && ended },
-  ].filter((l) => l.show || !eventId);
+  ].filter((l) => l.show);
   return (
     <nav aria-label={t("eventRail.label")} className="sticky top-8 space-y-6">
       {title && <p className="line-clamp-3 font-semibold leading-snug [overflow-wrap:anywhere]">{title}</p>}
@@ -51,14 +51,13 @@ export function EventRail({ eventId, title, wizard, ended = false, approved = tr
           <RailLink href={`/events/${eventId}/edit`} active={pathname === `/events/${eventId}/edit`}>{t("eventPage.edit")}</RailLink>
         ) : null}
       </div>
-      <div className="space-y-1">
-        <p className="px-3.5 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("eventRail.afterPublishing")}</p>
-        {after.map((l) => eventId ? (
-          <RailLink key={l.label} href={l.href} active={pathname === l.href}>{l.label}</RailLink>
-        ) : (
-          <span key={l.label} className="flex h-10 items-center px-3.5 text-sm font-semibold text-muted-foreground/60">{l.label}</span>
-        ))}
-      </div>
+      {/* Only once the event exists: while creating, greyed-out links read as broken */}
+      {eventId && (
+        <div className="space-y-1">
+          <p className="px-3.5 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("eventRail.afterPublishing")}</p>
+          {after.map((l) => <RailLink key={l.label} href={l.href} active={pathname === l.href}>{l.label}</RailLink>)}
+        </div>
+      )}
     </nav>
   );
 }
