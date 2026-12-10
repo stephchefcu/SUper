@@ -101,7 +101,7 @@ export function PublicEventView({ id }: { id: string }) {
               </div>
 
               <aside>
-                <div className="sticky top-24 space-y-3 rounded-3xl border border-border bg-card p-6 shadow-xl shadow-black/5">
+                <div className="sticky top-24 space-y-3 rounded-2xl border border-border bg-card p-6 shadow-xl shadow-black/5">
                   <p className="font-brand text-2xl font-bold text-primary">{event.price ? formatUzs(event.price.amount) : t("eventPage.free")}</p>
                   <p className="text-sm text-muted-foreground">
                     {event.registrationType === "dropin" ? t("eventPage.dropIn") : t("publicEvent.signInToRegister")}

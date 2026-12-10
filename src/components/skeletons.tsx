@@ -31,7 +31,7 @@ export function RowsSkeleton({ count = 3, className = "" }: { count?: number; cl
 // An event or project page: back link, cover band, title, then content beside a side column.
 export function DetailSkeleton({ withLogo = false }: { withLogo?: boolean }) {
   return (
-    <Loading className="mx-auto max-w-6xl space-y-6">
+    <Loading className="space-y-6">
       <Bone className="h-4 w-20 rounded-md" />
       <Bone className="h-44 w-full rounded-3xl sm:h-56 md:h-64" />
       {withLogo && <Bone className="-mt-14 ml-6 size-24 rounded-3xl border-4 border-background" />}
@@ -46,7 +46,7 @@ export function DetailSkeleton({ withLogo = false }: { withLogo?: boolean }) {
             <Bone className="h-4 w-4/5 rounded-md" />
           </div>
         </div>
-        <Bone className="hidden h-56 rounded-3xl lg:block" />
+        <Bone className="hidden h-56 rounded-2xl lg:block" />
       </div>
     </Loading>
   );
@@ -55,7 +55,7 @@ export function DetailSkeleton({ withLogo = false }: { withLogo?: boolean }) {
 // A profile: the header band, then labeled rows.
 export function ProfileSkeleton() {
   return (
-    <Loading className="mx-auto max-w-4xl space-y-10">
+    <Loading className="max-w-4xl space-y-10">
       <Bone className="h-52 w-full rounded-3xl" />
       <RowsSkeleton count={3} />
     </Loading>
@@ -65,7 +65,7 @@ export function ProfileSkeleton() {
 // Insights: four number tiles, then chart sections.
 export function InsightsSkeleton() {
   return (
-    <Loading className="mx-auto max-w-5xl space-y-8">
+    <Loading className="max-w-5xl space-y-8">
       <div className="space-y-3">
         <Bone className="h-4 w-24 rounded-md" />
         <Bone className="h-10 w-48 rounded-lg" />
@@ -89,7 +89,7 @@ export function InsightsSkeleton() {
 // A settings form: a side menu and labeled fields.
 export function FormSkeleton() {
   return (
-    <Loading className="mx-auto max-w-6xl space-y-6">
+    <Loading className="space-y-6">
       <Bone className="h-4 w-24 rounded-md" />
       <Bone className="h-10 w-64 rounded-lg" />
       <div className="flex flex-col gap-8 md:flex-row">

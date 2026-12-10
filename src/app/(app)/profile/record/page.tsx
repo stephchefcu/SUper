@@ -56,7 +56,7 @@ export default function ActivityRecordPage() {
           </div>
         )} />
 
-      <div className="rounded-3xl border border-border bg-card p-6 md:p-8 print:border-0 print:p-0">
+      <div className="rounded-2xl border border-border bg-card p-6 md:p-8 print:border-0 print:p-0">
         <div className="flex items-center gap-3 border-b border-border pb-5">
           {/* eslint-disable-next-line @next/next/no-img-element -- static brand art */}
           <img src="/brand/seal.svg" alt="" className="size-12" />

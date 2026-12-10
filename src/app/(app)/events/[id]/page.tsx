@@ -404,7 +404,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   };
 
   return (
-    <div className="relative max-w-6xl space-y-6">
+    <div className="relative space-y-6">
       <BackLink href="/events" label={t("nav.events")} />
 
       {isOrganizer && event.approvalStatus === "Rejected" && (
@@ -662,7 +662,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
         <aside className="min-w-0">
           <div className="space-y-4 lg:sticky lg:top-8">
           {showActions && (
-            <div className="hidden space-y-4 rounded-3xl border border-border bg-card p-6 shadow-xl shadow-black/5 lg:block">
+            <div className="hidden space-y-4 rounded-2xl border border-border bg-card p-6 shadow-xl shadow-black/5 lg:block">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="font-brand text-2xl font-bold tracking-tight text-primary">{price ? formatUzs(price.amount) : t("eventPage.free")}</span>
                 <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">

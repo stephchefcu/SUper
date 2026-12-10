@@ -158,7 +158,7 @@ export function HostCard({ projectId, coHostIds = [] }: { projectId: string; coH
   if (!clubs.length) return null;
   const [host, ...co] = clubs;
   return (
-    <section className="rounded-3xl border border-border p-5">
+    <section className="rounded-2xl border border-border p-5">
       <p className="mb-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("eventMore.hostedBy")}</p>
       {/* On phones Follow goes on its own line, so the club's name isn't squeezed to a few letters */}
       <div className="flex flex-wrap items-center gap-4 sm:flex-nowrap">

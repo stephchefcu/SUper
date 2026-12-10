@@ -129,7 +129,8 @@ export default function EventInsightsPage(props: { params: Promise<{ id: string 
   }, [params.id]);
 
   if (error) return <PageMessage>{error}</PageMessage>;
-  if (!data) return <InsightsSkeleton />;
+  // While loading, keep the space for the steps rail so the page doesn't shift when it appears
+  if (!data) return <div className="xl:grid xl:grid-cols-[12rem_minmax(0,1fr)] xl:gap-10"><div className="hidden xl:block" /><InsightsSkeleton /></div>;
 
   const { event } = data;
   const started = event.startMs <= now;

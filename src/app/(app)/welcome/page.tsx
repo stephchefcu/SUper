@@ -142,7 +142,7 @@ export default function WelcomePage() {
 
   return (
     // Laptops: the steps on the left and, on the right, how your profile looks so far (as in the design)
-    <div ref={topRef} className="mx-auto grid max-w-5xl scroll-mt-4 gap-10 pb-12 lg:grid-cols-[minmax(0,1fr)_280px]">
+    <div ref={topRef} className="grid max-w-5xl scroll-mt-4 gap-10 pb-12 lg:grid-cols-[minmax(0,1fr)_280px]">
     <div className="min-w-0 space-y-8">
       {/* Where you are: three steps */}
       <ol className="flex items-center gap-2" aria-label={t("stepsAria")}>
@@ -256,7 +256,7 @@ export default function WelcomePage() {
     <aside className="hidden lg:block" aria-label={t("previewTitle")}>
       <div className="sticky top-8 space-y-3">
         <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("previewTitle")}</p>
-        <div className="space-y-4 rounded-3xl border border-border bg-card p-5">
+        <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
           <div className="flex items-center gap-3">
             <PersonAvatar name={user?.displayName || user?.username || ""} src={data.avatarUrl || user?.photoURL} size={48} />
             <div className="min-w-0 leading-tight">

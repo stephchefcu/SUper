@@ -26,7 +26,7 @@ export default function GuidePage() {
 
       <ol className="grid gap-4 md:grid-cols-2">
         {SECTIONS.map(({ key, icon: Icon, href, points }, i) => (
-          <li key={key} className="flex flex-col gap-4 rounded-3xl border border-border bg-card p-6">
+          <li key={key} className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6">
             <div className="flex items-center gap-3">
               <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="size-5" /></span>
               <div className="min-w-0">
@@ -49,7 +49,7 @@ export default function GuidePage() {
 
       <section className="space-y-3">
         <h2 className="text-lg font-bold tracking-tight">{t("guide.faqTitle")}</h2>
-        <div className="divide-y divide-border rounded-3xl border border-border bg-card">
+        <div className="divide-y divide-border rounded-2xl border border-border bg-card">
           {FAQ.map((q) => (
             <details key={q} className="group p-5">
               <summary className="cursor-pointer list-none font-semibold marker:hidden">

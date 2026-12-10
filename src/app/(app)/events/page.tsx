@@ -189,7 +189,7 @@ export default function EventsPage() {
   );
 
   return (
-    <div className="max-w-6xl space-y-8">
+    <div className="space-y-8">
       <PageHeader
         title={t("title")}
         description={t("description")}

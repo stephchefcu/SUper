@@ -2,7 +2,7 @@
 
 // Settings: language (this device), notifications (each kind in SUper and in
 // Telegram, quiet hours for Telegram, the Saturday digest), and where privacy and the account live.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { doc, getDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
@@ -21,13 +21,47 @@ import { TelegramConnect, useTelegramLink } from "@/components/telegram-connect"
 import { AccountSection, BlockedSection, PrivacySection } from "@/components/account-settings";
 import { errorText } from "@/lib/errors";
 import { t } from "@/i18n/translate";
+import { sideMenuItem } from "@/components/side-menu";
 
 const KINDS = ["eventReminders", "clubNews", "applicationUpdates", "collabRequests", "contacts", "mentions", "comments"] as const;
 type Kind = (typeof KINDS)[number];
 type Flags = Record<Kind, boolean>;
 const ALL_ON = Object.fromEntries(KINDS.map((k) => [k, true])) as Flags;
 
+const SECTIONS = ["notifications", "privacy", "profile", "account"] as const;
+
+type Section = (typeof SECTIONS)[number];
+
+// Which part of Settings you're reading: the last one whose heading has scrolled past the top third
+// of the screen (or the last one, once you're at the bottom). A part picked in the menu stays lit
+// while the page jumps to it, even if it's too short to reach the top.
+function useSectionInView() {
+  const [reading, setReading] = useState<Section>(SECTIONS[0]);
+  const pickedAt = useRef(0);
+  const pick = (id: Section) => { pickedAt.current = Date.now(); setReading(id); };
+  useEffect(() => {
+    const update = () => {
+      if (Date.now() - pickedAt.current < 1000) return;
+      const line = window.innerHeight / 3;
+      let current: Section = SECTIONS[0];
+      for (const id of SECTIONS) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top <= line) current = id;
+      }
+      const last = document.getElementById(SECTIONS[SECTIONS.length - 1]);
+      if (last && last.getBoundingClientRect().bottom <= window.innerHeight + 4) current = SECTIONS[SECTIONS.length - 1];
+      setReading(current);
+    };
+    update();
+    // The page scrolls inside the app's frame, not the window: listen to every scroll.
+    document.addEventListener("scroll", update, { capture: true, passive: true });
+    return () => document.removeEventListener("scroll", update, { capture: true });
+  }, []);
+  return { reading, pick };
+}
+
 export default function SettingsPage() {
+  const { reading, pick } = useSectionInView();
   const { user } = useAuth();
   const { linked } = useTelegramLink();
   const [inApp, setInApp] = useState<Flags | null>(null);
@@ -62,11 +96,11 @@ export default function SettingsPage() {
 
   return (
     // Laptops: a menu on the left that jumps to each part (as in the design)
-    <div className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-12">
+    <div className="grid gap-8 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-12">
       <aside className="hidden lg:block">
         <nav aria-label={t("settingsPage.title")} className="sticky top-8 space-y-1">
           {([["notifications", t("settingsPage.notifications")], ["privacy", t("people.privacyTitle")], ["profile", t("settingsPage.profileTitle")], ["account", t("nav.account")]] as const).map(([id, label]) => (
-            <a key={id} href={`#${id}`} className="block rounded-xl px-3 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">{label}</a>
+            <a key={id} href={`#${id}`} onClick={() => pick(id)} aria-current={reading === id ? "location" : undefined} className={sideMenuItem(reading === id)}>{label}</a>
           ))}
         </nav>
       </aside>

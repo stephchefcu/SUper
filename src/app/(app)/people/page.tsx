@@ -36,6 +36,7 @@ import { FilterSelect } from "@/components/filter-select";
 import { CommunityFeed } from "@/components/community/feed";
 import { LOOKING_FOR_HREF } from "@/lib/post-types";
 import { Handshake, UserSearch, UsersRound } from "lucide-react";
+import { sideMenuItem } from "@/components/side-menu";
 
 const LANGUAGES = ["Uzbek", "Russian", "English", "Karakalpak", "Tajik", "Kazakh", "Turkish", "Korean", "German", "French", "Chinese", "Arabic", "Spanish", "Japanese"];
 type Tab = "find" | "lookingFor" | "contacts";
@@ -69,12 +70,12 @@ function People() {
   return (
     // Laptops: the three parts of Network as a menu on the left (as in the design); smaller screens
     // keep them as a switch under the title.
-    <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
+    <div className="grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       <aside className="hidden lg:block">
-        <nav aria-label={t("people.title")} className="sticky top-8 space-y-1 rounded-3xl border border-border bg-card p-3">
+        <nav aria-label={t("people.title")} className="sticky top-8 space-y-1">
           {tabs.map((o) => (
             <button key={o.value} type="button" onClick={() => switchTab(o.value)} aria-current={tab === o.value ? "page" : undefined}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors ${tab === o.value ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+              className={`w-full ${sideMenuItem(tab === o.value)}`}>
               {o.icon}{o.label}
             </button>
           ))}

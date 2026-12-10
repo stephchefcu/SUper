@@ -130,7 +130,7 @@ export default function ProfilePage() {
   return (
     // Laptops: your profile in the main column, and on the right how complete it is and your clubs
     // (as in the design). Phones: header, then those, then the tabs.
-    <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="min-w-0 lg:col-start-1 lg:row-start-1">
       <ProfileHeader
         name={user.displayName || userData.fullName || user.username || ""}

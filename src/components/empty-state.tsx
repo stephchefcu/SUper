@@ -16,7 +16,7 @@ export function EmptyState({ title, description, icon: Icon, action, compact = f
 }) {
   const button = action && buttonVariants({ variant: compact ? "outline" : "default", size: compact ? "sm" : "default", className: compact ? "mt-3" : "mt-5" });
   return (
-    <div className={`flex w-full flex-col items-center justify-center text-center ${compact ? "rounded-2xl border border-dashed border-border px-5 py-7" : "rounded-3xl bg-secondary px-6 py-14"}`}>
+    <div className={`flex w-full flex-col items-center justify-center text-center ${compact ? "rounded-2xl border border-dashed border-border px-5 py-7" : "rounded-2xl bg-secondary px-6 py-14"}`}>
       {Icon && (
         <span className={`mb-3 inline-flex items-center justify-center rounded-full ${compact ? "size-10 bg-secondary" : "size-12 bg-background"} text-muted-foreground`}>
           <Icon className={compact ? "size-5" : "size-6"} aria-hidden />

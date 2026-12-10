@@ -5,7 +5,7 @@ import { t } from "@/i18n/translate";
 // Next.js also prefetches up to this boundary, so the switch itself is instant.
 export default function Loading() {
   return (
-    <div className="mx-auto max-w-6xl animate-pulse space-y-8" aria-busy="true" aria-label={t("common.loading")}>
+    <div className="animate-pulse space-y-8" aria-busy="true" aria-label={t("common.loading")}>
       <div className="space-y-3">
         <div className="h-9 w-56 rounded-xl bg-muted" />
         <div className="h-4 w-80 max-w-full rounded-lg bg-muted" />

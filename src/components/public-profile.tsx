@@ -179,7 +179,7 @@ export function PublicProfile({ uid }: { uid: string }) {
 
   return (
     // Laptops: the profile in the main column and their clubs on the right (as in the design)
-    <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="min-w-0 space-y-10 lg:col-start-1 lg:row-start-1">
       <ProfileHeader
         name={profile.fullName || profile.username}

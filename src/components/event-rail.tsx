@@ -8,6 +8,8 @@ import { usePathname } from "next/navigation";
 import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { WIZARD_STEPS } from "@/components/event-form-parts";
+import { sideMenuItem } from "@/components/side-menu";
+
 
 type Wizard = { step: number; onStep: (i: number) => void; canJump: (i: number) => boolean };
 
@@ -26,7 +28,7 @@ export function EventRail({ eventId, title, wizard, ended = false, approved = tr
     <nav aria-label={t("eventRail.label")} className="sticky top-8 space-y-6">
       {title && <p className="line-clamp-3 font-semibold leading-snug [overflow-wrap:anywhere]">{title}</p>}
       <div className="space-y-1">
-        <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t(eventId ? "eventRail.edit" : "eventRail.create")}</p>
+        <p className="px-3.5 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t(eventId ? "eventRail.edit" : "eventRail.create")}</p>
         {wizard ? (
           <ol className="space-y-1" aria-label={t("wizard.steps")}>
             {WIZARD_STEPS.map((s, i) => {
@@ -35,8 +37,8 @@ export function EventRail({ eventId, title, wizard, ended = false, approved = tr
               return (
                 <li key={s}>
                   <button type="button" disabled={!wizard.canJump(i)} onClick={() => wizard.onStep(i)} aria-current={on ? "step" : undefined}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold transition-colors disabled:cursor-default ${on ? "bg-muted text-foreground" : "text-muted-foreground enabled:hover:bg-muted enabled:hover:text-foreground"}`}>
-                    <span className={`flex size-6 shrink-0 items-center justify-center rounded-full border text-xs tabular-nums ${done ? "border-primary bg-primary text-primary-foreground" : on ? "border-foreground text-foreground" : "border-border"}`}>
+                    className={`w-full disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-muted-foreground ${sideMenuItem(on)}`}>
+                    <span className={`flex size-6 shrink-0 items-center justify-center rounded-full border text-xs tabular-nums ${on ? "border-primary-foreground text-primary-foreground" : done ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>
                       {done ? <Check className="size-3.5" strokeWidth={3} /> : i + 1}
                     </span>
                     {t(`wizard.step.${s}`)}
@@ -50,11 +52,11 @@ export function EventRail({ eventId, title, wizard, ended = false, approved = tr
         ) : null}
       </div>
       <div className="space-y-1">
-        <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("eventRail.afterPublishing")}</p>
+        <p className="px-3.5 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("eventRail.afterPublishing")}</p>
         {after.map((l) => eventId ? (
           <RailLink key={l.label} href={l.href} active={pathname === l.href}>{l.label}</RailLink>
         ) : (
-          <span key={l.label} className="block px-3 py-2 text-sm font-semibold text-muted-foreground/60">{l.label}</span>
+          <span key={l.label} className="flex h-10 items-center px-3.5 text-sm font-semibold text-muted-foreground/60">{l.label}</span>
         ))}
       </div>
     </nav>
@@ -64,7 +66,7 @@ export function EventRail({ eventId, title, wizard, ended = false, approved = tr
 function RailLink({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
   return (
     <Link href={href} aria-current={active ? "page" : undefined}
-      className={`block rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+      className={sideMenuItem(active)}>
       {children}
     </Link>
   );

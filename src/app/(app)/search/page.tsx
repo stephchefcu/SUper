@@ -16,6 +16,7 @@ import { useBlockedIds } from "@/lib/people";
 import { t } from "@/i18n/translate";
 import { useLoad } from "@/lib/use-load";
 import { useNow } from "@/lib/use-now";
+import { sideMenuItem } from "@/components/side-menu";
 
 const TABS = ["all", "project", "event", "user"] as const;
 type Tab = (typeof TABS)[number];
@@ -73,19 +74,19 @@ function SearchResults() {
 
   return (
     // Laptops: filters in a column on the left, results grouped by kind (as in the design)
-    <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
+    <div className="grid gap-8 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
       <aside className="hidden lg:block">
         {q.trim() && (
           <div className="sticky top-8 space-y-5">
             <div className="space-y-1" role="tablist" aria-orientation="vertical">
               {TABS.map((x) => (
                 <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)}
-                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${tab === x ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+                  className={`w-full justify-between ${sideMenuItem(tab === x)}`}>
                   {t(`searchPage.tabs.${x}`)} <span className="tabular-nums">{results ? count(x) : ""}</span>
                 </button>
               ))}
             </div>
-            {(tab === "all" || tab === "event") && <div className="px-3">{upcomingBox}</div>}
+            {(tab === "all" || tab === "event") && <div className="px-3.5">{upcomingBox}</div>}
           </div>
         )}
       </aside>

@@ -272,7 +272,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
       <div className="max-w-3xl space-y-6">
         <PageHeader title={published.live ? t("wizard.liveTitle") : t("wizard.sentTitle")}
           description={[published.live ? t("wizard.liveBody") : t("wizard.sentBody"), published.count > 1 ? t("wizard.seriesCreated", { n: published.count }) : ""].filter(Boolean).join(" ")} />
-        <section className="rounded-3xl border border-border bg-card p-5 sm:p-6">
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
           <h2 className="mb-4 text-lg font-bold tracking-tight">{t("wizard.shareKit")}</h2>
           <ShareKit eventId={published.eventId} title={title} startMs={startMs} endMs={endMs} place={place} price={priceAmount} />
         </section>
@@ -289,7 +289,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const coHostOptions = allClubs.filter((c) => c.id !== hostProjectId && !coHostIds.includes(c.id)).map((c) => c.name);
 
   return (
-    <div className="max-w-6xl space-y-6">
+    <div className="space-y-6">
       <BackLink href={editEventId ? `/events/${editEventId}` : "/events"} label={editEventId ? t("eventForm.backToEvent") : t("nav.events")} />
       <PageHeader
         title={editEventId ? t("eventForm.editTitle") : t("eventForm.createTitle")}

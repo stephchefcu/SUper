@@ -25,7 +25,7 @@ export function HomeProfileCard({ userData, name, photo, clubs, tickets }: {
     { href: "/settings", icon: Settings, label: t("nav.settings") },
   ];
   return (
-    <div className="overflow-hidden rounded-3xl border border-border bg-card">
+    <div className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="h-16 bg-primary" aria-hidden />
       <div className="-mt-8 px-5 pb-5">
         <PersonAvatar name={name} src={photo} size={64} className="ring-4 ring-card" />
