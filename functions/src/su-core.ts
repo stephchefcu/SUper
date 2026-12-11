@@ -18,7 +18,10 @@
 // - what someone is in the middle of (a scan waiting for "I came", a new event): suState/{uid}
 //   (server only);
 // - for the reports: suJoins/{uid} when someone joined the channel after the bot asked, and
-//   suReports/{week or month} once that report has been sent (both server only).
+//   suReports/{week or month} once that report has been sent (both server only);
+// - SU admins: SUper's SuperAdmins, plus anyone in suAdmins/{uid} (server only), made an SU admin in
+//   the Mini App. That gives the bot's admin powers only (every club, event, branch and request),
+//   none of the website's.
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import * as crypto from 'crypto';
@@ -114,10 +117,14 @@ export async function scanLink(eventId: string, secret: string, now = Date.now()
 export const signUpLink = async (eventId: string) => `https://t.me/${await botUsername()}?start=r${eventId}`;
 
 // ---- people and roles ----
-// SU admins are SUper's SuperAdmins: everything. Club leaders: their own clubs' events.
+// SU admins: SUper's SuperAdmins and the people made SU admins in the Mini App (suAdmins/{uid}).
+// Everything in SU. Club leaders: their own clubs' events.
 export type Role = 'admin' | 'leader' | 'student';
+export const isWebsiteAdmin = async (uid: string) =>
+  (await getAuth().getUser(uid).catch(() => null))?.customClaims?.role === 'SuperAdmin';
+export const isSuAdmin = async (uid: string) => (await db.doc(`suAdmins/${uid}`).get()).exists;
 export async function isAdmin(uid: string) {
-  return (await getAuth().getUser(uid).catch(() => null))?.customClaims?.role === 'SuperAdmin';
+  return (await isSuAdmin(uid)) || (await isWebsiteAdmin(uid));
 }
 /** The SU clubs someone leads. */
 export async function ledClubs(uid: string): Promise<Club[]> {
@@ -300,16 +307,111 @@ export async function decideRequest(adminId: string, id: string, approve: boolea
   await writeAudit(adminId, 'approveSuClub', 'project', club.id, { requestedBy: result.request.uid });
   return { ...result, club };
 }
-/** SU admins (SUper's SuperAdmins). */
+/** SU admins: SUper's SuperAdmins and the people made SU admins in the Mini App. */
 export async function adminIds() {
-  const out: string[] = [];
+  const out = new Set<string>();
   let page: string | undefined;
   do {
     const r = await getAuth().listUsers(1000, page);
-    out.push(...r.users.filter((u) => u.customClaims?.role === 'SuperAdmin').map((u) => u.uid));
+    r.users.filter((u) => u.customClaims?.role === 'SuperAdmin').forEach((u) => out.add(u.uid));
     page = r.pageToken;
   } while (page);
-  return out;
+  (await db.collection('suAdmins').get()).docs.forEach((d) => out.add(d.id));
+  return [...out];
+}
+
+// ---- people (SU admins, in the Mini App): everyone who uses the bot, and who is an SU admin ----
+export const PEOPLE_PAGE = 50;
+export type Person = { uid: string; name: string; username: string | null; joinedAt: number | null; admin: 'website' | 'su' | null };
+// Website admins and SU admins among some people.
+async function adminKinds(uids: string[]) {
+  const kinds = new Map<string, 'website' | 'su'>();
+  if (!uids.length) return kinds;
+  const [su, auth] = await Promise.all([
+    db.getAll(...uids.map((u) => db.doc(`suAdmins/${u}`))),
+    getAuth().getUsers(uids.map((uid) => ({ uid }))),
+  ]);
+  su.forEach((d) => { if (d.exists) kinds.set(d.id, 'su'); });
+  auth.users.forEach((u) => { if (u.customClaims?.role === 'SuperAdmin') kinds.set(u.uid, 'website'); });
+  return kinds;
+}
+async function peopleRows(entries: { uid: string; joinedAt: number | null }[]): Promise<Person[]> {
+  const uids = entries.map((e) => e.uid);
+  if (!uids.length) return [];
+  const [profiles, accounts, kinds] = await Promise.all([
+    db.getAll(...uids.map((u) => db.collection('users').doc(u))),
+    db.getAll(...uids.map((u) => accountRef(u))),
+    adminKinds(uids),
+  ]);
+  return entries.flatMap((e, i) => {
+    const p = profiles[i].data();
+    if (!p || p.isDeleted) return [];
+    return [{ uid: e.uid, name: String(p.fullName || 'Student'), username: accounts[i].data()?.telegram?.username || null, joinedAt: e.joinedAt, admin: kinds.get(e.uid) || null }];
+  });
+}
+// The words of a search, built like the profiles' searchTerms (lowercase, accents stripped).
+const searchWords = (q: string) => q.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => w.slice(0, 15));
+/**
+ * Everyone who uses the bot (a Telegram chat linked to their account), newest first, a page at a
+ * time; or, with `q`, the bot users whose name or SUper username starts with those words.
+ */
+export async function listPeople(q: string, after: string | null): Promise<{ people: Person[]; next: string | null }> {
+  const words = searchWords(q);
+  if (words.length) {
+    const snap = await db.collection('users').where('searchTerms', 'array-contains', words[0]).limit(PEOPLE_PAGE).get();
+    const matches = snap.docs.filter((d) => {
+      const terms: unknown = d.data().searchTerms;
+      return Array.isArray(terms) && words.every((w) => terms.includes(w));
+    });
+    const accounts = matches.length ? await db.getAll(...matches.map((d) => accountRef(d.id))) : [];
+    const users = matches.flatMap((d, i) => {
+      const tg = accounts[i].data()?.telegram;
+      return tg?.chatId ? [{ uid: d.id, joinedAt: millis(tg.linkedAt) ?? null }] : [];
+    });
+    return { people: await peopleRows(users), next: null };
+  }
+  let query = db.collection('telegramChats').orderBy('linkedAt', 'desc').limit(PEOPLE_PAGE);
+  if (after) {
+    const last = /^\d{1,20}$/.test(after) ? await db.collection('telegramChats').doc(after).get() : null;
+    if (last?.exists) query = query.startAfter(last);
+  }
+  const snap = await query.get();
+  const chats = snap.docs.filter((d) => typeof d.data().uid === 'string');
+  const people = await peopleRows(chats.map((d) => ({ uid: String(d.data().uid), joinedAt: millis(d.data().linkedAt) ?? null })));
+  return { people, next: snap.size === PEOPLE_PAGE ? snap.docs[snap.size - 1].id : null };
+}
+/** One bot user for the Mini App's person screen; null when they don't use the bot. */
+export async function personInfo(uid: string) {
+  const [profile, account] = await Promise.all([db.collection('users').doc(uid).get(), accountRef(uid).get()]);
+  const tg = account.data()?.telegram;
+  if (!profile.exists || profile.data()?.isDeleted || !tg?.chatId) return null;
+  const [kinds, clubs, stats] = await Promise.all([adminKinds([uid]), ledClubs(uid), statsFor(uid)]);
+  return {
+    uid, name: String(profile.data()?.fullName || 'Student'), username: tg.username || null,
+    joinedAt: millis(tg.linkedAt) ?? null, suspended: profile.data()?.isSuspended === true,
+    admin: kinds.get(uid) || null, clubs, checkins: stats.total, month: stats.month,
+  };
+}
+/**
+ * Makes someone an SU admin or takes it away. Website admins are SU admins anyway and are managed
+ * on the website; nobody changes their own role (so the last SU admin can't lock everyone out).
+ */
+export async function setSuAdmin(by: string, uid: string, on: boolean): Promise<{ error: 'self' | 'website' | 'notFound' | 'suspended' } | { changed: boolean }> {
+  if (uid === by) return { error: 'self' };
+  const person = await personInfo(uid);
+  if (!person) return { error: 'notFound' };
+  if (person.admin === 'website') return { error: 'website' };
+  if (on && person.suspended) return { error: 'suspended' };
+  const ref = db.doc(`suAdmins/${uid}`);
+  const changed = await db.runTransaction(async (t) => {
+    const doc = await t.get(ref);
+    if (doc.exists === on) return false;
+    if (on) t.set(ref, { addedBy: by, addedAt: FieldValue.serverTimestamp() });
+    else t.delete(ref);
+    return true;
+  });
+  if (changed) await writeAudit(by, on ? 'addSuAdmin' : 'removeSuAdmin', 'user', uid, {});
+  return { changed };
 }
 export async function removeLeader(clubId: string, uid: string) {
   const member = db.doc(`projects/${clubId}/members/${uid}`);
@@ -898,6 +1000,12 @@ export async function mergeBotAccount(from: string, into: string): Promise<boole
   const [join, oldAccount, account] = await Promise.all([db.doc(`suJoins/${from}`).get(), accountRef(from).get(), accountRef(into).get()]);
   if (join.exists && !(await db.doc(`suJoins/${into}`).get()).exists) await db.doc(`suJoins/${into}`).set(join.data()!);
   if (oldAccount.data()?.su && !account.data()?.su) await accountRef(into).update({ su: oldAccount.data()!.su });
+  // An SU admin stays one on the account they keep.
+  const suAdmin = await db.doc(`suAdmins/${from}`).get();
+  if (suAdmin.exists) {
+    if (!(await db.doc(`suAdmins/${into}`).get()).exists) await db.doc(`suAdmins/${into}`).set(suAdmin.data()!);
+    await suAdmin.ref.delete();
+  }
 
   // Then the bot account goes: it never had a username, posts or contacts, only what moved above.
   const userRef = db.collection('users').doc(from);

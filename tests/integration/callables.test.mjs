@@ -776,6 +776,7 @@ describe("account deletion (Flow: Account Deletion & Data Retention)", () => {
     await db.doc(`telegramLinkCodes/l_${u}`).set({ uid: u, expiresAt: Timestamp.now() });
     await db.doc(`suJoins/${u}`).set({ at: Timestamp.now() });
     await db.doc(`suState/${u}`).set({ step: "request:about" });
+    await db.doc(`suAdmins/${u}`).set({ addedBy: "someone" });
     await db.doc(`users/${u}/private/rateLimits`).set({ createPost: { count: 1, windowStart: Timestamp.now() } });
     await db.doc(`users/${u}/private/account`).update({ deletionScheduledFor: Timestamp.fromMillis(Date.now() - 1000), deletePostsFlag: false });
     await db.doc(`users/${u}`).update({ isPendingDeletion: true });
@@ -807,7 +808,7 @@ describe("account deletion (Flow: Account Deletion & Data Retention)", () => {
     assert.equal((await db.doc(`users/${other}`).get()).data().followersCount, 0);
     for (const path of [`notifications/n_${u}`, `mindspark_sessions/s_${u}`, `mindspark_sessions/s_${u}/messages/m1`,
       `mindspark_reports/r_${u}`, `safetyAlerts/a_${u}`,
-      `suClubRequests/q_${u}`, `telegramQueue/t_${u}`, `telegramLinkCodes/l_${u}`, `suJoins/${u}`, `suState/${u}`]) {
+      `suClubRequests/q_${u}`, `telegramQueue/t_${u}`, `telegramLinkCodes/l_${u}`, `suJoins/${u}`, `suState/${u}`, `suAdmins/${u}`]) {
       assert.equal((await db.doc(path).get()).exists, false, `${path} is deleted`);
     }
 

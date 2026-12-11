@@ -359,5 +359,9 @@ service cloud.firestore {
       allow read: if isSuperAdmin();
       allow write: if false;
     }
+    // SU admins made in the Mini App (SU bot powers only): read and written by suApi alone.
+    match /suAdmins/{uid} {
+      allow read, write: if false;
+    }
   }
 }

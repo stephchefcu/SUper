@@ -68,6 +68,9 @@
     down: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
     alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+    chevron: '<path d="M9 6l6 6-6 6"/>',
   };
   const brand = () => `<div class="brand"><img src="/app/logo.jpg" alt="Student Union logo" class="logo"><div><b>Student Union</b><span>SATashkent</span></div></div>`;
 
@@ -75,6 +78,7 @@
   function tabsFor(me) {
     const t = [['checkin', 'Check in', P.qr], ['me', 'Me', P.user], ['events', 'Events', P.cal]];
     if (me && me.role !== 'student') { t.push(['org', 'Organize', P.plus], ['report', 'Reports', P.chart]); }
+    if (me && me.role === 'admin') { t.push(['people', 'People', P.users]); }
     // only the parts the server says are ready
     return me && Array.isArray(me.tabs) ? t.filter(([id]) => me.tabs.includes(id)) : t;
   }
@@ -130,11 +134,14 @@
     projector: (b) => openLink(b.dataset.url),
     period: (b) => { S.reportKind = b.dataset.k; report(); },
     rcsv: (b) => reportCsv(b),
+    person: (b) => person(b.dataset.uid),
+    more: (b) => morePeople(b),
+    setadmin: (b) => setAdmin(b.dataset.uid, b.dataset.on === '1', b),
   };
 
   function go(tab) {
     S.tab = tab;
-    ({ checkin: home, me, events, org, report })[tab]();
+    ({ checkin: home, me, events, org, report, people })[tab]();
   }
 
   // ── check in ───────────────────────────────────────────────────────────────
@@ -473,6 +480,99 @@
     btn.disabled = true;
     try { const r = await api('org/report-csv', { kind: S.reportKind }); toast(r.sent ? 'Sent to your chat with the bot.' : "Couldn't send it. Open the bot chat once, then try again."); } catch (e) { toast(e.message); }
     btn.disabled = false;
+  }
+
+  // ── people (SU admins): everyone who uses the bot, and who is an SU admin ──
+  const initialsOf = (name) => esc(String(name || '').trim().split(/\s+/).map((w) => Array.from(w)[0] || '').slice(0, 2).join('').toUpperCase() || '?');
+  const avatar = (name, size = 40) => `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.36)}px">${initialsOf(name)}</span>`;
+  const sinceText = (ms) => ms ? `Joined ${MON[loc(ms).getUTCMonth()]} ${loc(ms).getUTCFullYear()}` : '';
+  const adminPill = (kind) => kind === 'website' ? '<span class="pill dark">Website admin</span>' : kind === 'su' ? '<span class="pill dark">SU admin</span>' : '';
+  function personRow(p) {
+    const sub = [p.username ? '@' + p.username : '', sinceText(p.joinedAt)].filter(Boolean).join(' · ');
+    return `<button class="evrow" data-act="person" data-uid="${esc(p.uid)}">${avatar(p.name)}<div class="grow"><b>${esc(p.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>${adminPill(p.admin)}${I(P.chevron, 18, '#9C7C83')}</button>`;
+  }
+  function drawPeople() {
+    const box = document.getElementById('pp-list');
+    if (!box) { return; }
+    const x = S.people;
+    box.innerHTML = x.list.length ? `<div class="list">${x.list.map(personRow).join('')}</div>${x.next ? '<button class="btn outline sm" data-act="more">Show more</button>' : ''}`
+      : `<div class="card empty">${x.q ? `No one called “${esc(x.q)}” uses SU yet.` : 'No one uses SU yet.'}</div>`;
+  }
+  async function loadPeople(q) {
+    const seq = (S.peopleSeq = (S.peopleSeq || 0) + 1);
+    let r;
+    try { r = await api('admin/people', { q }); } catch (e) { if (seq === S.peopleSeq) { toast(e.message); } return; }
+    if (seq !== S.peopleSeq) { return; } // a newer search already started
+    S.people = { q, list: r.people, next: r.next };
+    drawPeople();
+  }
+  async function people() {
+    S.tab = 'people';
+    const q = (S.people && S.people.q) || '';
+    view(`<div class="row"><img src="/app/logo.jpg" alt="Student Union logo" class="logo"><h1 style="font-size:24px;flex:1">People</h1><span class="pill dark">SU admin</span></div>
+      <p class="small muted" style="margin:0">Everyone who uses SU. Tap someone to see their attendance or make them an SU admin.</p>
+      <div class="search">${I(P.search, 18, '#9C7C83')}<input id="pp-q" class="input" type="search" enterkeyhint="search" maxlength="60" placeholder="Search by name" aria-label="Search people by name" value="${esc(q)}"></div>
+      <div id="pp-list" style="display:flex;flex-direction:column;gap:12px"><div class="card empty">Loading…</div></div>`);
+    const input = document.getElementById('pp-q');
+    input.addEventListener('input', () => { clearTimeout(people.t); people.t = setTimeout(() => loadPeople(input.value.trim()), 350); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(people.t); input.blur(); loadPeople(input.value.trim()); } });
+    await loadPeople(q);
+  }
+  async function morePeople(btn) {
+    const x = S.people;
+    btn.disabled = true;
+    let r;
+    try { r = await api('admin/people', { q: x.q, after: x.next }); } catch (e) { btn.disabled = false; return toast(e.message); }
+    S.people = { q: x.q, list: x.list.concat(r.people.filter((p) => !x.list.some((o) => o.uid === p.uid))), next: r.next };
+    drawPeople();
+  }
+  async function person(uid) {
+    S.tab = 'people';
+    loading();
+    let r;
+    try { r = await api('admin/person', { uid }); } catch (e) { return failed(e, () => person(uid)); }
+    drawPerson(r.person, r.me);
+  }
+  function drawPerson(p, isMe) {
+    const sub = [p.username ? '@' + p.username : '', sinceText(p.joinedAt)].filter(Boolean).join(' · ');
+    const role = p.admin === 'website' ? 'Website admin' : p.admin === 'su' ? 'SU admin' : p.clubs.length ? 'Club leader' : 'Student';
+    const action = isMe ? '<p class="small muted center" style="margin:0">This is you. Another SU admin can change your role.</p>'
+      : p.admin === 'website' ? '<p class="small muted center" style="margin:0">Website admins are SU admins automatically. Their role is managed on the SUper website.</p>'
+      : p.admin === 'su' ? `<button class="btn outline sm" data-act="setadmin" data-uid="${esc(p.uid)}" data-on="0">Remove SU admin</button>`
+      : p.suspended ? '<p class="small muted center" style="margin:0">This account is suspended, so it can’t be made an SU admin.</p>'
+      : `<button class="btn sm" data-act="setadmin" data-uid="${esc(p.uid)}" data-on="1">${I(P.shield, 20, '#fff')} Make SU admin</button>`;
+    view(`<div class="row"><button class="icon-btn dark" data-act="tab" data-to="people" aria-label="Back to people">${I(P.back, 20)}</button><h1 style="font-size:20px;flex:1">Person</h1></div>
+      <div class="card" style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:22px 16px">
+        ${avatar(p.name, 64)}
+        <h2 style="font-size:20px">${esc(p.name)}</h2>
+        ${sub ? `<span class="small muted">${esc(sub)}</span>` : ''}
+        <span class="pill ${p.admin ? 'dark' : 'soft'}" style="align-self:center">${esc(role)}</span>
+      </div>
+      <div class="metrics">
+        <div class="metric"><small>Check-ins</small><b>${p.checkins}</b><span class="small muted">all time</span></div>
+        <div class="metric"><small>This month</small><b>${p.month}</b><span class="small muted">SU events</span></div>
+      </div>
+      ${p.clubs.length ? `<div class="card" style="display:flex;flex-direction:column;gap:6px"><h2 style="font-size:14px">Leads</h2>${p.clubs.map((c) => `<span>${esc(c.name)}</span>`).join('')}</div>` : ''}
+      ${p.admin !== 'website' && !isMe ? '<p class="small muted" style="margin:0">SU admins can run every club’s events, approve new clubs, manage branches, see all reports and make other people SU admins. They get no powers on the SUper website.</p>' : ''}
+      ${action}`, { back: () => go('people') });
+  }
+  function confirmed(text) {
+    return new Promise((done) => {
+      if (tg && tg.showConfirm) { try { tg.showConfirm(text, (ok) => done(!!ok)); return; } catch (e) { /* older Telegram */ } }
+      done(window.confirm(text));
+    });
+  }
+  async function setAdmin(uid, on, btn) {
+    const p = S.people && S.people.list.find((x) => x.uid === uid);
+    const who = p ? p.name : 'this person';
+    if (!(await confirmed(on ? `Make ${who} an SU admin? They'll be able to run every club's events, approve clubs and make other admins.` : `Remove ${who}'s SU admin role?`))) { return; }
+    btn.disabled = true;
+    let r;
+    try { r = await api('admin/set-admin', { uid, admin: on }); } catch (e) { btn.disabled = false; haptic('error'); return toast(e.message); }
+    haptic('success');
+    toast(on ? `${r.person.name} is now an SU admin.` : `${r.person.name} is no longer an SU admin.`);
+    if (S.people) { S.people.list = S.people.list.map((x) => x.uid === uid ? { ...x, admin: r.person.admin } : x); }
+    drawPerson(r.person, false);
   }
 
   // ── start ──────────────────────────────────────────────────────────────────
