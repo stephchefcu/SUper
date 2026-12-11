@@ -128,11 +128,11 @@ export default function NotificationsPage() {
                             </div>
                           )}
                         </div>
-                        {/* Read / unread: the dot itself (shown on hover on laptops, always on phones) */}
+                        {/* Read / unread: the dot itself (shown on hover with a mouse, always on touch screens) */}
                         <Button type="button" variant="ghost" size="icon-sm" onClick={() => setRead(n, !n.isRead)}
                           aria-label={n.isRead ? t("notificationsPage.markUnread") : t("notificationsPage.markRead")}
                           title={n.isRead ? t("notificationsPage.markUnread") : t("notificationsPage.markRead")}
-                          className={`relative shrink-0 self-center ${n.isRead ? "text-muted-foreground md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100" : "text-primary"}`}>
+                          className={`relative shrink-0 self-center ${n.isRead ? "text-muted-foreground md:pointer-fine:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100" : "text-primary"}`}>
                           {n.isRead ? <Circle className="size-3.5" /> : <CircleDot className="size-3.5 fill-primary/20" />}
                         </Button>
                       </li>

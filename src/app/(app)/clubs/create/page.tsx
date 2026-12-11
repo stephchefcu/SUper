@@ -218,7 +218,7 @@ export default function CreateProjectPage() {
         </section>}
 
         {/* Actions: stick to the bottom of the content column, above the mobile tab bar */}
-        <div className="sticky bottom-20 z-20 flex justify-end gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
+        <div className="sticky bottom-above-nav z-20 flex justify-end gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
           <Link href="/clubs" className={buttonVariants({ variant: "ghost" })}>{t("common.cancel")}</Link>
           <Button disabled={loading} loading={loading} type="submit">
             {loading ? t("projectForm.submitting") : clubType === "group" ? t("clubs.createGroup") : t("eventForm.submit")}

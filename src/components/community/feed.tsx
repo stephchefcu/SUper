@@ -284,7 +284,7 @@ export function CommunityFeed({ variant }: { variant: "home" | "lookingFor" }) {
 
       {/* Phones: a button to post that stays in reach once you're scrolling the feed */}
       {pastComposer && <Button size="icon-lg" aria-label={lookingFor ? t("community.newCollab") : t("community.createPost")} onClick={() => setComposerOpen(true)}
-        className="fixed right-5 bottom-24 z-30 size-14 rounded-2xl shadow-lg shadow-primary/30 animate-in fade-in zoom-in-90 md:hidden">
+        className="fixed right-5 bottom-above-nav z-30 size-14 rounded-2xl shadow-lg shadow-primary/30 animate-in fade-in zoom-in-90 md:hidden">
         <Plus className="size-6" />
       </Button>}
       <CreatePostModal open={composerOpen} postType={postType} initialAs={composeAs} onOpenChange={setComposerOpen} />

@@ -82,6 +82,9 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* Phones in landscape: keep content out from under the notch (viewport-fit=cover) */
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
   /* Native checkboxes, radios and range sliders in the brand color */
   input[type="checkbox"],
@@ -92,6 +95,24 @@
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
+  }
+}
+
+/* Phones and tablets: iOS zooms the whole page into any text field set smaller than 16px when it
+   gets focus, and doesn't zoom back. Unlayered, so it wins over a field's own text-sm. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
+  textarea,
+  select,
+  .ql-editor {
+    font-size: max(16px, 1em);
+  }
+}
+
+/* Phones: toasts rise above the bottom tab bar instead of covering it */
+@media (max-width: 767px) {
+  body:has([data-tab-bar]) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(5rem + env(safe-area-inset-bottom));
   }
 }
 
@@ -115,9 +136,35 @@
   }
 }
 
-/* Bottom padding that clears the iPhone home indicator */
+/* Bottom padding that clears the iPhone home indicator (needs viewport-fit=cover, set in app/layout.tsx) */
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Phones: the bottom tab bar is 4rem tall plus the home indicator. Page content scrolls clear of it
+   (pb-below-nav), and bars and buttons that float over the page sit just above it (bottom-above-nav). */
+@utility pb-below-nav {
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+}
+@utility bottom-above-nav {
+  bottom: calc(5rem + env(safe-area-inset-bottom));
+}
+
+/* Touch screens: a control drawn smaller than a fingertip still takes taps across 44 × 44 px
+   (an invisible layer centered on it). Mouse and trackpad keep the drawn size. The control must be
+   positioned (relative, absolute, fixed or sticky); the class doesn't set it, so it never overrides one. */
+@utility touch-target {
+  @media (pointer: coarse) {
+    &::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
+  }
 }
 
 /* A quick pop when you like a post */
@@ -144,3 +191,22 @@
 .rte .ql-snow .ql-tooltip a.ql-action::after { content: var(--rte-edit); }
 .rte .ql-snow .ql-tooltip.ql-editing a.ql-action::after { content: var(--rte-save); }
 .rte .ql-snow .ql-tooltip a.ql-remove::before { content: var(--rte-remove); }
+
+/* Touch screens: Quill's 28 × 24 px toolbar buttons are too small for a finger; draw them at 36 px.
+   Its link box's text field gets 16px here too (Quill's own rule outranks the general one above). */
+@media (pointer: coarse) {
+  .rte .ql-snow.ql-toolbar button {
+    width: 36px;
+    height: 36px;
+    padding: 8px;
+  }
+  .rte .ql-snow.ql-toolbar .ql-picker {
+    height: 36px;
+  }
+  .rte .ql-snow .ql-tooltip {
+    max-width: calc(100vw - 2rem);
+  }
+  .rte .ql-snow .ql-tooltip input[type="text"] {
+    font-size: 16px;
+  }
+}

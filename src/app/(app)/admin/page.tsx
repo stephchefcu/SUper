@@ -146,7 +146,7 @@ export default function AdminDashboardPage() {
       <PageHeader title="Admin" description="Every action here is recorded in the audit log." />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[14rem_1fr]">
-        <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 no-scrollbar lg:mx-0 lg:flex-col lg:px-0" aria-label="Admin sections">
+        <nav className="flex flex-wrap gap-1 lg:flex-col lg:flex-nowrap" aria-label="Admin sections">
           {tabs.map(t => (
             <button key={t.id} onClick={() => setActiveTab(t.id)} className={TAB_CLASS(activeTab === t.id)} aria-current={activeTab === t.id ? "page" : undefined}>
               <t.icon className="size-4 shrink-0" />
@@ -806,13 +806,13 @@ function UserActionsModal({ user, role, onClose, onChanged }: {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="w-full max-w-md space-y-4 rounded-2xl bg-card p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
+      <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-2xl bg-card p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="flex items-start justify-between">
           <div>
             <h3 className="font-brand text-xl font-bold tracking-tight">{user.fullName || user.displayName || (user.username ? `@${user.username}` : "No name yet")}</h3>
             <p className="text-sm text-muted-foreground">@{user.username || user.id}</p>
           </div>
-          <button onClick={onClose} className="p-1 text-muted-foreground"><X className="w-4 h-4" /></button>
+          <button onClick={onClose} aria-label="Close" className="touch-target relative rounded-lg p-1 text-muted-foreground hover:bg-muted"><X className="w-4 h-4" /></button>
         </div>
 
         {user.isSuspended ? (

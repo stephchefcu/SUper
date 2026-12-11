@@ -81,7 +81,7 @@ export function NotificationsDropdown() {
           )}
         </Button>
       } />
-      <PopoverContent className="mr-6 w-80 overflow-hidden p-0" align="end">
+      <PopoverContent className="w-80 overflow-hidden p-0 md:mr-6" align="end">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h4 className="font-bold tracking-tight">{t("notifications.title")}</h4>
           {unreadCount > 0 && (

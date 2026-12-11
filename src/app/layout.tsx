@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Unbounded } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
@@ -16,6 +16,15 @@ export const metadata: Metadata = {
   description,
   openGraph: { title: "SUper", description, siteName: "SUper", type: "website" },
   twitter: { card: "summary_large_image", title: "SUper", description },
+};
+
+// Phones: the page runs edge to edge (under the iPhone home indicator and, in landscape, beside the
+// notch), so env(safe-area-inset-*) has real values; the bottom tab bar and sheets pad themselves with them.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#FFFFFF",
 };
 
 import { AuthProvider } from "@/components/auth-provider";
