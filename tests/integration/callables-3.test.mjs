@@ -1302,6 +1302,29 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     const me = await api("me", as(t));
     assert.equal(me.status, 200, JSON.stringify(me.body));
     assert.equal(me.body.role, "leader");
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegramMergeFrom, undefined, "done, so nothing left to finish");
+  });
+
+  test("a merge that stopped halfway is finished the next time they use SU", async () => {
+    const admin = await newAdmin();
+    const u = id("main");
+    await createTestUser(u);
+    const t = await newPerson("Malika");
+    const bot = `tg${t}`;
+    const ev = await createEvent(admin);
+    await db.doc(`events/${ev.id}/attendees/${bot}`).set({ userId: bot, spots: 1, status: "Registered" });
+
+    // Where confirmTelegramLink leaves things if the merge stops after deleting the sign-in account:
+    // the chat is the SUper account's, the reminder is set, the bot account's profile is still there.
+    await db.doc(`telegramChats/${t}`).set({ uid: u, linkedAt: Timestamp.now() });
+    await db.doc(`users/${u}/private/account`).update({ telegram: { chatId: t }, telegramMergeFrom: bot });
+    await auth.deleteUser(bot);
+
+    assert.equal((await api("me", as(t, "Malika"))).status, 200);
+    assert.equal((await db.doc(`users/${bot}`).get()).exists, false);
+    assert.equal((await db.doc(`events/${ev.id}/attendees/${bot}`).get()).exists, false);
+    assert.equal((await db.doc(`events/${ev.id}/attendees/${u}`).get()).data().status, "Registered");
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegramMergeFrom, undefined);
   });
 
   test("an account set up on the website isn't merged away", async () => {
@@ -1311,6 +1334,7 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     await db.doc(`users/tg${t}`).update({ username: `web${t}` });
     await linkTelegram(token, t);
     assert.equal((await db.doc(`users/tg${t}`).get()).exists, true);
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegramMergeFrom, undefined, "not a bot account: nothing to finish");
     assert.equal((await db.doc(`telegramChats/${t}`).get()).data().uid, u);
   });
 });

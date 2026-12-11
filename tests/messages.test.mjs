@@ -46,5 +46,9 @@ test("Telegram texts: the bot's notifications match the app's", () => {
       assert.doesNotMatch(text, /,\s*(plural|select)/, `${locale} ${key} must be a plain sentence`);
     }
     assert.deepEqual(Object.keys(bot[locale].bot).sort(), Object.keys(bot.en.bot).sort(), `${locale} bot replies`);
+    const names = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+    for (const [key, text] of Object.entries(bot.en.bot)) {
+      assert.deepEqual(names(bot[locale].bot[key]), names(text), `${locale} bot.${key} keeps its placeholders`);
+    }
   }
 });

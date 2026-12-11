@@ -164,7 +164,9 @@ async function startTelegramLink(code: string, chatId: number, from: { username?
     t.update(codeRef, { pending: { chatId, ...who, codeHash: telegramConfirmHash(code, digits), tries: 0, at: FieldValue.serverTimestamp() } });
     // What the app shows while it waits for the digits (no secret: the student made this link).
     t.update(accountRef(uid), { telegramPending: { codeId: code, ...who, expiresAt: link.expiresAt } });
-    return { digits };
+    // Named in the message, so whoever gets the digits sees whose account they'd join.
+    const accountName = p.username ? `@${p.username}` : String(p.fullName || '').trim() || '—';
+    return { digits, accountName };
   });
 }
 
@@ -210,6 +212,8 @@ export const confirmTelegramLink = fnWith({ secrets: TELEGRAM_BOT_SECRET }).http
     t.update(accountRef(uid), {
       telegram: { chatId, username: pending.username || null, firstName: pending.firstName || null, linkedAt: FieldValue.serverTimestamp() },
       telegramPending: FieldValue.delete(),
+      // The bot account this chat had, to merge into this one (mergeBotAccount clears it once done).
+      ...(previousUid && previousUid !== uid ? { telegramMergeFrom: String(previousUid) } : {}),
     });
     t.delete(codeRef);
     const p = profile.data() || {};
@@ -221,11 +225,13 @@ export const confirmTelegramLink = fnWith({ secrets: TELEGRAM_BOT_SECRET }).http
   if (outcome.result === 'none') throw userError('failed-precondition', 'telegramNothingToConfirm');
   if (outcome.result === 'linked') {
     // The account the bot made for this Telegram, if any, joins this one (SU's history moves over).
+    // If this fails, the next time they use SU finishes it (telegramMergeFrom, see su-core.ts).
     if (outcome.previousUid) {
       try {
         await mergeBotAccount(outcome.previousUid, uid);
       } catch (e) {
-        console.error(`Could not merge bot account ${outcome.previousUid} into ${uid}`, e);
+        console.error(`Could not merge bot account ${outcome.previousUid} into ${uid} yet`, e);
+        Sentry?.captureException(e, { tags: { function: 'mergeBotAccount' } });
       }
     }
     await sendBotMessage(outcome.chatId, botText(outcome.language, 'connected', { name: outcome.name }), { text: botText(outcome.language, 'open'), url: SITE_URL });
@@ -264,7 +270,7 @@ async function handleTelegramUpdate(update: TelegramUpdate) {
       await sendBotMessage(chatId, botText(language, 'codeInvalid'), { text: botText(language, 'openSettings'), url: `${SITE_URL}/profile` });
       return;
     }
-    await sendBotMessage(chatId, botText(language, 'confirmCode', { code: started.digits }), { text: botText(language, 'openSettings'), url: `${SITE_URL}/profile` });
+    await sendBotMessage(chatId, botText(language, 'confirmCode', { code: started.digits, account: started.accountName }), { text: botText(language, 'openSettings'), url: `${SITE_URL}/profile` });
     return;
   }
   // /stop unties a chat linked from SUper's Settings (SU accounts live on their chat, so not those).
