@@ -3,7 +3,7 @@ import * as functions from 'firebase-functions/v1';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import * as crypto from 'crypto';
 import {
-  DAY, db, enforceRateLimit, fn, millis, reported, requireActiveCaller, requireDocId, requireLeader,
+  DAY, db, enforceRateLimit, fn, isLiveSuperAdmin, millis, reported, requireActiveCaller, requireDocId, requireLeader,
   requireString, requireSuperAdmin, requireVerifiedEmail, userError, writeAudit,
 } from './core';
 import { ScreeningResult, screenText } from './moderation';
@@ -18,14 +18,14 @@ const RATING_WINDOW_MS = 7 * DAY;
 
 export async function requireLeaderOrAdmin(projectId: string, context: functions.https.CallableContext): Promise<string> {
   const uid = await requireActiveCaller(context);
-  if (context.auth?.token.role !== 'SuperAdmin') await requireLeader(projectId, uid);
+  if (!(await isLiveSuperAdmin(context))) await requireLeader(projectId, uid);
   return uid;
 }
 
 // Insights: the caller (checked alongside the first read) must lead the project or be a SuperAdmin.
 async function requireInsightsAccess(projectId: string, uid: string, context: functions.https.CallableContext) {
   await Promise.all([
-    context.auth?.token.role === 'SuperAdmin' ? null : requireLeader(projectId, uid),
+    isLiveSuperAdmin(context).then((admin) => (admin ? null : requireLeader(projectId, uid))),
     enforceRateLimit(uid, 'insights'),
   ]);
 }
@@ -199,7 +199,7 @@ export const getProjectInsights = fn.https.onCall(reported('getProjectInsights',
 // Platform overview for SuperAdmins: every approved event that started in the window, from the
 // counters on each event doc (no attendee reads).
 export const adminInsightsOverview = fn.https.onCall(reported('adminInsightsOverview', async (data, context) => {
-  requireSuperAdmin(context);
+  await requireSuperAdmin(context);
   const days = [30, 90, 365].includes(data?.days) ? data.days : 30;
   const now = Date.now();
   const snap = await db.collection('events')
@@ -317,7 +317,7 @@ export const reportEventRating = fn.https.onCall(reported('reportEventRating', a
 // Admin decision on a held or reported rating: approve (held comment shown), dismiss (report closed),
 // or delete (the whole rating, score included: an abusive comment marks a bad-faith rating).
 export const adminModerateRating = fn.https.onCall(reported('adminModerateRating', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const eventId = requireDocId(data?.eventId, 'eventId', 128);
   const ratingId = requireDocId(data?.ratingId, 'ratingId', 128);
   const action = requireString(data?.action, 'action', 20);

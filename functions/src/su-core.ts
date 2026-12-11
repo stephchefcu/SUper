@@ -378,7 +378,7 @@ export async function createEvent(uid: string, n: NewEvent): Promise<SuEvent> {
   batch.set(ref, {
     projectId: n.club.id, organizerName: n.club.name,
     title: n.title, category: 'Club', format: null, description: '', coverImageUrl: null,
-    locationType: 'In-person', location: n.place, country: null, city: null, tags: [],
+    locationType: 'Physical', location: n.place, country: null, city: null, tags: [],
     startDateTime: Timestamp.fromMillis(n.startsAt), endDateTime: Timestamp.fromMillis(n.startsAt + n.minutes * MINUTE),
     capacity: n.seats > 0 ? n.seats : null, allowGuests: false, registrationClosesAt: null, team: null,
     branch: n.branch === OTHER_BRANCH ? null : n.branch, perks: [], faq: [], languages: [], audience: null,

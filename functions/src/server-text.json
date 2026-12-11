@@ -46,6 +46,7 @@
     "capacityBelow": "Capacity can't be lower than the {registered} students already registered.",
     "invalidCountry": "Invalid country.",
     "pickCountry": "Pick the country of the city.",
+    "meetingLinkInvalid": "The meeting link must be a web address (https://...).",
     "pickStars": "Pick from 1 to 5 stars.",
     "rateCheckedInOnly": "Only people checked in at the event can rate it.",
     "rateAfterEnd": "You can rate the event once it has ended.",

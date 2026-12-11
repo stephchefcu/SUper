@@ -40,6 +40,7 @@ import { useLoad } from "@/lib/use-load";
 import { isEventFormat } from "@/lib/event-formats";
 import { useNow } from "@/lib/use-now";
 import { checkInNote } from "@/lib/check-in";
+import { externalHref } from "@/lib/links";
 
 // Loaded when used: the share kit (organizers, on Share) and the after-event checklist (ended events).
 const ShareKit = dynamic(() => import("@/components/share-kit").then((m) => m.ShareKit), { ssr: false });
@@ -286,6 +287,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
   // The ticket, opened from the panel or the phone bar: full screen on a phone, like a real
   // ticket at the door. Ruby top with what and when, the QR code on white below the tear line.
   const virtual = event.locationType === "Virtual";
+  // Web links only (the server checks new ones; this covers links saved before it did).
+  const meetingHref = virtual && event.location ? externalHref(String(event.location)) : null;
   const checkedIn = ticketStatus === "CheckedIn";
   const ticketDialog = (trigger: ReactElement) => (
     <Dialog>
@@ -309,8 +312,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
               <div className="col-span-2 min-w-0">
                 <dt className="text-xs text-white/70">{virtual ? t("events.online") : t("eventPage.place")}</dt>
                 <dd className="truncate font-semibold">
-                  {virtual && event.location
-                    ? <a href={event.location} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{t("eventPage.joinMeeting")}</a>
+                  {virtual && meetingHref
+                    ? <a href={meetingHref} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{t("eventPage.joinMeeting")}</a>
                     : eventPlace(event)}
                 </dd>
               </div>

@@ -4,7 +4,7 @@ import * as functions from 'firebase-functions/v1';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import * as crypto from 'crypto';
 import {
-  accountRef, commitInChunks, DAY, db, enforceRateLimit, fn, fnWith, HOUR, isDocId, millis, noteText,
+  accountRef, commitInChunks, DAY, db, enforceRateLimit, fn, fnWith, FUNCTIONS_REGION, HOUR, isDocId, isLiveSuperAdmin, millis, noteText,
   NoteText, notificationDoc, notifyClubAudience, notifyMany, prefAllows, projectLeaderIds, reported,
   requireActiveCaller, requireDocId, requireLeader, requireString, requireStringArray, requireVerifiedEmail,
   userError, writeAudit,
@@ -32,7 +32,7 @@ export const warmEventFunctions = fn.pubsub.schedule('every 5 minutes').onRun(re
   if (!live) return null;
   const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT;
   if (!project || process.env.FUNCTIONS_EMULATOR === 'true') return null;
-  await Promise.all(WARM_FUNCTIONS.map((name) => fetch(`https://us-central1-${project}.cloudfunctions.net/${name}`, {
+  await Promise.all(WARM_FUNCTIONS.map((name) => fetch(`https://${FUNCTIONS_REGION}-${project}.cloudfunctions.net/${name}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(20_000),
   }).catch(() => null)));
   return null;
@@ -208,7 +208,7 @@ export const deleteEventPhoto = fn.https.onCall(reported('deleteEventPhoto', asy
   const [photoSnap, eventSnap] = await Promise.all([ref.get(), db.collection('events').doc(eventId).get()]);
   const photo = photoSnap.data();
   if (!photo) throw userError('not-found', 'photoMissing');
-  const allowed = photo.uid === uid || context.auth?.token.role === 'SuperAdmin'
+  const allowed = photo.uid === uid || await isLiveSuperAdmin(context)
     || await isHostLeader(String(eventSnap.data()?.projectId || ''), uid);
   if (!allowed) throw userError('permission-denied', 'photoNotYours');
   await ref.delete();
@@ -481,6 +481,23 @@ function parseEventPlace(data: Record<string, unknown>, locationType: string) {
   return parsePlace(data);
 }
 
+// An online event's link becomes a button on the event page, so it must be a web address: http(s)
+// only, never javascript:, data: or another app's scheme. "zoom.us/j/1" gets https:// in front.
+export function meetingLink(value: string): string {
+  const v = value.trim();
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `https://${v.replace(/^\/+/, '')}`;
+  let url: URL;
+  try {
+    url = new URL(withScheme);
+  } catch {
+    throw userError('invalid-argument', 'meetingLinkInvalid');
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || !url.hostname.includes('.') || /\s/.test(v)) {
+    throw userError('invalid-argument', 'meetingLinkInvalid');
+  }
+  return url.toString();
+}
+
 export function parsePlace(data: Record<string, unknown>) {
   const country = requireString(data?.country, 'country', 2, false).toUpperCase();
   if (country && !/^[A-Z]{2}$/.test(country)) throw userError('invalid-argument', 'invalidCountry');
@@ -534,7 +551,9 @@ async function parseEventInput(data: Record<string, unknown>): Promise<EventInpu
     coverImageUrl: requireUploadUrl(data?.coverImageUrl, 'coverImageUrl') || null,
     locationType,
     // An in-person event may leave its address or room "to be announced" (empty); an online one needs its link.
-    location: requireString(data?.location, 'location', 500, locationType === 'Virtual'),
+    location: locationType === 'Virtual'
+      ? meetingLink(requireString(data?.location, 'location', 500))
+      : requireString(data?.location, 'location', 500, false),
     ...parseEventPlace(data, locationType),
     tags: requireStringArray(data?.tags, 'tags', 10, 50),
     startMs,
@@ -665,7 +684,7 @@ export const respondCoHostInvite = fn.https.onCall(reported('respondCoHostInvite
 export async function requireEventOrganizer(eventId: string, uid: string, context?: functions.https.CallableContext) {
   const event = (await db.collection('events').doc(eventId).get()).data();
   if (!event) throw userError('not-found', 'eventMissing');
-  if (context?.auth?.token.role === 'SuperAdmin') return event;
+  if (await isLiveSuperAdmin(context)) return event;
   const clubs = [event.projectId, ...(event.coHostIds || [])].filter(Boolean) as string[];
   const memberships = await db.getAll(...clubs.map((c) => db.doc(`projects/${c}/members/${uid}`)));
   if (!memberships.some((m) => m.data()?.role === 'Leader')) throw userError('permission-denied', 'checkInLeadersOnly');

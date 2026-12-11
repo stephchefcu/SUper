@@ -214,7 +214,7 @@ export async function features(): Promise<Features> {
 // Admin → Clubs: set a club's kind (official club or student group) and its President, e.g. when
 // sorting out clubs made before kinds and titles existed. Marks the club as checked.
 export const adminUpdateClub = fn.https.onCall(reported('adminUpdateClub', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const projectId = requireDocId(data?.projectId, 'projectId', 128);
   const projectRef = db.collection('projects').doc(projectId);
   if (!(await projectRef.get()).exists) throw userError('not-found', 'projectNotFound');
@@ -282,7 +282,7 @@ export const requestOfficialClub = fn.https.onCall(reported('requestOfficialClub
 }));
 
 export const adminDecideOfficialClub = fn.https.onCall(reported('adminDecideOfficialClub', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const projectId = requireDocId(data?.projectId, 'projectId', 128);
   const approve = requireBoolean(data?.approve, 'approve');
   const note = requireString(data?.note, 'note', 2000, !approve);

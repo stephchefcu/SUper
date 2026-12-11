@@ -1171,6 +1171,7 @@
       "capacityBelow": "O‘rinlar soni ro‘yxatdan o‘tgan {registered} nafar talabadan kam bo‘lishi mumkin emas.",
       "invalidCountry": "Mamlakat noto‘g‘ri.",
       "pickCountry": "Shahar joylashgan mamlakatni tanlang.",
+      "meetingLinkInvalid": "Uchrashuv havolasi veb-manzil bo‘lishi kerak (https://...).",
       "pickStars": "1 dan 5 gacha yulduz tanlang.",
       "rateCheckedInOnly": "Tadbirni faqat belgilangan ishtirokchilar baholay oladi.",
       "rateAfterEnd": "Tadbirni u tugagandan keyin baholash mumkin.",

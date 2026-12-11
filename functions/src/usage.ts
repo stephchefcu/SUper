@@ -38,7 +38,7 @@ export const logUsage = fn.https.onCall(reported('logUsage', async (data, contex
 }));
 
 export const adminUsageStats = fn.https.onCall(reported('adminUsageStats', async (data, context) => {
-  requireSuperAdmin(context);
+  await requireSuperAdmin(context);
   const days = [14, 30, 90].includes(data?.days) ? data.days : 30;
   const today = usageDayKey();
   const dayKeys = Array.from({ length: days }, (_, i) => usageDayKey(Date.now() - (days - 1 - i) * DAY));
