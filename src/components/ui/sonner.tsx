@@ -1,15 +1,28 @@
 "use client"
 
+import { useSyncExternalStore } from "react"
 import { Toaster as Sonner } from "sonner"
 
 type ToasterProps = React.ComponentProps<typeof Sonner>
 
+// Phones (below md, where the bottom tab bar and Save bars are): toasts show at the top, below the
+// notch, so they never cover the tab bar or a Save button. Laptops and tablets: bottom right.
+const PHONE = "(max-width: 767px)"
+const subscribe = (onChange: () => void) => {
+  const mq = window.matchMedia(PHONE)
+  mq.addEventListener("change", onChange)
+  return () => mq.removeEventListener("change", onChange)
+}
+const usePhone = () => useSyncExternalStore(subscribe, () => window.matchMedia(PHONE).matches, () => false)
+
 // The app is light-only; toasts use the app's own surface, border and text colors.
 const Toaster = ({ ...props }: ToasterProps) => {
+  const phone = usePhone()
   return (
     <Sonner
       theme="light"
-      position="bottom-right"
+      position={phone ? "top-center" : "bottom-right"}
+      mobileOffset={{ top: "calc(env(safe-area-inset-top) + 0.75rem)", left: "1rem", right: "1rem" }}
       className="toaster"
       toastOptions={{
         classNames: {

@@ -16,6 +16,7 @@ import { RowsSkeleton } from "@/components/skeletons";
 import { ClubBadge } from "@/components/club-settings";
 import { DEFAULT_STANDING, StandingPill, semesterName, type Semester, type StandingRules, type StandingStatus } from "@/components/club-standing";
 import { errorText } from "@/lib/errors";
+import { ScrollRow } from "@/components/ui/scroll-row";
 
 interface TrackerRow {
   projectId: string; name: string; clubType: "group" | "official"; branch: string | null; members: number;
@@ -80,14 +81,14 @@ export function AdminClubTracker() {
       </div>
 
       {/* One scrolling row on phones, wrapping from tablet up */}
-      <div className="-mx-5 flex gap-2 overflow-x-auto px-5 no-scrollbar md:mx-0 md:flex-wrap md:px-0">
+      <ScrollRow className="-mx-5 flex gap-2 overflow-x-auto px-5 no-scrollbar md:mx-0 md:flex-wrap md:px-0">
         {(["all", "official", "group", "unchecked", "byHand"] as const).map((k) => (
           <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k}
             className={`h-9 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold transition-colors ${kind === k ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:text-foreground"}`}>
             {k === "official" ? "Official clubs" : k === "group" ? "Student groups" : k === "unchecked" ? `Not checked yet (${unchecked})` : k === "byHand" ? `Mostly by hand (${byHand})` : "All clubs"}
           </button>
         ))}
-      </div>
+      </ScrollRow>
 
       <div className="overflow-x-auto rounded-2xl border border-border">
         <table className="w-full min-w-[560px] text-sm">

@@ -25,6 +25,7 @@ import { peopleApi } from "@/lib/people";
 import { errorText } from "@/lib/errors";
 import { timeAgo } from "@/lib/time";
 import { t } from "@/i18n/translate";
+import { ScrollRow } from "@/components/ui/scroll-row";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface Note { id: string; [key: string]: any }
@@ -80,14 +81,14 @@ export default function NotificationsPage() {
         actions={<Link href="/settings#notifications" className={buttonVariants({ variant: "outline", size: "sm" })}><Settings data-icon="inline-start" /> {t("notificationsPage.settings")}</Link>} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-1 overflow-x-auto rounded-xl bg-secondary p-1 no-scrollbar" role="tablist">
+        <ScrollRow fade="1.5rem" className="flex gap-1 overflow-x-auto rounded-xl bg-secondary p-1 no-scrollbar" role="tablist">
           {TABS.map((x) => (
             <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)}
               className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${tab === x ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
               {t(`notificationsPage.tabs.${x}`)}{x === "unread" && unread > 0 ? ` ${unread}` : ""}
             </button>
           ))}
-        </div>
+        </ScrollRow>
         {unread > 0 && <Button variant="ghost" size="sm" onClick={markAll}><Check data-icon="inline-start" /> {t("notifications.markAllRead")}</Button>}
       </div>
 

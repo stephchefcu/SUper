@@ -2,7 +2,7 @@
 
 // Pieces of the create-event wizard: the step bar, small list editors (perks, questions, FAQ), the
 // live preview card and the "something else is on then" check. (The share kit is in share-kit.tsx.)
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { collection, getDocs, limit, query, Timestamp, where } from "firebase/firestore";
 import { AlertTriangle, Check, ChevronDown, Plus, Trash2 } from "lucide-react";
@@ -15,6 +15,7 @@ import { CoverArt, formatTime } from "@/components/event-card";
 import { t } from "@/i18n/translate";
 import { formatDate } from "@/i18n/dates";
 import { formatUzs } from "@/lib/money";
+import { useEdgeFade } from "@/lib/use-edge-fade";
 
 export const WIZARD_STEPS = ["basics", "when", "details", "registration", "publish"] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
@@ -22,14 +23,15 @@ export type RegistrationChoice = "rsvp" | "team" | "dropin" | "apply";
 
 export function StepBar({ step, onStep, canJump }: { step: number; onStep: (i: number) => void; canJump: (i: number) => boolean }) {
   // Phones: the steps don't all fit, so the bar scrolls and keeps the current step in view.
-  const bar = useRef<HTMLOListElement>(null);
+  const fade = useEdgeFade<HTMLOListElement>();
+  const bar = fade.ref;
   useEffect(() => {
     const ol = bar.current;
     const li = ol?.children[step] as HTMLElement | undefined;
     if (ol && li && ol.scrollWidth > ol.clientWidth) ol.scrollTo({ left: li.offsetLeft - 16, behavior: "smooth" });
   }, [step]);
   return (
-    <ol ref={bar} className="relative -mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:px-0" aria-label={t("wizard.steps")}>
+    <ol {...fade} className="relative -mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:px-0" aria-label={t("wizard.steps")}>
       {WIZARD_STEPS.map((s, i) => {
         const done = i < step;
         const on = i === step;

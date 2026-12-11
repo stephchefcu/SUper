@@ -41,7 +41,7 @@ export function FeedbackModal({ open, onOpenChange }: { open: boolean, onOpenCha
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false}>
+      <DialogContent sheet showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{t("nav.sendFeedback")}</DialogTitle>
         </DialogHeader>

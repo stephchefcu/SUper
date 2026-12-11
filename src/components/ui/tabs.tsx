@@ -3,6 +3,7 @@
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import { useEdgeFade } from "@/lib/use-edge-fade"
 
 function Tabs({
   className,
@@ -44,11 +45,14 @@ function TabsList({
   variant = "default",
   ...props
 }: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>) {
+  // When the tabs don't fit and scroll sideways, the hidden side fades
+  const fade = useEdgeFade("1.5rem")
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
       data-variant={variant}
       className={cn(tabsListVariants({ variant }), className)}
+      {...fade}
       {...props}
     />
   )

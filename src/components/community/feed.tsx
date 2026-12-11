@@ -474,7 +474,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
             <DialogTrigger render={<Button size="sm" disabled={status !== "Open"} className="disabled:opacity-50">
                 {status === "Open" ? t("community.interested") : t("community.status.Closed")}
               </Button>} />
-            <DialogContent className="sm:max-w-md">
+            <DialogContent sheet className="sm:max-w-md">
               <DialogHeader>
                 <DialogTitle className="text-lg font-bold">{t("community.connectWith", { name: post.authorName })}</DialogTitle>
               </DialogHeader>
@@ -684,7 +684,7 @@ function EditPostDialog({ post, open, onOpenChange }: { post: PostData, open: bo
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent sheet className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-lg font-bold">{t("community.editPost")}</DialogTitle>
         </DialogHeader>
@@ -835,7 +835,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {children && <DialogTrigger render={children as React.ReactElement} />}
-      <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden p-0 sm:max-w-xl">
+      <DialogContent sheet className="flex max-h-[85vh] flex-col overflow-hidden p-0 max-sm:pb-0 sm:max-w-xl">
         <DialogHeader className="sticky top-0 z-10 flex flex-row items-center justify-between border-b border-border bg-card/90 p-4 backdrop-blur-md">
           <DialogTitle className="text-lg font-bold">{postTypeName(post.postType)}</DialogTitle>
         </DialogHeader>
@@ -902,7 +902,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
           </div>
         </div>
 
-        <div className="flex flex-col gap-2 border-t border-border bg-card p-4">
+        <div className="flex flex-col gap-2 border-t border-border bg-card p-4 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
           {replyTo && (
             <div className="flex w-max items-center justify-between rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold">
               <span>{t("community.replyingTo", { name: replyTo.name })}</span>
@@ -1027,7 +1027,7 @@ function CreatePostModal({ open, postType, initialAs, onOpenChange }: { open: bo
   const label = "text-sm font-semibold";
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent sheet className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-lg font-bold">{postType === "Collab" ? t("community.newCollab") : t("community.newPost")}</DialogTitle>
         </DialogHeader>

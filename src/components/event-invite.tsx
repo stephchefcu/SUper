@@ -94,7 +94,7 @@ function InviteDialog({ eventId, onClose }: { eventId: string; onClose: () => vo
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="flex max-h-[85dvh] flex-col gap-4 p-6 sm:max-w-md">
+      <DialogContent sheet className="flex max-h-[85dvh] flex-col gap-4 p-6 sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("eventInvite.title")}</DialogTitle>
           <DialogDescription>{t("eventInvite.hint")}</DialogDescription>

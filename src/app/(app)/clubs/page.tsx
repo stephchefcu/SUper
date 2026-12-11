@@ -18,6 +18,7 @@ import { useSettings } from "@/lib/useSettings";
 import { t } from "@/i18n/translate";
 import { ClubBadge } from "@/components/club-settings";
 import { ClubsYouMightLike } from "@/components/clubs-you-might-like";
+import { ScrollRow } from "@/components/ui/scroll-row";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface ProjectDoc { id: string; [key: string]: any }
@@ -146,7 +147,7 @@ export default function ProjectsPage() {
           {!!myProjects?.some((p) => p.approvalStatus !== "Archived") && !search && !category && kind === "all" && (
             <section aria-labelledby="your-clubs" className="lg:hidden">
               <h2 id="your-clubs" className="mb-3 text-lg font-bold tracking-tight">{t("clubs.yours")}</h2>
-              <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 no-scrollbar sm:mx-0 sm:px-0">
+              <ScrollRow className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 no-scrollbar sm:mx-0 sm:px-0">
                 {myProjects!.filter((p) => p.approvalStatus !== "Archived").map((p) => (
                   <Link key={p.id} href={`/clubs/${p.id}`} className="flex w-56 shrink-0 snap-start items-center gap-3 rounded-2xl border border-border bg-card p-3 transition-colors hover:bg-muted">
                     <ProjectLogo project={p} size={44} />
@@ -156,7 +157,7 @@ export default function ProjectsPage() {
                     </span>
                   </Link>
                 ))}
-              </div>
+              </ScrollRow>
             </section>
           )}
           {!search && !category && kind === "all" && <ClubsYouMightLike exclude={(myProjects || []).map((p) => p.id)} />}

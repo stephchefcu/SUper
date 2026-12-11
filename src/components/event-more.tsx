@@ -22,6 +22,7 @@ import { t } from "@/i18n/translate";
 import { formatDate } from "@/i18n/dates";
 import { useNow } from "@/lib/use-now";
 import { useLoad } from "@/lib/use-load";
+import { ScrollRow } from "@/components/ui/scroll-row";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyEvent = { id: string; [key: string]: any };
@@ -243,7 +244,7 @@ export function SeriesStrip({ event }: { event: AnyEvent }) {
             : <Link href={`/events/${next.id}`} className={buttonVariants({ size: "sm" })}>{t("eventMore.openNext")}</Link>}
         </div>
       )}
-      <ol className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+      <ScrollRow as="ol" className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
         {items.map((e) => {
           const past = (e.endDateTime?.toMillis?.() ?? 0) < now;
           const on = e.id === event.id;
@@ -258,7 +259,7 @@ export function SeriesStrip({ event }: { event: AnyEvent }) {
             </li>
           );
         })}
-      </ol>
+      </ScrollRow>
     </section>
   );
 }

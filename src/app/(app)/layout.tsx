@@ -197,6 +197,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     { href: "/people", icon: UserSearch, label: t("nav.people") },
   ];
   const ACCOUNT_PATHS = ["/profile", "/admin", "/settings"];
+  // Phones: pages you fill in or work at (create or edit an event, start a club, the door scanner)
+  // take the whole screen, without the bottom tab bar. Each has its own Cancel or back link.
+  const focused = FOCUSED_PAGES.test(pathname);
 
   // You: profile, settings, language, feedback, legal and log out, in the top bar's
   // account menu and the More sheet (phones, which also lists Admin).
@@ -221,7 +224,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="relative flex h-dvh overflow-hidden bg-background print:block print:h-auto print:overflow-visible print:bg-white">
+    <div data-focused={focused || undefined} className="relative flex h-dvh overflow-hidden bg-background print:block print:h-auto print:overflow-visible print:bg-white">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden print:block print:overflow-visible">
         {/* Top bar. Laptops and tablets: wordmark, search, the four tabs, the bell, your account and
             Create, across the page (no sidebar, so pages get the full width). Phones: wordmark,
@@ -303,8 +306,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Phones: bottom bar */}
-      <nav data-tab-bar aria-label={t("nav.mainMobile")} className="fixed right-0 bottom-0 left-0 z-40 flex items-center justify-around gap-0.5 border-t border-border bg-background pt-2 pr-[max(0.375rem,env(safe-area-inset-right))] pb-safe pl-[max(0.375rem,env(safe-area-inset-left))] shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)] md:hidden print:hidden">
+      {/* Phones: bottom bar (not on the full-screen pages) */}
+      {!focused && <nav data-tab-bar aria-label={t("nav.mainMobile")} className="fixed right-0 bottom-0 left-0 z-40 flex items-center justify-around gap-0.5 border-t border-border bg-background pt-2 pr-[max(0.375rem,env(safe-area-inset-right))] pb-safe pl-[max(0.375rem,env(safe-area-inset-left))] shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)] md:hidden print:hidden">
         <MobileNavItem href="/dashboard" icon={<LayoutDashboard size={24} />} label={t("nav.homeShort")} active={isActive("/dashboard")} />
         <MobileNavItem href="/events" icon={<Calendar size={24} />} label={t("nav.events")} active={isActive("/events")} />
         <MobileNavItem href="/clubs" icon={<Folder size={24} />} label={t("nav.projects")} active={isActive("/clubs")} />
@@ -314,10 +317,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="mb-1"><Menu size={24} /></div>
           <span className="text-[10px] leading-none font-bold">{t("nav.more")}</span>
         </button>
-      </nav>
+      </nav>}
     </div>
   );
 }
+
+const FOCUSED_PAGES = /^\/(events\/create|clubs\/create|events\/[^/]+\/(edit|door))\/?$/;
 
 // First load (auth and account): the wordmark, gently pulsing.
 function FullScreenLoader() {

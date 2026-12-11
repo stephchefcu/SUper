@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Activity, BarChart3, ShieldCheck, Users, MessageSquare, Settings as SettingsIcon, Megaphone, Check, Ban, Search, MessageCircle, AlertCircle, X, Plus, RotateCcw, Archive, Award, Wallet } from "lucide-react";
+import { Activity, BarChart3, ShieldCheck, Users, MessageSquare, Settings as SettingsIcon, Megaphone, Check, Ban, Search, MessageCircle, AlertCircle, X, Plus, RotateCcw, Archive, Award, Wallet, ChevronRight } from "lucide-react";
 import { db, functions } from "@/lib/firebase";
 import {
   collection, collectionGroup, query, where, getDocs, doc, orderBy, getDoc, startAfter, limit as dbLimit,
@@ -29,6 +29,7 @@ import { errorText } from "@/lib/errors";
 import dynamic from "next/dynamic";
 import { FilterSelect } from "@/components/filter-select";
 import { sideMenuItem } from "@/components/side-menu";
+import { ScrollRow } from "@/components/ui/scroll-row";
 
 
 // Each Admin section loads when it is opened (charts, trackers and editors aren't needed up front).
@@ -568,6 +569,13 @@ function DetailRow({ label, value, html }: { label: string; value?: string; html
   );
 }
 
+function UserStatusBadge({ user }: { user: AnyDoc }) {
+  return user.isSuspended
+    ? <Badge variant="outline" className="bg-destructive/10 text-destructive border-0 font-bold">Suspended</Badge>
+    : user.isDeleted ? <Badge variant="outline" className="font-bold">Deleted</Badge>
+    : <Badge variant="outline" className="bg-success/10 text-success border-0 font-bold">Active</Badge>;
+}
+
 // ---------------------------------------------------------
 // User Directory & Moderation
 // ---------------------------------------------------------
@@ -582,7 +590,7 @@ function UsersAndModerationView({ counts, onChange }: { counts: AttentionCounts;
   ] as const;
   return (
     <div className="flex flex-col h-full">
-      <div className="flex gap-2 overflow-x-auto border-b border-border p-3 no-scrollbar">
+      <ScrollRow className="flex gap-2 overflow-x-auto border-b border-border p-3 no-scrollbar">
         {subs.map(s => (
           <button key={s.id} type="button" onClick={() => setSub(s.id)} aria-pressed={sub === s.id}
             className={`flex shrink-0 h-9 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition-colors ${sub === s.id ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground"}`}>
@@ -590,7 +598,7 @@ function UsersAndModerationView({ counts, onChange }: { counts: AttentionCounts;
             <CountBadge n={s.n} onPrimary={sub === s.id} />
           </button>
         ))}
-      </div>
+      </ScrollRow>
       {sub === "users" && <UserDirectory />}
       {sub === "reported" && <ContentQueue mode="reported" onChange={onChange} />}
       {sub === "quarantine" && <ContentQueue mode="quarantine" onChange={onChange} />}
@@ -702,7 +710,30 @@ function UserDirectory() {
         <Button onClick={runSearch}>Search</Button>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-border">
+      {/* Phones: one card per user (name, email, role and status all in view); the table from md up */}
+      <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border md:hidden">
+        {loading && <li className="p-4"><RowsSkeleton count={4} /></li>}
+        {!loading && users.length === 0 && <li className="p-8 text-center text-muted-foreground">No users found.</li>}
+        {!loading && users.map(u => (
+          <li key={u.id}>
+            <button type="button" onClick={() => setSelected(u)} aria-label={`Manage ${u.fullName || u.username || "user"}`}
+              className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition-colors hover:bg-secondary/20 focus-visible:bg-secondary/40 focus-visible:outline-none">
+              <PersonAvatar name={u.fullName || u.displayName || u.username} src={u.avatarUrl || u.photoURL} size={40} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{u.fullName || u.displayName || (u.username ? `@${u.username}` : "No name yet")}</span>
+                <span className="block truncate text-xs text-muted-foreground">{privateData[u.id]?.email || `@${u.username || u.id.slice(0, 8)}`}</span>
+                <span className="mt-1.5 flex flex-wrap gap-1.5">
+                  <Badge variant="outline" className="font-bold text-xs">{privateData[u.id]?.role || "Student"}</Badge>
+                  <UserStatusBadge user={u} />
+                </span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden overflow-x-auto rounded-2xl border border-border md:block">
         <table className="w-full text-left whitespace-nowrap text-sm">
           <thead className="bg-secondary/50">
             <tr>
@@ -730,12 +761,7 @@ function UserDirectory() {
                 </td>
                 <td className="px-4 py-3 text-muted-foreground">{privateData[u.id]?.email || "-"}</td>
                 <td className="px-4 py-3"><Badge variant="outline" className="font-bold text-xs">{privateData[u.id]?.role || "Student"}</Badge></td>
-                <td className="px-4 py-3">
-                  {u.isSuspended
-                    ? <Badge variant="outline" className="bg-destructive/10 text-destructive border-0 font-bold">Suspended</Badge>
-                    : u.isDeleted ? <Badge variant="outline" className="font-bold">Deleted</Badge>
-                    : <Badge variant="outline" className="bg-success/10 text-success border-0 font-bold">Active</Badge>}
-                </td>
+                <td className="px-4 py-3"><UserStatusBadge user={u} /></td>
                 <td className="hidden px-4 py-3 text-muted-foreground 2xl:table-cell">{fmtDate(u.createdAt)}</td>
               </tr>
             ))}
