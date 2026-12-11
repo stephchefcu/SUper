@@ -536,6 +536,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                     </DialogContent>
                   </Dialog>
                 )}
+                {/* Hosts invite their contacts too (attendees have the same button in the side panel) */}
+                {canOrganize && canInvite && !showActions && <InviteContactsButton eventId={event.id} small />}
                 {isOrganizer && canEdit && (
                   <Link href={`/events/${event.id}/edit`} className={buttonVariants({ variant: "outline", size: "sm", className: "max-sm:hidden" })}>
                     {event.approvalStatus === "Rejected" ? t("eventPage.editResubmit") : t("eventPage.edit")}
