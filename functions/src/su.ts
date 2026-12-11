@@ -173,6 +173,11 @@ const T = {
   aCancelAsk: (t: string) => `Cancel <b>${esc(t)}</b>? Everyone signed up will be told.`,
   aCancelYes: 'Yes, cancel it',
   aCancelNo: 'No, keep it',
+  btnDelete: '🗑 Delete event',
+  aDeleteAsk: (t: string, n: number) => `Delete <b>${esc(t)}</b> for good?\n\nIt disappears from every list${n ? `, and its <b>${n}</b> check-in${n === 1 ? '' : 's'} stop counting in people's history and the reports` : ''}. This can't be undone.\n\nOnly want to call it off? Use ❌ Cancel event instead.`,
+  aDeleteYes: 'Yes, delete it',
+  aDeleteDone: (t: string, n: number) => `🗑 <b>${esc(t)}</b> is deleted.${n ? ` ${n === 1 ? '1 person signed up was' : `${n} people signed up were`} told it's off.` : ''}`,
+  aDeleteHasCheckins: (t: string) => `People have checked in to <b>${esc(t)}</b>, so only an SU admin can delete it. To call it off, use ❌ Cancel event.`,
   aCancelDone: (n: number) => `❌ Event cancelled. ${n === 1 ? '1 person was' : `${n} people were`} told.`,
   aReposted: '📢 Posted to the channel.',
   aPostFailed: (ch: string) => `⚠️ I couldn't post to ${esc(ch)}. Make the bot an admin there with "Post messages" on, then try again.`,
@@ -392,21 +397,23 @@ async function adminList(chatId: number, uid: string) {
   if (!evs.length) return say(chatId, T.aNone, [[{ text: T.btnNew, callback_data: 'new' }]]);
   return say(chatId, T.aList, evs.slice(0, 30).map((e) => [{ text: `${e.status === 'cancelled' ? '❌ ' : ''}${S.fmtWhen(e.startsAt)} · ${e.title}`.slice(0, 60), callback_data: `ev:${e.id}` }]));
 }
-async function adminCard(chatId: number, eventId: string) {
+async function adminCard(chatId: number, uid: string, eventId: string) {
   const ev = await S.getEvent(eventId);
   if (!ev) return say(chatId, T.notFound);
+  const del: Button[][] = (await S.canDelete(uid, ev)) ? [[{ text: T.btnDelete, callback_data: `dl:${eventId}` }]] : [];
   const open = S.checkinOpen(ev);
   const mode = {
     auto: `🕒 Check-in: automatic, ${S.fmtTime(ev.startsAt - S.CHECKIN_BEFORE_MS)}–${S.fmtTime(ev.endsAt + S.CHECKIN_AFTER_MS)}${open ? ' (open now)' : ''}`,
     open: '🔓 Check-in: OPEN', closed: '🔒 Check-in: CLOSED',
   }[ev.checkin];
   const text = [card(ev, { counts: false }), '', `✅ Counted: <b>${ev.checked}</b>${ev.going ? ` · 📝 signed up: ${ev.going}` : ''}`, mode].join('\n');
-  const rows: Button[][] = ev.status === 'cancelled' ? [[{ text: '📋 Attendance list', callback_data: `csv:${eventId}` }]] : [
+  const rows: Button[][] = ev.status === 'cancelled' ? [[{ text: '📋 Attendance list', callback_data: `csv:${eventId}` }], ...del] : [
     [{ text: '📺 Show QR', web_app: { url: appUrl(`?live=${eventId}`) } }],
     [{ text: '📋 Attendance list', callback_data: `csv:${eventId}` }, { text: '🔄 Refresh', callback_data: `ev:${eventId}` }],
     [ev.checkin === 'open' ? { text: '🔒 Close check-in', callback_data: `ci:${eventId}:closed` } : { text: '🔓 Open check-in now', callback_data: `ci:${eventId}:open` },
       { text: '🕒 Automatic', callback_data: `ci:${eventId}:auto` }],
     [{ text: ev.post ? '📢 Post again' : '📢 Post to channel', callback_data: `rp:${eventId}` }, { text: '❌ Cancel event', callback_data: `cn:${eventId}` }],
+    ...del,
   ];
   return say(chatId, text, rows);
 }
@@ -417,13 +424,34 @@ export async function sendCsv(chatId: number, eventId: string) {
   return telegramUpload('sendDocument', 'document', { chat_id: chatId, caption: `📋 ${esc(ev.title)}\n✅ ${came} came`, parse_mode: 'HTML' },
     { data: Buffer.from(csv), name: `attendance-${S.fileName(ev.title)}.csv`, type: 'text/csv' });
 }
-async function cancelEventChat(chatId: number, eventId: string) {
+async function cancelEventChat(chatId: number, uid: string, eventId: string) {
   const ev = await S.getEvent(eventId);
-  if (!ev || ev.status === 'cancelled') return adminCard(chatId, eventId);
+  if (!ev || ev.status === 'cancelled') return adminCard(chatId, uid, eventId);
   const people = await S.cancelEvent(eventId);
   await refreshPost(eventId);
   await tell(people, T.eventCancelledNotice(ev.title, S.fmtWhen(ev.startsAt)));
   return say(chatId, T.aCancelDone(people.length));
+}
+/** After an event is deleted: its channel post goes (or, when Telegram won't delete an old one, says it's off), and people signed up hear it's off. */
+async function afterDelete(ev: SuEvent, people: string[]) {
+  if (ev.post) {
+    const gone = await telegramApi('deleteMessage', { chat_id: ev.post.chatId, message_id: ev.post.messageId });
+    if (!gone.ok) {
+      await telegramApi('editMessageText', {
+        chat_id: ev.post.chatId, message_id: ev.post.messageId, text: T.cancelled(ev.title), parse_mode: 'HTML', reply_markup: { inline_keyboard: [] },
+      });
+    }
+  }
+  await tell(people, T.eventCancelledNotice(ev.title, S.fmtWhen(ev.startsAt)));
+}
+async function deleteEventChat(chatId: number, uid: string, eventId: string) {
+  const r = await S.deleteEvent(uid, eventId);
+  if ('error' in r) {
+    const ev = r.error === 'hasCheckins' ? await S.getEvent(eventId) : null;
+    return say(chatId, ev ? T.aDeleteHasCheckins(ev.title) : T.notFound);
+  }
+  await afterDelete(r.event, r.tell);
+  return say(chatId, T.aDeleteDone(r.event.title, r.tell.length), [[{ text: T.btnAdminEvents, callback_data: 'admin' }]]);
 }
 
 // ---- organizers: a new event, step by step ----
@@ -541,7 +569,7 @@ async function draftButton(chatId: number, uid: string, data: string) {
     const ev = await S.createEvent(uid, { title: d.title, club, branch: d.branch, place: d.place || '', startsAt: d.startsAt, minutes: d.minutes, seats: d.seats || 0 });
     if (m[1] === 'post') await say(chatId, (await postToChannel(ev)) ? T.aPosted(S.SU_CHANNEL) : T.aSavedPostFailed(S.SU_CHANNEL));
     else await say(chatId, T.aSaved);
-    return adminCard(chatId, ev.id);
+    return adminCard(chatId, uid, ev.id);
   }
   return askStep(chatId, uid, step, d); // an old button from an earlier question
 }
@@ -808,7 +836,7 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
   }
 
   // organizers below: SU admins, and club leaders for their clubs' events
-  const organizerOnly = /^(admin|new$|n[cbwdpsf]|ev:|csv:|ci:|rp:|cn:|cny:|rep:|rc:)/.test(d);
+  const organizerOnly = /^(admin|new$|n[cbwdpsf]|ev:|csv:|ci:|rp:|cn:|cny:|dl:|dly:|rep:|rc:)/.test(d);
   if (!organizerOnly) { await home(chatId, uid, cb.from.first_name || me.name); return; }
   if (!(await S.isOrganizer(uid))) { await say(chatId, T.notOrganizer); return; }
   if (d === 'admin') { await adminList(chatId, uid); return; }
@@ -822,11 +850,11 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
   if (/^n[cbwdpsf]/.test(d)) { await draftButton(chatId, uid, d); return; }
   const target = /^[a-z]+:([A-Za-z0-9]{20})/.exec(d)?.[1];
   if (target && !(await S.canManage(uid, await S.getEvent(target)))) { await say(chatId, T.notYours); return; }
-  if ((m = /^ev:([A-Za-z0-9]{20})$/.exec(d))) { await adminCard(chatId, m[1]); return; }
+  if ((m = /^ev:([A-Za-z0-9]{20})$/.exec(d))) { await adminCard(chatId, uid, m[1]); return; }
   if ((m = /^csv:([A-Za-z0-9]{20})$/.exec(d))) { await sendCsv(chatId, m[1]); return; }
   if ((m = /^ci:([A-Za-z0-9]{20}):(open|closed|auto)$/.exec(d))) {
     if (await S.getEvent(m[1])) await S.setCheckin(m[1], m[2] as S.CheckinMode);
-    await adminCard(chatId, m[1]);
+    await adminCard(chatId, uid, m[1]);
     return;
   }
   if ((m = /^rp:([A-Za-z0-9]{20})$/.exec(d))) {
@@ -839,7 +867,15 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
     if (ev) await say(chatId, T.aCancelAsk(ev.title), [[{ text: T.aCancelYes, callback_data: `cny:${ev.id}` }, { text: T.aCancelNo, callback_data: `ev:${ev.id}` }]]);
     return;
   }
-  if ((m = /^cny:([A-Za-z0-9]{20})$/.exec(d))) { await cancelEventChat(chatId, m[1]); return; }
+  if ((m = /^cny:([A-Za-z0-9]{20})$/.exec(d))) { await cancelEventChat(chatId, uid, m[1]); return; }
+  if ((m = /^dl:([A-Za-z0-9]{20})$/.exec(d))) {
+    const ev = await S.getEvent(m[1]);
+    if (!ev) { await say(chatId, T.notFound); return; }
+    if (!(await S.canDelete(uid, ev))) { await say(chatId, T.aDeleteHasCheckins(ev.title)); return; }
+    await say(chatId, T.aDeleteAsk(ev.title, ev.checked), [[{ text: T.aDeleteYes, callback_data: `dly:${ev.id}` }, { text: T.aCancelNo, callback_data: `ev:${ev.id}` }]]);
+    return;
+  }
+  if ((m = /^dly:([A-Za-z0-9]{20})$/.exec(d))) { await deleteEventChat(chatId, uid, m[1]); return; }
 }
 
 // ---- the scheduled job: reminders, and the reports when they're due ----
@@ -1014,7 +1050,19 @@ const routes: Record<string, Route> = {
     return {
       event: pub(ev, now), open, step: lc.code, leftMs: lc.leftMs, counted: ev.checked,
       svg: open ? await qrSvg(await S.scanLink(ev.id, secret, now)) : '', screenUrl: screenUrl(ev.id, secret),
+      // asked once when the screen opens, not on every second's refresh
+      ...(b.first ? { canDelete: await S.canDelete(uid, ev) } : {}),
     };
+  },
+  async 'org/delete'({ uid }, b) {
+    const ev = await managed(uid, b.eventId);
+    const r = await S.deleteEvent(uid, ev.id);
+    if ('error' in r) {
+      need(r.error !== 'hasCheckins', 403, 'People have checked in to this event, so only an SU admin can delete it. To call it off, cancel it in the bot.');
+      throw new HttpError(404, 'Event not found');
+    }
+    await afterDelete(r.event, r.tell);
+    return { deleted: true, told: r.tell.length };
   },
   async 'org/checkin'({ uid }, b) {
     const ev = await managed(uid, b.eventId);

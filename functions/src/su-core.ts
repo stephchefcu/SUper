@@ -505,6 +505,37 @@ export async function cancelEvent(eventId: string): Promise<string[]> {
   return people.docs.map((d) => d.id);
 }
 
+/** How many people checked in to an event (counted from the records, not the event's counter). */
+export const checkinsOf = async (eventId: string) =>
+  (await db.collection(`events/${eventId}/attendees`).where('status', '==', 'CheckedIn').count().get()).data().count;
+/** SU admins may delete any event; a club leader only one of their club's that nobody has checked in to yet
+ *  (for showing the button: deleteEvent checks the records themselves). */
+export const canDelete = async (uid: string, ev: SuEvent) => (await isAdmin(uid)) || ((await canManage(uid, ev)) && ev.checked === 0);
+/**
+ * Deletes an event for good, with its sign-ups and check-ins (which stop counting in anyone's history and the reports).
+ * For test events and mistakes; calling an event off is cancelEvent. Posts that showed it as a card keep their text.
+ * Returns who to tell (people still signed up for an event that hasn't ended) and the deleted event, for its channel post.
+ */
+export async function deleteEvent(uid: string, eventId: string, now = Date.now()):
+  Promise<{ error: 'notfound' | 'hasCheckins' } | { event: SuEvent; tell: string[]; checkins: number }> {
+  const ev = await getEvent(eventId);
+  if (!ev || !(await canManage(uid, ev))) return { error: 'notfound' };
+  const admin = await isAdmin(uid);
+  const ref = db.collection('events').doc(ev.id);
+  const [checkins, waiting, posts] = await Promise.all([
+    checkinsOf(ev.id),
+    ev.status === 'open' && ev.endsAt > now ? ref.collection('attendees').where('status', 'in', ['Registered', 'Waitlisted']).get() : null,
+    db.collection('posts').where('eventId', '==', ev.id).get(),
+  ]);
+  if (!admin && (checkins > 0 || ev.checked > 0)) return { error: 'hasCheckins' };
+  await commitInChunks(posts.docs.map((p) => (b: FirebaseFirestore.WriteBatch) => { b.update(p.ref, { eventId: null }); }));
+  await db.recursiveDelete(ref);
+  await writeAudit(uid, 'deleteEvent', 'event', ev.id, {
+    title: ev.title, club: ev.club, clubId: ev.clubId, startsAt: ev.startsAt, checkins, signedUp: ev.going, by: admin ? 'SU admin' : 'Leader', via: 'su',
+  });
+  return { event: ev, tell: waiting ? waiting.docs.map((d) => d.id) : [], checkins };
+}
+
 // ---- sign-up and waitlist ----
 const attendee = (eventId: string, uid: string) => db.doc(`events/${eventId}/attendees/${uid}`);
 export type Problem = 'notfound' | 'cancelled' | 'ended' | 'already' | 'closed' | 'expired' | 'tooMany' | 'scan' | 'channel';

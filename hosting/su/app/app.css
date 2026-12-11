@@ -111,7 +111,7 @@ h1 { font-family: var(--head); font-weight: 700; }
 .chip { height: 38px; border-radius: 10px; border: 1px solid #E8D8DB; background: #fff; font-size: 13px; padding: 0 4px; }
 /* Branch names can be any length (admins edit them), so these buttons fit their names. */
 .chips.fit { display: flex; flex-wrap: wrap; }
-.chips.fit .chip { flex: 1 0 auto; padding: 0 12px; }
+.chips.fit .chip { flex: 1 1 auto; min-width: 56px; max-width: 100%; padding: 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chip.on { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
 .check { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .check input { width: 20px; height: 20px; accent-color: var(--red); }
