@@ -69,9 +69,9 @@ export function CommunityFeed({ variant }: { variant: "home" | "lookingFor" }) {
   const activeTab: string = view === "foryou" ? "foryou" : postType;
   const activeSort = view === "trending" ? "trending" : "latest";
   const [posts, setPosts] = useState<PostData[]>([]);
-  const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
+  // Which view the shown list belongs to (null: none loaded yet) and whether a next page is on its way.
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   // ?compose=1[&as=clubId] opens the composer: the sidebar's Create → Post (Home), or a club's
   // "Post a Looking for" (Network), as the club. Watched, so it also works when already on the page.
   const searchParams = useSearchParams();
@@ -111,10 +111,29 @@ export function CommunityFeed({ variant }: { variant: "home" | "lookingFor" }) {
   }, []);
   const forYouPool = useRef<PostData[] | null>(null);
   const forYouOffset = useRef(0);
+  // Paging state of the shown view, kept in refs so a request never reads an older render's copy.
+  const lastDoc = useRef<QueryDocumentSnapshot | null>(null);
+  const hasMore = useRef(true);
+  const shownKey = useRef<string | null>(null);
+  // Every request gets a number; only the newest one may change the list. Switching tabs while a
+  // view is still loading (For you takes longest) used to let the old view's answer land in the new
+  // tab, and the new tab's own request was skipped because one was "already loading".
+  const latestRequest = useRef(0);
+  const busy = useRef(false);
 
-  const fetchPosts = useCallback(async (isNextPage = false) => {
-    if (loading || (!hasMore && isNextPage)) return;
-    setLoading(true);
+  // A new view or account starts the list over: its own first page, never the last view's posts.
+  const feedKey = `${activeSort}|${activeTab}|${user?.uid || ""}`;
+  const [listKey, setListKey] = useState(feedKey);
+  if (feedKey !== listKey) {
+    setListKey(feedKey);
+    setPosts([]);
+    setLoadedKey(null); // skeleton until this view's own first page is in (no "No posts yet" flash)
+  }
+  const firstPageLoading = loadedKey !== feedKey;
+
+  const fetchPosts = useCallback(async (isNextPage: boolean) => {
+    const request = ++latestRequest.current;
+    busy.current = true;
 
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -122,14 +141,14 @@ export function CommunityFeed({ variant }: { variant: "home" | "lookingFor" }) {
       let pageFull = false;
       if (activeTab === "foryou") {
         // Personalized Feed: build and rank the candidate pool once, then page through it.
-        if (!isNextPage || !forYouPool.current) {
-          forYouPool.current = (user ? await loadForYouPool(user.uid, user.userData || {}) : [])
-            .filter(p => p.postType === postType);
-        }
+        const pool = isNextPage && forYouPool.current ? forYouPool.current
+          : (user ? await loadForYouPool(user.uid, user.userData || {}) : []).filter(p => p.postType === postType);
+        if (request !== latestRequest.current) return;
+        forYouPool.current = pool;
         const offset = isNextPage ? forYouOffset.current : 0;
-        newPosts = forYouPool.current.slice(offset, offset + 20);
+        newPosts = pool.slice(offset, offset + 20);
         forYouOffset.current = offset + newPosts.length;
-        pageFull = forYouOffset.current < forYouPool.current.length;
+        pageFull = forYouOffset.current < pool.length;
       } else {
         // Public feeds only ever ask for visible posts: the rules refuse any query that could return
         // quarantined content (held posts are shown only to their author, on their profile).
@@ -140,10 +159,11 @@ export function CommunityFeed({ variant }: { variant: "home" | "lookingFor" }) {
         q = activeSort === "trending"
           ? query(q, orderBy("trendingScore", "desc"), orderBy("createdAt", "desc"), limit(20))
           : query(q, orderBy("createdAt", "desc"), limit(20));
-        if (isNextPage && lastDoc) q = query(q, startAfter(lastDoc));
+        if (isNextPage && lastDoc.current) q = query(q, startAfter(lastDoc.current));
         const snap = await getDocs(q);
+        if (request !== latestRequest.current) return;
         newPosts = snap.docs.map(d => ({ id: d.id, ...(d.data() as object) }));
-        setLastDoc((snap.docs[snap.docs.length - 1] as QueryDocumentSnapshot) || null);
+        lastDoc.current = (snap.docs[snap.docs.length - 1] as QueryDocumentSnapshot) || null;
         pageFull = snap.docs.length === 20;
       }
 
@@ -153,43 +173,46 @@ export function CommunityFeed({ variant }: { variant: "home" | "lookingFor" }) {
       } else {
         setPosts(newPosts);
       }
-      setHasMore(pageFull);
+      hasMore.current = pageFull;
+      shownKey.current = feedKey;
+      setLoadedKey(feedKey);
     } catch (err) {
       console.error(err);
+      if (request === latestRequest.current && !isNextPage) {
+        // Show the (empty) view rather than a skeleton forever.
+        hasMore.current = false;
+        shownKey.current = feedKey;
+        setLoadedKey(feedKey);
+      }
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) {
+        busy.current = false;
+        setLoadingMore(false);
+      }
     }
-  }, [activeSort, activeTab, postType, lastDoc, loading, hasMore, user]);
+  }, [activeSort, activeTab, postType, user, feedKey]);
 
-  // A new view or account starts the list over (while rendering, before the first page loads).
-  const feedKey = `${activeSort}|${activeTab}|${user?.uid || ""}`;
-  const [shownKey, setShownKey] = useState(feedKey);
-  if (feedKey !== shownKey) {
-    setShownKey(feedKey);
-    setLastDoc(null);
-    setHasMore(true);
-    setPosts([]);
-  }
+  // The first page of each view. Keyed on the view alone: the account object changes whenever the
+  // profile doc does, and that mustn't reload the feed under the reader.
   useEffect(() => {
-    const t = setTimeout(() => fetchPosts(false), 0);
-    return () => clearTimeout(t);
-    // fetchPosts changes with every page (lastDoc); including it would reload page 1 in a loop.
+    fetchPosts(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeSort, activeTab, user]);
+  }, [feedKey]);
 
+  // The next page when the end of the list scrolls into view. Re-observed after each page, so a short
+  // list that still ends on screen (a wide window) keeps filling.
   useEffect(() => {
     const target = observerTarget.current;
-    if (!target) return;
-
+    if (!target || firstPageLoading || loadingMore) return;
     const observer = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting && hasMore && !loading) {
-        fetchPosts(true);
-      }
+      // A next page only continues the view that's on screen, one page at a time.
+      if (!entries[0].isIntersecting || busy.current || !hasMore.current || shownKey.current !== feedKey) return;
+      setLoadingMore(true);
+      fetchPosts(true);
     }, { threshold: 0.1 });
-
     observer.observe(target);
-    return () => observer.unobserve(target);
-  }, [fetchPosts, hasMore, loading]);
+    return () => observer.disconnect();
+  }, [fetchPosts, feedKey, firstPageLoading, loadingMore, posts.length]);
 
   const handleFlag = async (postId: string) => {
     if (!user) return toast.error(t("eventForm.signIn"));
@@ -243,12 +266,12 @@ export function CommunityFeed({ variant }: { variant: "home" | "lookingFor" }) {
             ))}
           </div>
         </PostUpdateContext.Provider>
-        {loading && (
+        {(firstPageLoading || loadingMore) && (
           <div className="space-y-4 py-6">
             {[1, 2].map(i => <div key={i} className="h-32 animate-pulse rounded-2xl bg-secondary" />)}
           </div>
         )}
-        {!loading && posts.length === 0 && (
+        {!firstPageLoading && posts.length === 0 && (
           <EmptyState
             title={activeTab === "foryou" ? t("community.emptyForYou") : lookingFor ? t("community.emptyCollab") : t("community.empty")}
             description={activeTab === "foryou" ? t("community.emptyForYouHint") : lookingFor ? t("community.emptyCollabHint") : t("community.emptyHint")}
