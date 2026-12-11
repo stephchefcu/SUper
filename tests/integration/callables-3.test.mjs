@@ -141,6 +141,35 @@ describe("branches and grade", () => {
     assert.ok(res.data?.eventId, JSON.stringify(res.error));
     assert.equal((await db.doc(`events/${res.data.eventId}`).get()).data().branch, "Drujba");
   });
+
+  test("an online event's link must be a web address", async () => {
+    const leader = id("lead");
+    const token = await createTestUser(leader);
+    const projectId = await makeProject(leader);
+    const form = {
+      projectId, title: "Online night", category: "Tech", description: "On Zoom.", coverImageUrl: "",
+      locationType: "Virtual", tags: [], capacity: 20, startDateTime: Date.now() + 48 * HOUR, endDateTime: Date.now() + 50 * HOUR,
+    };
+    for (const location of ["javascript:alert(document.cookie)", "data:text/html,<b>hi</b>", "tg://resolve?domain=x", "not a link"]) {
+      const res = await withCleanClassifier(() => call("submitEvent", { ...form, location }, { token }));
+      assert.equal(res.error?.details?.messageKey, "meetingLinkInvalid", location);
+    }
+    const res = await withCleanClassifier(() => call("submitEvent", { ...form, location: "zoom.us/j/123" }, { token }));
+    assert.ok(res.data?.eventId, JSON.stringify(res.error));
+    assert.equal((await db.doc(`events/${res.data.eventId}`).get()).data().location, "https://zoom.us/j/123");
+  });
+
+  test("someone removed as SuperAdmin loses admin powers at once, even with an older sign-in", async () => {
+    const admin = id("admin");
+    const token = await createTestUser(admin, { claims: { role: "SuperAdmin" } });
+    assert.ok((await call("adminUsageStats", {}, { token })).data, "an admin while they are one");
+    await auth.setCustomUserClaims(admin, { role: "Student" }); // the token still says SuperAdmin
+    assert.equal((await call("adminUsageStats", {}, { token })).error?.status, "PERMISSION_DENIED");
+    const leader = id("lead");
+    await createTestUser(leader);
+    const eventId = await makeEvent(await makeProject(leader));
+    assert.equal((await call("getEventAttendees", { eventId }, { token })).error?.status, "PERMISSION_DENIED", "no organizer access either");
+  });
 });
 
 // ---------------------------------------------------------------------------------------
@@ -853,6 +882,7 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.equal(doc.approvalStatus, "Approved");
     assert.equal(doc.capacity, 30);
     assert.equal(doc.location, "Room 204");
+    assert.equal(doc.locationType, "Physical", "the same value as an in-person event made on the website");
     assert.ok((await db.doc(`events/${ev.id}/private/su`).get()).data().secret, "the QR's secret is kept apart");
     const club = (await db.doc(`projects/${doc.projectId}`).get()).data();
     assert.equal(club.su, true);

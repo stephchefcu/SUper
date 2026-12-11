@@ -139,7 +139,7 @@ export async function parseBranch(value: unknown): Promise<string | null> {
 }
 
 export const adminSetGrade = fn.https.onCall(reported('adminSetGrade', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const uid = requireDocId(data?.uid, 'uid');
   const grade = requireString(data?.grade, 'grade', 10, false);
   if (grade && ![...STUDENT_GRADES, ...ADMIN_GRADES].includes(grade)) throw new functions.https.HttpsError('invalid-argument', 'Invalid grade.');

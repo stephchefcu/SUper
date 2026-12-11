@@ -319,12 +319,22 @@ export async function requireLeader(projectId: string, uid: string) {
   }
 }
 
-export function requireSuperAdmin(context: functions.https.CallableContext): string {
+// The role in a sign-in token can be up to an hour old: someone removed as SuperAdmin keeps a token
+// that says SuperAdmin until it refreshes (revoking their sessions doesn't change the token they
+// already hold). So admin powers are checked against the Auth record itself, which changes at once.
+// The token is checked first, so nobody else costs an Auth lookup.
+export async function isLiveSuperAdmin(context: functions.https.CallableContext | undefined): Promise<boolean> {
+  if (!context?.auth || context.auth.token.role !== 'SuperAdmin') return false;
+  const user = await getAuth().getUser(context.auth.uid).catch(() => null);
+  return !!user && !user.disabled && user.customClaims?.role === 'SuperAdmin' && user.customClaims?.suspended !== true;
+}
+
+export async function requireSuperAdmin(context: functions.https.CallableContext): Promise<string> {
   if (!context.app && !emulatorSkipsAppCheck) {
     throw new functions.https.HttpsError('failed-precondition', 'The function must be called from an App Check verified app.');
   }
   if (!context.auth) throw userError('unauthenticated', 'signIn');
-  if (context.auth.token.role !== 'SuperAdmin') {
+  if (!(await isLiveSuperAdmin(context))) {
     throw new functions.https.HttpsError('permission-denied', 'SuperAdmin only.');
   }
   return context.auth.uid;

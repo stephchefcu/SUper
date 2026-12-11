@@ -100,7 +100,7 @@ export const getClubStanding = fn.https.onCall(reported('getClubStanding', async
 
 // Admin → Clubs: every live club's standing this semester, from the events' check-in counts.
 export const adminClubTracker = fn.https.onCall(reported('adminClubTracker', async (_data, context) => {
-  requireSuperAdmin(context);
+  await requireSuperAdmin(context);
   const rules = await standingRules();
   const sem = semesterOf(rules);
   const [clubs, events] = await Promise.all([
@@ -209,7 +209,7 @@ export const listClubBudget = fn.https.onCall(reported('listClubBudget', async (
 }));
 
 export const adminBudgetQueue = fn.https.onCall(reported('adminBudgetQueue', async (data, context) => {
-  requireSuperAdmin(context);
+  await requireSuperAdmin(context);
   const status = data?.status === 'Decided' ? 'Decided' : 'Pending';
   const snap = status === 'Pending'
     ? await db.collection('budget').where('status', '==', 'Pending').limit(500).get()
@@ -218,7 +218,7 @@ export const adminBudgetQueue = fn.https.onCall(reported('adminBudgetQueue', asy
 }));
 
 export const adminDecideBudgetLine = fn.https.onCall(reported('adminDecideBudgetLine', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const lineId = requireDocId(data?.lineId, 'lineId', 128);
   const approve = requireBoolean(data?.approve, 'approve');
   const note = requireString(data?.note, 'note', 500, false).trim();

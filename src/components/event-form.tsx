@@ -82,6 +82,8 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
   const [country, setCountry] = useState<string>(editEventId ? "" : user?.userData?.country || "");
   const [city, setCity] = useState<string>(editEventId ? "" : user?.userData?.city || "");
   const [branch, setBranch] = useState<string>(editEventId ? "" : user?.userData?.branch || "");
+  // An event made in the SU bot has a branch but no country or city; editing it here doesn't ask for them.
+  const [fromBot, setFromBot] = useState(false);
   // Details
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState<string[]>([]);
@@ -150,6 +152,7 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
       setCountry(e.country || "");
       setCity(e.city || "");
       setBranch(e.branch || "");
+      setFromBot(e.su === true);
       setDescription(e.description || "");
       setTags(e.tags || []);
       setPerks(e.perks || []);
@@ -235,8 +238,8 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
       else if (!editEventId && startMs <= now) add("start", t("wizard.startInFuture"));
       if (!endMs) add("end", t("wizard.needEnd"));
       else if (startMs && endMs <= startMs) add("end", t("wizard.endAfterStart"));
-      if (locationType === "physical" && !country) add("country", t("wizard.needCountry"));
-      if (locationType === "physical" && !city.trim()) add("city", t("wizard.needCity"));
+      if (locationType === "physical" && !fromBot && !country) add("country", t("wizard.needCountry"));
+      if (locationType === "physical" && !fromBot && !city.trim()) add("city", t("wizard.needCity"));
       if (!location.trim() && !physicalTba) add("location", locationType === "physical" ? t("wizard.needAddress") : t("wizard.needLink"));
     }
     if (s === "details" && !toPlainText(description)) add("description", t("eventForm.addDescription"));

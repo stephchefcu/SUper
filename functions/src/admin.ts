@@ -55,7 +55,7 @@ const SUBMISSION_COLLECTIONS: Record<string, string> = { project: 'projects', ev
 const SUBMISSION_PATHS: Record<string, string> = { project: 'clubs', event: 'events' };
 
 export const adminDecideSubmission = fn.https.onCall(reported('adminDecideSubmission', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const kind = requireString(data?.kind, 'kind', 20);
   const id = requireDocId(data?.id, 'id', 128);
   const decision = requireString(data?.decision, 'decision', 20);
@@ -192,7 +192,7 @@ export async function removeFollowGraph(uid: string) {
 // Only upcoming registrations are cancelled, so their seats go to the waitlist. Projects they lead
 // alone keep running (archiving would cancel events for everyone else); the admin sees which.
 export const suspendUser = fnWith({ timeoutSeconds: 300 }).https.onCall(reported('suspendUser', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const uid = requireDocId(data?.uid, 'uid', 128);
   const reason = requireString(data?.reason, 'reason', 500);
   if (uid === adminId) throw new functions.https.HttpsError('failed-precondition', 'You cannot suspend yourself.');
@@ -252,7 +252,7 @@ export const suspendUser = fnWith({ timeoutSeconds: 300 }).https.onCall(reported
 // Lifts the suspension and puts their best scores back on the leaderboards. Registrations cancelled
 // by the suspension are not restored (those seats went to the waitlist).
 export const unsuspendUser = fn.https.onCall(reported('unsuspendUser', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const uid = requireDocId(data?.uid, 'uid', 128);
   const authUser = await getAuth().getUser(uid);
   const claims = { ...(authUser.customClaims || {}) };
@@ -267,7 +267,7 @@ export const unsuspendUser = fn.https.onCall(reported('unsuspendUser', async (da
 }));
 
 export const setUserRole = fn.https.onCall(reported('setUserRole', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const uid = requireDocId(data?.uid, 'uid', 128);
   const role = requireString(data?.role, 'role', 20);
   if (!['Student', 'SuperAdmin'].includes(role)) throw new functions.https.HttpsError('invalid-argument', 'Invalid role.');
@@ -286,7 +286,7 @@ export const setUserRole = fn.https.onCall(reported('setUserRole', async (data, 
 
 // ---- Content moderation: reported posts/comments and the quarantine queue ----
 export const adminModerateContent = fn.https.onCall(reported('adminModerateContent', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const postId = requireDocId(data?.postId, 'postId', 128);
   const commentId = requireDocId(data?.commentId, 'commentId', 128, false);
   const action = requireString(data?.action, 'action', 30);
@@ -326,7 +326,7 @@ export const adminModerateContent = fn.https.onCall(reported('adminModerateConte
 
 // ---- Feedback Inbox ----
 export const adminHandleFeedback = fn.https.onCall(reported('adminHandleFeedback', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const feedbackId = requireDocId(data?.feedbackId, 'feedbackId', 128);
   const action = requireString(data?.action, 'action', 20);
   if (!['reply', 'resolve', 'reopen'].includes(action)) throw new functions.https.HttpsError('invalid-argument', 'Invalid action.');
@@ -357,7 +357,7 @@ export const adminHandleFeedback = fn.https.onCall(reported('adminHandleFeedback
 const TAXONOMY_LISTS = ['projectCategories', 'eventTags', 'majors', 'skills', 'universities', 'branches'];
 
 export const adminUpdateTaxonomy = fn.https.onCall(reported('adminUpdateTaxonomy', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const list = requireString(data?.list, 'list', 40);
   const action = requireString(data?.action, 'action', 20);
   const value = requireString(data?.value, 'value', 100);
@@ -390,7 +390,7 @@ export const adminUpdateTaxonomy = fn.https.onCall(reported('adminUpdateTaxonomy
 }));
 
 export const adminSetConfig = fn.https.onCall(reported('adminSetConfig', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const key = requireString(data?.key, 'key', 20);
   const value = data?.value || {};
   let doc: Record<string, unknown>;
@@ -442,7 +442,7 @@ export const adminSetConfig = fn.https.onCall(reported('adminSetConfig', async (
 
 // ---- System Settings > Legal: drafts stay private; publishing bumps the version for everyone ----
 export const adminLegal = fn.https.onCall(reported('adminLegal', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const action = requireString(data?.action, 'action', 20);
   if (!['saveDraft', 'publish'].includes(action)) throw new functions.https.HttpsError('invalid-argument', 'Invalid action.');
   const terms = requireString(data?.terms, 'terms', 100000);
@@ -472,7 +472,7 @@ export const adminLegal = fn.https.onCall(reported('adminLegal', async (data, co
 
 // ---- Broadcast Center: one announcement doc, read by every client on startup (O(1)) ----
 export const adminCreateAnnouncement = fn.https.onCall(reported('adminCreateAnnouncement', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const title = requireString(data?.title, 'title', 120);
   const message = requireString(data?.message, 'message', 2000);
   const type = requireString(data?.type, 'type', 20);
@@ -495,7 +495,7 @@ export const adminCreateAnnouncement = fn.https.onCall(reported('adminCreateAnno
 }));
 
 export const adminEndAnnouncement = fn.https.onCall(reported('adminEndAnnouncement', async (data, context) => {
-  const adminId = requireSuperAdmin(context);
+  const adminId = await requireSuperAdmin(context);
   const id = requireDocId(data?.id, 'id', 128);
   await db.collection('system_announcements').doc(id).update({ activeUntil: Timestamp.now() });
   await writeAudit(adminId, 'endBroadcast', 'announcement', id);
