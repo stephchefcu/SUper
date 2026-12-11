@@ -573,6 +573,10 @@ export const createPost = fnWith(INTERACTIVE_AI).https.onCall(reported('createPo
   if (eventId) {
     const ev = (await db.collection('events').doc(eventId).get()).data();
     if (!ev || ev.approvalStatus !== 'Approved' || ev.status === 'Cancelled') throw userError('invalid-argument', 'postEventInvalid');
+    // Posting as a club: only an event that club hosts or co-hosts (a student may share any event).
+    if (asProjectId && ev.projectId !== asProjectId && !(ev.coHostIds || []).includes(asProjectId)) {
+      throw userError('invalid-argument', 'postEventNotClub');
+    }
   }
 
   let expiresAt: Timestamp | null = null;
@@ -597,7 +601,7 @@ export const createPost = fnWith(INTERACTIVE_AI).https.onCall(reported('createPo
   const profile = (await db.collection('users').doc(uid).get()).data() || {};
   let authorType = 'User';
   let authorName = profile.fullName || profile.username || 'Student';
-  let authorAvatar: string | null = profile.avatarUrl || null;
+  let authorAvatar: string | null = profile.avatarUrl || profile.photoURL || null;
   let linkedProjectId: string | null = null;
   if (asProjectId) {
     await requireLeader(asProjectId, uid);
@@ -805,7 +809,7 @@ export const createComment = fnWith({ memory: '512MB' }).https.onCall(reported('
     postId,
     authorId: uid,
     authorName: profile.fullName || profile.username || 'Student',
-    authorAvatar: profile.avatarUrl || null, // denormalized like authorName
+    authorAvatar: profile.avatarUrl || profile.photoURL || null, // denormalized like authorName
     content,
     parentId: parentId || null,
     parentName: parent?.data()?.authorName || null,

@@ -3,7 +3,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { externalHref, profileLinkHref } from "../src/lib/links.ts";
-import { isShownImage } from "../src/lib/images.ts";
+import { isShownImage, profilePhoto } from "../src/lib/images.ts";
 import { formatUzbekDate } from "../src/i18n/uz-dates.ts";
 
 describe("links", () => {
@@ -52,6 +52,12 @@ describe("functions are declared in the configured region", () => {
 describe("images", () => {
   process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET = "super-test.firebasestorage.app";
   const upload = "https://firebasestorage.googleapis.com/v0/b/super-test.firebasestorage.app/o/uploads%2Fu1%2Fa.jpg?alt=media";
+  test("a profile's photo: the uploaded one, else an older account's photoURL, else none (initials)", () => {
+    assert.equal(profilePhoto({ avatarUrl: upload, photoURL: "https://lh3.googleusercontent.com/a/x" }), upload);
+    assert.equal(profilePhoto({ avatarUrl: "", photoURL: "https://lh3.googleusercontent.com/a/x" }), "https://lh3.googleusercontent.com/a/x");
+    assert.equal(profilePhoto({ avatarUrl: "" }), null);
+    assert.equal(profilePhoto(undefined), null);
+  });
   test("SUper's own uploads and Google profile photos are shown", () => {
     assert.ok(isShownImage(upload));
     assert.ok(isShownImage("https://lh3.googleusercontent.com/a/ACg8ocK=s96-c"));

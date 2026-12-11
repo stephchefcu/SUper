@@ -1297,6 +1297,7 @@
       "budgetReasonRequired": "Nega rad etilganini yozing.",
       "budgetsOff": "Klub byudjetlari hali ochilmagan. SU ochilganini e’lon qiladi.",
       "postEventInvalid": "Bu tadbir faol emas, uni postga qo‘shib bo‘lmaydi.",
+      "postEventNotClub": "Klub nomidan postga faqat shu klubning tadbirini qo‘shish mumkin.",
       "clubHasHistory": "Bu klubda tadbirlar, postlar yoki boshqa a’zolar bor, shuning uchun uni faqat arxivlash mumkin.",
       "inviteClosed": "Bu tadbir tugagan yoki bekor qilingan, shuning uchun taklif yuborib bo‘lmaydi.",
       "invitesLimit": "Bu tadbirga yana faqat {n} kishini taklif qila olasiz.",
