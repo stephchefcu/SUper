@@ -699,27 +699,31 @@ export function EventForm({ editEventId }: { editEventId?: string }) {
             </section>
           )}
 
-          <div className="sticky bottom-20 z-20 flex items-center justify-between gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
-            <div className="flex gap-2">
+          <div className="sticky bottom-above-nav z-20 flex items-center justify-between gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4">
+            {/* Phones: the side buttons are compact and the main one gives way (its label shortens
+                with an ellipsis), so all three fit on a 320px screen in any language */}
+            <div className="flex shrink-0 gap-2">
               {step > 0 ? (
-                <Button type="button" variant="ghost" onClick={() => setStep((s) => s - 1)}><ArrowLeft data-icon="inline-start" /> {t("wizard.back")}</Button>
+                <Button type="button" variant="ghost" className="max-sm:px-3" onClick={() => setStep((s) => s - 1)}><ArrowLeft data-icon="inline-start" /> {t("wizard.back")}</Button>
               ) : (
-                <Link href={editEventId ? `/events/${editEventId}` : "/events"} className={buttonVariants({ variant: "ghost" })}>{t("common.cancel")}</Link>
+                <Link href={editEventId ? `/events/${editEventId}` : "/events"} className={buttonVariants({ variant: "ghost", className: "max-sm:px-3" })}>{t("common.cancel")}</Link>
               )}
             </div>
-            <div className="flex gap-2">
+            <div className="flex min-w-0 justify-end gap-2">
               {editEventId && step < WIZARD_STEPS.length - 1 && (
                 // Phones: just the arrow here, so Save changes fits beside it
-                <Button type="button" variant="outline" onClick={next} aria-label={t("wizard.next")}>
+                <Button type="button" variant="outline" className="max-sm:px-3" onClick={next} aria-label={t("wizard.next")}>
                   <span className="max-sm:hidden">{t("wizard.next")}</span> <ArrowRight data-icon="inline-end" className="max-sm:m-0" />
                 </Button>
               )}
               {step < WIZARD_STEPS.length - 1 && !editEventId ? (
-                <Button type="submit">{t("wizard.next")} <ArrowRight data-icon="inline-end" /></Button>
+                <Button type="submit" className="min-w-0 shrink max-sm:px-3.5">{t("wizard.next")} <ArrowRight data-icon="inline-end" /></Button>
               ) : (
-                <Button type="submit" disabled={loading} loading={loading}>
-                  {loading ? t("common.saving") : !editEventId ? (goesLive ? t("wizard.publish") : t("eventForm.submit"))
-                    : editing?.approvalStatus === "Rejected" ? t("eventForm.resubmit") : t("eventForm.save")}
+                <Button type="submit" className="min-w-0 shrink max-sm:px-3.5" disabled={loading} loading={loading}>
+                  <span className="truncate">
+                    {loading ? t("common.saving") : !editEventId ? (goesLive ? t("wizard.publish") : t("eventForm.submit"))
+                      : editing?.approvalStatus === "Rejected" ? t("eventForm.resubmit") : t("eventForm.save")}
+                  </span>
                 </Button>
               )}
             </div>

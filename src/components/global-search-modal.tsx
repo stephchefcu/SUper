@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
+import { Button } from "./ui/button";
 import { Search, Loader2, CornerDownLeft, CalendarDays, Folder, Ticket, UserSearch, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { searchAll, type SearchResult } from "@/lib/search";
@@ -189,6 +190,8 @@ export function GlobalSearchModal() {
             className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
           />
           <kbd className="hidden rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground sm:inline-flex">Esc</kbd>
+          {/* Phones have no Esc key: a visible way out besides tapping outside */}
+          <DialogClose render={<Button variant="ghost" size="sm" className="-my-1 -mr-2 sm:hidden" />}>{t("common.cancel")}</DialogClose>
         </div>
 
         {typed && ordered.length > 0 ? (

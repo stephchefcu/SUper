@@ -97,12 +97,12 @@ export default function SettingsPage() {
         {!inApp ? <SwitchTableSkeleton count={KINDS.length} /> : (
           <>
             <div className="overflow-hidden rounded-2xl border border-border">
-              <div className="grid grid-cols-[1fr_4.5rem_4.5rem] items-center gap-2 bg-muted/50 px-4 py-2 text-xs font-semibold text-muted-foreground">
+              <div className="grid grid-cols-[minmax(0,1fr)_3.75rem_3.75rem] sm:grid-cols-[1fr_4.5rem_4.5rem] items-center gap-2 bg-muted/50 px-4 py-2 text-xs font-semibold text-muted-foreground">
                 <span>{t("settingsPage.kind")}</span><span className="text-center">{t("settingsPage.inSuper")}</span><span className="text-center">Telegram</span>
               </div>
               <ul className="divide-y divide-border">
                 {KINDS.map((k) => (
-                  <li key={k} className="grid grid-cols-[1fr_4.5rem_4.5rem] items-center gap-2 px-4 py-3">
+                  <li key={k} className="grid grid-cols-[minmax(0,1fr)_3.75rem_3.75rem] sm:grid-cols-[1fr_4.5rem_4.5rem] items-center gap-2 px-4 py-3">
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold">{t(`profile.prefs.${k}`)}</span>
                       <span className="block text-xs text-muted-foreground">{t(`profile.prefsHint.${k}`)}</span>

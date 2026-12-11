@@ -40,7 +40,7 @@ export function AppCheckNotice() {
 
   if (!blocked) return null;
   return (
-    <div role="alert" className="fixed inset-x-3 bottom-3 z-[60] mx-auto flex max-w-xl flex-col gap-3 rounded-2xl border border-destructive/30 bg-card p-4 shadow-xl sm:flex-row sm:items-center">
+    <div role="alert" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-[60] mx-auto flex max-w-xl flex-col gap-3 rounded-2xl border border-destructive/30 bg-card p-4 shadow-xl sm:flex-row sm:items-center">
       <ShieldAlert className="size-6 shrink-0 text-destructive" />
       <div className="min-w-0 flex-1">
         <p className="font-semibold">{t("title")}</p>

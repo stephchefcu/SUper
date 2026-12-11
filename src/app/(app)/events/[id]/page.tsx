@@ -291,7 +291,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
     <Dialog>
       <DialogTrigger render={trigger} />
       <DialogContent showCloseButton={false}
-        className="gap-0 overflow-hidden bg-primary p-0 ring-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none sm:max-w-sm sm:rounded-3xl">
+        className="gap-0 overflow-hidden bg-primary p-0 ring-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none sm:max-w-sm sm:rounded-3xl">
         <div className="flex h-full flex-col">
           <div className="relative isolate overflow-hidden px-6 pt-6 pb-7 text-primary-foreground">
             <span aria-hidden className="absolute -right-[0.08em] -bottom-[0.3em] -z-10 font-brand text-[11rem] leading-none font-bold tracking-[-0.06em] text-white/[0.08] select-none">SU</span>
@@ -706,7 +706,7 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
 
       {/* On phones and tablets the same actions sit in a bar above the tab bar */}
       {showActions && (
-        <div className="sticky bottom-20 z-20 flex items-center gap-3 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4 lg:hidden">
+        <div className="sticky bottom-above-nav z-20 flex items-center gap-3 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-sm md:bottom-4 lg:hidden">
           <div className="min-w-0 flex-1 leading-tight">
             {/* Date on its own line and the time below, so neither is cut off next to a long button */}
             <p className="truncate text-sm font-semibold">{shortDate}</p>

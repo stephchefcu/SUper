@@ -101,7 +101,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (gateState === "suspended") {
     const suspensionReason = user?.userData?.suspensionReason;
     return (
-      <div className="flex h-screen flex-col items-center justify-center bg-background p-4 text-center">
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-background p-4 text-center">
         <ShieldAlert className="w-16 h-16 text-destructive mb-4" />
         <h1 className={`mb-2 text-3xl md:text-4xl ${TITLE_FONT}`}>{t("gate.suspendedTitle")}</h1>
         {suspensionReason && (
@@ -135,7 +135,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (gateState === "pending_deletion") {
     const deletionDate = user?.deletionScheduledFor;
     return (
-      <div className="flex h-screen flex-col items-center justify-center bg-background p-4 text-center">
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-background p-4 text-center">
         <Clock className="w-16 h-16 text-warning mb-4" />
         <h1 className={`mb-2 text-3xl md:text-4xl ${TITLE_FONT}`}>{t("gate.deletionTitle")}</h1>
         <p className="text-muted-foreground max-w-md">
@@ -161,7 +161,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // Auth Routing Gate - Step 4: Outdated (or never accepted) Terms
   if (gateState === "needs_terms") {
     return (
-      <div className="flex h-screen flex-col items-center justify-center bg-background p-4 text-center">
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-background p-4 text-center">
         <h1 className={`mb-2 text-3xl md:text-4xl ${TITLE_FONT}`}>{t("gate.termsTitle")}</h1>
         <p className="text-muted-foreground max-w-md">
           {t.rich("gate.termsBody", {
@@ -221,7 +221,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="relative flex h-screen overflow-hidden bg-background print:block print:h-auto print:overflow-visible print:bg-white">
+    <div className="relative flex h-dvh overflow-hidden bg-background print:block print:h-auto print:overflow-visible print:bg-white">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden print:block print:overflow-visible">
         {/* Top bar. Laptops and tablets: wordmark, search, the four tabs, the bell, your account and
             Create, across the page (no sidebar, so pages get the full width). Phones: wordmark,
@@ -274,12 +274,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto print:block print:overflow-visible">
+        <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto print:block print:overflow-visible">
           <div className="print:hidden">
             <EmailVerificationBanner />
             <SystemAnnouncements />
           </div>
-          <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 md:p-8 md:pb-8 print:p-0">
+          <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-below-nav md:p-8 md:pb-8 print:p-0">
             {children}
           </main>
         </div>
@@ -291,7 +291,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex items-end md:hidden">
           <div className="fixed inset-0 bg-black/50" onClick={() => setMobileMenuOpen(false)} />
-          <div className="relative max-h-[85vh] w-full space-y-1 overflow-y-auto rounded-t-3xl bg-card p-4 pb-8 animate-in slide-in-from-bottom">
+          <div className="relative max-h-[85dvh] w-full space-y-1 overflow-y-auto overscroll-contain rounded-t-3xl bg-card p-4 pb-[calc(2rem+env(safe-area-inset-bottom))] animate-in slide-in-from-bottom">
             <div className="flex items-center justify-between px-2 pb-2">
               <p className="text-lg font-bold">{t("nav.more")}</p>
               <Button variant="ghost" size="icon" onClick={() => setMobileMenuOpen(false)} aria-label={t("common.close")}>
@@ -304,7 +304,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Phones: bottom bar */}
-      <nav aria-label={t("nav.mainMobile")} className="fixed right-0 bottom-0 left-0 z-40 flex items-center justify-around gap-0.5 border-t border-border bg-background px-1.5 pt-2 pb-safe shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)] md:hidden print:hidden">
+      <nav data-tab-bar aria-label={t("nav.mainMobile")} className="fixed right-0 bottom-0 left-0 z-40 flex items-center justify-around gap-0.5 border-t border-border bg-background pt-2 pr-[max(0.375rem,env(safe-area-inset-right))] pb-safe pl-[max(0.375rem,env(safe-area-inset-left))] shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)] md:hidden print:hidden">
         <MobileNavItem href="/dashboard" icon={<LayoutDashboard size={24} />} label={t("nav.homeShort")} active={isActive("/dashboard")} />
         <MobileNavItem href="/events" icon={<Calendar size={24} />} label={t("nav.events")} active={isActive("/events")} />
         <MobileNavItem href="/clubs" icon={<Folder size={24} />} label={t("nav.projects")} active={isActive("/clubs")} />
@@ -323,7 +323,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 function FullScreenLoader() {
   const t = useTranslations("common");
   return (
-    <div className="flex h-screen items-center justify-center bg-background" aria-busy="true" aria-label={t("loading")}>
+    <div className="flex h-dvh items-center justify-center bg-background" aria-busy="true" aria-label={t("loading")}>
       <Wordmark className="animate-pulse text-3xl" />
     </div>
   );
@@ -353,7 +353,7 @@ function TopNavItem({ href, icon, label, active }: { href: string; icon: React.R
 function AccountMenuItem({ href, icon, children, onClick, destructive = false }: {
   href?: string; icon: React.ReactNode; children: React.ReactNode; onClick?: () => void; destructive?: boolean;
 }) {
-  const className = `flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors [&_svg]:size-4 ${destructive ? "text-destructive hover:bg-destructive/10" : "text-foreground hover:bg-muted"}`;
+  const className = `flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium max-md:py-3 max-md:text-base transition-colors [&_svg]:size-4 ${destructive ? "text-destructive hover:bg-destructive/10" : "text-foreground hover:bg-muted"}`;
   return href ? (
     <Link href={href} onClick={onClick} className={className}>{icon}{children}</Link>
   ) : (

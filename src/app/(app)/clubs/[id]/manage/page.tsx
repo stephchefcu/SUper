@@ -314,7 +314,7 @@ export default function ManageProjectPage(props: { params: Promise<{ id: string 
               <span className="block truncate text-xs text-muted-foreground">{t("manage.title")}</span>
             </span>
           </Link>
-          <TabsList className="flex h-auto! w-full gap-1 overflow-x-auto bg-transparent p-0 no-scrollbar md:flex-col md:items-stretch">
+          <TabsList className="flex h-auto! w-full flex-wrap gap-1 bg-transparent p-0 md:flex-col md:flex-nowrap md:items-stretch">
             <TabsTrigger value="general" className="h-10 flex-none justify-start rounded-xl px-3.5 hover:bg-muted data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm data-active:shadow-primary/20">
               <Settings className="mr-3 size-4" /> {t("manage.general")}
             </TabsTrigger>
