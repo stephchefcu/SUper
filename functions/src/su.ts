@@ -7,7 +7,8 @@
 // Accounts: the first message (or Mini App visit) from a Telegram user makes them a SUper account
 // (uid "tg<telegram id>", no email), linked to their chat in telegramChats/{chatId} like a chat linked
 // from SUper's Settings. A chat already linked to a SUper account uses that account.
-// SU admins are SUper's SuperAdmins (their Telegram linked to their account).
+// SU admins are SUper's SuperAdmins (their Telegram linked to their account) and the people an SU admin
+// made one in the Mini App's People tab (suAdmins/{uid}: the bot's admin powers only).
 import * as functions from 'firebase-functions/v1';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
@@ -154,6 +155,10 @@ const T = {
   qTaken: (n: string) => `A club called <b>${esc(n)}</b> already exists now. To add them to it, send them its leader link; or decline this request.`,
   qRequests: (n: number) => `📥 Requests (${n})`,
   qNone: 'No club requests waiting.',
+
+  // SU admins made in the Mini App
+  nowAdmin: (by: string) => `🛡 ${by} made you an <b>SU admin</b>.\n\nYou can now run every club's events, approve new clubs, manage branches and see all reports. Open SU to start.`,
+  noLongerAdmin: (by: string) => `${by} removed your <b>SU admin</b> role. You can still check in and sign up for events as before.`,
 
   // admins: branches
   btnBranches: '📍 Branches',
@@ -917,7 +922,7 @@ const routes: Record<string, Route> = {
     const role = await S.roleOf(uid);
     return {
       user: { id: uid, name }, role, clubs: role === 'leader' ? await S.ledClubs(uid) : [],
-      tabs: role === 'student' ? ['checkin', 'me', 'events'] : ['checkin', 'me', 'events', 'org', 'report'],
+      tabs: role === 'student' ? ['checkin', 'me', 'events'] : role === 'leader' ? ['checkin', 'me', 'events', 'org', 'report'] : ['checkin', 'me', 'events', 'org', 'report', 'people'],
       stats: await S.statsFor(uid), channel: S.SU_CHANNEL, channelUrl: S.channelUrl(),
     };
   },
@@ -1016,6 +1021,34 @@ const routes: Record<string, Route> = {
     need(['open', 'closed', 'auto'].includes(String(b.mode)), 400, 'Bad mode');
     await S.setCheckin(ev.id, b.mode as S.CheckinMode);
     return { event: pub((await S.getEvent(ev.id))!) };
+  },
+  // SU admins: everyone who uses the bot, and making someone an SU admin
+  async 'admin/people'({ uid }, b) {
+    need(await S.isAdmin(uid), 403, 'Only SU admins can do this');
+    return S.listPeople(cleanText(b.q, 60), typeof b.after === 'string' ? b.after : null);
+  },
+  async 'admin/person'({ uid }, b) {
+    need(await S.isAdmin(uid), 403, 'Only SU admins can do this');
+    const person = await S.personInfo(String(b.uid ?? '').slice(0, 128));
+    need(person, 404, 'This person no longer uses SU');
+    return { person, me: person.uid === uid };
+  },
+  async 'admin/set-admin'({ uid, name }, b) {
+    need(await S.isAdmin(uid), 403, 'Only SU admins can do this');
+    const target = String(b.uid ?? '').slice(0, 128);
+    const on = b.admin === true;
+    const r = await S.setSuAdmin(uid, target, on);
+    if ('error' in r) {
+      need(r.error !== 'self', 403, "You can't change your own role");
+      need(r.error !== 'website', 403, 'Website admins are managed on the SUper website');
+      need(r.error !== 'suspended', 403, 'This account is suspended');
+      need(false, 404, 'This person no longer uses SU');
+    }
+    if ('changed' in r && r.changed) {
+      const rows: Button[][] = [[{ text: T.btnApp, web_app: { url: appUrl() } }]];
+      await tell([target], on ? T.nowAdmin(esc(name)) : T.noLongerAdmin(esc(name)), rows).catch(() => undefined);
+    }
+    return { person: await S.personInfo(target) };
   },
   async 'org/report'({ uid }, b) {
     const scope = await S.scopeFor(uid);

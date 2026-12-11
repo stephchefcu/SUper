@@ -251,7 +251,7 @@ async function purgeAccount(uid: string, deletePosts: boolean) {
     db.collection('telegramLinkCodes').where('uid', '==', uid).get(),
   ]);
   await deleteAll([...clubRequests.docs, ...telegramQueue.docs, ...linkCodes.docs]);
-  await Promise.all([db.doc(`suJoins/${uid}`).delete(), db.doc(`suState/${uid}`).delete()]);
+  await Promise.all([db.doc(`suJoins/${uid}`).delete(), db.doc(`suState/${uid}`).delete(), db.doc(`suAdmins/${uid}`).delete()]);
   for (const session of (await db.collection('mindspark_sessions').where('userId', '==', uid).get()).docs) {
     await db.recursiveDelete(session.ref);
   }

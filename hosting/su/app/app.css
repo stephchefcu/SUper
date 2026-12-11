@@ -201,3 +201,13 @@ a.evrow { text-decoration: none; color: inherit; }
   .toast { transform: translate(-50%, 0); }
   #lv-bar { transition: none; }
 }
+
+/* People (SU admins) */
+.avatar { flex: none; border-radius: 50%; background: var(--red-soft); color: var(--red-dark); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+.search { position: relative; }
+.search .ic { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.search .input { padding-left: 38px; font-size: 16px; }
+.icon-btn.dark { background: var(--line-2); color: var(--ink); }
+.list > button { background: none; border-width: 0 0 1px; text-align: left; width: 100%; font: inherit; color: inherit; cursor: pointer; }
+.list > button:last-child { border-bottom: none; }
+.list > button .pill { flex: none; }

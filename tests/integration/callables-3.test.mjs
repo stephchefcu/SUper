@@ -906,7 +906,7 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     const student = await newPerson();
     const me = await api("me", as(admin));
     assert.equal(me.body.role, "admin");
-    assert.deepEqual(me.body.tabs, ["checkin", "me", "events", "org", "report"]);
+    assert.deepEqual(me.body.tabs, ["checkin", "me", "events", "org", "report", "people"]);
     assert.equal((await api("org/create", as(student), { title: "Mine", clubName: "Mine", minutes: 60 })).status, 403);
     assert.equal((await api("org/create", as(admin), { title: "x", clubName: "Debate", minutes: 60 })).status, 400, "title too short");
     assert.equal((await api("org/create", as(admin), { title: "Long one", clubName: "Debate", minutes: 5000 })).status, 400);
@@ -1077,7 +1077,7 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     const me = await api("me", as(leader));
     assert.equal(me.body.role, "leader");
     assert.deepEqual(me.body.clubs, [{ id: club.id, name: "Zakovat" }]);
-    assert.deepEqual(me.body.tabs, ["checkin", "me", "events", "org", "report"]);
+    assert.deepEqual(me.body.tabs, ["checkin", "me", "events", "org", "report"], "no People tab for leaders");
 
     // Their own club only; no new clubs.
     const other = await createEvent(admin, { clubName: "Chess" });
@@ -1338,6 +1338,73 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.equal(ok.data?.linked, true, JSON.stringify(ok));
   };
 
+  test("SU admins see everyone who uses the bot and make other people SU admins (bot powers only)", async () => {
+    const admin = await newAdmin();
+    const word = `Qz${Date.now().toString(36)}`;
+    const s = await newPerson(`${word} Karimov`);
+    const other = await newPerson(`${word} Aliyeva`);
+    const sid = `tg${s}`, oid = `tg${other}`;
+    // In the Mini App they keep their names (the name Telegram sends is the account's name).
+    const asS = as(s, `${word} Karimov`), asO = as(other, `${word} Aliyeva`);
+
+    // An admin has the tab and sees the newest bot users first, with their Telegram @username.
+    assert.ok((await api("me", as(admin, "Admin"))).body.tabs.includes("people"));
+    const page = (await api("admin/people", as(admin, "Admin"))).body;
+    assert.ok(page.people.some((p) => p.uid === sid && p.username === "dilnoza_k" && p.admin === null), "the new student is listed");
+    assert.ok(page.people.some((p) => p.uid === `tg${admin}` && p.admin === "website"));
+
+    // A student sees no People tab and can't use it.
+    const before = (await api("me", asS)).body;
+    assert.deepEqual([before.role, before.tabs.includes("people")], ["student", false]);
+    assert.equal((await api("admin/people", asS)).status, 403);
+    assert.equal((await api("admin/set-admin", asS, { uid: oid, admin: true })).status, 403);
+    assert.equal((await db.doc(`suAdmins/${oid}`).get()).exists, false);
+
+    // Search by name.
+    const found = await eventually(async () => {
+      const r = (await api("admin/people", as(admin, "Admin"), { q: word.toLowerCase() })).body;
+      return r.people.length === 2 ? r : null;
+    });
+    assert.deepEqual(found.people.map((p) => p.uid).sort(), [oid, sid].sort());
+    assert.deepEqual((await api("admin/people", as(admin, "Admin"), { q: `${word} karim` })).body.people.map((p) => p.uid), [sid]);
+    const detail = (await api("admin/person", as(admin, "Admin"), { uid: sid })).body;
+    assert.deepEqual([detail.person.name, detail.person.checkins, detail.person.admin, detail.me], [`${word} Karimov`, 0, null, false]);
+    assert.equal((await api("admin/person", as(admin, "Admin"), { uid: "nobody-here" })).status, 404);
+
+    // Making the student an SU admin: recorded, audited, and they get the admin menu and the bot's powers.
+    const made = await api("admin/set-admin", as(admin, "Admin"), { uid: sid, admin: true });
+    assert.equal(made.status, 200, JSON.stringify(made.body));
+    assert.equal(made.body.person.admin, "su");
+    assert.equal((await db.doc(`suAdmins/${sid}`).get()).data().addedBy, `tg${admin}`);
+    const audit = await db.collection("auditLog").where("targetId", "==", sid).where("action", "==", "addSuAdmin").get();
+    assert.equal(audit.size, 1);
+    const now = (await api("me", asS)).body;
+    assert.deepEqual([now.role, now.tabs.includes("people")], ["admin", true]);
+    assert.equal((await auth.getUser(sid)).customClaims?.role, undefined, "no website admin role");
+    assert.equal((await api("org/create", asS, { title: "Quiz", clubName: `Club ${word}`, branch: "Drujba", minutes: 60, seats: 0 })).status, 200, "can run any club's events");
+    // Making them one again changes nothing.
+    assert.equal((await api("admin/set-admin", as(admin, "Admin"), { uid: sid, admin: true })).status, 200);
+    assert.equal((await db.collection("auditLog").where("targetId", "==", sid).where("action", "==", "addSuAdmin").get()).size, 1);
+
+    // The new SU admin can promote others, but not change their own role or a website admin's.
+    assert.equal((await api("admin/set-admin", asS, { uid: oid, admin: true })).status, 200);
+    assert.equal((await api("admin/set-admin", asS, { uid: sid, admin: false })).status, 403);
+    assert.equal((await api("admin/set-admin", asS, { uid: `tg${admin}`, admin: false })).status, 403);
+    assert.equal((await auth.getUser(`tg${admin}`)).customClaims.role, "SuperAdmin");
+    assert.equal((await api("admin/person", asS, { uid: sid })).body.me, true);
+
+    // Removing: back to a student at once.
+    assert.equal((await api("admin/set-admin", asS, { uid: oid, admin: false })).status, 200);
+    assert.equal((await db.doc(`suAdmins/${oid}`).get()).exists, false);
+    assert.equal((await api("me", asO)).body.role, "student");
+    assert.equal((await api("admin/people", asO)).status, 403);
+
+    // A suspended account can't be made one.
+    await db.doc(`users/${oid}`).update({ isSuspended: true });
+    assert.equal((await api("admin/set-admin", as(admin, "Admin"), { uid: oid, admin: true })).status, 403);
+    assert.equal((await db.doc(`suAdmins/${oid}`).get()).exists, false);
+  });
+
   test("connecting Telegram in Settings moves the bot account's history into the SUper account", async () => {
     const admin = await newAdmin();
     const u = id("main");
@@ -1362,6 +1429,7 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     await set(ev3, bot, { status: "Registered" }, { registeredCount: 2, checkedInCount: 1 });
     await set(ev3, u, { status: "CheckedIn" }, {});
     await db.doc(`suJoins/${bot}`).set({ at: Timestamp.now() });
+    await db.doc(`suAdmins/${bot}`).set({ addedBy: "someone", addedAt: Timestamp.now() }); // made an SU admin in the Mini App
 
     await linkTelegram(token, t);
 
@@ -1386,12 +1454,14 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.equal((await db.doc(`suClubRequests/${req.id}`).get()).data().uid, u);
     assert.equal((await db.doc(`suJoins/${u}`).get()).exists, true);
     assert.equal((await db.doc(`suJoins/${bot}`).get()).exists, false);
+    assert.equal((await db.doc(`suAdmins/${u}`).get()).data().addedBy, "someone", "still an SU admin on the kept account");
+    assert.equal((await db.doc(`suAdmins/${bot}`).get()).exists, false);
     const clubDoc = await eventually(async () => { const d = (await db.doc(`projects/${club.id}`).get()).data(); return d.leaderCount === 1 && d; });
     assert.equal(clubDoc.approvalStatus, "Approved", "never leaderless, so never archived");
     // The bot now works as the SUper account.
     const me = await api("me", as(t));
     assert.equal(me.status, 200, JSON.stringify(me.body));
-    assert.equal(me.body.role, "leader");
+    assert.equal(me.body.role, "admin", "an SU admin (who also leads a club)");
     assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegramMergeFrom, undefined, "done, so nothing left to finish");
   });
 
