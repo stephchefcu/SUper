@@ -573,6 +573,10 @@ export const createPost = fnWith(INTERACTIVE_AI).https.onCall(reported('createPo
   if (eventId) {
     const ev = (await db.collection('events').doc(eventId).get()).data();
     if (!ev || ev.approvalStatus !== 'Approved' || ev.status === 'Cancelled') throw userError('invalid-argument', 'postEventInvalid');
+    // Posting as a club: only an event that club hosts or co-hosts (a student may share any event).
+    if (asProjectId && ev.projectId !== asProjectId && !(ev.coHostIds || []).includes(asProjectId)) {
+      throw userError('invalid-argument', 'postEventNotClub');
+    }
   }
 
   let expiresAt: Timestamp | null = null;

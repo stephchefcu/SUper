@@ -912,21 +912,47 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
   );
 }
 
+// An upcoming event the composer can attach (cancelled ones are left out).
+interface PostableEvent { id: string; title: string; start: number; coHostIds: string[] }
+function postableEvent(d: QueryDocumentSnapshot): PostableEvent | null {
+  const e = d.data();
+  if (e.status === "Cancelled") return null;
+  return { id: d.id, title: String(e.title || ""), start: e.startDateTime?.toMillis?.() ?? 0, coHostIds: Array.isArray(e.coHostIds) ? e.coHostIds : [] };
+}
+
 // The composer: who posts, what kind of post, then the content for that kind.
 // A post on Home ("Moment") or a "Looking for" on Network ("Collab"): each place writes its own kind.
 function CreatePostModal({ open, postType, initialAs, onOpenChange }: { open: boolean; postType: "Moment" | "Collab"; initialAs?: string; onOpenChange: (open: boolean) => void }) {
   const { user } = useAuth();
-  const [authorType, setAuthorType] = useState("User");
-  // An event to attach (shown as a card with Register): upcoming live events.
+  const [authorType, setAuthorTypeState] = useState("User");
+  // An event to attach (shown as a card with Register): upcoming live events. Posting as yourself,
+  // any of them; posting as a club, only the club's own (hosted or co-hosted), like createPost checks.
   const [eventId, setEventId] = useState("");
-  const [events, setEvents] = useState<{ id: string; title: string }[]>([]);
+  const [events, setEvents] = useState<PostableEvent[]>([]);
+  const [clubEvents, setClubEvents] = useState<{ club: string; events: PostableEvent[] } | null>(null);
+  const setAuthorType = (next: string) => {
+    if (next !== authorType) setEventId(""); // the picked event may not be the new account's
+    setAuthorTypeState(next);
+  };
   useEffect(() => {
     if (!open) return;
     getDocs(query(collection(db, "events"), where("approvalStatus", "==", "Approved"), where("startDateTime", ">=", Timestamp.now()),
       orderBy("startDateTime", "asc"), limit(50)))
-      .then((snap) => setEvents(snap.docs.filter((d) => d.data().status !== "Cancelled").map((d) => ({ id: d.id, title: String(d.data().title || "") }))))
+      .then((snap) => setEvents(snap.docs.map(postableEvent).filter((e): e is PostableEvent => !!e)))
       .catch(() => setEvents([]));
   }, [open]);
+  useEffect(() => {
+    if (!open || authorType === "User") return;
+    // The club's own upcoming events, even past the first 50 of everyone's.
+    getDocs(query(collection(db, "events"), where("projectId", "==", authorType), where("approvalStatus", "==", "Approved"),
+      where("startDateTime", ">=", Timestamp.now()), orderBy("startDateTime", "desc"), limit(50)))
+      .then((snap) => setClubEvents({ club: authorType, events: snap.docs.map(postableEvent).filter((e): e is PostableEvent => !!e) }))
+      .catch(() => setClubEvents({ club: authorType, events: [] }));
+  }, [open, authorType]);
+  const eventChoices = authorType === "User" ? events : [
+    ...(clubEvents?.club === authorType ? clubEvents.events : []),
+    ...events.filter((e) => e.coHostIds.includes(authorType)),
+  ].filter((e, i, all) => all.findIndex((x) => x.id === e.id) === i).sort((a, b) => a.start - b.start);
 
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -948,7 +974,10 @@ function CreatePostModal({ open, postType, initialAs, onOpenChange }: { open: bo
       const led = projects.filter(p => p.exists() && p.data().approvalStatus === "Approved").map(p => ({ id: p.id, name: p.data()!.name }));
       setLedProjects(led);
       // Opened from a club ("Post a Looking for" on its Manage page): post as that club.
-      if (initialAs && led.some((p) => p.id === initialAs)) setAuthorType(initialAs);
+      if (initialAs && led.some((p) => p.id === initialAs)) {
+        setAuthorTypeState(initialAs);
+        setEventId("");
+      }
     };
     fetchProj().catch(console.error);
   }, [open, user, initialAs]);
@@ -1035,12 +1064,12 @@ function CreatePostModal({ open, postType, initialAs, onOpenChange }: { open: bo
             )}
           </div>
 
-          {postType === "Moment" && events.length > 0 && (
+          {postType === "Moment" && eventChoices.length > 0 && (
             <div className="space-y-2">
               <label htmlFor="post-event" className={label}>{t("postEvent.attach")}</label>
               <div className="flex gap-2">
-                <SearchSelect id="post-event" value={events.find((e) => e.id === eventId)?.title || ""} placeholder={t("postEvent.attachPlaceholder")}
-                  options={events.map((e) => e.title)} onChange={(title) => setEventId(events.find((e) => e.title === title)?.id || "")} />
+                <SearchSelect key={authorType} id="post-event" value={eventChoices.find((e) => e.id === eventId)?.title || ""} placeholder={t("postEvent.attachPlaceholder")}
+                  options={eventChoices.map((e) => e.title)} onChange={(title) => setEventId(eventChoices.find((e) => e.title === title)?.id || "")} />
                 {eventId && <Button variant="ghost" size="icon" aria-label={t("wizard.remove")} onClick={() => setEventId("")}><X /></Button>}
               </div>
             </div>

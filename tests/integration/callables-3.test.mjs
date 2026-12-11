@@ -612,6 +612,27 @@ describe("connecting the app: club news, events in posts, club recruiting, budge
     assert.equal(bad.error?.details?.messageKey, "postEventInvalid");
   });
 
+  test("a post as a club carries only that club's own (or co-hosted) events", async () => {
+    const leader = id("lead"); const token = await createTestUser(leader);
+    const club = await makeProject(leader);
+    const other = await makeProject(id("lead"));
+    const own = await makeEvent(club);
+    const coHosted = await makeEvent(other, { coHostIds: [club] });
+    const foreign = await makeEvent(other);
+    const post = (eventId, asProjectId) => withCleanClassifier(() => call("createPost",
+      { postType: "Moment", content: "Come!", tags: [], media: [], eventId, asProjectId }, { token }));
+    for (const eventId of [own, coHosted]) {
+      const ok = await post(eventId, club);
+      assert.ok(ok.data?.postId, JSON.stringify(ok.error));
+      assert.equal((await db.doc(`posts/${ok.data.postId}`).get()).data().eventId, eventId);
+    }
+    const bad = await post(foreign, club);
+    assert.equal(bad.error?.details?.messageKey, "postEventNotClub");
+    // As themselves, the same leader can still share any live event.
+    const mine = await post(foreign, null);
+    assert.ok(mine.data?.postId, JSON.stringify(mine.error));
+  });
+
   test("clubs recruit through Looking-for posts: any officer decides; accepted applicants join with the role", async () => {
     const [a, b] = [id("lead"), id("lead")];
     const aToken = await createTestUser(a); const bToken = await createTestUser(b);

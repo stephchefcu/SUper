@@ -1296,6 +1296,7 @@
       "budgetReasonRequired": "Say why it's declined.",
       "budgetsOff": "Club budgets aren't open yet. SU will announce when they are.",
       "postEventInvalid": "That event isn't live, so it can't be added to a post.",
+      "postEventNotClub": "A club's post can only carry that club's own events.",
       "clubHasHistory": "This club has events, posts or other members, so it can only be archived.",
       "inviteClosed": "This event has ended or was cancelled, so invites are closed.",
       "invitesLimit": "You can invite only {n} more people to this event.",
