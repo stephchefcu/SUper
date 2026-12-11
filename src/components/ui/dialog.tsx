@@ -40,14 +40,46 @@ function DialogOverlay({
   )
 }
 
+// Phones: how much of the screen's bottom the on-screen keyboard covers, as --keyboard-inset on the
+// page, while a sheet is open. iOS doesn't shrink the page for the keyboard (it slides the visible
+// part instead), so a sheet pinned to the bottom would sit behind it without this.
+function useKeyboardInset(on: boolean) {
+  React.useEffect(() => {
+    const vv = window.visualViewport
+    if (!on || !vv) return
+    const root = document.documentElement
+    const update = () => {
+      const covered = Math.max(0, window.innerHeight - vv.height - vv.offsetTop)
+      root.style.setProperty("--keyboard-inset", `${Math.round(covered)}px`)
+    }
+    update()
+    vv.addEventListener("resize", update)
+    vv.addEventListener("scroll", update)
+    return () => {
+      vv.removeEventListener("resize", update)
+      vv.removeEventListener("scroll", update)
+      root.style.removeProperty("--keyboard-inset")
+    }
+  }, [on])
+}
+
+// `sheet`: on phones, the dialog rises from the bottom of the screen and stays just above the
+// keyboard, so its Post or Send button is never hidden under it. For dialogs you type into.
+// From sm up it's the usual centered dialog.
+const SHEET_ON_PHONES =
+  "max-sm:top-auto max-sm:bottom-(--keyboard-inset,0px) max-sm:left-0 max-sm:max-h-[calc(100dvh-var(--keyboard-inset,0px)-max(1rem,env(safe-area-inset-top)))] max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:rounded-t-3xl max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:data-open:zoom-in-100 max-sm:data-open:slide-in-from-bottom-8 max-sm:data-closed:zoom-out-100 max-sm:data-closed:slide-out-to-bottom-8"
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  sheet = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
+  sheet?: boolean
 }) {
+  useKeyboardInset(sheet)
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -55,6 +87,7 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full grid-cols-1 max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-2xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          sheet && SHEET_ON_PHONES,
           className
         )}
         {...props}

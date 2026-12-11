@@ -1,36 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEdgeFade } from "@/lib/use-edge-fade";
 import { categoryStyle } from "@/lib/category-style";
 import { t } from "@/i18n/translate";
-
-// A row that scrolls sideways fades out on whichever side has more chips hidden, so it's clear there
-// are more (and no fade once you reach the end, or when everything fits).
-function useEdgeFade() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ left: false, right: false });
-  const measure = useCallback(() => {
-    const el = ref.current;
-    if (!el) return;
-    const left = el.scrollLeft > 2;
-    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
-    setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
-  }, []);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [measure]);
-  // The chips themselves can change (categories load, the selection changes): measure again.
-  useEffect(measure);
-  const mask = edges.left || edges.right
-    ? `linear-gradient(to right, ${edges.left ? "transparent, black 3rem" : "black"}, ${edges.right ? "black calc(100% - 3rem), transparent" : "black"})`
-    : undefined;
-  return { ref, onScroll: measure, style: { maskImage: mask, WebkitMaskImage: mask } };
-}
 
 // Categories as chips in the colors their covers use; "" is All. One row that scrolls sideways
 // (admins can add many).

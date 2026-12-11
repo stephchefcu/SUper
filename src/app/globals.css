@@ -109,13 +109,6 @@
   }
 }
 
-/* Phones: toasts rise above the bottom tab bar instead of covering it */
-@media (max-width: 767px) {
-  body:has([data-tab-bar]) [data-sonner-toaster][data-y-position="bottom"] {
-    bottom: calc(5rem + env(safe-area-inset-bottom));
-  }
-}
-
 /* Spring response on tap for buttons */
 @utility btn-spring {
   transition-property: transform, color, background-color, border-color, box-shadow, opacity;
@@ -142,12 +135,19 @@
 }
 
 /* Phones: the bottom tab bar is 4rem tall plus the home indicator. Page content scrolls clear of it
-   (pb-below-nav), and bars and buttons that float over the page sit just above it (bottom-above-nav). */
+   (pb-below-nav), and bars and buttons that float over the page sit just above it (bottom-above-nav).
+   Full-screen pages (data-focused, set by the app layout) have no tab bar: only the home indicator. */
+:root {
+  --tab-bar: 4rem;
+}
+[data-focused] {
+  --tab-bar: 0rem;
+}
 @utility pb-below-nav {
-  padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--tab-bar) + 2rem + env(safe-area-inset-bottom));
 }
 @utility bottom-above-nav {
-  bottom: calc(5rem + env(safe-area-inset-bottom));
+  bottom: calc(var(--tab-bar) + 1rem + env(safe-area-inset-bottom));
 }
 
 /* Touch screens: a control drawn smaller than a fingertip still takes taps across 44 × 44 px

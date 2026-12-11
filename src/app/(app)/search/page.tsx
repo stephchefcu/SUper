@@ -17,6 +17,7 @@ import { t } from "@/i18n/translate";
 import { useLoad } from "@/lib/use-load";
 import { useNow } from "@/lib/use-now";
 import { sideMenuItem } from "@/components/side-menu";
+import { ScrollRow } from "@/components/ui/scroll-row";
 
 const TABS = ["all", "project", "event", "user"] as const;
 type Tab = (typeof TABS)[number];
@@ -98,14 +99,14 @@ function SearchResults() {
 
       {q.trim() && (
         <div className="flex flex-wrap items-center justify-between gap-3 lg:hidden">
-          <div className="flex gap-1 overflow-x-auto rounded-xl bg-secondary p-1 no-scrollbar" role="tablist">
+          <ScrollRow fade="1.5rem" className="flex gap-1 overflow-x-auto rounded-xl bg-secondary p-1 no-scrollbar" role="tablist">
             {TABS.map((x) => (
               <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)}
                 className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${tab === x ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
                 {t(`searchPage.tabs.${x}`)} <span className="text-muted-foreground tabular-nums">{results ? count(x) : ""}</span>
               </button>
             ))}
-          </div>
+          </ScrollRow>
           {(tab === "all" || tab === "event") && upcomingBox}
         </div>
       )}

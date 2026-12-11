@@ -22,6 +22,7 @@ import { t } from "@/i18n/translate";
 import { formatDate } from "@/i18n/dates";
 import { checkInNote } from "@/lib/check-in";
 import { useNow } from "@/lib/use-now";
+import { ScrollRow } from "@/components/ui/scroll-row";
 
 interface Attendee {
   uid: string; name: string; username: string | null; avatarUrl: string | null; grade: string | null; branch: string | null;
@@ -103,14 +104,14 @@ export default function EventAttendeesPage(props: { params: Promise<{ id: string
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex gap-1 overflow-x-auto rounded-xl bg-secondary p-1 no-scrollbar" role="tablist">
+        <ScrollRow fade="1.5rem" className="flex gap-1 overflow-x-auto rounded-xl bg-secondary p-1 no-scrollbar" role="tablist">
           {TABS.map((x) => (
             <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)}
               className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${tab === x ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
               {t(`attendees.${x}`)} <span className="text-muted-foreground tabular-nums">{lists[x].length}</span>
             </button>
           ))}
-        </div>
+        </ScrollRow>
         <div className="relative sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("attendees.search")} aria-label={t("attendees.search")} className="pl-9" />
