@@ -33,6 +33,7 @@ import { useBlockedIds } from "@/lib/people";
 import { PostEventCard } from "@/components/post-event-card";
 import { SearchSelect } from "@/components/search-select";
 import { useNow } from "@/lib/use-now";
+import { profilePhoto, useAuthorPhoto } from "@/lib/author-photos";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface PostData { id: string; [key: string]: any }
@@ -446,7 +447,7 @@ function CollabCard({ post, onFlag }: { post: PostData, onFlag: () => void }) {
                 {applicants.map(app => (
                   <div key={app.id} className="space-y-3 py-4">
                     <div className="flex items-center gap-3">
-                      <PersonAvatar name={app.profile.fullName || app.profile.username} src={app.profile.avatarUrl} size={36} />
+                      <PersonAvatar name={app.profile.fullName || app.profile.username} src={profilePhoto(app.profile)} size={36} />
                       <div>
                         <p className="leading-tight font-semibold">{app.profile.fullName || app.profile.username || t("project.student")}</p>
                         <Link href={`/profile/${app.id}`} className="text-xs font-semibold text-primary hover:underline">{t("community.viewProfile")}</Link>
@@ -530,12 +531,15 @@ export function PostHeader({ post, onFlag, onDeleted }: { post: PostData, onFlag
   };
 
   const isProject = post.authorType === "Project";
+  // The account's current photo (a club's logo for a club's post), not only the one copied in when posting.
+  const photo = useAuthorPhoto(isProject ? "project" : "user",
+    post.authorName === "Deleted user" ? null : isProject ? post.linkedProjectId : post.authorId, post.authorAvatar);
   const menuItem = "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors [&_svg]:size-4";
   return (
     <div className="flex items-center gap-3">
       {isProject
-        ? <ProjectLogo project={{ name: post.authorName, logoUrl: post.authorAvatar }} size={34} />
-        : <PersonAvatar name={post.authorName} src={post.authorAvatar} size={34} />}
+        ? <ProjectLogo project={{ name: post.authorName, logoUrl: photo }} size={34} />
+        : <PersonAvatar name={post.authorName} src={photo} size={34} />}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {post.authorType === "User" && post.authorName !== "Deleted user" ? (
@@ -588,6 +592,12 @@ export function PostHeader({ post, onFlag, onDeleted }: { post: PostData, onFlag
       {isAuthor && <EditPostDialog post={post} open={editOpen} onOpenChange={setEditOpen} />}
     </div>
   );
+}
+
+// A commenter's current photo (see useAuthorPhoto), or their initials.
+function AuthorAvatar({ uid, name, copied, size }: { uid?: string; name?: string; copied?: string | null; size: number }) {
+  const photo = useAuthorPhoto("user", name === "Deleted user" ? null : uid, copied);
+  return <PersonAvatar name={name} src={photo} size={size} />;
 }
 
 // Links to one post (?post={id}: notifications, mentions, a club's posts) open that post over the
@@ -846,7 +856,7 @@ function SinglePostModal({ post, children, defaultOpen = false }: { post: PostDa
             {comments.length === 0 && pending.length === 0 && <p className="text-center text-sm text-muted-foreground">{t("community.noComments")}</p>}
             {[...comments, ...pending].filter(c => !blocked.has(c.authorId)).map(c => (
               <div key={c.id} id={`comment-${c.id}`} className={`flex gap-3 transition-opacity ${c.parentId ? "ml-8" : ""} ${c._pending ? "opacity-60" : ""}`}>
-                <PersonAvatar name={c.authorName} src={c.authorAvatar} size={32} />
+                <AuthorAvatar uid={c.authorId} name={c.authorName} copied={c.authorAvatar} size={32} />
                 <div className="min-w-0 flex-1">
                   {editing?.id === c.id ? (
                     <div className="space-y-2">

@@ -33,6 +33,12 @@ export function isShownImage(src: string | null | undefined): src is string {
   return !!src && (optimizableImage(src) || emulatorFile(src));
 }
 
+/** A person's photo on their public profile: the uploaded one, else an older account's photoURL. */
+export function profilePhoto(profile: { avatarUrl?: unknown; photoURL?: unknown } | null | undefined): string | null {
+  const pick = [profile?.avatarUrl, profile?.photoURL].find((v) => typeof v === "string" && v);
+  return (pick as string | undefined) || null;
+}
+
 // Google sign-in photos come as 96px (".../photo=s96-c"), stretched and blurry at profile size.
 // The same URL serves any size: ask for 512px and let the optimizer scale it down.
 export function fullSizeGooglePhoto(src: string): string {
