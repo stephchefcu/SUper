@@ -41,26 +41,31 @@ function DialogOverlay({
 }
 
 // Phones: how much of the screen's bottom the on-screen keyboard covers, as --keyboard-inset on the
-// page, while a sheet is open. iOS doesn't shrink the page for the keyboard (it slides the visible
-// part instead), so a sheet pinned to the bottom would sit behind it without this.
-function useKeyboardInset(on: boolean) {
+// page. iOS doesn't shrink the page for the keyboard (it slides the visible part instead), so a sheet
+// pinned to the bottom would sit behind it without this. Rendered inside an open sheet only, so it
+// listens just while one is open (closed dialogs on a page don't each add a listener); counted, so
+// a sheet closing doesn't clear the value another open one still uses.
+let openSheets = 0
+function KeyboardInset() {
   React.useEffect(() => {
     const vv = window.visualViewport
-    if (!on || !vv) return
+    if (!vv) return
     const root = document.documentElement
     const update = () => {
       const covered = Math.max(0, window.innerHeight - vv.height - vv.offsetTop)
       root.style.setProperty("--keyboard-inset", `${Math.round(covered)}px`)
     }
+    openSheets++
     update()
     vv.addEventListener("resize", update)
     vv.addEventListener("scroll", update)
     return () => {
       vv.removeEventListener("resize", update)
       vv.removeEventListener("scroll", update)
-      root.style.removeProperty("--keyboard-inset")
+      if (--openSheets === 0) root.style.removeProperty("--keyboard-inset")
     }
-  }, [on])
+  }, [])
+  return null
 }
 
 // `sheet`: on phones, the dialog rises from the bottom of the screen and stays just above the
@@ -79,7 +84,6 @@ function DialogContent({
   showCloseButton?: boolean
   sheet?: boolean
 }) {
-  useKeyboardInset(sheet)
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -92,6 +96,7 @@ function DialogContent({
         )}
         {...props}
       >
+        {sheet && <KeyboardInset />}
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close
