@@ -46,6 +46,7 @@ const T = {
   here: (title: string, sub: string) => `📍 <b>${esc(title)}</b>${sub ? '\n' + esc(sub) : ''}\n\nTap the button to confirm you're here 👇`,
   btnCame: '✅ I came',
   expired: 'This QR code has expired ⌛\nScan the one on the organizer’s screen again. It changes every 30 seconds.',
+  tooManyCodes: 'Too many wrong codes ⏳\nWait 10 minutes, then scan the QR code on the organizer’s screen.',
   scanAgain: 'Please scan the QR code again, then tap ✅ I came.',
   checkinClosed: (t: string, opens: string | null) => (opens ? `Check-in for <b>${esc(t)}</b> opens at ${opens}.` : `Check-in for <b>${esc(t)}</b> is closed.`),
   checkedIn: (t: string, n: number, month: number) => `✅ You're counted at <b>${esc(t)}</b>!\n\nThat's your <b>${nth(n)}</b> SU event${n === 1 ? '. Welcome 🎉' : ` (${month} this month) 🔥`}`,
@@ -295,6 +296,7 @@ function problemText(error: S.Problem, ev?: SuEvent, opensAt?: number | null) {
     case 'already': return T.alreadyIn(ev?.title || '');
     case 'closed': return T.checkinClosed(ev?.title || '', opensAt ? S.fmtWhen(opensAt) : null);
     case 'expired': return T.expired;
+    case 'tooMany': return T.tooManyCodes;
     case 'ended': return T.ended(ev?.title || '');
     default: return T.scanAgain;
   }
