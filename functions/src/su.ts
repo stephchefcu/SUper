@@ -193,6 +193,13 @@ export async function suAccount(from: TgUser): Promise<{ uid: string; name: stri
     if (!p || p.isSuspended || p.isDeleted || account.data()?.deletionScheduledFor) return null;
     // Keep the Telegram name and username current (an SU account's name is its Telegram name).
     const a = account.data() || {};
+    // A bot account whose merge into this one didn't finish: finish it now.
+    if (typeof a.telegramMergeFrom === 'string') {
+      await S.mergeBotAccount(a.telegramMergeFrom, linked).catch((e) => {
+        console.error(`Could not merge bot account ${a.telegramMergeFrom} into ${linked} yet`, e);
+        Sentry?.captureException(e, { tags: { function: 'mergeBotAccount' } });
+      });
+    }
     if (a.telegram?.username !== username || a.telegram?.firstName !== (from.first_name || null)) {
       await accountRef(linked).update({ 'telegram.username': username, 'telegram.firstName': from.first_name || null });
     }

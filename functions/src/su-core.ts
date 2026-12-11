@@ -810,6 +810,10 @@ export async function claimReport(key: string) {
 // lead or joined, club requests, events they made, notifications, the channel join), then deletes
 // it. Only a pure bot account is merged: made by the bot or a Telegram sign-in (source 'su') and
 // never set up on the website (no username, no email or Google sign-in).
+// A merge that doesn't finish (an error, a timeout) is finished later: confirmTelegramLink leaves
+// telegramMergeFrom on the SUper account, cleared only once the merge is done, and suAccount runs
+// the merge again whenever that person uses SU. Every step can run twice, and the bot account's
+// profile goes last, so a run that stops halfway still recognizes it as a bot account next time.
 const STATUS_RANK: Record<string, number> = { CheckedIn: 3, Registered: 2, Waitlisted: 1 };
 const counted = (a: FirebaseFirestore.DocumentData) => ({
   registered: a.status === 'Registered' || (a.status === 'CheckedIn' && !a.fan) ? Number(a.spots) || 1 : 0,
@@ -819,11 +823,26 @@ const counted = (a: FirebaseFirestore.DocumentData) => ({
 export async function isBotOnlyAccount(uid: string) {
   const profile = (await db.collection('users').doc(uid).get()).data();
   if (!profile || profile.source !== 'su' || profile.username || profile.isDeleted) return false;
-  const user = await getAuth().getUser(uid).catch(() => null);
-  return !!user && !user.email && !user.providerData.length && user.customClaims?.role !== 'SuperAdmin';
+  // No sign-in account left: an earlier merge deleted it just before the profile.
+  const user = await getAuth().getUser(uid).catch((e) => {
+    if ((e as { code?: string }).code === 'auth/user-not-found') return 'gone' as const;
+    throw e;
+  });
+  if (user === 'gone') return true;
+  return !user.email && !user.providerData.length && user.customClaims?.role !== 'SuperAdmin';
 }
 export async function mergeBotAccount(from: string, into: string): Promise<boolean> {
-  if (from === into || !(await isBotOnlyAccount(from))) return false;
+  const done = async () => {
+    // Clears the reminder (only if it still names this account: a newer link may have set another).
+    await db.runTransaction(async (t) => {
+      const ref = accountRef(into);
+      if ((await t.get(ref)).data()?.telegramMergeFrom === from) t.update(ref, { telegramMergeFrom: FieldValue.delete() });
+    });
+  };
+  if (from === into || !(await isBotOnlyAccount(from))) {
+    await done();
+    return false;
+  }
 
   // Sign-ups and check-ins: moved; on an event both signed up for, the better one stays.
   for (const a of (await db.collectionGroup('attendees').where('userId', '==', from).get()).docs) {
@@ -884,9 +903,11 @@ export async function mergeBotAccount(from: string, into: string): Promise<boole
   const userRef = db.collection('users').doc(from);
   await Promise.all([db.doc(`suJoins/${from}`).delete(), db.doc(`suState/${from}`).delete(), db.doc(`usageUsers/${from}`).delete()]);
   for (const c of (await db.collection('telegramChats').where('uid', '==', from).get()).docs) await c.ref.delete();
-  await getAuth().deleteUser(from).catch((e) => { if ((e as { code?: string }).code !== 'auth/user-not-found') throw e; });
   for (const d of (await userRef.collection('private').get()).docs) await d.ref.delete();
+  await getAuth().deleteUser(from).catch((e) => { if ((e as { code?: string }).code !== 'auth/user-not-found') throw e; });
+  // The profile last: until it's gone, a stopped merge is picked up again (isBotOnlyAccount).
   await userRef.delete();
   await writeAudit(into, 'mergeSuAccount', 'user', into, { merged: from });
+  await done();
   return true;
 }

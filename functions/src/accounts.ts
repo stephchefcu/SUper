@@ -243,6 +243,15 @@ async function purgeAccount(uid: string, deletePosts: boolean) {
   await deleteAll((await db.collection('notifications').where('receiverId', '==', uid).get()).docs);
   await deleteAll((await db.collection('telegramChats').where('uid', '==', uid).get()).docs);
   await db.doc(`usageUsers/${uid}`).delete();
+  // SU (the bot): club requests (a name and a pitch), held Telegram messages, unused link codes,
+  // the channel join and where they were in a conversation with the bot.
+  const [clubRequests, telegramQueue, linkCodes] = await Promise.all([
+    db.collection('suClubRequests').where('uid', '==', uid).get(),
+    db.collection('telegramQueue').where('uid', '==', uid).get(),
+    db.collection('telegramLinkCodes').where('uid', '==', uid).get(),
+  ]);
+  await deleteAll([...clubRequests.docs, ...telegramQueue.docs, ...linkCodes.docs]);
+  await Promise.all([db.doc(`suJoins/${uid}`).delete(), db.doc(`suState/${uid}`).delete()]);
   for (const session of (await db.collection('mindspark_sessions').where('userId', '==', uid).get()).docs) {
     await db.recursiveDelete(session.ref);
   }
