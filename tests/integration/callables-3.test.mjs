@@ -1114,6 +1114,65 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.equal((await api("org/live", as(leader), { eventId: mine.body.event.id })).status, 403);
   });
 
+  test("deleting an event: leaders only before anyone checks in, SU admins any; sign-ups hear it's off; it's audited", async () => {
+    const admin = await newAdmin();
+    const name = `Origami ${Date.now()}`;
+    const later = new Date(Date.now() + 3 * 24 * HOUR).toISOString().slice(0, 16);
+    const ev = await createEvent(admin, { clubName: name, startsAt: later });
+    const club = await clubNamed(name);
+    const leader = await newPerson("Laylo");
+    await db.doc(`projects/${club.id}/members/tg${leader}`).set({ userId: `tg${leader}`, projectId: club.id, role: "Leader", officerTitle: "President" });
+    const s = await newPerson();
+    await useChannel();
+    await joinChannel(s);
+    assert.equal((await api("register", as(s), { eventId: ev.id })).body.status, "going");
+    await db.doc(`posts/p_${ev.id}`).set({ eventId: ev.id, title: "Come fold paper", authorId: `tg${admin}` });
+
+    // Students can't, in the app or the chat.
+    assert.equal((await api("org/delete", as(s), { eventId: ev.id })).status, 403);
+    await tap(s, `dly:${ev.id}`);
+    assert.equal((await db.doc(`events/${ev.id}`).get()).exists, true);
+    // The leader may (nobody checked in yet): the app says so once, not on every refresh. Asking deletes nothing.
+    assert.equal((await api("org/live", as(leader), { eventId: ev.id, first: true })).body.canDelete, true);
+    assert.equal((await api("org/live", as(leader), { eventId: ev.id })).body.canDelete, undefined);
+    await tap(leader, `dl:${ev.id}`);
+    assert.equal((await db.doc(`events/${ev.id}`).get()).exists, true, "asking deletes nothing");
+    await tap(leader, `dly:${ev.id}`);
+    // Gone with everything in it; posts that showed it keep their text.
+    assert.equal((await db.doc(`events/${ev.id}`).get()).exists, false);
+    assert.equal((await db.doc(`events/${ev.id}/attendees/tg${s}`).get()).exists, false);
+    assert.equal((await db.doc(`events/${ev.id}/private/su`).get()).exists, false);
+    assert.equal((await db.doc(`posts/p_${ev.id}`).get()).data().title, "Come fold paper");
+    assert.equal((await db.doc(`posts/p_${ev.id}`).get()).data().eventId, null);
+    const audit = (await db.collection("auditLog").where("targetId", "==", ev.id).get()).docs.map((d) => d.data());
+    assert.deepEqual(audit.map((a) => [a.action, a.adminId, a.metadata.by, a.metadata.title, a.metadata.checkins]), [["deleteEvent", `tg${leader}`, "Leader", "Debate night", 0]]);
+    assert.equal((await api("events", as(s))).body.events.some((e) => e.id === ev.id), false);
+    assert.equal((await api("org/delete", as(admin), { eventId: ev.id })).status, 404, "already gone");
+
+    // Someone checked in: the leader can't (by the records, even if the counter says 0); an SU admin can.
+    const ev2 = await createEvent(admin, { clubName: name });
+    await db.doc(`events/${ev2.id}/attendees/tg${s}`).set({ userId: `tg${s}`, status: "CheckedIn", checkedInAt: Timestamp.now(), spots: 1 });
+    assert.equal((await api("me", as(s))).body.stats.total, 1);
+    const refused = await api("org/delete", as(leader), { eventId: ev2.id });
+    assert.deepEqual([refused.status, /only an SU admin/.test(refused.body.error)], [403, true]);
+    await tap(leader, `dly:${ev2.id}`);
+    assert.equal((await db.doc(`events/${ev2.id}`).get()).exists, true);
+    await db.doc(`events/${ev2.id}`).update({ checkedInCount: 1 });
+    assert.equal((await api("org/live", as(leader), { eventId: ev2.id, first: true })).body.canDelete, false, "no button for them");
+    assert.equal((await api("org/live", as(admin), { eventId: ev2.id, first: true })).body.canDelete, true);
+    const done = await api("org/delete", as(admin), { eventId: ev2.id });
+    assert.deepEqual([done.status, done.body.deleted], [200, true]);
+    assert.equal((await db.doc(`events/${ev2.id}`).get()).exists, false);
+    assert.equal((await api("me", as(s))).body.stats.total, 0, "the check-in stops counting");
+    const audit2 = (await db.collection("auditLog").where("targetId", "==", ev2.id).get()).docs.map((d) => d.data());
+    assert.deepEqual(audit2.map((a) => [a.metadata.by, a.metadata.checkins]), [["SU admin", 1]]);
+
+    // Another club's leader can't touch it.
+    const ev3 = await createEvent(admin, { clubName: `Other ${Date.now()}` });
+    assert.equal((await api("org/delete", as(leader), { eventId: ev3.id })).status, 403);
+    assert.equal((await db.doc(`events/${ev3.id}`).get()).exists, true);
+  });
+
   test("a leader makes an event step by step in the chat", async () => {
     const admin = await newAdmin();
     const ev0 = await createEvent(admin, { clubName: "Photo Club" });

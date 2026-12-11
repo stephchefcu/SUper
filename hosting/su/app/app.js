@@ -59,6 +59,7 @@
     send: '<path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l8-6"/>',
     medal: '<circle cx="12" cy="9" r="6"/><path d="M8.5 14L7 22l5-3 5 3-1.5-8"/>',
     lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
     flame: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5.5 1.5 1.5 2.5 3 2.5-1-3 0-5.5 0-8z"/>',
     arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
@@ -131,6 +132,7 @@
     create: (b) => createEvent(b),
     toggle: (b) => toggleCheckin(b.dataset.id, b.dataset.mode, b),
     csv: (b) => sendCsv(b.dataset.id, b),
+    del: (b) => deleteEvent(b.dataset.id, b.dataset.title, Number(b.dataset.n), b),
     projector: (b) => openLink(b.dataset.url),
     period: (b) => { S.reportKind = b.dataset.k; report(); },
     rcsv: (b) => reportCsv(b),
@@ -383,7 +385,7 @@
   async function live(id) {
     S.tab = 'org';
     let d;
-    try { d = await api('org/live', { eventId: id }); } catch (e) { return failed(e, () => live(id)); }
+    try { d = await api('org/live', { eventId: id, first: true }); } catch (e) { return failed(e, () => live(id)); }
     const ev = d.event;
     view(`<div class="livescreen">
         <div class="row" style="justify-content:space-between">
@@ -399,6 +401,7 @@
         <div class="count-big"><b id="lv-count">${d.counted}</b><span>people<br>counted</span></div>
         <div class="grid2" id="lv-actions"></div>
         <button class="btn ghost-w sm" data-act="csv" data-id="${ev.id}">${I(P.list, 18, '#fff')} Send attendance list to my chat</button>
+        ${d.canDelete ? `<button class="btn ghost-w sm" data-act="del" data-id="${ev.id}" data-title="${esc(ev.title)}" data-n="${d.counted}">${I(P.trash, 18, '#fff')} Delete event</button>` : ''}
       </div>`, { red: true, tabs: false, back: () => go('org') });
     let shown = '', lastCount = d.counted, lastLeft = 0, lastActions = '';
     const paintLive = (x) => {
@@ -439,6 +442,12 @@
       busy = true;
       try { paintLive(await api('org/live', { eventId: id })); } catch (e) { /* keep the last QR; try again next second */ } finally { busy = false; }
     }, 1000);
+  }
+  async function deleteEvent(id, title, counted, btn) {
+    const n = counted ? ` Its ${counted} check-in${counted === 1 ? '' : 's'} will stop counting in people's history and the reports.` : '';
+    if (!(await confirmed(`Delete "${title}" for good?${n} This can't be undone. To only call it off, cancel it in the bot instead.`))) { return; }
+    btn.disabled = true;
+    try { await api('org/delete', { eventId: id }); haptic('success'); stopPoll(); toast('Event deleted.'); go('org'); } catch (e) { btn.disabled = false; toast(e.message, 4000); }
   }
   async function toggleCheckin(id, mode, btn) {
     btn.disabled = true;
