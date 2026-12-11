@@ -22,7 +22,7 @@
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import * as crypto from 'crypto';
-import { accountRef, DAY, db, HOUR, millis, MINUTE, writeAudit } from './core';
+import { accountRef, commitInChunks, DAY, db, HOUR, millis, MINUTE, writeAudit } from './core';
 import { forgetBranches } from './people';
 import { telegramApi } from './telegram-api';
 
@@ -780,3 +780,91 @@ export async function claimReport(key: string) {
   }
 }
 
+
+// ---- one person, one account: a bot account joins the SUper account its Telegram is linked to ----
+// Someone with a SUper account who just starts the bot gets a bot account (suAccount). When they
+// later connect that Telegram in SUper's Settings, the chat moves to their SUper account and
+// mergeBotAccount moves everything the bot account did there (sign-ups and check-ins, clubs they
+// lead or joined, club requests, events they made, notifications, the channel join), then deletes
+// it. Only a pure bot account is merged: made by the bot or a Telegram sign-in (source 'su') and
+// never set up on the website (no username, no email or Google sign-in).
+const STATUS_RANK: Record<string, number> = { CheckedIn: 3, Registered: 2, Waitlisted: 1 };
+const counted = (a: FirebaseFirestore.DocumentData) => ({
+  registered: a.status === 'Registered' || (a.status === 'CheckedIn' && !a.fan) ? Number(a.spots) || 1 : 0,
+  waitlist: a.status === 'Waitlisted' ? 1 : 0,
+  checked: a.status === 'CheckedIn' ? 1 : 0,
+});
+export async function isBotOnlyAccount(uid: string) {
+  const profile = (await db.collection('users').doc(uid).get()).data();
+  if (!profile || profile.source !== 'su' || profile.username || profile.isDeleted) return false;
+  const user = await getAuth().getUser(uid).catch(() => null);
+  return !!user && !user.email && !user.providerData.length && user.customClaims?.role !== 'SuperAdmin';
+}
+export async function mergeBotAccount(from: string, into: string): Promise<boolean> {
+  if (from === into || !(await isBotOnlyAccount(from))) return false;
+
+  // Sign-ups and check-ins: moved; on an event both signed up for, the better one stays.
+  for (const a of (await db.collectionGroup('attendees').where('userId', '==', from).get()).docs) {
+    const eventRef = a.ref.parent.parent!;
+    const target = eventRef.collection('attendees').doc(into);
+    await db.runTransaction(async (t) => {
+      const [old, mine, ev] = await Promise.all([t.get(a.ref), t.get(target), t.get(eventRef)]);
+      if (!old.exists) return;
+      const o = old.data()!;
+      if (mine.exists) {
+        const m = mine.data()!;
+        const keepOld = (STATUS_RANK[o.status] || 0) > (STATUS_RANK[m.status] || 0);
+        const dropped = counted(keepOld ? m : o);
+        if (keepOld) t.set(target, { ...o, userId: into });
+        if (ev.exists) {
+          t.update(eventRef, {
+            registeredCount: FieldValue.increment(-dropped.registered),
+            waitlistCount: FieldValue.increment(-dropped.waitlist),
+            checkedInCount: FieldValue.increment(-dropped.checked),
+          });
+        }
+      } else {
+        t.set(target, { ...o, userId: into });
+      }
+      t.delete(a.ref);
+    });
+  }
+
+  // Clubs: the SUper account takes the bot account's place (a leader stays a leader). The new
+  // membership is written before the old one goes, so a club never looks leaderless.
+  for (const m of (await db.collectionGroup('members').where('userId', '==', from).get()).docs) {
+    const target = m.ref.parent.doc(into);
+    const o = m.data();
+    const mine = (await target.get()).data();
+    if (!mine) await target.set({ ...o, userId: into });
+    else if (o.role === 'Leader' && mine.role !== 'Leader') await target.update({ role: 'Leader', officerTitle: o.officerTitle || 'Officer' });
+    await m.ref.delete();
+  }
+
+  // Club requests, events they made and their notifications.
+  const [requests, events, notes] = await Promise.all([
+    db.collection('suClubRequests').where('uid', '==', from).get(),
+    db.collection('events').where('createdBy', '==', from).get(),
+    db.collection('notifications').where('receiverId', '==', from).get(),
+  ]);
+  await commitInChunks([
+    ...requests.docs.map((d) => (b: FirebaseFirestore.WriteBatch) => b.update(d.ref, { uid: into })),
+    ...events.docs.map((d) => (b: FirebaseFirestore.WriteBatch) => b.update(d.ref, { createdBy: into })),
+    ...notes.docs.map((d) => (b: FirebaseFirestore.WriteBatch) => b.update(d.ref, { receiverId: into })),
+  ]);
+
+  // The channel join (for the reports) and when they first used SU.
+  const [join, oldAccount, account] = await Promise.all([db.doc(`suJoins/${from}`).get(), accountRef(from).get(), accountRef(into).get()]);
+  if (join.exists && !(await db.doc(`suJoins/${into}`).get()).exists) await db.doc(`suJoins/${into}`).set(join.data()!);
+  if (oldAccount.data()?.su && !account.data()?.su) await accountRef(into).update({ su: oldAccount.data()!.su });
+
+  // Then the bot account goes: it never had a username, posts or contacts, only what moved above.
+  const userRef = db.collection('users').doc(from);
+  await Promise.all([db.doc(`suJoins/${from}`).delete(), db.doc(`suState/${from}`).delete(), db.doc(`usageUsers/${from}`).delete()]);
+  for (const c of (await db.collection('telegramChats').where('uid', '==', from).get()).docs) await c.ref.delete();
+  await getAuth().deleteUser(from).catch((e) => { if ((e as { code?: string }).code !== 'auth/user-not-found') throw e; });
+  for (const d of (await userRef.collection('private').get()).docs) await d.ref.delete();
+  await userRef.delete();
+  await writeAudit(into, 'mergeSuAccount', 'user', into, { merged: from });
+  return true;
+}
