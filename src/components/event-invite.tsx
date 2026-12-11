@@ -18,9 +18,10 @@ import { t } from "@/i18n/translate";
 
 type Loaded = { contacts: PersonCard[]; going: Set<string>; invited: Set<string> };
 
-/** compact: an icon button (phones); block: full width (side panel, "You're in"). */
-export function InviteContactsButton({ eventId, compact = false, block = false, className = "" }: {
-  eventId: string; compact?: boolean; block?: boolean; className?: string;
+/** compact: an icon button (phones); block: full width (side panel, "You're in"); small: a short
+ *  "Invite" button for the organizer tools row. */
+export function InviteContactsButton({ eventId, compact = false, block = false, small = false, className = "" }: {
+  eventId: string; compact?: boolean; block?: boolean; small?: boolean; className?: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -29,6 +30,10 @@ export function InviteContactsButton({ eventId, compact = false, block = false, 
         <Button variant="outline" size="icon" className={`size-9 rounded-lg ${className}`} onClick={() => setOpen(true)}
           aria-label={t("eventInvite.title")} title={t("eventInvite.title")}>
           <UserPlus />
+        </Button>
+      ) : small ? (
+        <Button variant="outline" size="sm" className={className} onClick={() => setOpen(true)} title={t("eventInvite.title")}>
+          <UserPlus data-icon="inline-start" /> {t("eventInvite.button")}
         </Button>
       ) : (
         <Button variant="outline" className={`${block ? "w-full" : ""} ${className}`} onClick={() => setOpen(true)}>
