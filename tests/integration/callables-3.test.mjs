@@ -944,6 +944,30 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.equal((await api("screen", {}, { eventId: ev.id, key: "0".repeat(20) })).status, 403);
   });
 
+  test("check-in: 10 wrong codes in 10 minutes and every code is refused, the right one too", async () => {
+    const admin = await newAdmin();
+    const ev = await createEvent(admin, { seats: 0 });
+    const live = await api("org/live", as(admin), { eventId: ev.id });
+    const right = live.body.step;
+    const wrong = String((Number(right) + 500000) % 1000000).padStart(6, "0");
+
+    const s = await newPerson("Guesser");
+    // Sent all at once: the count is kept in a transaction, so none slip past.
+    const tries = await Promise.all(Array.from({ length: 10 }, () => api("scan", as(s), { param: `c${ev.id}_${wrong}` })));
+    assert.deepEqual(tries.map((r) => r.body.error), Array(10).fill("expired"));
+    assert.equal((await api("scan", as(s), { param: `c${ev.id}_${right}` })).body.error, "tooMany");
+    assert.equal(await message(s, `/start c${ev.id}_${right}`), 200);
+    assert.equal((await db.doc(`suState/tg${s}`).get()).exists, false, "the chat refuses it too");
+
+    // The window over, codes count again.
+    await db.doc(`users/tg${s}/private/rateLimits`).set({ suWrongCodes: { count: 10, windowStart: Timestamp.fromMillis(Date.now() - 11 * 60000) } }, { merge: true });
+    assert.equal((await api("scan", as(s), { param: `c${ev.id}_${right}` })).body.ok, true);
+
+    // Someone else's wrong codes don't count against you.
+    const other = await newPerson("Bystander");
+    assert.equal((await api("scan", as(other), { param: `c${ev.id}_${right}` })).body.ok, true);
+  });
+
   test("reminders go once a day before and once an hour before; a cancelled event tells everyone", async () => {
     const admin = await newAdmin();
     const fns = await scheduled();

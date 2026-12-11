@@ -239,6 +239,7 @@
     const title = ev ? esc(ev.title) : '';
     const M = {
       expired: ['This QR code has expired', "It changes every 30 seconds. Scan the one on the organizer's screen again.", P.clock],
+      tooMany: ['Too many wrong codes', "Wait 10 minutes, then scan the QR code on the organizer's screen.", P.clock],
       closed: [opensAt ? 'Check-in opens soon' : 'Check-in is closed', opensAt ? `Check-in for ${title} opens ${when(opensAt)}.` : `Check-in for ${title} has closed.`, P.lock],
       already: ["You're already counted", `You checked in to ${title}. See you at the next one!`, P.check],
       scan: ['Scan the QR again', "It's been a while since you scanned. Scan the code again, then tap I came.", P.qr],

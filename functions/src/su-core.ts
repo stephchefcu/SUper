@@ -405,7 +405,7 @@ export async function cancelEvent(eventId: string): Promise<string[]> {
 
 // ---- sign-up and waitlist ----
 const attendee = (eventId: string, uid: string) => db.doc(`events/${eventId}/attendees/${uid}`);
-export type Problem = 'notfound' | 'cancelled' | 'ended' | 'already' | 'closed' | 'expired' | 'scan' | 'channel';
+export type Problem = 'notfound' | 'cancelled' | 'ended' | 'already' | 'closed' | 'expired' | 'tooMany' | 'scan' | 'channel';
 export type SignUp = { status: 'going' | 'waitlist'; already: boolean; pos: number; event: SuEvent };
 
 async function waitPos(eventId: string, uid: string) {
@@ -539,6 +539,26 @@ export const setState = (uid: string, s: State) => stateRef(uid).set(s);
 export const clearState = (uid: string) => stateRef(uid).delete();
 
 // ---- check-in ----
+// A code is 6 digits and 4 are valid at a time, so a script trying codes through the Mini App would
+// soon get one right without being there. Each student gets 10 wrong codes per 10 minutes (a real
+// scan is almost never wrong); after that every code is refused, the right one too, until the
+// window ends. Counted in a transaction, so codes sent all at once can't get past the limit.
+const WRONG_CODES_MAX = 10;
+const WRONG_CODES_WINDOW_MS = 10 * MINUTE;
+async function checkCode(uid: string, secret: string, token: string, now: number): Promise<'ok' | 'wrong' | 'tooMany'> {
+  const ref = db.doc(`users/${uid}/private/rateLimits`);
+  return db.runTransaction(async (t) => {
+    const entry = (await t.get(ref)).data()?.suWrongCodes;
+    const start = millis(entry?.windowStart) ?? 0;
+    const inWindow = now - start < WRONG_CODES_WINDOW_MS;
+    const count = inWindow ? Number(entry?.count) || 0 : 0;
+    if (count >= WRONG_CODES_MAX) return 'tooMany';
+    if (tokenOk(secret, token, now)) return 'ok';
+    t.set(ref, { suWrongCodes: { count: count + 1, windowStart: inWindow ? entry.windowStart : Timestamp.fromMillis(now) } }, { merge: true });
+    return 'wrong';
+  });
+}
+
 /** A QR was scanned: the code must be current and check-in open. Then "I came" counts for 10 minutes. */
 export async function scan(uid: string, eventId: string, token: string, now = Date.now()): Promise<{ ok: true; event: SuEvent } | { error: Problem; event?: SuEvent; opensAt?: number | null }> {
   const ev = await getEvent(eventId);
@@ -546,7 +566,9 @@ export async function scan(uid: string, eventId: string, token: string, now = Da
   if (ev.status === 'cancelled') return { error: 'cancelled', event: ev };
   if ((await attendee(eventId, uid).get()).data()?.status === 'CheckedIn') return { error: 'already', event: ev };
   if (!checkinOpen(ev, now)) return { error: 'closed', event: ev, opensAt: opensAt(ev, now) };
-  if (!tokenOk(await eventSecret(eventId), token, now)) return { error: 'expired', event: ev };
+  const code = await checkCode(uid, await eventSecret(eventId), token, now);
+  if (code === 'tooMany') return { error: 'tooMany', event: ev };
+  if (code === 'wrong') return { error: 'expired', event: ev };
   await setState(uid, { step: 'scanned', eventId, at: now });
   return { ok: true, event: ev };
 }
