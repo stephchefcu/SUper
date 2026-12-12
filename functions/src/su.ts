@@ -518,6 +518,8 @@ function draftCard(d: Draft) {
   lines.push(`👥 ${d.seats ? `${d.seats} seat${d.seats === 1 ? '' : 's'}` : 'No seat limit'}`);
   return lines.join('\n');
 }
+/** The draft without some answers. Firestore refuses undefined values, so answers are removed, never set to undefined. */
+const without = (d: Draft, ...keys: (keyof Draft)[]) => { const c = { ...d }; for (const k of keys) delete c[k]; return c; };
 const nextStep = (step: NewStep) => NEW_STEPS[NEW_STEPS.indexOf(step) + 1];
 /** A typed answer to the question the chat is waiting on. */
 async function draftAnswer(chatId: number, uid: string, step: NewStep, d: Draft, text: string) {
@@ -535,7 +537,7 @@ async function draftAnswer(chatId: number, uid: string, step: NewStep, d: Draft,
       const found = list.find((c) => c.name.toLowerCase() === name.toLowerCase());
       if (found) return askStep(chatId, uid, 'branch', { ...d, su: false, clubId: found.id, clubName: found.name });
       if (!(await S.isAdmin(uid)) || name.length < 2) return askStep(chatId, uid, 'club', d);
-      return askStep(chatId, uid, 'branch', { ...d, su: false, clubId: undefined, clubName: name });
+      return askStep(chatId, uid, 'branch', { ...without(d, 'clubId'), su: false, clubName: name });
     }
     case 'when': {
       // a bare time means the next Sunday at that time (everything is on Sundays)
@@ -566,7 +568,7 @@ async function draftButton(chatId: number, uid: string, data: string) {
   const d = (st.data || {}) as Draft;
   let m: RegExpExecArray | null;
   if (step === 'club' && data === 'nc:su') {
-    return (await S.isAdmin(uid)) ? askStep(chatId, uid, 'branch', { ...d, su: true, clubId: undefined, clubName: undefined }) : askStep(chatId, uid, 'club', d);
+    return (await S.isAdmin(uid)) ? askStep(chatId, uid, 'branch', { ...without(d, 'clubId', 'clubName'), su: true }) : askStep(chatId, uid, 'club', d);
   }
   if (step === 'club' && (m = /^nc:([A-Za-z0-9]{20})$/.exec(data))) {
     const club = (await S.clubsFor(uid)).find((c) => c.id === m![1]);
