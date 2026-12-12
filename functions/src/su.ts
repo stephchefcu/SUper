@@ -863,7 +863,7 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
   }
 
   // organizers below: SU admins, and club leaders for their clubs' events
-  const organizerOnly = /^(admin|new$|n[cbwdpsf]|ev:|csv:|ci:|rp:|cn:|cny:|dl:|dly:|rep:|rc:)/.test(d);
+  const organizerOnly = /^(admin|new$|n[cbwdpsf]|ev:|sl:|csv:|ci:|rp:|cn:|cny:|dl:|dly:|rep:|rc:)/.test(d);
   if (!organizerOnly) { await home(chatId, uid, cb.from.first_name || me.name); return; }
   if (!(await S.isOrganizer(uid))) { await say(chatId, T.notOrganizer); return; }
   if (d === 'admin') { await adminList(chatId, uid); return; }
