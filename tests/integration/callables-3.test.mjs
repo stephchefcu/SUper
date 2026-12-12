@@ -1278,6 +1278,57 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.equal(at.getUTCHours(), 16);
   });
 
+  // What the bot sends back for a tap: the handler is run here, where its logged (never sent) messages can be read.
+  const repliesTo = async (t, data) => {
+    await scheduled(); // loads the built functions
+    const { handleSuCallback } = (await import("../../functions/lib/su.js")).default;
+    const [log, emulator, sent] = [console.log, process.env.FUNCTIONS_EMULATOR, []];
+    process.env.FUNCTIONS_EMULATOR = "true";
+    console.log = (line, ...rest) => {
+      const m = /^\[telegram\] sendMessage (.*)$/s.exec(String(line));
+      if (m) sent.push(JSON.parse(m[1])); else log(line, ...rest);
+    };
+    try {
+      await handleSuCallback({ id: `cb${t}`, from: { id: t, first_name: "Someone" }, data, message: { chat: { id: t } } });
+    } finally {
+      console.log = log;
+      if (emulator === undefined) delete process.env.FUNCTIONS_EMULATOR; else process.env.FUNCTIONS_EMULATOR = emulator;
+    }
+    return sent;
+  };
+
+  test("an SU admin types a new club's name while making an event in the chat", async () => {
+    const admin = await newAdmin();
+    const name = `Origami ${Date.now()}`;
+    await tap(admin, "new");
+    await say(admin, "Paper cranes");
+    await say(admin, name);
+    const draft = (await db.doc(`suState/tg${admin}`).get()).data();
+    assert.deepEqual([draft.step, draft.data.clubName, "clubId" in draft.data], ["new:branch", name, false]);
+    await tap(admin, "nb:0");
+    await say(admin, "15:00");
+    await say(admin, "60");
+    await tap(admin, "np");
+    await tap(admin, "ns");
+    await tap(admin, "nf:save");
+    const made = (await db.collection("events").where("su", "==", true).where("organizerName", "==", name).get()).docs.map((x) => x.data());
+    assert.deepEqual(made.map((e) => [e.title, e.suKind]), [["Paper cranes", "club"]]);
+    assert.equal(made[0].projectId, (await clubNamed(name)).id);
+  });
+
+  test("the event card's sign-up link button sends the link, to its organizers only", async () => {
+    const admin = await newAdmin();
+    const ev = await createEvent(admin);
+    const card = await repliesTo(admin, `ev:${ev.id}`);
+    assert.ok(card[0].reply_markup.inline_keyboard.flat().some((b) => b.callback_data === `sl:${ev.id}`));
+    const [reply, ...more] = await repliesTo(admin, `sl:${ev.id}`);
+    assert.equal(more.length, 0);
+    assert.match(reply.text, new RegExp(`\\?start=r${ev.id}`));
+    assert.match(reply.reply_markup.inline_keyboard[0][0].url, /^https:\/\/t\.me\/share\/url\?url=/);
+    const student = await newPerson();
+    for (const r of await repliesTo(student, `sl:${ev.id}`)) assert.doesNotMatch(r.text, /start=r/);
+  });
+
   test("SU admins add and remove branches in the bot; removed ones are kept as retired", async () => {
     const admin = await newAdmin();
     await tap(admin, "ba");

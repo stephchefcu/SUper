@@ -387,10 +387,12 @@
     try {
       const r = await api('org/create', body);
       S.form = { branch: f.branch, minutes: 120, clubId: f.clubId === 'new' ? null : f.clubId, post: false, schedule: false };
-      if (f.schedule && r.signUpLink) { toast('Event saved.'); org(); return shareLink(r.signUpLink, r.event.title); }
-      if (r.posted === false) { toast("Saved, but I couldn't post to the channel. Is the bot an admin there?", 4000); }
-      if (f.schedule) { toast('Event saved.'); return org(); }
-      live(r.event.id);
+      if (!f.schedule) { return live(r.event.id); }
+      org();
+      // the warning stays on screen: no share sheet over it (the link is also on the event's screen)
+      if (r.posted === false) { return toast("Saved, but I couldn't post to the channel. Is the bot an admin there?", 4000); }
+      toast('Event saved.');
+      if (r.signUpLink) { shareLink(r.signUpLink, r.event.title); }
     } catch (e) { btn.disabled = false; err.textContent = e.message; err.hidden = false; }
   }
 
