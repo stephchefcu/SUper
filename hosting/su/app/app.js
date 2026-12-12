@@ -132,6 +132,7 @@
     create: (b) => createEvent(b),
     toggle: (b) => toggleCheckin(b.dataset.id, b.dataset.mode, b),
     csv: (b) => sendCsv(b.dataset.id, b),
+    link: (b) => shareLink(b.dataset.url, b.dataset.title),
     del: (b) => deleteEvent(b.dataset.id, b.dataset.title, Number(b.dataset.n), b),
     projector: (b) => openLink(b.dataset.url),
     period: (b) => { S.reportKind = b.dataset.k; report(); },
@@ -326,10 +327,11 @@
     try { S.org = await api('org/events'); } catch (e) { return failed(e, org); }
     const f = S.form;
     if (!f.branch) { f.branch = S.org.branches[0]; }
-    if (!f.clubId && S.org.clubs.length) { f.clubId = S.org.clubs[0].id; }
+    // SU admins start with an SU event (open to everyone); club leaders with their club
+    if (!f.clubId) { f.clubId = S.org.canSuEvent ? 'su' : S.org.clubs.length ? S.org.clubs[0].id : null; }
     const evs = S.org.events.map((e) => {
       const tag = e.status === 'cancelled' ? '<span class="pill soft">Cancelled</span>' : e.checkinOpen ? '<span class="pill live"><span class="dot"></span>Live</span>' : e.endsAt < Date.now() ? '<span class="pill soft">Ended</span>' : '<span class="pill soft">Planned</span>';
-      return `<button class="evrow" data-act="live" data-id="${e.id}" style="background:none;border:none;text-align:left;width:100%"><div class="grow"><b>${esc(e.title)}</b><span>${esc(when(e.startsAt))} · ${esc(e.club || '')}${e.branch ? ' · ' + esc(e.branch) : ''} · ${e.counted} counted</span></div>${tag}</button>`;
+      return `<button class="evrow" data-act="live" data-id="${e.id}" style="background:none;border:none;text-align:left;width:100%"><div class="grow"><b>${e.kind === 'event' ? '⭐ ' : ''}${esc(e.title)}</b><span>${esc(when(e.startsAt))} · ${esc(e.kind === 'event' ? 'SU event' : e.club || '')}${e.branch ? ' · ' + esc(e.branch) : ''} · ${e.counted} counted</span></div>${tag}</button>`;
     }).join('');
     view(`<div class="row"><img src="/app/logo.jpg" alt="Student Union logo" class="logo"><h1 style="font-size:24px;flex:1">Events</h1><span class="pill dark">${S.me.role === 'admin' ? 'SU admin' : 'Club leader'}</span></div>
       <div class="card" id="form" style="display:flex;flex-direction:column;gap:12px"></div>
@@ -342,12 +344,17 @@
     if (!box) { return; }
     const keep = (id) => { const x = document.getElementById(id); return x ? x.value : ''; };
     const vals = { title: keep('f-title') || f.title || '', club: keep('f-clubname') || '', place: keep('f-place') || f.place || '', when: keep('f-when') || f.when || '', seats: keep('f-seats') || f.seats || '' };
-    const clubs = o.clubs.map((c) => `<option value="${c.id}" ${String(f.clubId) === String(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+    const su = f.clubId === 'su';
+    // SU events and club meetings are on Sundays: when planning, start from the next Sunday (it can still be changed)
+    if (f.schedule && !vals.when && o.nextSunday) { vals.when = o.nextSunday.replace(' ', 'T'); }
+    const clubs = (o.canSuEvent ? `<option value="su" ${su ? 'selected' : ''}>⭐ SU event · open to everyone</option>` : '')
+      + o.clubs.map((c) => `<option value="${c.id}" ${String(f.clubId) === String(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
     box.innerHTML = `<h2 style="font-size:17px">${f.schedule ? 'Plan an event' : 'Start an event now'}</h2>
       <div class="field"><label for="f-title">Title</label><input id="f-title" class="input" maxlength="80" placeholder="Zakovat quiz league" value="${esc(vals.title)}"></div>
-      <div class="field"><label for="f-club">Club</label>
-        ${o.clubs.length ? `<select id="f-club" class="input">${clubs}${o.canAddClub ? '<option value="new">+ New club…</option>' : ''}</select>` : ''}
-        ${o.canAddClub && (!o.clubs.length || f.clubId === 'new') ? `<input id="f-clubname" class="input" maxlength="40" placeholder="Club name, e.g. Debate" value="${esc(vals.club)}">` : ''}</div>
+      <div class="field"><label for="f-club">${o.canSuEvent ? 'Who runs it' : 'Club'}</label>
+        ${o.clubs.length || o.canSuEvent ? `<select id="f-club" class="input">${clubs}${o.canAddClub ? '<option value="new">+ New club…</option>' : ''}</select>` : ''}
+        ${o.canAddClub && ((!o.clubs.length && !o.canSuEvent) || f.clubId === 'new') ? `<input id="f-clubname" class="input" maxlength="40" placeholder="Club name, e.g. Debate" value="${esc(vals.club)}">` : ''}
+        <span class="small muted">${su ? 'Open to everyone, also guests from other schools.' : 'A club meeting, for SATashkent students.'} Events are on Sundays.</span></div>
       <div class="field"><span class="lab">Branch</span><div class="chips fit">${o.branches.map((b) => `<button type="button" class="chip ${f.branch === b ? 'on' : ''}" data-act="branch" data-v="${esc(b)}">${esc(b)}</button>`).join('')}</div></div>
       <div class="field"><span class="lab">How long</span><div class="chips">${[[60, '1 h'], [90, '1.5 h'], [120, '2 h'], [180, '3 h']].map(([v, l]) => `<button type="button" class="chip ${f.minutes === v ? 'on' : ''}" data-act="dur" data-v="${v}">${l}</button>`).join('')}</div></div>
       <label class="check"><input type="checkbox" id="f-schedule" ${f.schedule ? 'checked' : ''}> Plan it for later (and let students sign up)</label>
@@ -363,6 +370,11 @@
     const post = document.getElementById('f-post');
     if (post) { post.onchange = (e) => { f.post = e.target.checked; }; }
   }
+  /** The sign-up link: Telegram's share sheet (pick a chat or group), and copied for posts elsewhere. */
+  function shareLink(url, title) {
+    try { if (navigator.clipboard) { navigator.clipboard.writeText(url).then(() => toast('Sign-up link copied. Paste it in posts.'), () => {}); } } catch (e) { /* not allowed here */ }
+    openTg(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(title || '')}`);
+  }
   async function createEvent(btn) {
     const f = S.form, err = document.getElementById('f-err');
     const val = (id) => { const x = document.getElementById(id); return x ? x.value.trim() : ''; };
@@ -375,6 +387,7 @@
     try {
       const r = await api('org/create', body);
       S.form = { branch: f.branch, minutes: 120, clubId: f.clubId === 'new' ? null : f.clubId, post: false, schedule: false };
+      if (f.schedule && r.signUpLink) { toast('Event saved.'); org(); return shareLink(r.signUpLink, r.event.title); }
       if (r.posted === false) { toast("Saved, but I couldn't post to the channel. Is the bot an admin there?", 4000); }
       if (f.schedule) { toast('Event saved.'); return org(); }
       live(r.event.id);
@@ -401,6 +414,7 @@
         <div class="count-big"><b id="lv-count">${d.counted}</b><span>people<br>counted</span></div>
         <div class="grid2" id="lv-actions"></div>
         <button class="btn ghost-w sm" data-act="csv" data-id="${ev.id}">${I(P.list, 18, '#fff')} Send attendance list to my chat</button>
+        ${d.signUpLink ? `<button class="btn ghost-w sm" data-act="link" data-url="${esc(d.signUpLink)}" data-title="${esc(ev.title)}">${I(P.send, 18, '#fff')} Share sign-up link</button>` : ''}
         ${d.canDelete ? `<button class="btn ghost-w sm" data-act="del" data-id="${ev.id}" data-title="${esc(ev.title)}" data-n="${d.counted}">${I(P.trash, 18, '#fff')} Delete event</button>` : ''}
       </div>`, { red: true, tabs: false, back: () => go('org') });
     let shown = '', lastCount = d.counted, lastLeft = 0, lastActions = '';

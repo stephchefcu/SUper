@@ -1215,6 +1215,69 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.equal((await db.doc(`suState/tg${student}`).get()).exists, false);
   });
 
+  test("SU events: no club, open to everyone; everything on Sundays by default; organizers get a sign-up link", async () => {
+    const admin = await newAdmin();
+    // In the app: "su" instead of a club makes an SU event, hosted by one Student Union project that isn't a club.
+    const r = await api("org/create", as(admin), { title: "SU Sunday fair", clubId: "su", branch: "Drujba", minutes: 120, seats: 0 });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.event.kind, "event");
+    assert.match(r.body.signUpLink, /\?start=r[A-Za-z0-9]{20}$/);
+    const d = (await db.doc(`events/${r.body.event.id}`).get()).data();
+    assert.equal(d.suKind, "event");
+    assert.equal(d.organizerName, "Student Union");
+    const host = (await db.doc(`projects/${d.projectId}`).get()).data();
+    assert.equal(host.suHost, true);
+    assert.notEqual(host.su, true, "not an SU club");
+    const r2 = await api("org/create", as(admin), { title: "SU Sunday two", clubId: "su", minutes: 60 });
+    assert.equal((await db.doc(`events/${r2.body.event.id}`).get()).data().projectId, d.projectId, "one host for all SU events");
+    const list = await api("org/events", as(admin));
+    assert.equal(list.body.canSuEvent, true);
+    assert.ok(!list.body.clubs.some((c) => c.id === d.projectId), "the host isn't in the club list");
+    assert.match(list.body.nextSunday, /^\d{4}-\d{2}-\d{2} 14:00$/);
+    assert.equal(new Date(Date.parse(list.body.nextSunday.replace(" ", "T") + ":00Z")).getUTCDay(), 0, "a Sunday");
+    // Club meetings stay club meetings; students can't make SU events.
+    const club = await createEvent(admin, { clubName: "Debate" });
+    assert.equal(club.kind, "club");
+    assert.equal((await api("org/create", as(await newPerson()), { title: "Nope", clubId: "su", minutes: 60 })).status, 403);
+    const live = await api("org/live", as(admin), { eventId: r.body.event.id, first: true });
+    assert.equal(live.body.signUpLink, r.body.signUpLink);
+
+    // In the chat: ⭐ SU event, then a bare time means the next Sunday at that time.
+    await tap(admin, "new");
+    await say(admin, "Sunday quiz");
+    await tap(admin, "nc:su");
+    await tap(admin, "nb:0");
+    await say(admin, "15:30");
+    await say(admin, "90");
+    await tap(admin, "np");
+    await tap(admin, "ns");
+    await tap(admin, "nf:save");
+    const made = (await db.collection("events").where("su", "==", true).where("title", "==", "Sunday quiz").get()).docs.map((x) => x.data());
+    assert.equal(made.length, 1);
+    assert.equal(made[0].suKind, "event");
+    const local = new Date(made[0].startDateTime.toMillis() + 5 * HOUR);
+    assert.equal(local.getUTCDay(), 0, "on a Sunday");
+    assert.equal(`${local.getUTCHours()}:${local.getUTCMinutes()}`, "15:30");
+    assert.ok(made[0].startDateTime.toMillis() > Date.now());
+
+    // Club meetings are on Sundays too.
+    const clubId = (await db.doc(`events/${club.id}`).get()).data().projectId;
+    await tap(admin, "new");
+    await say(admin, "Debate practice");
+    await tap(admin, `nc:${clubId}`);
+    await tap(admin, "nb:0");
+    await say(admin, "16:00");
+    await say(admin, "60");
+    await tap(admin, "np");
+    await tap(admin, "ns");
+    await tap(admin, "nf:save");
+    const meet = (await db.collection("events").where("su", "==", true).where("title", "==", "Debate practice").get()).docs.map((x) => x.data());
+    assert.equal(meet[0].suKind, "club");
+    const at = new Date(meet[0].startDateTime.toMillis() + 5 * HOUR);
+    assert.equal(at.getUTCDay(), 0, "on a Sunday");
+    assert.equal(at.getUTCHours(), 16);
+  });
+
   test("SU admins add and remove branches in the bot; removed ones are kept as retired", async () => {
     const admin = await newAdmin();
     await tap(admin, "ba");

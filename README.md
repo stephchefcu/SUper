@@ -148,6 +148,15 @@ Someone who already has a SUper account and starts the bot gets a bot account fi
 that Telegram in SUper's Settings, the bot account's sign-ups, check-ins, clubs and requests move into their
 SUper account and the bot account is deleted (only if it was never set up on the website).
 
+SU events and club meetings: an SU admin can make an **SU event** (⭐ in the bot's club step, "SU event" in the
+Mini App's form): no club, open to everyone (guests from other schools too, after joining the channel), hosted by
+one "Student Union" project (`suHost: true`, not an SU club, made on first use). Anything a club leader makes is a
+**club meeting** (for SATashkent students). Both are on Sundays: the bot reads a bare time like `14:00` as the next
+Sunday, and the Mini App starts its date at the next Sunday 14:00 (both can still be changed). Events carry
+`suKind: 'event' | 'club'` (older ones count as club). Every event has a sign-up link
+(`t.me/<bot>?start=r<eventId>`): the bot sends it after saving and on 🔗 Sign-up link in the event's card, and the
+Mini App's live screen has Share sign-up link (Telegram's share sheet, and copied).
+
 Reports: 📊 Reports in the bot and the Mini App (this or last week or month; admins see every club,
 leaders their own). The bot sends last week's on Monday from 09:00 and last month's on the 1st from
 09:00 (Tashkent), from the same 10-minute job as the reminders; `suReports/{week-… | month-…}` marks one

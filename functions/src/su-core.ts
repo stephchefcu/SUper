@@ -67,6 +67,14 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const pad = (n: number) => String(n).padStart(2, '0');
 /** "14:00" */
 export const fmtTime = (ms: number) => { const p = local(ms); return `${pad(p.h)}:${pad(p.mi)}`; };
+/** The next Sunday at hh:mm, Tashkent time (today if it's Sunday and that time hasn't passed). SU events are on Sundays. */
+export function nextSunday(hh = 14, mm = 0, now = Date.now()) {
+  const p = local(now);
+  let at = dayStart(p.y, p.m, p.d + ((7 - p.dow) % 7)) + hh * 3_600_000 + mm * MINUTE;
+  if (at <= now) at += WEEK;
+  return at;
+}
+export const fmtDay = (ms: number) => { const p = local(ms); return `${DAYS[p.dow]} ${p.d} ${MONTHS[p.m]}`; };
 /** "Sat, 6 Dec · 14:00" */
 export const fmtWhen = (ms: number) => { const p = local(ms); return `${DAYS[p.dow]}, ${p.d} ${MONTHS[p.m]} · ${fmtTime(ms)}`; };
 /** "2026-12-06 14:00" (for the CSV) */
@@ -180,6 +188,22 @@ export async function ensureClub(name: string, uid: string): Promise<Club> {
     createdBy: uid, createdAt: FieldValue.serverTimestamp(),
   });
   return { id: ref.id, name };
+}
+
+/** The host of SU's own events (open to everyone, not a club's): one "Student Union" project, made once.
+ *  It isn't an SU club (no su flag), so it never shows in the club lists and has no leaders; SU admins run its events. */
+export async function suHost(uid: string): Promise<Club> {
+  const found = await db.collection('projects').where('suHost', '==', true).limit(1).get();
+  if (!found.empty) return { id: found.docs[0].id, name: String(found.docs[0].data().name) };
+  const ref = db.collection('projects').doc();
+  await ref.set({
+    name: 'Student Union', nameKey: 'student union', description: 'Student Union | SATashkent events, open to everyone.', category: 'Club',
+    logoUrl: null, coverImageUrl: null, socialLinks: [], isRecruiting: false, openRoles: [], leaderCount: 0, memberCount: 0, followerCount: 0,
+    archivedAt: null, archivedBy: null, clubType: 'official', branch: null, joinPolicy: 'invite', joinQuestions: [],
+    approvalStatus: 'Approved', approvedAt: FieldValue.serverTimestamp(), suHost: true,
+    createdBy: uid, createdAt: FieldValue.serverTimestamp(),
+  });
+  return { id: ref.id, name: 'Student Union' };
 }
 
 // Branches: added and retired like SUper's Admin → Settings (never deleted, so old events keep theirs).
@@ -424,6 +448,8 @@ export async function removeLeader(clubId: string, uid: string) {
 export type CheckinMode = 'auto' | 'open' | 'closed';
 export type SuEvent = {
   id: string; title: string; club: string; clubId: string; branch: string; place: string;
+  /** 'event': an SU event, open to everyone (on Sundays); 'club': a club's meeting, for SATashkent students */
+  kind: 'event' | 'club';
   startsAt: number; endsAt: number; seats: number; status: 'open' | 'cancelled'; checkin: CheckinMode;
   going: number; waitlist: number; checked: number;
   post: { chatId: number | string; messageId: number } | null; reminded: { day: boolean; hour: boolean };
@@ -433,6 +459,7 @@ export function toEvent(doc: FirebaseFirestore.DocumentSnapshot): SuEvent | null
   if (!d || d.su !== true) return null;
   return {
     id: doc.id, title: String(d.title || ''), club: String(d.organizerName || ''), clubId: String(d.projectId || ''),
+    kind: d.suKind === 'event' ? 'event' : 'club',
     branch: String(d.branch || ''), place: String(d.location || ''),
     startsAt: millis(d.startDateTime) ?? 0, endsAt: millis(d.endDateTime) ?? 0, seats: Number(d.capacity) || 0,
     status: d.status === 'Cancelled' ? 'cancelled' : 'open', checkin: (['open', 'closed'].includes(d.suCheckin) ? d.suCheckin : 'auto') as CheckinMode,
@@ -472,13 +499,15 @@ export async function canManage(uid: string, ev: SuEvent | null) {
   return (await ledClubs(uid)).some((c) => c.id === ev.clubId);
 }
 
-export type NewEvent = { title: string; club: Club; branch: string; place: string; startsAt: number; minutes: number; seats: number };
+/** club null: an SU event (hosted by the Student Union, open to everyone). */
+export type NewEvent = { title: string; club: Club | null; branch: string; place: string; startsAt: number; minutes: number; seats: number };
 export async function createEvent(uid: string, n: NewEvent): Promise<SuEvent> {
+  const host = n.club || await suHost(uid);
   const ref = db.collection('events').doc();
   const batch = db.batch();
   // The fields of an event made in SUper (submitEvent), live at once like an official club's.
   batch.set(ref, {
-    projectId: n.club.id, organizerName: n.club.name,
+    projectId: host.id, organizerName: host.name, suKind: n.club ? 'club' : 'event',
     title: n.title, category: 'Club', format: null, description: '', coverImageUrl: null,
     locationType: 'Physical', location: n.place, country: null, city: null, tags: [],
     startDateTime: Timestamp.fromMillis(n.startsAt), endDateTime: Timestamp.fromMillis(n.startsAt + n.minutes * MINUTE),
