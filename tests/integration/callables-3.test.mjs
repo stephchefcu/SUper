@@ -1278,6 +1278,25 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.equal(at.getUTCHours(), 16);
   });
 
+  test("an event's page shows who made it, when, and who came; only its organizers see it", async () => {
+    const admin = await newAdmin();
+    await useChannel();
+    const ev = (await api("org/create", as(admin, "Admin"), { title: "Volleyball", clubId: "su", branch: "Drujba", minutes: 120 })).body.event;
+    const live = await api("org/live", as(admin), { eventId: ev.id });
+    const s = await newPerson("Sardor");
+    await joinChannel(s);
+    assert.equal((await api("scan", as(s), { param: `c${ev.id}_${live.body.step}` })).body.ok, true);
+    assert.equal((await api("came", as(s), { eventId: ev.id })).body.ok, true);
+    const page = await api("org/event", as(admin), { eventId: ev.id });
+    assert.equal(page.status, 200, JSON.stringify(page.body));
+    assert.equal(page.body.madeBy.uid, `tg${admin}`);
+    assert.equal(page.body.madeBy.name, (await db.doc(`users/tg${admin}`).get()).data().fullName);
+    assert.ok(page.body.createdAt > Date.now() - 10 * 60 * 1000);
+    assert.equal(page.body.counted, 1);
+    assert.deepEqual(page.body.people.map((p) => [p.name, p.came]), [[(await db.doc(`users/tg${s}`).get()).data().fullName, true]]);
+    assert.equal((await api("org/event", as(s), { eventId: ev.id })).status, 403, "students can't");
+  });
+
   // What the bot sends back for a tap: the handler is run here, where its logged (never sent) messages can be read.
   const repliesTo = async (t, data) => {
     await scheduled(); // loads the built functions
@@ -1407,6 +1426,32 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     await api("register", as(j), { eventId: ev.id, fresh: true });
     assert.ok((await db.doc(`suJoins/tg${j}`).get()).exists);
     assert.ok((await api("org/report", as(admin), { kind: "tw" })).body.joined >= 1);
+  });
+
+  test("reports per department: Internal affairs (Drujba, Shahriston, Chilanzar) and Foreign affairs (every other branch)", async () => {
+    const admin = await newAdmin();
+    await useChannel();
+    const tag = Date.now();
+    const inside = (await api("org/create", as(admin), { title: `Inside ${tag}`, clubId: "su", branch: "Drujba", minutes: 120 })).body.event;
+    const away = (await api("org/create", as(admin), { title: `Away ${tag}`, clubId: "su", branch: "Other", minutes: 120 })).body.event;
+    for (const ev of [inside, away]) {
+      const s = await newPerson();
+      await joinChannel(s);
+      const live = await api("org/live", as(admin), { eventId: ev.id });
+      assert.equal((await api("scan", as(s), { param: `c${ev.id}_${live.body.step}` })).body.ok, true);
+      assert.equal((await api("came", as(s), { eventId: ev.id })).body.ok, true);
+    }
+    const titles = (r) => r.body.events.map((e) => e.title).filter((t) => t.endsWith(String(tag)));
+    const internal = await api("org/report", as(admin), { kind: "tw", dept: "internal" });
+    assert.equal(internal.body.name, "Internal affairs");
+    assert.deepEqual(titles(internal), [`Inside ${tag}`]);
+    assert.equal(internal.body.joined, null, "channel joins only in the whole-SU report");
+    const foreign = await api("org/report", as(admin), { kind: "tw", dept: "foreign" });
+    assert.equal(foreign.body.name, "Foreign affairs");
+    assert.deepEqual(titles(foreign), [`Away ${tag}`]);
+    const all = await api("org/report", as(admin), { kind: "tw" });
+    assert.deepEqual(titles(all).sort(), [`Away ${tag}`, `Inside ${tag}`]);
+    assert.equal(typeof all.body.joined, "number");
   });
 
   test("reports go out on Monday from 09:00 (last week) and on the 1st from 09:00 (last month), once", async () => {

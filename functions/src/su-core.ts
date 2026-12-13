@@ -806,13 +806,14 @@ export async function statsFor(uid: string, now = Date.now()) {
 }
 
 // ---- the attendance list (CSV) ----
-export async function attendanceCsv(eventId: string) {
+/** Everyone on an event's list: who came (first come first) and who signed up. */
+async function attendanceRows(eventId: string) {
   const people = await db.collection(`events/${eventId}/attendees`).get();
   const ids = people.docs.map((d) => d.id);
   const [profiles, accounts] = ids.length
     ? await Promise.all([db.getAll(...ids.map((u) => db.collection('users').doc(u))), db.getAll(...ids.map((u) => accountRef(u)))])
     : [[], []];
-  const rows = people.docs.map((d, i) => {
+  return people.docs.map((d, i) => {
     const a = d.data();
     const tg = accounts[i].data()?.telegram;
     return {
@@ -820,6 +821,22 @@ export async function attendanceCsv(eventId: string) {
       came: a.status === 'CheckedIn', at: millis(a.checkedInAt), signedUp: a.status === 'Waitlisted' ? 'waitlist' : a.fan ? 'no' : 'yes',
     };
   }).sort((x, y) => Number(y.came) - Number(x.came) || (x.at ?? 0) - (y.at ?? 0) || x.name.localeCompare(y.name));
+}
+/** An event's page for organizers: who made it and when, and who came. */
+export async function eventDetails(ev: SuEvent) {
+  const [doc, rows] = await Promise.all([db.collection('events').doc(ev.id).get(), attendanceRows(ev.id)]);
+  const d = doc.data() || {};
+  const by = typeof d.createdBy === 'string' && d.createdBy ? d.createdBy : null;
+  const [profile, account] = by ? await Promise.all([db.collection('users').doc(by).get(), accountRef(by).get()]) : [null, null];
+  const tg = account?.data()?.telegram;
+  return {
+    madeBy: by ? { uid: by, name: String(profile?.data()?.fullName || 'Someone'), username: tg?.username || null } : null,
+    createdAt: millis(d.createdAt) ?? null,
+    people: rows.map((r) => ({ name: r.name || 'Student', username: r.username, came: r.came, at: r.at, signedUp: r.signedUp })),
+  };
+}
+export async function attendanceCsv(eventId: string) {
+  const rows = await attendanceRows(eventId);
   const cell = (v: unknown) => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const lines = [['Name', 'Telegram', 'Came', 'Checked in at', 'Signed up'], ...rows.map((r) => [r.name, r.username, r.came ? 'yes' : 'no', fmtStamp(r.at), r.signedUp])];
   return { csv: '﻿' + lines.map((l) => l.map(cell).join(',')).join('\r\n'), came: rows.filter((r) => r.came).length };
@@ -831,9 +848,21 @@ export const fileName = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, '-').replac
 // week) and on the 1st at 09:00 (last month), and shown any time in the chat and the Mini App.
 export type ReportKind = 'tw' | 'lw' | 'tm' | 'lm';
 export const REPORT_KINDS: ReportKind[] = ['tw', 'lw', 'tm', 'lm'];
-export type Scope = { all: boolean; clubIds: Set<string>; name: string; scope: string };
-export async function scopeFor(uid: string): Promise<Scope | null> {
-  if (await isAdmin(uid)) return { all: true, clubIds: new Set(), name: 'Student Union', scope: 'All clubs' };
+export type Scope = { all: boolean; clubIds: Set<string>; name: string; scope: string; dept?: Dept };
+// SU's two departments, each with its own report: Internal affairs runs the Tashkent branches,
+// Foreign affairs every other branch (Andijan, Bukhara, Fergana and any added later, and "Other").
+export type Dept = 'internal' | 'foreign';
+export const DEPTS: Dept[] = ['internal', 'foreign'];
+const INTERNAL_BRANCHES = ['drujba', 'shahriston', 'chilanzar', 'chilonzor'];
+export const deptOf = (branch: string): Dept => (INTERNAL_BRANCHES.includes(branch.trim().toLowerCase()) ? 'internal' : 'foreign');
+export const DEPT_NAMES: Record<Dept, string> = { internal: 'Internal affairs', foreign: 'Foreign affairs' };
+const DEPT_SCOPES: Record<Dept, string> = { internal: 'Drujba, Shahriston, Chilanzar', foreign: 'Andijan, Bukhara, Fergana and other branches' };
+/** Everything in one department, for SU admins. */
+export const deptScope = (dept: Dept): Scope => ({ all: true, clubIds: new Set(), name: DEPT_NAMES[dept], scope: DEPT_SCOPES[dept], dept });
+export const isDept = (x: unknown): x is Dept => x === 'internal' || x === 'foreign';
+/** SU admins: all of SU, or one department (dept); club leaders: their clubs (dept doesn't apply). */
+export async function scopeFor(uid: string, dept?: unknown): Promise<Scope | null> {
+  if (await isAdmin(uid)) return isDept(dept) ? deptScope(dept) : { all: true, clubIds: new Set(), name: 'Student Union', scope: 'All clubs' };
   const led = await ledClubs(uid);
   if (!led.length) return null;
   return { all: false, clubIds: new Set(led.map((c) => c.id)), name: led.map((c) => c.name).join(', '), scope: led.length > 1 ? 'Your clubs' : 'Your club' };
@@ -856,7 +885,8 @@ export function periodLabel(kind: ReportKind, from: number, to: number) {
   const b = local(to - DAY);
   return a.m === b.m ? `${a.d}–${b.d} ${MONTHS[b.m]} ${b.y}` : `${a.d} ${MONTHS[a.m]} – ${b.d} ${MONTHS[b.m]} ${b.y}`;
 }
-const inScope = (scope: Scope, ev: SuEvent | null): ev is SuEvent => !!ev && ev.status === 'open' && (scope.all || scope.clubIds.has(ev.clubId));
+const inScope = (scope: Scope, ev: SuEvent | null): ev is SuEvent => !!ev && ev.status === 'open' && (scope.all || scope.clubIds.has(ev.clubId))
+  && (!scope.dept || deptOf(ev.branch) === scope.dept);
 type Checkin = { uid: string; event: SuEvent; at: number | null; fan: boolean };
 /** Events that started in [from, to) and everyone checked in at them. */
 async function checkinsIn(scope: Scope, from: number, to: number) {
@@ -889,7 +919,8 @@ export async function buildReport(scope: Scope, kind: ReportKind, now = Date.now
   const [cur, prev] = await Promise.all([checkinsIn(scope, p.from, Math.min(p.to, now + 1)), checkinsIn(scope, p.prevFrom, p.from)]);
   const people = [...new Set(cur.rows.map((r) => r.uid))];
   const firsts = await inChunks(people, 20, async (uid) => !(await cameBefore(scope, uid, p.from)));
-  const joined = scope.all
+  // channel joins aren't tied to a branch, so only the whole-SU report has them
+  const joined = scope.all && !scope.dept
     ? (await db.collection('suJoins').where('at', '>=', Timestamp.fromMillis(p.from)).where('at', '<', Timestamp.fromMillis(p.to)).count().get()).data().count
     : null;
   // People by branch, the events, and who came most.
@@ -904,7 +935,7 @@ export async function buildReport(scope: Scope, kind: ReportKind, now = Date.now
   const topIds = [...perPerson.entries()].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, 5); // came more than once
   const names = await namesOf(topIds.map(([u]) => u));
   return {
-    kind, name: scope.name, scope: scope.scope, label: periodLabel(kind, p.from, p.to), from: p.from, to: p.to,
+    kind, name: scope.name, scope: scope.scope, all: scope.all, dept: scope.dept || null, label: periodLabel(kind, p.from, p.to), from: p.from, to: p.to,
     people: people.length, checkins: cur.rows.length, firstTime: firsts.filter(Boolean).length, joined,
     events: cur.events.map((e) => ({ id: e.id, title: e.title, club: e.club, branch: e.branch, startsAt: e.startsAt, n: cur.rows.filter((r) => r.event.id === e.id).length })),
     branches: [...byBranch.entries()].map(([name, set]) => ({ name, people: set.size })).sort((a, b) => b.people - a.people || a.name.localeCompare(b.name)),
