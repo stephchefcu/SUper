@@ -8,7 +8,7 @@
   const DEV_USER = qs.get('dev'); // only works when the server runs with DEV_FAKE_AUTH=on (local testing)
   const $screen = document.getElementById('screen'), $tabs = document.getElementById('tabs'), $toast = document.getElementById('toast');
   const calm = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const S = { me: null, tab: 'checkin', poll: null, reportKind: 'lw', form: { branch: null, minutes: 120, clubId: null, post: false, schedule: false } };
+  const S = { me: null, tab: 'checkin', poll: null, reportKind: 'lw', reportDept: 'internal', form: { branch: null, minutes: 120, clubId: null, post: false, schedule: false } };
 
   // ── helpers ────────────────────────────────────────────────────────────────
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -127,6 +127,7 @@
     regjoined: (b) => register(b.dataset.id, true, b),
     unreg: (b) => unregister(b.dataset.id, b),
     live: (b) => live(b.dataset.id),
+    event: (b) => eventInfo(b.dataset.id, b.dataset.from),
     branch: (b) => { S.form.branch = b.dataset.v; drawForm(); },
     dur: (b) => { S.form.minutes = Number(b.dataset.v); drawForm(); },
     create: (b) => createEvent(b),
@@ -136,6 +137,7 @@
     del: (b) => deleteEvent(b.dataset.id, b.dataset.title, Number(b.dataset.n), b),
     projector: (b) => openLink(b.dataset.url),
     period: (b) => { S.reportKind = b.dataset.k; report(); },
+    dept: (b) => { S.reportDept = b.dataset.d; report(); },
     rcsv: (b) => reportCsv(b),
     person: (b) => person(b.dataset.uid),
     more: (b) => morePeople(b),
@@ -415,7 +417,8 @@
         </div>
         <div class="count-big"><b id="lv-count">${d.counted}</b><span>people<br>counted</span></div>
         <div class="grid2" id="lv-actions"></div>
-        <button class="btn ghost-w sm" data-act="csv" data-id="${ev.id}">${I(P.list, 18, '#fff')} Send attendance list to my chat</button>
+        <button class="btn ghost-w sm" data-act="event" data-id="${ev.id}" data-from="live">${I(P.list, 18, '#fff')} Who came · who made it</button>
+        <button class="btn ghost-w sm" data-act="csv" data-id="${ev.id}">${I(P.down, 18, '#fff')} Send attendance list to my chat</button>
         ${d.signUpLink ? `<button class="btn ghost-w sm" data-act="link" data-url="${esc(d.signUpLink)}" data-title="${esc(ev.title)}">${I(P.send, 18, '#fff')} Share sign-up link</button>` : ''}
         ${d.canDelete ? `<button class="btn ghost-w sm" data-act="del" data-id="${ev.id}" data-title="${esc(ev.title)}" data-n="${d.counted}">${I(P.trash, 18, '#fff')} Delete event</button>` : ''}
       </div>`, { red: true, tabs: false, back: () => go('org') });
@@ -459,6 +462,46 @@
       try { paintLive(await api('org/live', { eventId: id })); } catch (e) { /* keep the last QR; try again next second */ } finally { busy = false; }
     }, 1000);
   }
+  // a list that opens and closes: a few faces and the count when closed, everyone when opened
+  function fold(title, people, row, empty) {
+    if (!people.length) { return `<div class="card empty">${esc(empty || '')}</div>`; }
+    const faces = people.slice(0, 4).map((p) => avatar(p.name, 28)).join('');
+    return `<details class="fold"><summary><div class="grow"><b>${esc(title)}</b><span class="small muted">${people.length} ${people.length === 1 ? 'person' : 'people'} · tap to ${'<span class="fold-open">see</span><span class="fold-close">hide</span>'}</span></div><span class="faces">${faces}</span>${I(P.chevron, 18, '#9C7C83')}</summary>
+      <div class="fold-list">${people.map(row).join('')}</div></details>`;
+  }
+  // an event's page for organizers: who made it and when, and who came
+  async function eventInfo(id, from) {
+    stopPoll();
+    loading();
+    let r;
+    try { r = await api('org/event', { eventId: id }); } catch (e) { return failed(e, () => eventInfo(id, from)); }
+    const ev = r.event;
+    const back = from === 'live' ? `data-act="live" data-id="${esc(ev.id)}"` : `data-act="tab" data-to="${from === 'report' ? 'report' : 'org'}"`;
+    const stamp = (ms) => { const d = loc(ms); return `${when(ms)}:${String(d.getUTCSeconds()).padStart(2, '0')}`; };
+    const came = r.people.filter((p) => p.came), rest = r.people.filter((p) => !p.came);
+    const row = (p, i) => `<div><span class="muted small" style="width:22px">${i + 1}.</span>${avatar(p.name, 32)}<div class="grow"><b>${esc(p.name)}</b>${p.username ? `<span>${esc(p.username)}</span>` : ''}</div>${p.at ? `<span class="small muted">${esc(hhmm(p.at))}</span>` : ''}</div>`;
+    view(`<div class="row"><button class="icon-btn dark" ${back} aria-label="Back">${I(P.back, 20)}</button><h1 style="font-size:20px;flex:1">Event</h1></div>
+      <div class="card" style="display:flex;flex-direction:column;gap:6px">
+        <h2 style="font-size:20px">${esc(ev.title)}</h2>
+        <span class="small muted">${esc(when(ev.startsAt))}${ev.branch ? ' · ' + esc(ev.branch) : ''}${ev.place ? ' · ' + esc(ev.place) : ''}</span>
+        <span class="small muted">${ev.kind === 'event' ? '⭐ SU event · open to everyone' : '🏷 ' + esc(ev.club || 'Club meeting')}${ev.status === 'cancelled' ? ' · cancelled' : ''}</span>
+      </div>
+      <div class="card" style="display:flex;align-items:center;gap:12px">
+        ${r.madeBy ? avatar(r.madeBy.name, 44) : ''}
+        <div class="grow" style="display:flex;flex-direction:column;gap:2px">
+          <small class="muted">Made by</small>
+          <b>${r.madeBy ? esc(r.madeBy.name) : 'Unknown'}${r.madeBy && r.madeBy.username ? ` <span class="muted small">@${esc(r.madeBy.username)}</span>` : ''}</b>
+          ${r.createdAt ? `<span class="small muted">Created ${esc(stamp(r.createdAt))}</span>` : ''}
+        </div>
+      </div>
+      <div class="metrics">
+        <div class="metric hot"><small>Came</small><b>${r.counted}</b><span class="small">checked in</span></div>
+        <div class="metric"><small>Signed up</small><b>${r.signedUp}</b><span class="small muted">before it</span></div>
+      </div>
+      ${fold('Who came', came, row, 'No one has checked in yet.')}
+      ${rest.length ? fold("Signed up, didn't check in", rest, row) : ''}
+      <button class="btn dark sm" data-act="csv" data-id="${esc(ev.id)}">${I(P.down, 18, '#fff')} Send attendance list to my chat</button>`);
+  }
   async function deleteEvent(id, title, counted, btn) {
     const n = counted ? ` Its ${counted} check-in${counted === 1 ? '' : 's'} will stop counting in people's history and the reports.` : '';
     if (!(await confirmed(`Delete "${title}" for good?${n} This can't be undone. To only call it off, cancel it in the bot instead.`))) { return; }
@@ -479,7 +522,7 @@
   async function report() {
     loading();
     let r;
-    try { r = await api('org/report', { kind: S.reportKind }); } catch (e) { return failed(e, report); }
+    try { r = await api('org/report', { kind: S.reportKind, dept: S.reportDept }); } catch (e) { return failed(e, report); }
     const vs = (k) => {
       if (!r.prev) { return ''; }
       const a = r[k], b = r.prev[k];
@@ -488,6 +531,7 @@
     };
     const max = Math.max(1, ...r.branches.map((b) => b.people));
     view(`<div class="row"><img src="/app/logo.jpg" alt="Student Union logo" class="logo"><div class="grow"><h1 style="font-size:22px">${esc(r.name)}</h1><span>${esc(r.label)} · ${esc(r.scope)}</span></div></div>
+      ${r.all ? `<div class="seg dept" role="tablist" aria-label="Department">${[['internal', 'Internal affairs'], ['foreign', 'Foreign affairs'], ['all', 'All SU']].map(([d, l]) => `<button role="tab" aria-selected="${S.reportDept === d}" class="${S.reportDept === d ? 'on' : ''}" data-act="dept" data-d="${d}">${l}</button>`).join('')}</div>` : ''}
       <div class="seg" role="tablist">${[['tw', 'This week'], ['lw', 'Last week'], ['tm', 'This month'], ['lm', 'Last month']].map(([k, l]) => `<button role="tab" aria-selected="${S.reportKind === k}" class="${S.reportKind === k ? 'on' : ''}" data-act="period" data-k="${k}">${l}</button>`).join('')}</div>
       <div class="metrics">
         <div class="metric hot"><small>People</small><b>${r.people}</b>${vs('people')}</div>
@@ -497,13 +541,13 @@
           : `<div class="metric"><small>Joined channel</small><b>${r.joined}</b><span class="small muted">through the bot</span></div>`}
       </div>
       ${r.branches.length ? `<div class="card" style="display:flex;flex-direction:column;gap:10px"><h2 style="font-size:14px">People by branch</h2><div class="bars">${r.branches.map((b, i) => `<span>${esc(b.name)}</span><i style="--i:${i};width:${Math.max(4, Math.round((b.people / max) * 100))}%"></i><b>${b.people}</b>`).join('')}</div></div>` : ''}
-      ${r.events.length ? `<div class="list">${r.events.slice(0, 20).map((e) => `<div><div class="grow"><b>${esc(e.title)}</b><span>${esc(when(e.startsAt))}${e.branch ? ' · ' + esc(e.branch) : ''}</span></div><b style="font-family:var(--head);font-size:18px">${e.n}</b></div>`).join('')}</div>` : `<div class="card empty">No events in this period.</div>`}
+      ${r.events.length ? `<div class="list">${r.events.slice(0, 20).map((e) => `<button class="evrow" data-act="event" data-id="${esc(e.id)}" data-from="report" style="background:none;border:none;text-align:left;width:100%"><div class="grow"><b>${esc(e.title)}</b><span>${esc(when(e.startsAt))}${e.branch ? ' · ' + esc(e.branch) : ''}</span></div><b style="font-family:var(--head);font-size:18px">${e.n}</b>${I(P.chevron, 18, '#9C7C83')}</button>`).join('')}</div><p class="small muted center" style="margin:0">Tap an event to see who made it and who came.</p>` : `<div class="card empty">No events in this period.</div>`}
       ${r.top.length ? `<div class="card" style="display:flex;flex-direction:column;gap:6px"><h2 style="font-size:14px">Most active</h2>${r.top.map((t, i) => `<div class="row small"><b>${i + 1}.</b><span class="grow">${esc(t.name)}</span><span class="muted">${t.n} events</span></div>`).join('')}</div>` : ''}
       <button class="btn dark sm" data-act="rcsv">${I(P.down, 18, '#fff')} Send the full list to my chat</button>`);
   }
   async function reportCsv(btn) {
     btn.disabled = true;
-    try { const r = await api('org/report-csv', { kind: S.reportKind }); toast(r.sent ? 'Sent to your chat with the bot.' : "Couldn't send it. Open the bot chat once, then try again."); } catch (e) { toast(e.message); }
+    try { const r = await api('org/report-csv', { kind: S.reportKind, dept: S.reportDept }); toast(r.sent ? 'Sent to your chat with the bot.' : "Couldn't send it. Open the bot chat once, then try again."); } catch (e) { toast(e.message); }
     btn.disabled = false;
   }
 

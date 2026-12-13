@@ -140,6 +140,7 @@ const T = {
   rCsv: '📋 Full list (CSV)',
   rApp: '📱 Open in the app',
   rKinds: { tw: 'This week', lw: 'Last week', tm: 'This month', lm: 'Last month' } as Record<S.ReportKind, string>,
+  rDepts: { internal: '🏛 Internal affairs', foreign: '🌍 Foreign affairs', all: '📊 All SU' } as Record<S.Dept | 'all', string>,
   rNone: 'No check-ins in this period.',
   rCsvEmpty: 'No check-ins in this period, so there is no list.',
 
@@ -686,7 +687,7 @@ function vs(a: number, b: number, word: string) {
   return ` (${pct >= 0 ? '+' : ''}${pct}% vs ${word})`;
 }
 export function reportText(r: S.Report, title: string) {
-  const lines = [`📊 <b>${esc(title)}</b>`, `${esc(r.label)} · ${esc(r.scope === 'All clubs' ? 'all clubs' : r.name)}`, ''];
+  const lines = [`📊 <b>${esc(title)}${r.dept ? ` · ${esc(r.name)}` : ''}</b>`, `${esc(r.label)} · ${esc(r.dept ? r.scope : r.all ? 'all clubs' : r.name)}`, ''];
   if (!r.checkins && !r.events.length) return [...lines, T.rNone].join('\n');
   lines.push(
     `👥 People: <b>${r.people}</b>${vs(r.people, r.prev.people, r.prev.word)}`,
@@ -697,21 +698,25 @@ export function reportText(r: S.Report, title: string) {
   lines.push(`📅 Events: <b>${r.events.length}</b>`);
   if (r.branches.length > 1) lines.push('', '<b>By branch</b>', ...r.branches.map((b) => `${esc(b.name)}: ${b.people}`));
   if (r.events.length) {
-    lines.push('', '<b>Events</b>', ...r.events.slice(0, 15).map((e) => `• ${S.fmtWhen(e.startsAt)} · ${esc(e.title)}${r.scope === 'All clubs' && e.club ? ` (${esc(e.club)})` : ''}: <b>${e.n}</b>`));
+    lines.push('', '<b>Events</b>', ...r.events.slice(0, 15).map((e) => `• ${S.fmtWhen(e.startsAt)} · ${esc(e.title)}${r.all && e.club ? ` (${esc(e.club)})` : ''}: <b>${e.n}</b>`));
     if (r.events.length > 15) lines.push(`…and ${r.events.length - 15} more`);
   }
   if (r.top.length) lines.push('', '<b>Most active</b>', ...r.top.map((t, i) => `${i + 1}. ${esc(t.name)}: ${t.n} events`));
   return lines.join('\n');
 }
 const reportTitle = (kind: S.ReportKind) => (kind === 'tw' || kind === 'lw' ? 'Weekly report' : 'Monthly report');
-function reportRows(kind: S.ReportKind): Button[][] {
-  const tab = (k: S.ReportKind) => ({ text: (k === kind ? '• ' : '') + T.rKinds[k], callback_data: `rep:${k}` });
-  return [[tab('tw'), tab('lw')], [tab('tm'), tab('lm')], [{ text: T.rCsv, callback_data: `rc:${kind}` }, { text: T.rApp, web_app: { url: appUrl('?tab=report') } }]];
+/** The report's buttons: the period, and for SU admins the department (Internal / Foreign affairs / all of SU). */
+function reportRows(kind: S.ReportKind, scope: S.Scope): Button[][] {
+  const dept = scope.dept || 'all';
+  const tab = (k: S.ReportKind) => ({ text: (k === kind ? '• ' : '') + T.rKinds[k], callback_data: `rep:${k}:${dept}` });
+  const depts = (['internal', 'foreign', 'all'] as const).map((x) => ({ text: (x === dept ? '• ' : '') + T.rDepts[x], callback_data: `rep:${kind}:${x}` }));
+  return [...(scope.all ? [depts.slice(0, 2), [depts[2]]] : []), [tab('tw'), tab('lw')], [tab('tm'), tab('lm')],
+    [{ text: T.rCsv, callback_data: `rc:${kind}:${dept}` }, { text: T.rApp, web_app: { url: appUrl('?tab=report') } }]];
 }
-async function reportChat(chatId: number, uid: string, kind: S.ReportKind) {
-  const scope = await S.scopeFor(uid);
+async function reportChat(chatId: number, uid: string, kind: S.ReportKind, dept?: string) {
+  const scope = await S.scopeFor(uid, dept);
   if (!scope) return say(chatId, T.notOrganizer);
-  return say(chatId, reportText(await S.buildReport(scope, kind), reportTitle(kind)), reportRows(kind));
+  return say(chatId, reportText(await S.buildReport(scope, kind), reportTitle(kind)), reportRows(kind, scope));
 }
 export async function sendReportCsv(chatId: number, scope: S.Scope, kind: S.ReportKind) {
   const r = await S.reportCsv(scope, kind);
@@ -728,10 +733,13 @@ export async function sendReports(now: number) {
     for (const { uid, scope } of people) {
       const chatId = chats.get(uid);
       if (!chatId) continue;
-      const r = await S.buildReport(scope, due.kind, now);
-      if (!scope.all && !r.events.length) continue; // a club with nothing on: no message
-      await say(chatId, reportText(r, reportTitle(due.kind)), [[{ text: T.rCsv, callback_data: `rc:${due.kind}` }, { text: T.rApp, web_app: { url: appUrl('?tab=report') } }]]);
-      await new Promise((res) => setTimeout(res, 40));
+      // SU admins get one report per department (Internal affairs, Foreign affairs); leaders their clubs'
+      for (const sc of scope.all ? S.DEPTS.map(S.deptScope) : [scope]) {
+        const r = await S.buildReport(sc, due.kind, now);
+        if (!r.events.length && (!scope.all || sc.dept === 'foreign')) continue; // nothing on: no message (Internal affairs always gets one)
+        await say(chatId, reportText(r, reportTitle(due.kind)), [[{ text: T.rCsv, callback_data: `rc:${due.kind}:${sc.dept || 'all'}` }, { text: T.rApp, web_app: { url: appUrl('?tab=report') } }]]);
+        await new Promise((res) => setTimeout(res, 40));
+      }
     }
   }
 }
@@ -868,9 +876,9 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
   if (!(await S.isOrganizer(uid))) { await say(chatId, T.notOrganizer); return; }
   if (d === 'admin') { await adminList(chatId, uid); return; }
   if (d === 'new') { await newEvent(chatId, uid); return; }
-  if ((m = /^rep:(tw|lw|tm|lm)$/.exec(d))) { await reportChat(chatId, uid, m[1] as S.ReportKind); return; }
-  if ((m = /^rc:(tw|lw|tm|lm)$/.exec(d))) {
-    const scope = await S.scopeFor(uid);
+  if ((m = /^rep:(tw|lw|tm|lm)(?::(internal|foreign|all))?$/.exec(d))) { await reportChat(chatId, uid, m[1] as S.ReportKind, m[2]); return; }
+  if ((m = /^rc:(tw|lw|tm|lm)(?::(internal|foreign|all))?$/.exec(d))) {
+    const scope = await S.scopeFor(uid, m[2]);
     if (scope) await sendReportCsv(chatId, scope, m[1] as S.ReportKind);
     return;
   }
@@ -1091,6 +1099,12 @@ const routes: Record<string, Route> = {
       ...(b.first ? { canDelete: await S.canDelete(uid, ev), signUpLink: await S.signUpLink(ev.id) } : {}),
     };
   },
+  /** An event's page: who made it, when, and who came (SU admins: any event; leaders: their clubs'). */
+  async 'org/event'({ uid }, b) {
+    const ev = await managed(uid, b.eventId);
+    const info = await S.eventDetails(ev);
+    return { event: pub(ev), counted: ev.checked, signedUp: ev.going, ...info };
+  },
   async 'org/delete'({ uid }, b) {
     const ev = await managed(uid, b.eventId);
     const r = await S.deleteEvent(uid, ev.id);
@@ -1136,13 +1150,13 @@ const routes: Record<string, Route> = {
     return { person: await S.personInfo(target) };
   },
   async 'org/report'({ uid }, b) {
-    const scope = await S.scopeFor(uid);
+    const scope = await S.scopeFor(uid, b.dept);
     need(scope, 403, 'Only SU admins and club leaders can do this');
     const kind = S.REPORT_KINDS.includes(b.kind as S.ReportKind) ? b.kind as S.ReportKind : 'lw';
     return S.buildReport(scope, kind);
   },
   async 'org/report-csv'({ uid, tg }, b) {
-    const scope = await S.scopeFor(uid);
+    const scope = await S.scopeFor(uid, b.dept);
     need(scope, 403, 'Only SU admins and club leaders can do this');
     const kind = S.REPORT_KINDS.includes(b.kind as S.ReportKind) ? b.kind as S.ReportKind : 'lw';
     return { sent: !!(await sendReportCsv(tg.id, scope, kind)).ok };
