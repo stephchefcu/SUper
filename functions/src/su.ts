@@ -182,6 +182,35 @@ const T = {
   aCancelYes: 'Yes, cancel it',
   aCancelNo: 'No, keep it',
   btnDelete: '🗑 Delete event',
+  oops: "😕 Sorry, something went wrong on our side. Please try again in a minute.",
+  btnEdit: '✏️ Edit',
+  btnRepeat: '🔁 Same again next Sunday',
+  btnMessage: '✉️ Message signed-up',
+  eWhat: (t: string) => `✏️ What do you want to change in <b>${esc(t)}</b>?`,
+  eFields: { title: 'Title', when: 'Start', dur: 'Length', branch: 'Branch', place: 'Place', seats: 'Seat limit' } as Record<EditField, string>,
+  eAsk: {
+    title: 'Send the new <b>title</b>.',
+    when: 'Send the new <b>start</b>: a time like <code>15:00</code> (same day), or a date and time like <code>2026-12-20 15:00</code>.',
+    dur: 'How <b>long</b>? Tap one, or send minutes (e.g. 75).',
+    branch: 'Which <b>branch</b>?',
+    place: 'Send the new <b>place</b> (room, address).',
+    seats: 'Send the new <b>seat limit</b>, or tap No limit.',
+  } as Record<EditField, string>,
+  eNoPlace: 'No place',
+  eSaved: (told: number, promoted: number, over: number) => `✅ Saved.${told ? ` ${told === 1 ? '1 person signed up was' : `${told} people signed up were`} told about the change.` : ''}${promoted ? ` ${promoted === 1 ? '1 person' : `${promoted} people`} from the waitlist got a seat.` : ''}${over > 0 ? ` ${over} more ${over === 1 ? 'person is' : 'people are'} signed up than the new limit: nobody loses their seat, and new sign-ups go to the waitlist.` : ''}`,
+  eCancelled: "A cancelled event can't be changed.",
+  eTitleBad: 'The title needs at least 2 characters.',
+  eventChanged: (c: string) => `📝 <b>An event you signed up for has changed.</b>\n\n${c}`,
+  rnIntro: (when: string) => `🔁 The same event on <b>${when}</b>. Check it, then save (you can still change it afterwards with ✏️ Edit).`,
+  mAsk: (t: string, n: number, left: number) => `✉️ Write the message for the <b>${n}</b> ${n === 1 ? 'person' : 'people'} on <b>${esc(t)}</b> (signed up, waiting or came). It comes from the bot, under the event's name.\n\n${left} message${left === 1 ? '' : 's'} left for this event. Send /cancel to stop.`,
+  mNobody: 'No one has signed up for this event yet, so there is no one to message.',
+  mPreview: (n: number, msg: string) => `They'll get this:\n\n${msg}\n\nSend it to <b>${n}</b> ${n === 1 ? 'person' : 'people'}?`,
+  mYes: '✉️ Send it',
+  mNo: "Don't send",
+  mSent: (n: number, left: number) => `✉️ Sent to ${n === 1 ? '1 person' : `${n} people`}. ${left} message${left === 1 ? '' : 's'} left for this event.`,
+  mLimit: (n: number) => `This event has had ${n} messages already, the most it can have.`,
+  mEmpty: 'Send the message as text (up to 1000 characters).',
+  orgMessage: (title: string, from: string, text: string) => `📣 <b>${esc(title)}</b>\n<i>From ${esc(from)}</i>\n\n${esc(text)}`,
   aDeleteAsk: (t: string, n: number) => `Delete <b>${esc(t)}</b> for good?\n\nIt disappears from every list${n ? `, and its <b>${n}</b> check-in${n === 1 ? '' : 's'} stop counting in people's history and the reports` : ''}. This can't be undone.\n\nOnly want to call it off? Use ❌ Cancel event instead.`,
   aDeleteYes: 'Yes, delete it',
   aDeleteDone: (t: string, n: number) => `🗑 <b>${esc(t)}</b> is deleted.${n ? ` ${n === 1 ? '1 person signed up was' : `${n} people signed up were`} told it's off.` : ''}`,
@@ -194,6 +223,9 @@ const T = {
 export type TgUser = { id: number; is_bot?: boolean; first_name?: string; last_name?: string; username?: string; language_code?: string };
 
 const cleanText = (s: unknown, max: number) => String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+/** A message's text: line breaks kept (up to two in a row), other control characters dropped. */
+const messageText = (s: unknown) => String(s ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, ' ')
+  .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1000);
 const nameOf = (u: TgUser) => cleanText([u.first_name, u.last_name].filter(Boolean).join(' '), 60) || 'Student';
 
 
@@ -276,6 +308,7 @@ function card(ev: SuEvent, opts: { counts?: boolean } = {}) {
   return lines.join('\n');
 }
 type Button = { text: string; callback_data?: string; url?: string; web_app?: { url: string } };
+type EditField = 'title' | 'when' | 'dur' | 'branch' | 'place' | 'seats';
 const say = (chatId: number | string, text: string, rows?: Button[][]) => telegramApi('sendMessage', {
   chat_id: chatId, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true },
   ...(rows ? { reply_markup: { inline_keyboard: rows } } : {}),
@@ -422,12 +455,15 @@ async function adminCard(chatId: number, uid: string, eventId: string) {
     open: '🔓 Check-in: OPEN', closed: '🔒 Check-in: CLOSED',
   }[ev.checkin];
   const text = [card(ev, { counts: false }), '', `✅ Counted: <b>${ev.checked}</b>${ev.going ? ` · 📝 signed up: ${ev.going}` : ''}`, mode].join('\n');
-  const rows: Button[][] = ev.status === 'cancelled' ? [[{ text: '📋 Attendance list', callback_data: `csv:${eventId}` }], ...del] : [
+  const repeat: Button = { text: T.btnRepeat, callback_data: `rn:${eventId}` };
+  const rows: Button[][] = ev.status === 'cancelled' ? [[{ text: '📋 Attendance list', callback_data: `csv:${eventId}` }], [repeat], ...del] : [
     [{ text: '📺 Show QR', web_app: { url: appUrl(`?live=${eventId}`) } }, { text: T.btnLink, callback_data: `sl:${eventId}` }],
     [{ text: '📋 Attendance list', callback_data: `csv:${eventId}` }, { text: '🔄 Refresh', callback_data: `ev:${eventId}` }],
     [ev.checkin === 'open' ? { text: '🔒 Close check-in', callback_data: `ci:${eventId}:closed` } : { text: '🔓 Open check-in now', callback_data: `ci:${eventId}:open` },
       { text: '🕒 Automatic', callback_data: `ci:${eventId}:auto` }],
     [{ text: ev.post ? '📢 Post again' : '📢 Post to channel', callback_data: `rp:${eventId}` }, { text: '❌ Cancel event', callback_data: `cn:${eventId}` }],
+    [{ text: T.btnEdit, callback_data: `ed:${eventId}` }, { text: T.btnMessage, callback_data: `mg:${eventId}` }],
+    [repeat],
     ...del,
   ];
   return say(chatId, text, rows);
@@ -467,6 +503,107 @@ async function deleteEventChat(chatId: number, uid: string, eventId: string) {
   }
   await afterDelete(r.event, r.tell);
   return say(chatId, T.aDeleteDone(r.event.title, r.tell.length), [[{ text: T.btnAdminEvents, callback_data: 'admin' }]]);
+}
+
+/** When handling someone's message or tap fails, they still get an answer (the error itself goes to Sentry). */
+export async function replyToFailedUpdate(update: { message?: { chat?: { id?: number; type?: string } }; callback_query?: { id?: string; from?: { id?: number }; message?: { chat?: { id?: number; type?: string } } } }) {
+  const cb = update.callback_query;
+  const chat = cb ? (cb.message?.chat?.type && cb.message.chat.type !== 'private' ? null : cb.message?.chat?.id ?? cb.from?.id)
+    : update.message?.chat?.type === 'private' ? update.message.chat.id : null;
+  if (cb?.id) await telegramApi('answerCallbackQuery', { callback_query_id: cb.id });
+  if (Number.isInteger(chat)) await say(chat!, T.oops);
+}
+
+// ---- organizers: changing an event, the same again next Sunday, a message to everyone on it ----
+/** Checks a change an organizer asked for (the chat and the app share it); returns the change or what's wrong with it. */
+async function checkChange(ev: SuEvent, field: EditField, value: unknown): Promise<S.EventChanges | string> {
+  const t = String(value ?? '').trim();
+  switch (field) {
+    case 'title': { const title = cleanText(t, 80); return title.length >= 2 ? { title } : T.eTitleBad; }
+    case 'when': {
+      // a bare time keeps the day
+      const hm = /^(\d{1,2})[:.](\d{2})$/.exec(t);
+      const at = hm && Number(hm[1]) < 24 && Number(hm[2]) < 60
+        ? S.parseLocal(`${S.fmtStamp(ev.startsAt).slice(0, 10)} ${hm[1]}:${hm[2]}`) : S.parseLocal(t);
+      if (at === ev.startsAt) return {};
+      return at && at > Date.now() - 12 * HOUR ? { startsAt: at } : T.aWhenBad(whenExample());
+    }
+    case 'dur': { const minutes = Number(t); return Number.isInteger(minutes) && minutes >= 10 && minutes <= 1440 ? { minutes } : T.aDurBad; }
+    case 'branch': { const list = [...(await S.branches()), S.OTHER_BRANCH]; return list.includes(t) ? { branch: t } : T.aBranch; }
+    case 'place': return { place: cleanText(t, 100) };
+    case 'seats': { const seats = Number(t); return Number.isInteger(seats) && seats >= 0 && seats <= 100000 ? { seats } : T.aSeatsBad; }
+  }
+}
+/** Saves a change and tells people: a new time, place or branch to everyone on it; a freed seat to who gets it. */
+async function changeEvent(eventId: string, c: S.EventChanges) {
+  const r = await S.editEvent(eventId, c);
+  if ('error' in r) return r;
+  if (r.before.post) await refreshPost(eventId);
+  if (r.tell.length) await tell(r.tell, T.eventChanged(card(r.event, { counts: false })), cancelRow(eventId));
+  if (r.promoted.length) await tell(r.promoted, T.promoted(r.event.title, S.fmtWhen(r.event.startsAt)), cancelRow(eventId));
+  return r;
+}
+const changedText = (r: { event: SuEvent; tell: string[]; promoted: string[] }) =>
+  T.eSaved(r.tell.length, r.promoted.length, r.event.seats > 0 ? r.event.going - r.event.seats : 0);
+async function editMenu(chatId: number, ev: SuEvent) {
+  if (ev.status === 'cancelled') return say(chatId, T.eCancelled);
+  const f = (k: EditField) => ({ text: T.eFields[k], callback_data: `ef:${ev.id}:${k}` });
+  return say(chatId, T.eWhat(ev.title), [[f('title'), f('when')], [f('dur'), f('branch')], [f('place'), f('seats')], [{ text: '⬅️ Back', callback_data: `ev:${ev.id}` }]]);
+}
+async function askEdit(chatId: number, uid: string, ev: SuEvent, field: EditField) {
+  if (ev.status === 'cancelled') return say(chatId, T.eCancelled);
+  await S.setState(uid, { step: `edit:${field}`, eventId: ev.id, at: Date.now() });
+  const rows: Button[][] = field === 'dur' ? [[60, 90, 120, 180].map((m) => ({ text: `${m / 60} h`, callback_data: `ex:${ev.id}:dur:${m}` }))]
+    : field === 'place' ? [[{ text: T.eNoPlace, callback_data: `ex:${ev.id}:place:` }]]
+      : field === 'seats' ? [[{ text: T.aNoLimit, callback_data: `ex:${ev.id}:seats:0` }]]
+        : [];
+  if (field === 'branch') {
+    const list = [...(await S.branches()), S.OTHER_BRANCH];
+    list.forEach((b, i) => { if (i % 2 === 0) rows.push([]); rows[rows.length - 1].push({ text: b, callback_data: `ex:${ev.id}:branch:${i}` }); });
+  }
+  rows.push([{ text: '⬅️ Back', callback_data: `ed:${ev.id}` }]);
+  return say(chatId, T.eAsk[field], rows);
+}
+/** An answer to an edit question (typed, or a button's value). */
+async function editAnswer(chatId: number, uid: string, eventId: string, field: EditField, value: string) {
+  const ev = await S.getEvent(eventId);
+  if (!ev || !(await S.canManage(uid, ev))) { await S.clearState(uid); return say(chatId, T.notYours); }
+  const c = await checkChange(ev, field, value);
+  if (typeof c === 'string') return say(chatId, c);
+  await S.clearState(uid);
+  const r = await changeEvent(eventId, c);
+  if ('error' in r) return say(chatId, r.error === 'cancelled' ? T.eCancelled : T.notFound);
+  await say(chatId, changedText(r));
+  return adminCard(chatId, uid, eventId);
+}
+/** The same event next Sunday: a filled-in draft at its last step, to check and save like a new one. */
+async function repeatChat(chatId: number, uid: string, ev: SuEvent) {
+  const su = ev.kind === 'event';
+  if (su && !(await S.isAdmin(uid))) return say(chatId, T.notYours);
+  const at = S.repeatAt(ev);
+  await say(chatId, T.rnIntro(S.fmtWhen(at)));
+  return askStep(chatId, uid, 'confirm', {
+    title: ev.title, su, ...(su ? {} : { clubId: ev.clubId, clubName: ev.club }), branch: ev.branch || S.OTHER_BRANCH,
+    startsAt: at, minutes: Math.round((ev.endsAt - ev.startsAt) / 60000), place: ev.place, seats: ev.seats,
+  });
+}
+/** Who a message about the event comes from, in its header. */
+const messageFrom = (ev: SuEvent) => (ev.kind === 'event' ? 'the Student Union' : ev.club || 'the organizers');
+async function messageAsk(chatId: number, uid: string, ev: SuEvent) {
+  if (ev.status === 'cancelled') return say(chatId, T.eCancelled);
+  const left = await S.messagesLeft(ev.id);
+  if (!left) return say(chatId, T.mLimit(S.MESSAGES_PER_EVENT));
+  const n = (await S.reachOf(ev.id));
+  if (!n) return say(chatId, T.mNobody);
+  await S.setState(uid, { step: 'msg', eventId: ev.id, at: Date.now() });
+  return say(chatId, T.mAsk(ev.title, n, left));
+}
+/** Sends an organizer's message to everyone on the event; the count of messages it may have is checked first. */
+async function sendEventMessage(ev: SuEvent, text: string) {
+  const r = await S.messageEvent(ev.id);
+  if ('error' in r) return r;
+  await tell(r.to, T.orgMessage(r.event.title, messageFrom(r.event), text));
+  return { sent: r.to.length, left: r.left };
 }
 
 // ---- organizers: a new event, step by step ----
@@ -751,7 +888,8 @@ export async function handleSuMessage(chatId: number, from: TgUser, text: string
   let m: RegExpExecArray | null;
   // An answer to a question the chat asked (a new event's step, a club or branch name).
   const st = await S.getState(me.uid);
-  const asking = st && (st.step.startsWith('new:') || st.step.startsWith('req:') || st.step === 'club:name' || st.step === 'branch:name') ? st : null;
+  const asking = st && (st.step.startsWith('new:') || st.step.startsWith('req:') || st.step.startsWith('edit:') || st.step.startsWith('msg')
+    || st.step === 'club:name' || st.step === 'branch:name') ? st : null;
   if (asking && /^\/cancel\b/.test(text)) { await S.clearState(me.uid); await say(chatId, T.aStopped); return; }
   if (asking && !text.startsWith('/')) { await answerQuestion(chatId, me.uid, asking, text); return; }
   if (asking) await S.clearState(me.uid); // another command: drop the question
@@ -783,6 +921,21 @@ export async function handleSuMessage(chatId: number, from: TgUser, text: string
 }
 
 async function answerQuestion(chatId: number, uid: string, st: S.State, text: string) {
+  if (st.step.startsWith('edit:') && st.eventId) {
+    const field = st.step.slice(5) as EditField;
+    if (field === 'branch') return say(chatId, T.aBranch); // a button
+    return editAnswer(chatId, uid, st.eventId, field, text);
+  }
+  if (st.step === 'msg' && st.eventId) {
+    const ev = await S.getEvent(st.eventId);
+    if (!ev || !(await S.canManage(uid, ev))) { await S.clearState(uid); return say(chatId, T.notYours); }
+    const msg = messageText(text);
+    if (!msg) return say(chatId, T.mEmpty);
+    await S.setState(uid, { step: 'msg:send', eventId: ev.id, data: { text: msg }, at: Date.now() });
+    return say(chatId, T.mPreview(await S.reachOf(ev.id), T.orgMessage(ev.title, messageFrom(ev), msg)),
+      [[{ text: T.mYes, callback_data: `my:${ev.id}` }, { text: T.mNo, callback_data: `ev:${ev.id}` }]]);
+  }
+  if (st.step === 'msg:send') return say(chatId, T.mEmpty);
   if (st.step.startsWith('new:')) {
     // Asked again of someone who is no longer an organizer (a leader removed meanwhile): stop.
     if (!(await S.isOrganizer(uid))) { await S.clearState(uid); return say(chatId, T.notOrganizer); }
@@ -871,7 +1024,7 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
   }
 
   // organizers below: SU admins, and club leaders for their clubs' events
-  const organizerOnly = /^(admin|new$|n[cbwdpsf]|ev:|sl:|csv:|ci:|rp:|cn:|cny:|dl:|dly:|rep:|rc:)/.test(d);
+  const organizerOnly = /^(admin|new$|n[cbwdpsf]|ev:|sl:|csv:|ci:|rp:|cn:|cny:|dl:|dly:|ed:|ef:|ex:|rn:|mg:|my:|rep:|rc:)/.test(d);
   if (!organizerOnly) { await home(chatId, uid, cb.from.first_name || me.name); return; }
   if (!(await S.isOrganizer(uid))) { await say(chatId, T.notOrganizer); return; }
   if (d === 'admin') { await adminList(chatId, uid); return; }
@@ -916,6 +1069,28 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
     return;
   }
   if ((m = /^dly:([A-Za-z0-9]{20})$/.exec(d))) { await deleteEventChat(chatId, uid, m[1]); return; }
+  const ev = target ? await S.getEvent(target) : null;
+  if (!ev) { await say(chatId, T.notFound); return; }
+  if (/^ed:/.test(d)) { await S.clearState(uid); await editMenu(chatId, ev); return; }
+  if ((m = /^ef:[A-Za-z0-9]{20}:(title|when|dur|branch|place|seats)$/.exec(d))) { await askEdit(chatId, uid, ev, m[1] as EditField); return; }
+  if ((m = /^ex:[A-Za-z0-9]{20}:(dur|place|seats|branch):(.{0,4})$/.exec(d))) {
+    let value = m[2];
+    if (m[1] === 'branch') value = [...(await S.branches()), S.OTHER_BRANCH][Number(value)] ?? '';
+    await editAnswer(chatId, uid, ev.id, m[1] as EditField, value);
+    return;
+  }
+  if (/^rn:/.test(d)) { await repeatChat(chatId, uid, ev); return; }
+  if (/^mg:/.test(d)) { await messageAsk(chatId, uid, ev); return; }
+  if (/^my:/.test(d)) {
+    const st = await S.getState(uid);
+    const text = st?.step === 'msg:send' && st.eventId === ev.id ? String(st.data?.text || '') : '';
+    await S.clearState(uid);
+    if (!text) { await say(chatId, T.aStopped); return; }
+    const r = await sendEventMessage(ev, text);
+    if ('error' in r) { await say(chatId, r.error === 'limit' ? T.mLimit(S.MESSAGES_PER_EVENT) : r.error === 'cancelled' ? T.eCancelled : T.notFound); return; }
+    await say(chatId, T.mSent(r.sent, r.left), [[{ text: T.btnAdminEvents, callback_data: 'admin' }]]);
+    return;
+  }
 }
 
 // ---- the scheduled job: reminders, and the reports when they're due ----
@@ -1102,8 +1277,43 @@ const routes: Record<string, Route> = {
   /** An event's page: who made it, when, and who came (SU admins: any event; leaders: their clubs'). */
   async 'org/event'({ uid }, b) {
     const ev = await managed(uid, b.eventId);
-    const info = await S.eventDetails(ev);
-    return { event: pub(ev), counted: ev.checked, signedUp: ev.going, ...info };
+    const [info, branches, left, admin] = await Promise.all([S.eventDetails(ev), S.branches(), S.messagesLeft(ev.id), S.isAdmin(uid)]);
+    const minutes = Math.round((ev.endsAt - ev.startsAt) / 60000);
+    return {
+      event: pub(ev), counted: ev.checked, signedUp: ev.going, ...info,
+      // for Edit, Same again next Sunday and Message signed-up
+      edit: ev.status === 'cancelled' ? null : { starts: S.fmtStamp(ev.startsAt), minutes, branches: [...branches, S.OTHER_BRANCH] },
+      repeat: ev.kind === 'event' && !admin ? null : {
+        title: ev.title, clubId: ev.kind === 'event' ? 'su' : ev.clubId, branch: ev.branch || S.OTHER_BRANCH,
+        minutes, place: ev.place, seats: ev.seats, when: S.fmtStamp(S.repeatAt(ev)),
+      },
+      message: ev.status === 'cancelled' ? null : { reach: info.people.length, left },
+    };
+  },
+  async 'org/edit'({ uid }, b) {
+    const ev = await managed(uid, b.eventId);
+    need(ev.status !== 'cancelled', 400, T.eCancelled);
+    const fields: [EditField, unknown][] = [['title', b.title], ['when', b.startsAt], ['dur', b.minutes], ['branch', b.branch], ['place', b.place], ['seats', b.seats]];
+    const c: S.EventChanges = {};
+    for (const [field, value] of fields) {
+      if (value === undefined) continue;
+      // the app sends the start as the form shows it ("2026-12-20T15:00")
+      const r = await checkChange(ev, field, field === 'when' ? String(value).replace('T', ' ') : value);
+      need(typeof r !== 'string', 400, String(r).replace(/<[^>]+>/g, ''));
+      Object.assign(c, r);
+    }
+    const r = await changeEvent(ev.id, c);
+    need(!('error' in r), 400, T.eCancelled);
+    return { event: pub(r.event), told: r.tell.length, promoted: r.promoted.length, saved: changedText(r).replace(/<[^>]+>/g, '') };
+  },
+  async 'org/message'({ uid }, b) {
+    const ev = await managed(uid, b.eventId);
+    const text = messageText(b.text);
+    need(text, 400, T.mEmpty);
+    need(await S.reachOf(ev.id), 400, T.mNobody);
+    const r = await sendEventMessage(ev, text);
+    if ('error' in r) throw new HttpError(r.error === 'limit' ? 429 : 400, r.error === 'limit' ? T.mLimit(S.MESSAGES_PER_EVENT) : T.eCancelled);
+    return r;
   },
   async 'org/delete'({ uid }, b) {
     const ev = await managed(uid, b.eventId);
@@ -1214,6 +1424,7 @@ export const suApi = fnWith({ secrets: TELEGRAM_BOT_SECRET }).https.onRequest(as
     if (!(e instanceof HttpError)) {
       console.error('[su api]', e);
       Sentry?.captureException(e, { tags: { function: 'suApi' } });
+      await Sentry?.flush(2000); // before the function may be frozen
     }
     res.status(e instanceof HttpError ? e.status : 500).json({ error: e instanceof HttpError ? e.message : 'Something went wrong' });
   }

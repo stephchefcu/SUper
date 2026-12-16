@@ -13,7 +13,7 @@ import {
   userError,
 } from './core';
 import { TELEGRAM_BOT_SECRET, telegramApi } from './telegram-api';
-import { handleSuCallback, handleSuMessage, SU_COMMANDS, suAccount, suMenuButton } from './su';
+import { handleSuCallback, handleSuMessage, replyToFailedUpdate, SU_COMMANDS, suAccount, suMenuButton } from './su';
 import { mergeBotAccount } from './su-core';
 
 // SUper's own Telegram messages: notifications, held notifications and the weekly digest. Off while
@@ -300,6 +300,9 @@ export const telegramWebhook = fnWith({ secrets: TELEGRAM_BOT_SECRET }).https.on
   } catch (e) {
     console.error('Telegram update failed', e);
     Sentry?.captureException(e, { tags: { function: 'telegramWebhook' } });
+    // They still get an answer, so the bot never just goes quiet.
+    await replyToFailedUpdate(req.body || {}).catch((err) => console.error('Telegram failure reply failed', err));
+    await Sentry?.flush(2000); // before the function may be frozen
   }
   res.status(200).send('ok');
 });
