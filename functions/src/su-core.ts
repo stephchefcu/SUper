@@ -565,6 +565,90 @@ export async function deleteEvent(uid: string, eventId: string, now = Date.now()
   return { event: ev, tell: waiting ? waiting.docs.map((d) => d.id) : [], checkins };
 }
 
+// ---- organizers: changing an event, the same again next Sunday, a message to everyone on it ----
+export type EventChanges = { title?: string; branch?: string; place?: string; startsAt?: number; minutes?: number; seats?: number };
+/**
+ * Changes an event (checked by the caller: values, and that they may manage it). A cancelled event can't be changed.
+ * Reminders start over for a new time (except ones whose moment has already come: the change notice is enough).
+ * Raised or removed seat limits give freed seats to the waitlist, first come first served (before the start).
+ * Returns what changed, and who to tell: everyone signed up or waiting when the time, place or branch changed
+ * for an event that hasn't ended, and who got a seat.
+ */
+export async function editEvent(eventId: string, c: EventChanges, now = Date.now()):
+  Promise<{ error: 'notfound' | 'cancelled' } | { before: SuEvent; event: SuEvent; moved: boolean; tell: string[]; promoted: string[] }> {
+  const ref = db.collection('events').doc(eventId);
+  type Done = { before: SuEvent; moved: boolean; tell: string[]; promoted: string[] };
+  const r = await db.runTransaction(async (t): Promise<{ error: 'notfound' | 'cancelled' } | Done> => {
+    const ev = toEvent(await t.get(ref));
+    if (!ev) return { error: 'notfound' as const };
+    if (ev.status === 'cancelled') return { error: 'cancelled' as const };
+    const minutes = c.minutes ?? Math.round((ev.endsAt - ev.startsAt) / MINUTE);
+    const startsAt = c.startsAt ?? ev.startsAt;
+    const seats = c.seats ?? ev.seats;
+    const timeChanged = startsAt !== ev.startsAt || startsAt + minutes * MINUTE !== ev.endsAt;
+    const update: Record<string, unknown> = {};
+    if (c.title !== undefined && c.title !== ev.title) update.title = c.title;
+    if (c.place !== undefined && c.place !== ev.place) update.location = c.place;
+    if (c.branch !== undefined && c.branch !== (ev.branch || OTHER_BRANCH)) update.branch = c.branch === OTHER_BRANCH ? null : c.branch;
+    if (seats !== ev.seats) update.capacity = seats > 0 ? seats : null;
+    if (timeChanged) {
+      update.startDateTime = Timestamp.fromMillis(startsAt);
+      update.endDateTime = Timestamp.fromMillis(startsAt + minutes * MINUTE);
+      update.suReminded = { day: startsAt - now <= DAY, hour: startsAt - now <= HOUR };
+    }
+    // Freed seats go to the waitlist, before the event starts.
+    const free = seats > 0 ? seats - ev.going : Infinity;
+    const next = ev.waitlist > 0 && free > 0 && startsAt > now
+      ? (await t.get(db.collection(`events/${eventId}/attendees`).where('status', '==', 'Waitlisted').orderBy('joinedAt', 'asc')
+        .limit(Math.min(ev.waitlist, free === Infinity ? ev.waitlist : free)))).docs
+      : [];
+    const moved = timeChanged || 'location' in update || 'branch' in update;
+    const tell = moved && ev.endsAt > now
+      ? (await t.get(db.collection(`events/${eventId}/attendees`).where('status', 'in', ['Registered', 'Waitlisted']))).docs.map((d) => d.id)
+      : [];
+    for (const n of next) {
+      t.update(n.ref, { status: 'Registered', ticketId: crypto.randomUUID(), spots: 1, ticketIssuedAt: FieldValue.serverTimestamp(), promotedFromWaitlist: true });
+    }
+    if (next.length) { update.registeredCount = FieldValue.increment(next.length); update.waitlistCount = FieldValue.increment(-next.length); }
+    if (Object.keys(update).length) t.update(ref, { ...update, updatedAt: FieldValue.serverTimestamp() });
+    return { before: ev, moved, tell, promoted: next.map((n) => n.id) };
+  });
+  if ('error' in r) return r;
+  return { ...r, event: (await getEvent(eventId))! };
+}
+/** When the same event would be next week: the next Sunday after it, at the same time (or the next one still ahead). */
+export function repeatAt(ev: SuEvent, now = Date.now()) {
+  const p = local(ev.startsAt);
+  const at = nextSunday(p.h, p.mi, ev.startsAt);
+  return at > now ? at : nextSunday(p.h, p.mi, now);
+}
+/** Organizers' messages to everyone on an event: at most this many per event (so it can't become spam). */
+export const MESSAGES_PER_EVENT = 10;
+/**
+ * Counts one more organizer message on the event and returns who gets it: everyone signed up, waiting or who came.
+ * Null when it can't be sent: cancelled, or the event's messages are used up.
+ */
+export async function messageEvent(eventId: string): Promise<{ error: 'notfound' | 'cancelled' | 'limit' } | { event: SuEvent; to: string[]; left: number }> {
+  const ref = db.collection('events').doc(eventId);
+  return db.runTransaction(async (t): Promise<{ error: 'notfound' | 'cancelled' | 'limit' } | { event: SuEvent; to: string[]; left: number }> => {
+    const doc = await t.get(ref);
+    const ev = toEvent(doc);
+    if (!ev) return { error: 'notfound' as const };
+    if (ev.status === 'cancelled') return { error: 'cancelled' as const };
+    const sent = Number(doc.data()?.suMessages) || 0;
+    if (sent >= MESSAGES_PER_EVENT) return { error: 'limit' as const };
+    const people = await t.get(ref.collection('attendees').where('status', 'in', ['Registered', 'Waitlisted', 'CheckedIn']));
+    t.update(ref, { suMessages: sent + 1 });
+    return { event: ev, to: people.docs.map((d) => d.id), left: MESSAGES_PER_EVENT - sent - 1 };
+  });
+}
+/** How many people an organizer's message reaches: everyone signed up, waiting or who came. */
+export const reachOf = async (eventId: string) =>
+  (await db.collection(`events/${eventId}/attendees`).where('status', 'in', ['Registered', 'Waitlisted', 'CheckedIn']).count().get()).data().count;
+/** How many organizer messages an event has left. */
+export const messagesLeft = async (eventId: string) =>
+  Math.max(0, MESSAGES_PER_EVENT - (Number((await db.collection('events').doc(eventId).get()).data()?.suMessages) || 0));
+
 // ---- sign-up and waitlist ----
 const attendee = (eventId: string, uid: string) => db.doc(`events/${eventId}/attendees/${uid}`);
 export type Problem = 'notfound' | 'cancelled' | 'ended' | 'already' | 'closed' | 'expired' | 'tooMany' | 'scan' | 'channel';

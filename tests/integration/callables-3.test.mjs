@@ -1348,6 +1348,164 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     for (const r of await repliesTo(student, `sl:${ev.id}`)) assert.doesNotMatch(r.text, /start=r/);
   });
 
+  // Everything the bot would send while fn runs here (calls to Telegram are only logged in the emulator).
+  const botCalls = async (fn) => {
+    await scheduled(); // loads the built functions
+    const su = (await import("../../functions/lib/su.js")).default;
+    const [log, emulator, calls] = [console.log, process.env.FUNCTIONS_EMULATOR, []];
+    process.env.FUNCTIONS_EMULATOR = "true";
+    console.log = (line, ...rest) => {
+      const m = /^\[telegram\] (\w+) (.*)$/s.exec(String(line));
+      if (m) calls.push({ method: m[1], ...JSON.parse(m[2]) }); else log(line, ...rest);
+    };
+    try { await fn(su); } finally {
+      console.log = log;
+      if (emulator === undefined) delete process.env.FUNCTIONS_EMULATOR; else process.env.FUNCTIONS_EMULATOR = emulator;
+    }
+    return calls;
+  };
+  const tapHere = (t, data) => botCalls((su) => su.handleSuCallback({ id: `cb${t}`, from: { id: t, first_name: "Someone" }, data, message: { chat: { id: t } } }));
+  const sayHere = (t, text) => botCalls((su) => su.handleSuMessage(t, { id: t, first_name: "Someone" }, text));
+  const textsTo = (calls, t) => calls.filter((c) => c.method === "sendMessage" && c.chat_id === t).map((c) => c.text);
+  const stampOf = (ms) => new Date(ms + 5 * HOUR).toISOString().slice(0, 16).replace("T", " ");
+  const inDays = (n, hh = "18:00") => `${new Date(Date.now() + n * 24 * HOUR + 5 * HOUR).toISOString().slice(0, 10)} ${hh}`;
+
+  test("when handling a message or tap fails, the person still gets an answer (private chats only)", async () => {
+    const t = tgId();
+    const fromMessage = await botCalls((su) => su.replyToFailedUpdate({ message: { chat: { id: t, type: "private" } } }));
+    assert.equal(textsTo(fromMessage, t).length, 1);
+    assert.match(textsTo(fromMessage, t)[0], /something went wrong/i);
+    const fromTap = await botCalls((su) => su.replyToFailedUpdate({ callback_query: { id: "q1", from: { id: t }, message: { chat: { id: t, type: "private" } } } }));
+    assert.deepEqual(fromTap.map((c) => c.method), ["answerCallbackQuery", "sendMessage"]);
+    const inGroup = await botCalls((su) => su.replyToFailedUpdate({ message: { chat: { id: -100123, type: "supergroup" } } }));
+    assert.deepEqual(inGroup, [], "groups are never answered");
+  });
+
+  test("organizers edit an event: people on it hear about a new time or place; more seats go to the waitlist", async () => {
+    const admin = await newAdmin();
+    const ev = await createEvent(admin, { startsAt: inDays(3), seats: 1, place: "Hall" });
+    const [a, b] = [await newPerson("Aziz"), await newPerson("Bobur")];
+    await useChannel();
+    await joinChannel(a, b);
+    assert.equal((await api("register", as(a), { eventId: ev.id })).body.status, "going");
+    assert.equal((await api("register", as(b), { eventId: ev.id })).body.status, "waitlist");
+    const page = (await api("org/event", as(admin), { eventId: ev.id })).body;
+    assert.equal(page.edit.minutes, 120);
+    assert.deepEqual(page.message, { reach: 2, left: 10 });
+    const doc = () => db.doc(`events/${ev.id}`).get().then((d) => d.data());
+
+    // A student can't; a title alone tells no one.
+    assert.equal((await api("org/edit", as(a), { eventId: ev.id, title: "Mine now" })).status, 403);
+    let r = await api("org/edit", as(admin), { eventId: ev.id, title: "Debate final" });
+    assert.deepEqual([r.status, r.body.told, (await doc()).title], [200, 0, "Debate final"]);
+    assert.equal((await api("org/edit", as(admin), { eventId: ev.id, title: "x" })).status, 400);
+
+    // A new start (from the app's form): both hear, and the reminders start over.
+    await db.doc(`events/${ev.id}`).update({ suReminded: { day: true, hour: false } });
+    const later = inDays(4, "15:00");
+    r = await api("org/edit", as(admin), { eventId: ev.id, startsAt: later.replace(" ", "T"), minutes: 90 });
+    assert.deepEqual([r.status, r.body.told], [200, 2], JSON.stringify(r.body));
+    let d = await doc();
+    assert.equal(d.endDateTime.toMillis() - d.startDateTime.toMillis(), 90 * 60000);
+    assert.deepEqual(d.suReminded, { day: false, hour: false });
+    assert.equal((await api("org/edit", as(admin), { eventId: ev.id, startsAt: "2020-01-01T10:00" })).status, 400, "not in the past");
+
+    // More seats: the waitlist gets them. Fewer: nobody loses theirs.
+    r = await api("org/edit", as(admin), { eventId: ev.id, seats: 2 });
+    assert.equal(r.body.promoted, 1);
+    assert.equal((await db.doc(`events/${ev.id}/attendees/tg${b}`).get()).data().status, "Registered");
+    d = await doc();
+    assert.deepEqual([d.registeredCount, d.waitlistCount, d.capacity], [2, 0, 2]);
+    r = await api("org/edit", as(admin), { eventId: ev.id, seats: 1 });
+    assert.match(r.body.saved, /1 more person is signed up than the new limit/);
+    assert.equal((await doc()).registeredCount, 2);
+
+    // In the chat: ✏️ Edit → Place → typed; Length by a button; a bare time keeps the day.
+    const menu = await tapHere(admin, `ed:${ev.id}`);
+    assert.ok(menu.find((x) => x.method === "sendMessage").reply_markup.inline_keyboard.flat().some((x) => x.callback_data === `ef:${ev.id}:place`));
+    await tap(admin, `ef:${ev.id}:place`);
+    assert.equal((await db.doc(`suState/tg${admin}`).get()).data().step, "edit:place");
+    const placed = await sayHere(admin, "Room 204");
+    assert.equal((await doc()).location, "Room 204");
+    assert.equal(textsTo(placed, a).length, 1, "told about the new place");
+    assert.match(textsTo(placed, a)[0], /has changed[\s\S]*Room 204/);
+    assert.equal((await db.doc(`suState/tg${admin}`).get()).exists, false);
+    await tap(admin, `ex:${ev.id}:dur:60`);
+    d = await doc();
+    assert.equal(d.endDateTime.toMillis() - d.startDateTime.toMillis(), 60 * 60000);
+    await tap(admin, `ef:${ev.id}:when`);
+    await say(admin, "17:30");
+    assert.equal((await doc()).startDateTime.toMillis(), Date.parse(`${later.slice(0, 10)}T17:30:00+05:00`));
+    // Not for students; not for a cancelled event.
+    await tap(a, `ex:${ev.id}:dur:180`);
+    d = await doc();
+    assert.equal(d.endDateTime.toMillis() - d.startDateTime.toMillis(), 60 * 60000);
+    await tap(admin, `cny:${ev.id}`);
+    assert.equal((await api("org/edit", as(admin), { eventId: ev.id, title: "Back on" })).status, 400);
+    assert.equal((await api("org/event", as(admin), { eventId: ev.id })).body.edit, null);
+  });
+
+  test("the same event again next Sunday: filled in from the event, checked and saved like a new one", async () => {
+    const admin = await newAdmin();
+    const name = `Chess ${Date.now()}`;
+    const ev = await createEvent(admin, { clubName: name, startsAt: inDays(2, "16:30"), minutes: 90, seats: 12, place: "Room 5" });
+    const club = await clubNamed(name);
+    const page = (await api("org/event", as(admin), { eventId: ev.id })).body;
+    const sunday = (stamp) => new Date(Date.parse(`${stamp.replace(" ", "T")}:00Z`)).getUTCDay() === 0;
+    assert.ok(sunday(page.repeat.when) && page.repeat.when.endsWith("16:30"), page.repeat.when);
+    assert.deepEqual([page.repeat.clubId, page.repeat.minutes, page.repeat.seats, page.repeat.place], [club.id, 90, 12, "Room 5"]);
+
+    // In the chat it's the new-event preview, ready to save.
+    await tap(admin, `rn:${ev.id}`);
+    const st = (await db.doc(`suState/tg${admin}`).get()).data();
+    assert.equal(st.step, "new:confirm");
+    assert.equal(stampOf(st.data.startsAt), page.repeat.when);
+    await tap(admin, "nf:save");
+    const copies = (await db.collection("events").where("projectId", "==", club.id).where("title", "==", "Debate night").get()).docs.map((x) => x.data());
+    assert.equal(copies.length, 2);
+    const copy = copies.find((x) => x.startDateTime.toMillis() !== Date.parse(`${inDays(2, "16:30").replace(" ", "T")}:00+05:00`));
+    assert.deepEqual([copy.location, copy.capacity, (copy.endDateTime.toMillis() - copy.startDateTime.toMillis()) / 60000], ["Room 5", 12, 90]);
+
+    // A leader can't repeat an SU event (only SU admins make those).
+    const su = (await api("org/create", as(admin), { title: "SU fair", clubId: "su", minutes: 60 })).body.event;
+    const leader = await newPerson("Laylo");
+    await db.doc(`projects/${club.id}/members/tg${leader}`).set({ userId: `tg${leader}`, projectId: club.id, role: "Leader", officerTitle: "President" });
+    assert.notEqual((await api("org/event", as(leader), { eventId: ev.id })).body.repeat, null);
+    assert.equal((await api("org/event", as(leader), { eventId: su.id })).status, 403, "not their event at all");
+  });
+
+  test("organizers message everyone on an event (signed up, waiting or came), up to 10 times", async () => {
+    const admin = await newAdmin();
+    const ev = await createEvent(admin, { seats: 1 });
+    const [a, b, c] = [await newPerson("Aziz"), await newPerson("Bobur"), await newPerson("Camila")];
+    await useChannel();
+    await joinChannel(a, b);
+    await api("register", as(a), { eventId: ev.id });
+    await api("register", as(b), { eventId: ev.id });
+    await db.doc(`events/${ev.id}/attendees/tg${c}`).set({ userId: `tg${c}`, status: "CheckedIn", checkedInAt: Timestamp.now(), spots: 1, fan: true });
+
+    assert.equal((await api("org/message", as(a), { eventId: ev.id, text: "hi" })).status, 403);
+    assert.equal((await api("org/message", as(admin), { eventId: ev.id, text: "   " })).status, 400);
+    const sent = await api("org/message", as(admin), { eventId: ev.id, text: "We're in room 204.\nBring a pen!" });
+    assert.deepEqual(sent.body, { sent: 3, left: 9 });
+
+    // In the chat: ✉️, the text, a preview, then Send.
+    const asked = await tapHere(admin, `mg:${ev.id}`);
+    assert.match(textsTo(asked, admin)[0], /<b>3<\/b> people/);
+    assert.equal((await db.doc(`suState/tg${admin}`).get()).data().step, "msg");
+    const preview = await sayHere(admin, "Starting <now>!");
+    assert.match(textsTo(preview, admin)[0], /Starting &lt;now&gt;!/, "their text is shown as text");
+    const out = await tapHere(admin, `my:${ev.id}`);
+    for (const t of [a, b, c]) assert.match(textsTo(out, t)[0] || "", /📣 <b>Debate night<\/b>\n<i>From Debate<\/i>\n\nStarting &lt;now&gt;!/);
+    assert.match(textsTo(out, admin)[0], /Sent to 3 people\. 8 messages left/);
+    assert.equal(textsTo(await tapHere(admin, `my:${ev.id}`), admin).some((x) => /Sent to/.test(x)), false, "a second tap sends nothing");
+
+    await db.doc(`events/${ev.id}`).update({ suMessages: 10 });
+    assert.equal((await api("org/message", as(admin), { eventId: ev.id, text: "One more" })).status, 429);
+    const empty = await createEvent(admin);
+    assert.equal((await api("org/message", as(admin), { eventId: empty.id, text: "Anyone?" })).status, 400, "no one to message");
+  });
+
   test("SU admins add and remove branches in the bot; removed ones are kept as retired", async () => {
     const admin = await newAdmin();
     await tap(admin, "ba");

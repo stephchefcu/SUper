@@ -72,6 +72,8 @@
     shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
     chevron: '<path d="M9 6l6 6-6 6"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
+    repeat: '<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>',
   };
   const brand = () => `<div class="brand"><img src="/app/logo.jpg" alt="Student Union logo" class="logo"><div><b>Student Union</b><span>SATashkent</span></div></div>`;
 
@@ -134,6 +136,10 @@
     toggle: (b) => toggleCheckin(b.dataset.id, b.dataset.mode, b),
     csv: (b) => sendCsv(b.dataset.id, b),
     link: (b) => shareLink(b.dataset.url, b.dataset.title),
+    edit: () => editForm(),
+    saveedit: (b) => saveEdit(b),
+    repeat: () => repeatEvent(),
+    sendmsg: (b) => sendMessage(b),
     del: (b) => deleteEvent(b.dataset.id, b.dataset.title, Number(b.dataset.n), b),
     projector: (b) => openLink(b.dataset.url),
     period: (b) => { S.reportKind = b.dataset.k; report(); },
@@ -417,7 +423,7 @@
         </div>
         <div class="count-big"><b id="lv-count">${d.counted}</b><span>people<br>counted</span></div>
         <div class="grid2" id="lv-actions"></div>
-        <button class="btn ghost-w sm" data-act="event" data-id="${ev.id}" data-from="live">${I(P.list, 18, '#fff')} Who came · who made it</button>
+        <button class="btn ghost-w sm" data-act="event" data-id="${ev.id}" data-from="live">${I(P.list, 18, '#fff')} Event page: edit, message, who came</button>
         <button class="btn ghost-w sm" data-act="csv" data-id="${ev.id}">${I(P.down, 18, '#fff')} Send attendance list to my chat</button>
         ${d.signUpLink ? `<button class="btn ghost-w sm" data-act="link" data-url="${esc(d.signUpLink)}" data-title="${esc(ev.title)}">${I(P.send, 18, '#fff')} Share sign-up link</button>` : ''}
         ${d.canDelete ? `<button class="btn ghost-w sm" data-act="del" data-id="${ev.id}" data-title="${esc(ev.title)}" data-n="${d.counted}">${I(P.trash, 18, '#fff')} Delete event</button>` : ''}
@@ -475,6 +481,7 @@
     loading();
     let r;
     try { r = await api('org/event', { eventId: id }); } catch (e) { return failed(e, () => eventInfo(id, from)); }
+    S.ev = { r, from };
     const ev = r.event;
     const back = from === 'live' ? `data-act="live" data-id="${esc(ev.id)}"` : `data-act="tab" data-to="${from === 'report' ? 'report' : 'org'}"`;
     const stamp = (ms) => { const d = loc(ms); return `${when(ms)}:${String(d.getUTCSeconds()).padStart(2, '0')}`; };
@@ -500,7 +507,55 @@
       </div>
       ${fold('Who came', came, row, 'No one has checked in yet.')}
       ${rest.length ? fold("Signed up, didn't check in", rest, row) : ''}
-      <button class="btn dark sm" data-act="csv" data-id="${esc(ev.id)}">${I(P.down, 18, '#fff')} Send attendance list to my chat</button>`);
+      <button class="btn dark sm" data-act="csv" data-id="${esc(ev.id)}">${I(P.down, 18, '#fff')} Send attendance list to my chat</button>
+      ${r.edit || r.repeat ? `<div class="grid2">
+        ${r.edit ? `<button class="btn outline sm" data-act="edit" style="${r.repeat ? '' : 'grid-column:span 2'}">${I(P.edit, 18)} Edit</button>` : ''}
+        ${r.repeat ? `<button class="btn outline sm" data-act="repeat" style="${r.edit ? '' : 'grid-column:span 2'}">${I(P.repeat, 18)} Next Sunday</button>` : ''}
+      </div>` : ''}
+      ${r.message ? `<h2 class="sec">Message everyone on it</h2>
+      <div class="card" style="display:flex;flex-direction:column;gap:10px">
+        ${r.message.reach && r.message.left ? `<textarea id="msg-text" class="input" maxlength="1000" rows="4" style="height:auto;padding:10px 12px;resize:vertical;font:inherit;font-size:16px" placeholder="We're in room 204 today. Bring a pen!"></textarea>
+        <button class="btn sm" data-act="sendmsg">${I(P.send, 18, '#fff')} Send to ${r.message.reach} ${r.message.reach === 1 ? 'person' : 'people'}</button>
+        <span class="small muted">Everyone signed up, waiting or who came gets it from the bot, under the event's name. ${r.message.left} message${r.message.left === 1 ? '' : 's'} left for this event.</span>`
+          : `<span class="small muted">${r.message.reach ? 'This event has had the most messages it can have.' : 'No one has signed up yet, so there is no one to message.'}</span>`}
+      </div>` : ''}`);
+  }
+  // Edit: the event's details as a form; people on it are told when the time, place or branch changes
+  function editForm() {
+    const { r } = S.ev, ev = r.event, e = r.edit;
+    view(`<div class="row"><button class="icon-btn dark" data-act="event" data-id="${esc(ev.id)}" data-from="${esc(S.ev.from || 'org')}" aria-label="Back">${I(P.back, 20)}</button><h1 style="font-size:20px;flex:1">Edit event</h1></div>
+      <div class="card" style="display:flex;flex-direction:column;gap:12px">
+        <div class="field"><label for="e-title">Title</label><input id="e-title" class="input" maxlength="80" value="${esc(ev.title)}"></div>
+        <div class="field"><label for="e-when">Starts</label><input id="e-when" type="datetime-local" class="input" value="${esc(e.starts.replace(' ', 'T'))}"></div>
+        <div class="field"><label for="e-min">Length (minutes)</label><input id="e-min" type="number" min="10" max="1440" class="input" value="${e.minutes}"></div>
+        <div class="field"><label for="e-branch">Branch</label><select id="e-branch" class="input">${e.branches.map((b) => `<option ${b === (ev.branch || 'Other / online') ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></div>
+        <div class="field"><label for="e-place">Place (optional)</label><input id="e-place" class="input" maxlength="100" value="${esc(ev.place || '')}"></div>
+        <div class="field"><label for="e-seats">Seat limit (0 = no limit)</label><input id="e-seats" type="number" min="0" class="input" value="${ev.seats || 0}"></div>
+        <p class="small muted" style="margin:0">If you change the start, length, place or branch, everyone signed up gets a message. Raising the seat limit gives seats to the waitlist.</p>
+        <p id="e-err" class="err" hidden></p>
+        <button class="btn sm" data-act="saveedit">${I(P.check, 20, '#fff')} Save changes</button>
+      </div>`, { back: () => eventInfo(ev.id, S.ev.from) });
+  }
+  async function saveEdit(btn) {
+    const ev = S.ev.r.event, err = document.getElementById('e-err');
+    const val = (id) => document.getElementById(id).value.trim();
+    const body = { eventId: ev.id, title: val('e-title'), startsAt: val('e-when'), minutes: Number(val('e-min')), branch: val('e-branch'), place: val('e-place'), seats: Number(val('e-seats') || 0) };
+    btn.disabled = true;
+    try { const r = await api('org/edit', body); haptic('success'); toast(r.saved, 4000); eventInfo(ev.id, S.ev.from); } catch (e) { btn.disabled = false; err.textContent = e.message; err.hidden = false; }
+  }
+  // Same again next Sunday: the new-event form, filled in; the organizer checks it and saves
+  function repeatEvent() {
+    const x = S.ev.r.repeat;
+    S.form = { title: x.title, clubId: x.clubId, branch: x.branch, minutes: x.minutes, place: x.place, seats: String(x.seats || 0), when: x.when.replace(' ', 'T'), schedule: true, post: false };
+    go('org');
+    toast('Filled in for next Sunday. Check it, then Save event.', 3500);
+  }
+  async function sendMessage(btn) {
+    const { r } = S.ev, box = document.getElementById('msg-text'), text = box.value.trim();
+    if (!text) { return toast('Write the message first.'); }
+    if (!(await confirmed(`Send this message to ${r.message.reach} ${r.message.reach === 1 ? 'person' : 'people'}?`))) { return; }
+    btn.disabled = true;
+    try { const x = await api('org/message', { eventId: r.event.id, text }); haptic('success'); toast(`Sent to ${x.sent} ${x.sent === 1 ? 'person' : 'people'}.`); eventInfo(r.event.id, S.ev.from); } catch (e) { btn.disabled = false; toast(e.message, 4000); }
   }
   async function deleteEvent(id, title, counted, btn) {
     const n = counted ? ` Its ${counted} check-in${counted === 1 ? '' : 's'} will stop counting in people's history and the reports.` : '';
