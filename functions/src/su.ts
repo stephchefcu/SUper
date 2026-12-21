@@ -52,6 +52,23 @@ const T = {
   cancelRegNo: 'No, keep it',
   youreIn: '✅ you’re signed up',
   youWait: '⏳ you’re on the waitlist',
+  stray: '🤔 I didn’t get that. Tap a button below, or send /start for the menu.',
+  // pop-ups on a tapped button
+  pSignedUp: '✅ You’re signed up',
+  pWaitlist: '⏳ You’re on the waitlist',
+  pUnsigned: 'Sign-up cancelled',
+  pCounted: '✅ You’re counted!',
+  pSaved: '✅ Saved',
+  pEventSaved: '✅ Event saved',
+  pPosted: '📢 Posted to the channel',
+  pPostFailed: '⚠️ Couldn’t post to the channel',
+  pSent: '✉️ Sent',
+  pCancelled: '❌ Event cancelled',
+  pDeleted: '🗑 Event deleted',
+  pRefreshed: '🔄 Up to date',
+  pLink: '🔗 The link is below 👇',
+  pCsv: '📋 Sending the list…',
+  pCheckin: { open: '🔓 Check-in is open', closed: '🔒 Check-in is closed', auto: '🕒 Check-in is automatic' } as Record<string, string>,
   youCame: '✅ you’re checked in',
   full: '🔴 full, waitlist open',
   seatsLeft: (n: number) => `${n} seat${n === 1 ? '' : 's'} left`,
@@ -332,10 +349,21 @@ const send = (chatId: number | string, text: string, rows?: Button[][]) => teleg
 });
 /** While a tap is handled: the message its button is on. The tap's first reply replaces that message, so menus
  *  and old buttons don't pile up in the chat; anything after it is a new message. */
-const tapped = new AsyncLocalStorage<{ chatId: number; messageId: number; used: boolean }>();
+type TapContext = { cbId: string; chatId: number; messageId?: number; used: boolean; pop?: string; answered?: boolean };
+const tapped = new AsyncLocalStorage<TapContext>();
+/** A small pop-up on the tapped button once the tap is handled ("✅ You're signed up"): feedback without another message. */
+const pop = (text: string) => { const t = tapped.getStore(); if (t) t.pop = text; };
+/** Answers the tap now (Telegram stops the button's spinner and shows the pop-up, if any). Done once, at the end
+ *  of the tap, or earlier before a slow part (messaging many people), so the button doesn't spin meanwhile. */
+async function answerTap(extra: Record<string, unknown> = {}) {
+  const t = tapped.getStore();
+  if (!t || t.answered) return;
+  t.answered = true;
+  await telegramApi('answerCallbackQuery', { callback_query_id: t.cbId, ...(t.pop ? { text: t.pop.slice(0, 200) } : {}), ...extra });
+}
 async function say(chatId: number | string, text: string, rows?: Button[][]) {
   const t = tapped.getStore();
-  if (t && !t.used && t.chatId === chatId) {
+  if (t && t.messageId && !t.used && t.chatId === chatId) {
     t.used = true;
     const r = await telegramApi('editMessageText', {
       chat_id: chatId, message_id: t.messageId, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true },
@@ -349,6 +377,7 @@ async function say(chatId: number | string, text: string, rows?: Button[][]) {
 /** Messages people by account (their linked Telegram chat), a little apart so Telegram doesn't refuse. */
 async function tell(uids: string[], text: string, rows?: Button[][]) {
   const chats = await S.chatsOf(uids);
+  if (chats.size > 10) await answerTap(); // a while at 40 ms each: answer the tap first
   for (const chatId of chats.values()) {
     await send(chatId, text, rows);
     await new Promise((r) => setTimeout(r, 40));
@@ -403,7 +432,7 @@ async function scannedChat(chatId: number, uid: string, eventId: string, token: 
 }
 async function cameChat(chatId: number, uid: string, telegramId: number, eventId: string, fresh: boolean) {
   const r = await S.came(uid, telegramId, eventId, fresh);
-  if ('ok' in r) return say(chatId, T.checkedIn(r.event.title, r.stats.total, r.stats.month));
+  if ('ok' in r) { pop(T.pCounted); return say(chatId, T.checkedIn(r.event.title, r.stats.total, r.stats.month)); }
   if (r.error === 'channel') return say(chatId, T.gate(S.SU_CHANNEL), gateRows());
   return say(chatId, problemText(r.error, r.event, 'opensAt' in r ? r.opensAt : null));
 }
@@ -420,6 +449,7 @@ async function signUpChat(chatId: number, uid: string, telegramId: number, event
   if ('error' in r) return say(chatId, problemText(r.error, r.event));
   if (!r.already) await refreshPost(eventId);
   const c = card(r.event, { counts: false });
+  if (!r.already) pop(r.status === 'going' ? T.pSignedUp : T.pWaitlist);
   if (r.status === 'going') return say(chatId, r.already ? T.already(c) : T.registered(c), [...cancelRow(eventId), ...nextRows()]);
   return say(chatId, r.already ? T.alreadyWait(c, r.pos) : T.waitlisted(c, r.pos), [...cancelRow(eventId), ...nextRows()]);
 }
@@ -434,6 +464,7 @@ async function cancelAsk(chatId: number, uid: string, eventId: string) {
 async function cancelChat(chatId: number, uid: string, eventId: string) {
   const r = await S.cancelSignUp(uid, eventId);
   if (!r) return showEvent(chatId, uid, eventId);
+  pop(T.pUnsigned);
   await tell(r.promoted, T.promoted(r.event.title, S.fmtWhen(r.event.startsAt)), cancelRow(eventId));
   await refreshPost(eventId);
   return say(chatId, T.regCancelled(r.event.title), nextRows());
@@ -441,7 +472,7 @@ async function cancelChat(chatId: number, uid: string, eventId: string) {
 
 // ---- menus ----
 // Students see what they need (the app, events, their events); organizer tools are one tap further.
-async function home(chatId: number, uid: string, name: string) {
+async function homeRows(uid: string) {
   const rows: Button[][] = [
     [{ text: T.btnApp, web_app: { url: appUrl() } }],
     [{ text: T.btnEvents, callback_data: 'list' }, { text: T.btnMine, callback_data: 'mine' }],
@@ -449,8 +480,9 @@ async function home(chatId: number, uid: string, name: string) {
   const role = await S.roleOf(uid);
   if (role !== 'student') rows.push([{ text: T.btnOrganizer, callback_data: 'org' }]);
   if (role !== 'admin') rows.push([{ text: T.btnStartClub, callback_data: 'rq' }]);
-  return say(chatId, T.welcome(name), rows);
+  return rows;
 }
+const home = async (chatId: number, uid: string, name: string) => say(chatId, T.welcome(name), await homeRows(uid));
 async function organizerMenu(chatId: number, uid: string) {
   const rows: Button[][] = [
     [{ text: T.btnNew, callback_data: 'new' }, { text: T.btnAdminEvents, callback_data: 'admin' }],
@@ -551,7 +583,7 @@ async function adminCard(chatId: number, uid: string, eventId: string, opts: { n
   ] : [
     [{ text: '📺 Show QR', web_app: { url: appUrl(`?live=${eventId}`) } }, { text: T.btnLink, callback_data: `sl:${eventId}` }],
     [{ text: T.btnEdit, callback_data: `ed:${eventId}` }, { text: T.btnMessage, callback_data: `mg:${eventId}` }],
-    [{ text: '🔄 Refresh', callback_data: `ev:${eventId}` }, { text: T.btnMore, callback_data: `mo:${eventId}` }],
+    [{ text: '🔄 Refresh', callback_data: `ev:${eventId}:r` }, { text: T.btnMore, callback_data: `mo:${eventId}` }],
     back,
   ];
   return say(chatId, text, rows);
@@ -568,6 +600,7 @@ async function cancelEventChat(chatId: number, uid: string, eventId: string) {
   if (!ev || ev.status === 'cancelled') return adminCard(chatId, uid, eventId);
   const people = await S.cancelEvent(eventId);
   await refreshPost(eventId);
+  pop(T.pCancelled);
   await tell(people, T.eventCancelledNotice(ev.title, S.fmtWhen(ev.startsAt)));
   return adminCard(chatId, uid, eventId, { note: T.aCancelDone(people.length) });
 }
@@ -589,6 +622,7 @@ async function deleteEventChat(chatId: number, uid: string, eventId: string) {
     const ev = r.error === 'hasCheckins' ? await S.getEvent(eventId) : null;
     return say(chatId, ev ? T.aDeleteHasCheckins(ev.title) : T.notFound);
   }
+  pop(T.pDeleted);
   await afterDelete(r.event, r.tell);
   return say(chatId, T.aDeleteDone(r.event.title, r.tell.length), [[{ text: T.btnAllEvents, callback_data: 'admin' }]]);
 }
@@ -661,6 +695,7 @@ async function editAnswer(chatId: number, uid: string, eventId: string, field: E
   await S.clearState(uid);
   const r = await changeEvent(eventId, c);
   if ('error' in r) return say(chatId, r.error === 'cancelled' ? T.eCancelled : T.notFound);
+  pop(T.pSaved);
   return adminCard(chatId, uid, eventId, { note: changedText(r) });
 }
 /** The same event next Sunday: a filled-in draft at its last step, to check and save like a new one. */
@@ -817,7 +852,9 @@ async function draftButton(chatId: number, uid: string, data: string) {
     if (!su && !club && !d.clubId && d.clubName && (await S.isAdmin(uid))) club = await S.ensureClub(d.clubName, uid);
     if ((!su && !club) || !d.title || !d.branch || !d.startsAt || !d.minutes) return say(chatId, T.notOrganizer);
     const ev = await S.createEvent(uid, { title: d.title, club: su ? null : club!, branch: d.branch, place: d.place || '', startsAt: d.startsAt, minutes: d.minutes, seats: d.seats || 0 });
-    const note = m[1] === 'post' ? ((await postToChannel(ev)) ? T.aPosted(S.SU_CHANNEL) : T.aSavedPostFailed(S.SU_CHANNEL)) : T.aSaved;
+    const posted = m[1] === 'post' && (await postToChannel(ev));
+    const note = m[1] === 'post' ? (posted ? T.aPosted(S.SU_CHANNEL) : T.aSavedPostFailed(S.SU_CHANNEL)) : T.aSaved;
+    pop(m[1] === 'post' && !posted ? T.pPostFailed : T.pEventSaved);
     await adminCard(chatId, uid, ev.id, { note });
     return linkChat(chatId, ev);
   }
@@ -1001,8 +1038,11 @@ export async function handleSuMessage(chatId: number, from: TgUser, text: string
     await adminList(chatId, me.uid);
   } else if (/^\/report\b/.test(text)) {
     await say(chatId, T.rPick, [[{ text: T.rKinds.tw, callback_data: 'rep:tw' }, { text: T.rKinds.lw, callback_data: 'rep:lw' }], [{ text: T.rKinds.tm, callback_data: 'rep:tm' }, { text: T.rKinds.lm, callback_data: 'rep:lm' }]]);
-  } else {
+  } else if (/^\/(start|help|menu)\b/.test(text)) {
     await home(chatId, me.uid, from.first_name || me.name);
+  } else {
+    // Anything else (hi, a sticker, an unknown command): a short line and the menu's buttons, not the whole welcome.
+    await say(chatId, T.stray, await homeRows(me.uid));
   }
 }
 
@@ -1056,29 +1096,28 @@ async function answerQuestion(chatId: number, uid: string, st: S.State, text: st
 type Tap = { id: string; from: TgUser; data?: string; message?: { chat?: { id: number }; message_id?: number } };
 export async function handleSuCallback(cb: Tap) {
   const chatId = cb.message?.chat?.id ?? cb.from.id;
-  const messageId = cb.message?.message_id;
-  return messageId ? tapped.run({ chatId, messageId, used: false }, () => onTap(cb)) : onTap(cb);
+  await tapped.run({ cbId: cb.id, chatId, messageId: cb.message?.message_id, used: false }, async () => {
+    await onTap(cb);
+    await answerTap();
+  });
 }
 async function onTap(cb: Tap) {
   const chatId = cb.message?.chat?.id ?? cb.from.id;
   const d = cb.data || '';
-  const answer = (extra: Record<string, unknown> = {}) => telegramApi('answerCallbackQuery', { callback_query_id: cb.id, ...extra });
   const me = await suAccount(cb.from);
-  if (!me) { await answer(); await say(chatId, T.blocked); return; }
+  if (!me) { await say(chatId, T.blocked); return; }
   const uid = me.uid;
   let m: RegExpExecArray | null;
 
   // "I've joined": check again for real, then carry on with what they were doing.
   if (d === 'gate') {
     const st = await S.getState(uid);
-    if (!st || st.step !== 'gate') { await answer(); await home(chatId, uid, cb.from.first_name || me.name); return; }
-    if (!(await S.isMember(uid, cb.from.id, true))) { await answer({ text: T.gateNotYet, show_alert: true }); return; }
-    await answer();
+    if (!st || st.step !== 'gate') { await home(chatId, uid, cb.from.first_name || me.name); return; }
+    if (!(await S.isMember(uid, cb.from.id, true))) { pop(T.gateNotYet); await answerTap({ show_alert: true }); return; }
     if (st.kind === 'came') { await S.setState(uid, { step: 'scanned', eventId: st.eventId, at: st.at }); await cameChat(chatId, uid, cb.from.id, st.eventId, false); }
     else await signUpChat(chatId, uid, cb.from.id, st.eventId, false);
     return;
   }
-  await answer();
   if ((m = /^came:([A-Za-z0-9]{20})$/.exec(d))) { await cameChat(chatId, uid, cb.from.id, m[1], false); return; }
   if (d === 'list') { await listEvents(chatId, uid); return; }
   if (d === 'mine') { await myEventsChat(chatId, uid); return; }
@@ -1126,13 +1165,14 @@ async function onTap(cb: Tap) {
   if ((m = /^rep:(tw|lw|tm|lm)(?::(internal|foreign|all))?$/.exec(d))) { await reportChat(chatId, uid, m[1] as S.ReportKind, m[2]); return; }
   if ((m = /^rc:(tw|lw|tm|lm)(?::(internal|foreign|all))?$/.exec(d))) {
     const scope = await S.scopeFor(uid, m[2]);
-    if (scope) await sendReportCsv(chatId, scope, m[1] as S.ReportKind);
+    if (scope) { pop(T.pCsv); await answerTap(); await sendReportCsv(chatId, scope, m[1] as S.ReportKind); }
     return;
   }
   if (/^n[cbwdpsf]/.test(d)) { await draftButton(chatId, uid, d); return; }
   const target = /^[a-z]+:([A-Za-z0-9]{20})/.exec(d)?.[1];
   if (target && !(await S.canManage(uid, await S.getEvent(target)))) { await say(chatId, T.notYours); return; }
-  if ((m = /^(ev|mo):([A-Za-z0-9]{20})$/.exec(d))) {
+  if ((m = /^(ev|mo):([A-Za-z0-9]{20})(:r)?$/.exec(d))) {
+    if (m[3]) pop(T.pRefreshed);
     // Back on the card: a question left open (an edit, a message) is dropped, so a later message isn't taken as its answer.
     const st = await S.getState(uid);
     if (st && /^(edit:|msg)/.test(st.step)) await S.clearState(uid);
@@ -1142,17 +1182,22 @@ async function onTap(cb: Tap) {
   if ((m = /^sl:([A-Za-z0-9]{20})$/.exec(d))) {
     const ev = await S.getEvent(m[1]);
     if (!ev || !(await S.canManage(uid, ev))) { await say(chatId, T.notYours); return; }
+    pop(T.pLink);
     await linkChat(chatId, ev); return;
   }
-  if ((m = /^csv:([A-Za-z0-9]{20})$/.exec(d))) { await sendCsv(chatId, m[1]); return; }
+  if ((m = /^csv:([A-Za-z0-9]{20})$/.exec(d))) { pop(T.pCsv); await answerTap(); await sendCsv(chatId, m[1]); return; }
   if ((m = /^ci:([A-Za-z0-9]{20}):(open|closed|auto)$/.exec(d))) {
-    if (await S.getEvent(m[1])) await S.setCheckin(m[1], m[2] as S.CheckinMode);
+    if (await S.getEvent(m[1])) { await S.setCheckin(m[1], m[2] as S.CheckinMode); pop(T.pCheckin[m[2]]); }
     await adminCard(chatId, uid, m[1], { more: true });
     return;
   }
   if ((m = /^rp:([A-Za-z0-9]{20})$/.exec(d))) {
     const ev = await S.getEvent(m[1]);
-    if (ev) await adminCard(chatId, uid, ev.id, { more: true, note: (await postToChannel(ev)) ? T.aReposted : T.aPostFailed(S.SU_CHANNEL) });
+    if (ev) {
+      const posted = await postToChannel(ev);
+      pop(posted ? T.pPosted : T.pPostFailed);
+      await adminCard(chatId, uid, ev.id, { more: true, note: posted ? T.aReposted : T.aPostFailed(S.SU_CHANNEL) });
+    }
     return;
   }
   if ((m = /^cn:([A-Za-z0-9]{20})$/.exec(d))) {
@@ -1186,8 +1231,9 @@ async function onTap(cb: Tap) {
     const text = st?.step === 'msg:send' && st.eventId === ev.id ? String(st.data?.text || '') : '';
     await S.clearState(uid);
     if (!text) { await say(chatId, T.aStopped); return; }
+    pop(T.pSent);
     const r = await sendEventMessage(ev, text);
-    if ('error' in r) { await say(chatId, r.error === 'limit' ? T.mLimit(S.MESSAGES_PER_EVENT) : r.error === 'cancelled' ? T.eCancelled : T.notFound); return; }
+    if ('error' in r) { pop(''); await say(chatId, r.error === 'limit' ? T.mLimit(S.MESSAGES_PER_EVENT) : r.error === 'cancelled' ? T.eCancelled : T.notFound); return; }
     await adminCard(chatId, uid, ev.id, { note: T.mSent(r.sent, r.left) });
     return;
   }
