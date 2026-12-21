@@ -1356,7 +1356,7 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     process.env.FUNCTIONS_EMULATOR = "true";
     console.log = (line, ...rest) => {
       const m = /^\[telegram\] (\w+) (.*)$/s.exec(String(line));
-      if (m) calls.push({ method: m[1], ...JSON.parse(m[2]) }); else log(line, ...rest);
+      if (m) calls.push({ method: m[1], ...JSON.parse(m[2].replace(/ \+ \S+ \(\d+ bytes\)$/, "")) }); else log(line, ...rest);
     };
     try { await fn(su); } finally {
       console.log = log;
@@ -1584,7 +1584,7 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     const ev = await createEvent(admin);
     const card = shown(await tapOn(admin, `ev:${ev.id}`), admin)[0];
     assert.equal(card.method, "editMessageText");
-    for (const x of [`sl:${ev.id}`, `ed:${ev.id}`, `mg:${ev.id}`, `ev:${ev.id}`, `mo:${ev.id}`, "admin"]) assert.ok(buttons(card).includes(x), x);
+    for (const x of [`sl:${ev.id}`, `ed:${ev.id}`, `mg:${ev.id}`, `ev:${ev.id}:r`, `mo:${ev.id}`, "admin"]) assert.ok(buttons(card).includes(x), x);
     for (const x of [`csv:${ev.id}`, `cn:${ev.id}`, `rp:${ev.id}`]) assert.ok(!buttons(card).includes(x), x);
     const more = shown(await tapOn(admin, `mo:${ev.id}`), admin)[0];
     for (const x of [`csv:${ev.id}`, `ci:${ev.id}:open`, `rp:${ev.id}`, `rn:${ev.id}`, `cn:${ev.id}`, `dl:${ev.id}`, `ev:${ev.id}`]) assert.ok(buttons(more).includes(x), x);
@@ -1609,6 +1609,51 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.equal((await db.doc(`suState/tg${admin}`).get()).data().step, "msg");
     await tapOn(admin, `ev:${ev.id}`);
     assert.equal((await db.doc(`suState/tg${admin}`).get()).exists, false);
+  });
+
+  test("each tap is answered once, at the end, with a small pop-up when something happened", async () => {
+    const admin = await newAdmin();
+    const ev = await createEvent(admin, { startsAt: inDays(2), seats: 5 });
+    const [a, b] = [await newPerson("Aziz"), await newPerson("Bobur")];
+    await useChannel();
+    await joinChannel(a);
+    const answers = (calls) => calls.filter((c) => c.method === "answerCallbackQuery");
+    const popOf = async (t, data) => {
+      const calls = await tapOn(t, data);
+      assert.equal(answers(calls).length, 1, `${data}: answered once`);
+      assert.equal(calls.at(-1).method, "answerCallbackQuery", `${data}: answered after the reply`);
+      return answers(calls)[0];
+    };
+
+    assert.equal((await popOf(a, `rg:${ev.id}`)).text, "✅ You’re signed up");
+    assert.equal((await popOf(a, `rg:${ev.id}`)).text, undefined, "already signed up: nothing new");
+    assert.equal((await popOf(a, "list")).text, undefined, "moving around: no pop-up");
+    assert.equal((await popOf(a, `cxy:${ev.id}`)).text, "Sign-up cancelled");
+    assert.equal((await popOf(admin, `ci:${ev.id}:open`)).text, "🔓 Check-in is open");
+    assert.equal((await popOf(admin, `ev:${ev.id}:r`)).text, "🔄 Up to date");
+    assert.equal((await popOf(admin, `ev:${ev.id}`)).text, undefined);
+    assert.equal((await popOf(admin, `ex:${ev.id}:dur:60`)).text, "✅ Saved");
+    // The attendance list: answered before the file goes, so the button doesn't spin meanwhile.
+    const csv = await tapOn(admin, `csv:${ev.id}`);
+    assert.deepEqual(csv.map((c) => c.method), ["answerCallbackQuery", "sendDocument"]);
+    // Not in the channel yet: "I've joined" says so in an alert, and nothing else.
+    await tapOn(b, `rg:${ev.id}`);
+    const notYet = await tapOn(b, "gate");
+    assert.deepEqual(notYet.map((c) => c.method), ["answerCallbackQuery"]);
+    assert.equal(notYet[0].show_alert, true);
+    assert.match(notYet[0].text, /can’t see you in the channel/);
+  });
+
+  test("a message the bot doesn't understand gets a short line and the menu's buttons, not the whole welcome", async () => {
+    const t = await newPerson("Aziz");
+    for (const text of ["hello", "/whatever"]) {
+      const [reply] = textsTo(await sayHere(t, text), t);
+      assert.match(reply, /^🤔 I didn’t get that\./, text);
+      assert.doesNotMatch(reply, /Hi /);
+    }
+    const stray = (await sayHere(t, "hello")).find((c) => c.method === "sendMessage");
+    assert.deepEqual(buttons(stray).filter((x) => !x.startsWith("http")), ["list", "mine", "rq"]);
+    for (const text of ["/start", "/help", "/menu"]) assert.match(textsTo(await sayHere(t, text), t)[0], /^Hi /, text);
   });
 
   test("SU admins add and remove branches in the bot; removed ones are kept as retired", async () => {
