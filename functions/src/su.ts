@@ -12,6 +12,7 @@
 import * as functions from 'firebase-functions/v1';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
+import { AsyncLocalStorage } from 'async_hooks';
 import * as crypto from 'crypto';
 import * as QRCode from 'qrcode';
 import { accountRef, DAY, db, fnWith, HOUR, reported, Sentry } from './core';
@@ -39,6 +40,21 @@ const T = {
   blocked: 'This account can’t use SU right now. If you think this is a mistake, talk to the Student Union.',
   btnApp: '📱 Open SU',
   btnEvents: '📅 Upcoming events',
+  btnHome: '🏠 Home',
+  btnBack: '⬅️ Back',
+  btnOrganizer: '🛠 Organizer tools',
+  orgMenu: '🛠 <b>Organizer tools</b>\n\nMake an event, run your events, see reports.',
+  btnAllEvents: '⬅️ All events',
+  btnMore: '⚙️ More',
+  moreFor: (t: string) => `⚙️ More for <b>${esc(t)}</b>`,
+  cancelRegAsk: (t: string, waitlist: boolean) => `Cancel your ${waitlist ? 'place on the waitlist' : 'sign-up'} for <b>${esc(t)}</b>?${waitlist ? '' : ' Your seat goes to the next person waiting.'}`,
+  cancelRegYes: 'Yes, cancel it',
+  cancelRegNo: 'No, keep it',
+  youreIn: '✅ you’re signed up',
+  youWait: '⏳ you’re on the waitlist',
+  youCame: '✅ you’re checked in',
+  full: '🔴 full, waitlist open',
+  seatsLeft: (n: number) => `${n} seat${n === 1 ? '' : 's'} left`,
   btnMine: '🎟 My events',
   btnNew: '➕ New event',
   btnAdminEvents: '🛠 Events',
@@ -61,7 +77,7 @@ const T = {
 
   // sign-up
   noEvents: 'No upcoming events right now. Watch the channel for new ones 📢',
-  pickEvent: 'Upcoming events 👇',
+  pickEvent: '📅 <b>Upcoming events</b>\nTap one to see it or sign up.',
   notFound: 'This event no longer exists.',
   cancelled: (t: string) => `❌ <b>${esc(t)}</b> was cancelled.`,
   ended: (t: string) => `<b>${esc(t)}</b> has already ended.`,
@@ -75,7 +91,7 @@ const T = {
   regCancelled: (t: string) => `Your sign-up for <b>${esc(t)}</b> is cancelled.`,
   promoted: (t: string, when: string) => `🎉 A seat opened up! You're now signed up for <b>${esc(t)}</b> (${when}).`,
   myNone: 'You haven’t signed up for anything yet.',
-  myList: 'Your upcoming events 👇',
+  myList: '🎟 <b>Your events</b>',
   reminderDay: (card: string) => `⏰ Coming up soon!\n\n${card}\n\nCan't come? Please cancel so someone else can go.`,
   reminderHour: (card: string) => `⏰ Starts in 1 hour!\n\n${card}\n\nAt the door, scan the QR and tap ✅ I came.`,
   eventCancelledNotice: (t: string, when: string) => `❌ Sorry, <b>${esc(t)}</b> (${when}) has been cancelled.`,
@@ -176,7 +192,7 @@ const T = {
   bExists: (n: string) => `<b>${esc(n)}</b> is already on the list.`,
 
   // organizers: running an event
-  aList: 'Events 👇 (tap one to manage it)',
+  aList: '🛠 <b>Your events</b>\nTap one to run it: QR, edit, message, attendance.',
   aNone: 'No events yet. Tap ➕ New event.',
   aCancelAsk: (t: string) => `Cancel <b>${esc(t)}</b>? Everyone signed up will be told.`,
   aCancelYes: 'Yes, cancel it',
@@ -309,19 +325,39 @@ function card(ev: SuEvent, opts: { counts?: boolean } = {}) {
 }
 type Button = { text: string; callback_data?: string; url?: string; web_app?: { url: string } };
 type EditField = 'title' | 'when' | 'dur' | 'branch' | 'place' | 'seats';
-const say = (chatId: number | string, text: string, rows?: Button[][]) => telegramApi('sendMessage', {
+/** Always a new message: for things to keep (notices, links, reminders) and for messages to others. */
+const send = (chatId: number | string, text: string, rows?: Button[][]) => telegramApi('sendMessage', {
   chat_id: chatId, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true },
   ...(rows ? { reply_markup: { inline_keyboard: rows } } : {}),
 });
+/** While a tap is handled: the message its button is on. The tap's first reply replaces that message, so menus
+ *  and old buttons don't pile up in the chat; anything after it is a new message. */
+const tapped = new AsyncLocalStorage<{ chatId: number; messageId: number; used: boolean }>();
+async function say(chatId: number | string, text: string, rows?: Button[][]) {
+  const t = tapped.getStore();
+  if (t && !t.used && t.chatId === chatId) {
+    t.used = true;
+    const r = await telegramApi('editMessageText', {
+      chat_id: chatId, message_id: t.messageId, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true },
+      reply_markup: { inline_keyboard: rows || [] },
+    });
+    // Unchanged (🔄 Refresh with nothing new) is fine; a message that can't be edited (a file, too old) gets a new one.
+    if (r.ok || /not modified/i.test(r.description || '')) return r;
+  }
+  return send(chatId, text, rows);
+}
 /** Messages people by account (their linked Telegram chat), a little apart so Telegram doesn't refuse. */
 async function tell(uids: string[], text: string, rows?: Button[][]) {
   const chats = await S.chatsOf(uids);
   for (const chatId of chats.values()) {
-    await say(chatId, text, rows);
+    await send(chatId, text, rows);
     await new Promise((r) => setTimeout(r, 40));
   }
 }
 const cancelRow = (eventId: string): Button[][] => [[{ text: T.btnCancelReg, callback_data: `cx:${eventId}` }]];
+const homeRow = (): Button[] => [{ text: T.btnHome, callback_data: 'home' }];
+/** Where to go next as a student: their events, all events, home. */
+const nextRows = (): Button[][] => [[{ text: T.btnMine, callback_data: 'mine' }, { text: T.btnEvents, callback_data: 'list' }], homeRow()];
 const gateRows = (): Button[][] => [[{ text: T.gateOpen, url: S.channelUrl() }], [{ text: T.gateDone, callback_data: 'gate' }]];
 
 // ---- the channel post: the card and a sign-up button, kept up to date ----
@@ -384,87 +420,139 @@ async function signUpChat(chatId: number, uid: string, telegramId: number, event
   if ('error' in r) return say(chatId, problemText(r.error, r.event));
   if (!r.already) await refreshPost(eventId);
   const c = card(r.event, { counts: false });
-  if (r.status === 'going') return say(chatId, r.already ? T.already(c) : T.registered(c), cancelRow(eventId));
-  return say(chatId, r.already ? T.alreadyWait(c, r.pos) : T.waitlisted(c, r.pos), cancelRow(eventId));
+  if (r.status === 'going') return say(chatId, r.already ? T.already(c) : T.registered(c), [...cancelRow(eventId), ...nextRows()]);
+  return say(chatId, r.already ? T.alreadyWait(c, r.pos) : T.waitlisted(c, r.pos), [...cancelRow(eventId), ...nextRows()]);
+}
+/** Cancelling a sign-up asks first: one stray tap would give the seat away to the waitlist. */
+async function cancelAsk(chatId: number, uid: string, eventId: string) {
+  const ev = await S.getEvent(eventId);
+  const mine = ev && (await S.myStatus(uid, [eventId])).get(eventId);
+  if (!ev || (mine !== 'Registered' && mine !== 'Waitlisted')) return showEvent(chatId, uid, eventId);
+  return say(chatId, T.cancelRegAsk(ev.title, mine === 'Waitlisted'),
+    [[{ text: T.cancelRegYes, callback_data: `cxy:${eventId}` }, { text: T.cancelRegNo, callback_data: `se:${eventId}` }]]);
 }
 async function cancelChat(chatId: number, uid: string, eventId: string) {
   const r = await S.cancelSignUp(uid, eventId);
-  if (!r) return;
+  if (!r) return showEvent(chatId, uid, eventId);
   await tell(r.promoted, T.promoted(r.event.title, S.fmtWhen(r.event.startsAt)), cancelRow(eventId));
   await refreshPost(eventId);
-  return say(chatId, T.regCancelled(r.event.title));
+  return say(chatId, T.regCancelled(r.event.title), nextRows());
 }
 
 // ---- menus ----
+// Students see what they need (the app, events, their events); organizer tools are one tap further.
 async function home(chatId: number, uid: string, name: string) {
   const rows: Button[][] = [
     [{ text: T.btnApp, web_app: { url: appUrl() } }],
     [{ text: T.btnEvents, callback_data: 'list' }, { text: T.btnMine, callback_data: 'mine' }],
   ];
   const role = await S.roleOf(uid);
-  if (role !== 'student') {
-    rows.push([{ text: T.btnNew, callback_data: 'new' }, { text: T.btnAdminEvents, callback_data: 'admin' }]);
-    rows.push([{ text: T.btnReports, callback_data: 'rep:lw' }]);
-  }
-  if (role === 'admin') rows.push([{ text: T.btnClubs, callback_data: 'clubs' }, { text: T.btnBranches, callback_data: 'br' }]);
-  else rows.push([{ text: T.btnStartClub, callback_data: 'rq' }]);
+  if (role !== 'student') rows.push([{ text: T.btnOrganizer, callback_data: 'org' }]);
+  if (role !== 'admin') rows.push([{ text: T.btnStartClub, callback_data: 'rq' }]);
   return say(chatId, T.welcome(name), rows);
 }
-const row = (ev: SuEvent, mark = '') => [{ text: `${mark}${S.fmtWhen(ev.startsAt)} · ${ev.title}`.slice(0, 60), callback_data: `se:${ev.id}` }];
-async function listEvents(chatId: number) {
-  const evs = await S.upcomingEvents();
-  if (!evs.length) return say(chatId, T.noEvents);
-  return say(chatId, T.pickEvent, evs.slice(0, 20).map((e) => row(e)));
+async function organizerMenu(chatId: number, uid: string) {
+  const rows: Button[][] = [
+    [{ text: T.btnNew, callback_data: 'new' }, { text: T.btnAdminEvents, callback_data: 'admin' }],
+    [{ text: T.btnReports, callback_data: 'rep:lw' }],
+  ];
+  if (await S.isAdmin(uid)) rows.push([{ text: T.btnClubs, callback_data: 'clubs' }, { text: T.btnBranches, callback_data: 'br' }]);
+  rows.push(homeRow());
+  return say(chatId, T.orgMenu, rows);
 }
-async function showEvent(chatId: number, uid: string, eventId: string) {
+/** How an event stands for this person: signed up, waiting, full, or the seats left. */
+function standing(ev: SuEvent, mine?: string) {
+  if (mine === 'CheckedIn') return { mark: '✅ ', note: T.youCame };
+  if (mine === 'Registered') return { mark: '✅ ', note: T.youreIn };
+  if (mine === 'Waitlisted') return { mark: '⏳ ', note: T.youWait };
+  if (S.isFull(ev)) return { mark: '🔴 ', note: T.full };
+  return { mark: '', note: ev.seats ? T.seatsLeft(ev.seats - ev.going) : '' };
+}
+/** The events as an agenda, a heading per day; each event is a button below (from: l = the list, m = my events). */
+function agenda(title: string, evs: { ev: SuEvent; mine?: string }[], from: 'l' | 'm') {
+  const lines = [title];
+  let day = '';
+  for (const { ev, mine } of evs) {
+    const d = S.fmtDay(ev.startsAt);
+    if (d !== day) { lines.push('', `<b>${d}</b>`); day = d; }
+    const { note } = standing(ev, mine);
+    lines.push(`${S.fmtTime(ev.startsAt)} · ${esc(ev.title)}${ev.place ? ` · 📍 ${esc(ev.place)}` : ''}${note ? ` · ${note}` : ''}`);
+  }
+  const rows = evs.map(({ ev, mine }) => [{
+    text: `${standing(ev, mine).mark}${S.fmtDay(ev.startsAt)} ${S.fmtTime(ev.startsAt)} · ${ev.title}`.slice(0, 60),
+    callback_data: from === 'm' ? `se:${ev.id}:m` : `se:${ev.id}`,
+  }]);
+  return { text: lines.join('\n'), rows };
+}
+async function listEvents(chatId: number, uid: string) {
+  const evs = (await S.upcomingEvents()).slice(0, 20);
+  if (!evs.length) return say(chatId, T.noEvents, [[{ text: T.btnMine, callback_data: 'mine' }], homeRow()]);
+  const mine = await S.myStatus(uid, evs.map((e) => e.id));
+  const a = agenda(T.pickEvent, evs.map((ev) => ({ ev, mine: mine.get(ev.id) })), 'l');
+  return say(chatId, a.text, [...a.rows, [{ text: T.btnMine, callback_data: 'mine' }], homeRow()]);
+}
+async function showEvent(chatId: number, uid: string, eventId: string, from: 'l' | 'm' = 'l') {
+  const back: Button[][] = [[{ text: T.btnBack, callback_data: from === 'm' ? 'mine' : 'list' }, ...homeRow()]];
   const ev = await S.getEvent(eventId);
-  if (!ev) return say(chatId, T.notFound);
-  if (ev.status === 'cancelled') return say(chatId, T.cancelled(ev.title));
-  if (ev.endsAt <= Date.now()) return say(chatId, T.ended(ev.title));
+  if (!ev) return say(chatId, T.notFound, back);
+  if (ev.status === 'cancelled') return say(chatId, T.cancelled(ev.title), back);
+  if (ev.endsAt <= Date.now()) return say(chatId, T.ended(ev.title), back);
   const mine = (await S.myStatus(uid, [eventId])).get(eventId);
+  const note = standing(ev, mine).note;
   const rows = mine === 'Registered' || mine === 'Waitlisted'
     ? cancelRow(eventId)
     : mine === 'CheckedIn' ? [] : [[{ text: S.isFull(ev) ? T.btnWaitlist : T.btnRegister, callback_data: `rg:${eventId}` }]];
-  return say(chatId, card(ev), rows);
+  return say(chatId, mine ? `${card(ev)}\n\n${note}` : card(ev), [...rows, ...back]);
 }
 async function myEventsChat(chatId: number, uid: string) {
   const mine = await S.myEvents(uid);
-  if (!mine.length) return say(chatId, T.myNone, [[{ text: T.btnEvents, callback_data: 'list' }]]);
-  return say(chatId, T.myList, mine.map((m) => row(m.event, m.status === 'Waitlisted' ? '⏳ ' : '✅ ')));
+  if (!mine.length) return say(chatId, T.myNone, [[{ text: T.btnEvents, callback_data: 'list' }], homeRow()]);
+  const a = agenda(T.myList, mine.map((m) => ({ ev: m.event, mine: m.status })), 'm');
+  return say(chatId, a.text, [...a.rows, [{ text: T.btnEvents, callback_data: 'list' }], homeRow()]);
 }
 
 // ---- organizers: running an event ----
 async function adminList(chatId: number, uid: string) {
   const evs = await S.managedEvents(uid);
-  if (!evs.length) return say(chatId, T.aNone, [[{ text: T.btnNew, callback_data: 'new' }]]);
-  return say(chatId, T.aList, evs.slice(0, 30).map((e) => [{ text: `${e.status === 'cancelled' ? '❌ ' : ''}${S.fmtWhen(e.startsAt)} · ${e.title}`.slice(0, 60), callback_data: `ev:${e.id}` }]));
+  const foot: Button[][] = [[{ text: T.btnNew, callback_data: 'new' }], [{ text: T.btnBack, callback_data: 'org' }, ...homeRow()]];
+  if (!evs.length) return say(chatId, T.aNone, foot);
+  return say(chatId, T.aList, [...evs.slice(0, 30).map((e) => [{ text: `${e.status === 'cancelled' ? '❌ ' : ''}${S.fmtWhen(e.startsAt)} · ${e.title}`.slice(0, 60), callback_data: `ev:${e.id}` }]), ...foot]);
 }
 /** The event's sign-up link, to send to anyone or put in posts, with a Telegram share button. */
 async function linkChat(chatId: number, ev: SuEvent) {
   const link = await S.signUpLink(ev.id);
   const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(`${ev.title} · ${S.fmtWhen(ev.startsAt)}`)}`;
-  return say(chatId, T.aLink(ev.title, link), [[{ text: T.btnShare, url: share }]]);
+  return send(chatId, T.aLink(ev.title, link), [[{ text: T.btnShare, url: share }]]); // a message to keep and forward
 }
-async function adminCard(chatId: number, uid: string, eventId: string) {
+/** An event's card for its organizers: the main actions, and the rest under ⚙️ More. A note (what just happened) goes on top. */
+async function adminCard(chatId: number, uid: string, eventId: string, opts: { note?: string; more?: boolean } = {}) {
   const ev = await S.getEvent(eventId);
-  if (!ev) return say(chatId, T.notFound);
+  if (!ev) return say(chatId, T.notFound, [[{ text: T.btnAllEvents, callback_data: 'admin' }]]);
   const del: Button[][] = (await S.canDelete(uid, ev)) ? [[{ text: T.btnDelete, callback_data: `dl:${eventId}` }]] : [];
   const open = S.checkinOpen(ev);
   const mode = {
     auto: `🕒 Check-in: automatic, ${S.fmtTime(ev.startsAt - S.CHECKIN_BEFORE_MS)}–${S.fmtTime(ev.endsAt + S.CHECKIN_AFTER_MS)}${open ? ' (open now)' : ''}`,
     open: '🔓 Check-in: OPEN', closed: '🔒 Check-in: CLOSED',
   }[ev.checkin];
-  const text = [card(ev, { counts: false }), '', `✅ Counted: <b>${ev.checked}</b>${ev.going ? ` · 📝 signed up: ${ev.going}` : ''}`, mode].join('\n');
+  const info = [card(ev, { counts: false }), '', `✅ Counted: <b>${ev.checked}</b>${ev.going ? ` · 📝 signed up: ${ev.going}` : ''}`, mode].join('\n');
+  const text = [opts.note, opts.more ? T.moreFor(ev.title) : '', info].filter(Boolean).join('\n\n');
   const repeat: Button = { text: T.btnRepeat, callback_data: `rn:${eventId}` };
-  const rows: Button[][] = ev.status === 'cancelled' ? [[{ text: '📋 Attendance list', callback_data: `csv:${eventId}` }], [repeat], ...del] : [
-    [{ text: '📺 Show QR', web_app: { url: appUrl(`?live=${eventId}`) } }, { text: T.btnLink, callback_data: `sl:${eventId}` }],
-    [{ text: '📋 Attendance list', callback_data: `csv:${eventId}` }, { text: '🔄 Refresh', callback_data: `ev:${eventId}` }],
+  const csv: Button = { text: '📋 Attendance list', callback_data: `csv:${eventId}` };
+  const back: Button[] = [{ text: T.btnAllEvents, callback_data: 'admin' }];
+  const rows: Button[][] = ev.status === 'cancelled' ? [[csv], [repeat], ...del, back] : opts.more ? [
+    [csv],
     [ev.checkin === 'open' ? { text: '🔒 Close check-in', callback_data: `ci:${eventId}:closed` } : { text: '🔓 Open check-in now', callback_data: `ci:${eventId}:open` },
       { text: '🕒 Automatic', callback_data: `ci:${eventId}:auto` }],
-    [{ text: ev.post ? '📢 Post again' : '📢 Post to channel', callback_data: `rp:${eventId}` }, { text: '❌ Cancel event', callback_data: `cn:${eventId}` }],
-    [{ text: T.btnEdit, callback_data: `ed:${eventId}` }, { text: T.btnMessage, callback_data: `mg:${eventId}` }],
+    [{ text: ev.post ? '📢 Post again' : '📢 Post to channel', callback_data: `rp:${eventId}` }],
     [repeat],
+    [{ text: '❌ Cancel event', callback_data: `cn:${eventId}` }],
     ...del,
+    [{ text: T.btnBack, callback_data: `ev:${eventId}` }],
+  ] : [
+    [{ text: '📺 Show QR', web_app: { url: appUrl(`?live=${eventId}`) } }, { text: T.btnLink, callback_data: `sl:${eventId}` }],
+    [{ text: T.btnEdit, callback_data: `ed:${eventId}` }, { text: T.btnMessage, callback_data: `mg:${eventId}` }],
+    [{ text: '🔄 Refresh', callback_data: `ev:${eventId}` }, { text: T.btnMore, callback_data: `mo:${eventId}` }],
+    back,
   ];
   return say(chatId, text, rows);
 }
@@ -481,7 +569,7 @@ async function cancelEventChat(chatId: number, uid: string, eventId: string) {
   const people = await S.cancelEvent(eventId);
   await refreshPost(eventId);
   await tell(people, T.eventCancelledNotice(ev.title, S.fmtWhen(ev.startsAt)));
-  return say(chatId, T.aCancelDone(people.length));
+  return adminCard(chatId, uid, eventId, { note: T.aCancelDone(people.length) });
 }
 /** After an event is deleted: its channel post goes (or, when Telegram won't delete an old one, says it's off), and people signed up hear it's off. */
 async function afterDelete(ev: SuEvent, people: string[]) {
@@ -502,7 +590,7 @@ async function deleteEventChat(chatId: number, uid: string, eventId: string) {
     return say(chatId, ev ? T.aDeleteHasCheckins(ev.title) : T.notFound);
   }
   await afterDelete(r.event, r.tell);
-  return say(chatId, T.aDeleteDone(r.event.title, r.tell.length), [[{ text: T.btnAdminEvents, callback_data: 'admin' }]]);
+  return say(chatId, T.aDeleteDone(r.event.title, r.tell.length), [[{ text: T.btnAllEvents, callback_data: 'admin' }]]);
 }
 
 /** When handling someone's message or tap fails, they still get an answer (the error itself goes to Sentry). */
@@ -573,19 +661,17 @@ async function editAnswer(chatId: number, uid: string, eventId: string, field: E
   await S.clearState(uid);
   const r = await changeEvent(eventId, c);
   if ('error' in r) return say(chatId, r.error === 'cancelled' ? T.eCancelled : T.notFound);
-  await say(chatId, changedText(r));
-  return adminCard(chatId, uid, eventId);
+  return adminCard(chatId, uid, eventId, { note: changedText(r) });
 }
 /** The same event next Sunday: a filled-in draft at its last step, to check and save like a new one. */
 async function repeatChat(chatId: number, uid: string, ev: SuEvent) {
   const su = ev.kind === 'event';
   if (su && !(await S.isAdmin(uid))) return say(chatId, T.notYours);
   const at = S.repeatAt(ev);
-  await say(chatId, T.rnIntro(S.fmtWhen(at)));
   return askStep(chatId, uid, 'confirm', {
     title: ev.title, su, ...(su ? {} : { clubId: ev.clubId, clubName: ev.club }), branch: ev.branch || S.OTHER_BRANCH,
     startsAt: at, minutes: Math.round((ev.endsAt - ev.startsAt) / 60000), place: ev.place, seats: ev.seats,
-  });
+  }, T.rnIntro(S.fmtWhen(at)));
 }
 /** Who a message about the event comes from, in its header. */
 const messageFrom = (ev: SuEvent) => (ev.kind === 'event' ? 'the Student Union' : ev.club || 'the organizers');
@@ -596,7 +682,7 @@ async function messageAsk(chatId: number, uid: string, ev: SuEvent) {
   const n = (await S.reachOf(ev.id));
   if (!n) return say(chatId, T.mNobody);
   await S.setState(uid, { step: 'msg', eventId: ev.id, at: Date.now() });
-  return say(chatId, T.mAsk(ev.title, n, left));
+  return say(chatId, T.mAsk(ev.title, n, left), [[{ text: T.mNo, callback_data: `ev:${ev.id}` }]]);
 }
 /** Sends an organizer's message to everyone on the event; the count of messages it may have is checked first. */
 async function sendEventMessage(ev: SuEvent, text: string) {
@@ -620,7 +706,7 @@ async function newEvent(chatId: number, uid: string) {
   return say(chatId, T.aTitle);
 }
 /** Asks the question for a step (after saving what came before). */
-async function askStep(chatId: number, uid: string, step: NewStep, d: Draft) {
+async function askStep(chatId: number, uid: string, step: NewStep, d: Draft, intro?: string) {
   await ask(uid, step, d);
   switch (step) {
     case 'title': return say(chatId, T.aTitle);
@@ -643,7 +729,7 @@ async function askStep(chatId: number, uid: string, step: NewStep, d: Draft) {
     case 'dur': return say(chatId, T.aDur, [[60, 90, 120, 180].map((m) => ({ text: `${m / 60} h`, callback_data: `nd:${m}` }))]);
     case 'place': return say(chatId, T.aPlace, [[{ text: T.skip, callback_data: 'np' }]]);
     case 'seats': return say(chatId, T.aSeats, [[{ text: T.aNoLimit, callback_data: 'ns' }]]);
-    case 'confirm': return say(chatId, T.aPreview(draftCard(d)), [
+    case 'confirm': return say(chatId, (intro ? `${intro}\n\n` : '') + T.aPreview(draftCard(d)), [
       [{ text: T.aSavePost, callback_data: 'nf:post' }],
       [{ text: T.aSaveOnly, callback_data: 'nf:save' }, { text: T.aDiscard, callback_data: 'nf:drop' }],
     ]);
@@ -723,7 +809,7 @@ async function draftButton(chatId: number, uid: string, data: string) {
   if (step === 'seats' && data === 'ns') return askStep(chatId, uid, 'confirm', { ...d, seats: 0 });
   if (step === 'confirm' && (m = /^nf:(post|save|drop)$/.exec(data))) {
     await S.clearState(uid);
-    if (m[1] === 'drop') return say(chatId, T.aDiscarded);
+    if (m[1] === 'drop') return say(chatId, T.aDiscarded, [[{ text: T.btnBack, callback_data: 'org' }, ...homeRow()]]);
     // Leaders only for their own clubs (checked again: a leader may have been removed meanwhile).
     // SU events (no club) are for SU admins only, checked again here
     const su = !!d.su && (await S.isAdmin(uid));
@@ -731,9 +817,8 @@ async function draftButton(chatId: number, uid: string, data: string) {
     if (!su && !club && !d.clubId && d.clubName && (await S.isAdmin(uid))) club = await S.ensureClub(d.clubName, uid);
     if ((!su && !club) || !d.title || !d.branch || !d.startsAt || !d.minutes) return say(chatId, T.notOrganizer);
     const ev = await S.createEvent(uid, { title: d.title, club: su ? null : club!, branch: d.branch, place: d.place || '', startsAt: d.startsAt, minutes: d.minutes, seats: d.seats || 0 });
-    if (m[1] === 'post') await say(chatId, (await postToChannel(ev)) ? T.aPosted(S.SU_CHANNEL) : T.aSavedPostFailed(S.SU_CHANNEL));
-    else await say(chatId, T.aSaved);
-    await adminCard(chatId, uid, ev.id);
+    const note = m[1] === 'post' ? ((await postToChannel(ev)) ? T.aPosted(S.SU_CHANNEL) : T.aSavedPostFailed(S.SU_CHANNEL)) : T.aSaved;
+    await adminCard(chatId, uid, ev.id, { note });
     return linkChat(chatId, ev);
   }
   return askStep(chatId, uid, step, d); // an old button from an earlier question
@@ -746,16 +831,17 @@ async function clubList(chatId: number) {
   rows.push([{ text: T.cAdd, callback_data: 'ca' }]);
   const waiting = await S.pendingRequests();
   if (waiting.length) rows.push([{ text: T.qRequests(waiting.length), callback_data: 'rql' }]);
+  rows.push([{ text: T.btnBack, callback_data: 'org' }, ...homeRow()]);
   return say(chatId, list.length ? T.cList : T.cNone, rows);
 }
-async function clubCard(chatId: number, clubId: string) {
+async function clubCard(chatId: number, clubId: string, note?: string) {
   const club = await S.getClub(clubId);
   if (!club) return clubList(chatId);
   const leaders = await S.leadersOf(club.id);
   const rows: Button[][] = leaders.map((l) => [{ text: S.removeLabel(l.name), callback_data: `lr:${club.id}:${l.uid}` }]);
   rows.unshift([{ text: T.cInvite, callback_data: `li:${club.id}` }]);
   rows.push([{ text: '⬅️ Clubs', callback_data: 'clubs' }]);
-  return say(chatId, T.cCard(club.name, leaders), rows);
+  return say(chatId, (note ? `${note}\n\n` : '') + T.cCard(club.name, leaders), rows);
 }
 async function inviteChat(chatId: number, uid: string, clubId: string, fresh: boolean) {
   const club = await S.getClub(clubId);
@@ -793,7 +879,7 @@ async function sendRequest(chatId: number, uid: string, name: string, about: str
 async function requestList(chatId: number) {
   const list = await S.pendingRequests();
   if (!list.length) return say(chatId, T.qNone);
-  for (const r of list) await say(chatId, T.qNew(r.name, r.about, await whoIs(r.uid)), requestRows(r.id));
+  for (const r of list) await send(chatId, T.qNew(r.name, r.about, await whoIs(r.uid)), requestRows(r.id));
 }
 async function decideChat(chatId: number, adminId: string, id: string, approve: boolean) {
   const r = await S.decideRequest(adminId, id, approve);
@@ -853,11 +939,11 @@ function reportRows(kind: S.ReportKind, scope: S.Scope): Button[][] {
 async function reportChat(chatId: number, uid: string, kind: S.ReportKind, dept?: string) {
   const scope = await S.scopeFor(uid, dept);
   if (!scope) return say(chatId, T.notOrganizer);
-  return say(chatId, reportText(await S.buildReport(scope, kind), reportTitle(kind)), reportRows(kind, scope));
+  return say(chatId, reportText(await S.buildReport(scope, kind), reportTitle(kind)), [...reportRows(kind, scope), [{ text: T.btnBack, callback_data: 'org' }, ...homeRow()]]);
 }
 export async function sendReportCsv(chatId: number, scope: S.Scope, kind: S.ReportKind) {
   const r = await S.reportCsv(scope, kind);
-  if (!r.rows) { await say(chatId, T.rCsvEmpty); return { ok: true }; }
+  if (!r.rows) { await send(chatId, T.rCsvEmpty); return { ok: true }; } // under the report, which stays
   return telegramUpload('sendDocument', 'document', { chat_id: chatId, caption: `📋 ${esc(scope.name)} · ${esc(r.label)}\n✅ ${r.rows} check-in${r.rows === 1 ? '' : 's'}`, parse_mode: 'HTML' },
     { data: Buffer.from(r.csv), name: `su-${S.fileName(r.label)}.csv`, type: 'text/csv' });
 }
@@ -902,7 +988,7 @@ export async function handleSuMessage(chatId: number, from: TgUser, text: string
   } else if ((m = /^\/start\s+r([A-Za-z0-9]{20})\s*$/.exec(text))) {
     await signUpChat(chatId, me.uid, from.id, m[1], false);
   } else if (/^\/events\b/.test(text)) {
-    await listEvents(chatId);
+    await listEvents(chatId, me.uid);
   } else if (/^\/my\b/.test(text)) {
     await myEventsChat(chatId, me.uid);
   } else if (/^\/clubs\b/.test(text)) {
@@ -967,7 +1053,13 @@ async function answerQuestion(chatId: number, uid: string, st: S.State, text: st
   return branchList(chatId);
 }
 
-export async function handleSuCallback(cb: { id: string; from: TgUser; data?: string; message?: { chat?: { id: number } } }) {
+type Tap = { id: string; from: TgUser; data?: string; message?: { chat?: { id: number }; message_id?: number } };
+export async function handleSuCallback(cb: Tap) {
+  const chatId = cb.message?.chat?.id ?? cb.from.id;
+  const messageId = cb.message?.message_id;
+  return messageId ? tapped.run({ chatId, messageId, used: false }, () => onTap(cb)) : onTap(cb);
+}
+async function onTap(cb: Tap) {
   const chatId = cb.message?.chat?.id ?? cb.from.id;
   const d = cb.data || '';
   const answer = (extra: Record<string, unknown> = {}) => telegramApi('answerCallbackQuery', { callback_query_id: cb.id, ...extra });
@@ -988,11 +1080,12 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
   }
   await answer();
   if ((m = /^came:([A-Za-z0-9]{20})$/.exec(d))) { await cameChat(chatId, uid, cb.from.id, m[1], false); return; }
-  if (d === 'list') { await listEvents(chatId); return; }
+  if (d === 'list') { await listEvents(chatId, uid); return; }
   if (d === 'mine') { await myEventsChat(chatId, uid); return; }
-  if ((m = /^se:([A-Za-z0-9]{20})$/.exec(d))) { await showEvent(chatId, uid, m[1]); return; }
+  if ((m = /^se:([A-Za-z0-9]{20})(:m)?$/.exec(d))) { await showEvent(chatId, uid, m[1], m[2] ? 'm' : 'l'); return; }
   if ((m = /^rg:([A-Za-z0-9]{20})$/.exec(d))) { await signUpChat(chatId, uid, cb.from.id, m[1], false); return; }
-  if ((m = /^cx:([A-Za-z0-9]{20})$/.exec(d))) { await cancelChat(chatId, uid, m[1]); return; }
+  if ((m = /^cx:([A-Za-z0-9]{20})$/.exec(d))) { await cancelAsk(chatId, uid, m[1]); return; }
+  if ((m = /^cxy:([A-Za-z0-9]{20})$/.exec(d))) { await cancelChat(chatId, uid, m[1]); return; }
 
   if (d === 'rq') { await startRequest(chatId, uid); return; }
 
@@ -1008,8 +1101,8 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
     if ((m = /^lr:([A-Za-z0-9]{20}):([A-Za-z0-9]{1,40})$/.exec(d))) {
       const club = await S.getClub(m[1]);
       const who = (await S.leadersOf(m[1])).find((l) => l.uid === m![2]);
-      if (club && who && (await S.removeLeader(club.id, who.uid))) await say(chatId, T.cRemoved(who.name, club.name));
-      await clubCard(chatId, m[1]);
+      const removed = club && who && (await S.removeLeader(club.id, who.uid));
+      await clubCard(chatId, m[1], removed ? T.cRemoved(who!.name, club!.name) : undefined);
       return;
     }
     if (d === 'br') { await branchList(chatId); return; }
@@ -1024,9 +1117,10 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
   }
 
   // organizers below: SU admins, and club leaders for their clubs' events
-  const organizerOnly = /^(admin|new$|n[cbwdpsf]|ev:|sl:|csv:|ci:|rp:|cn:|cny:|dl:|dly:|ed:|ef:|ex:|rn:|mg:|my:|rep:|rc:)/.test(d);
+  const organizerOnly = /^(org$|admin|new$|n[cbwdpsf]|ev:|mo:|sl:|csv:|ci:|rp:|cn:|cny:|dl:|dly:|ed:|ef:|ex:|rn:|mg:|my:|rep:|rc:)/.test(d);
   if (!organizerOnly) { await home(chatId, uid, cb.from.first_name || me.name); return; }
   if (!(await S.isOrganizer(uid))) { await say(chatId, T.notOrganizer); return; }
+  if (d === 'org') { await organizerMenu(chatId, uid); return; }
   if (d === 'admin') { await adminList(chatId, uid); return; }
   if (d === 'new') { await newEvent(chatId, uid); return; }
   if ((m = /^rep:(tw|lw|tm|lm)(?::(internal|foreign|all))?$/.exec(d))) { await reportChat(chatId, uid, m[1] as S.ReportKind, m[2]); return; }
@@ -1038,7 +1132,13 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
   if (/^n[cbwdpsf]/.test(d)) { await draftButton(chatId, uid, d); return; }
   const target = /^[a-z]+:([A-Za-z0-9]{20})/.exec(d)?.[1];
   if (target && !(await S.canManage(uid, await S.getEvent(target)))) { await say(chatId, T.notYours); return; }
-  if ((m = /^ev:([A-Za-z0-9]{20})$/.exec(d))) { await adminCard(chatId, uid, m[1]); return; }
+  if ((m = /^(ev|mo):([A-Za-z0-9]{20})$/.exec(d))) {
+    // Back on the card: a question left open (an edit, a message) is dropped, so a later message isn't taken as its answer.
+    const st = await S.getState(uid);
+    if (st && /^(edit:|msg)/.test(st.step)) await S.clearState(uid);
+    await adminCard(chatId, uid, m[2], { more: m[1] === 'mo' });
+    return;
+  }
   if ((m = /^sl:([A-Za-z0-9]{20})$/.exec(d))) {
     const ev = await S.getEvent(m[1]);
     if (!ev || !(await S.canManage(uid, ev))) { await say(chatId, T.notYours); return; }
@@ -1047,17 +1147,17 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
   if ((m = /^csv:([A-Za-z0-9]{20})$/.exec(d))) { await sendCsv(chatId, m[1]); return; }
   if ((m = /^ci:([A-Za-z0-9]{20}):(open|closed|auto)$/.exec(d))) {
     if (await S.getEvent(m[1])) await S.setCheckin(m[1], m[2] as S.CheckinMode);
-    await adminCard(chatId, uid, m[1]);
+    await adminCard(chatId, uid, m[1], { more: true });
     return;
   }
   if ((m = /^rp:([A-Za-z0-9]{20})$/.exec(d))) {
     const ev = await S.getEvent(m[1]);
-    if (ev) await say(chatId, (await postToChannel(ev)) ? T.aReposted : T.aPostFailed(S.SU_CHANNEL));
+    if (ev) await adminCard(chatId, uid, ev.id, { more: true, note: (await postToChannel(ev)) ? T.aReposted : T.aPostFailed(S.SU_CHANNEL) });
     return;
   }
   if ((m = /^cn:([A-Za-z0-9]{20})$/.exec(d))) {
     const ev = await S.getEvent(m[1]);
-    if (ev) await say(chatId, T.aCancelAsk(ev.title), [[{ text: T.aCancelYes, callback_data: `cny:${ev.id}` }, { text: T.aCancelNo, callback_data: `ev:${ev.id}` }]]);
+    if (ev) await say(chatId, T.aCancelAsk(ev.title), [[{ text: T.aCancelYes, callback_data: `cny:${ev.id}` }, { text: T.aCancelNo, callback_data: `mo:${ev.id}` }]]);
     return;
   }
   if ((m = /^cny:([A-Za-z0-9]{20})$/.exec(d))) { await cancelEventChat(chatId, uid, m[1]); return; }
@@ -1065,7 +1165,7 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
     const ev = await S.getEvent(m[1]);
     if (!ev) { await say(chatId, T.notFound); return; }
     if (!(await S.canDelete(uid, ev))) { await say(chatId, T.aDeleteHasCheckins(ev.title)); return; }
-    await say(chatId, T.aDeleteAsk(ev.title, ev.checked), [[{ text: T.aDeleteYes, callback_data: `dly:${ev.id}` }, { text: T.aCancelNo, callback_data: `ev:${ev.id}` }]]);
+    await say(chatId, T.aDeleteAsk(ev.title, ev.checked), [[{ text: T.aDeleteYes, callback_data: `dly:${ev.id}` }, { text: T.aCancelNo, callback_data: `mo:${ev.id}` }]]);
     return;
   }
   if ((m = /^dly:([A-Za-z0-9]{20})$/.exec(d))) { await deleteEventChat(chatId, uid, m[1]); return; }
@@ -1088,7 +1188,7 @@ export async function handleSuCallback(cb: { id: string; from: TgUser; data?: st
     if (!text) { await say(chatId, T.aStopped); return; }
     const r = await sendEventMessage(ev, text);
     if ('error' in r) { await say(chatId, r.error === 'limit' ? T.mLimit(S.MESSAGES_PER_EVENT) : r.error === 'cancelled' ? T.eCancelled : T.notFound); return; }
-    await say(chatId, T.mSent(r.sent, r.left), [[{ text: T.btnAdminEvents, callback_data: 'admin' }]]);
+    await adminCard(chatId, uid, ev.id, { note: T.mSent(r.sent, r.left) });
     return;
   }
 }

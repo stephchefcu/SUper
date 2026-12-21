@@ -1506,6 +1506,111 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.equal((await api("org/message", as(admin), { eventId: empty.id, text: "Anyone?" })).status, 400, "no one to message");
   });
 
+  // A tap on a button of message 7 in the person's chat, as Telegram sends it.
+  const tapOn = (t, data) => botCalls((su) => su.handleSuCallback({ id: `cb${t}`, from: { id: t, first_name: "Someone" }, data, message: { chat: { id: t }, message_id: 7 } }));
+  const shown = (calls, t) => calls.filter((c) => c.chat_id === t && (c.method === "editMessageText" || c.method === "sendMessage"));
+  const buttons = (call) => (call.reply_markup?.inline_keyboard || []).flat().map((b) => b.callback_data || b.url || b.web_app?.url);
+
+  test("a tap replaces the message it was on (no pile of old menus); every screen has a way back", async () => {
+    const admin = await newAdmin();
+    const [open, full] = [await createEvent(admin, { title: "Open mic", seats: 5 }), await createEvent(admin, { title: "Tiny talk", seats: 1 })];
+    const [a, b] = [await newPerson("Aziz"), await newPerson("Bobur")];
+    await useChannel();
+    await joinChannel(a, b);
+    await api("register", as(a), { eventId: open.id });
+    await api("register", as(b), { eventId: full.id });
+
+    // Events: one edit of message 7, nothing new in the chat.
+    let calls = await tapOn(a, "list");
+    assert.deepEqual(shown(calls, a).map((c) => [c.method, c.message_id]), [["editMessageText", 7]]);
+    const list = shown(calls, a)[0];
+    assert.match(list.text, /<b>\w{3} \d{1,2} \w{3}<\/b>/, "a heading per day");
+    assert.match(list.text, /Open mic · .*✅ you’re signed up/);
+    assert.match(list.text, /Tiny talk · .*🔴 full, waitlist open/);
+    assert.ok(buttons(list).includes(`se:${open.id}`) && buttons(list).includes("home") && buttons(list).includes("mine"));
+    assert.ok(list.reply_markup.inline_keyboard.flat().find((x) => x.callback_data === `se:${open.id}`).text.startsWith("✅ "));
+    assert.match(shown(await tapOn(b, "list"), b)[0].text, /Open mic · .*4 seats left/);
+
+    // An event, from the list and from My events: Back goes where they came from.
+    let ev = shown(await tapOn(a, `se:${open.id}`), a)[0];
+    assert.ok(buttons(ev).includes(`cx:${open.id}`) && buttons(ev).includes("list") && buttons(ev).includes("home"));
+    assert.match(ev.text, /✅ you’re signed up/);
+    ev = shown(await tapOn(a, `se:${open.id}:m`), a)[0];
+    assert.ok(buttons(ev).includes("mine"));
+    const mine = shown(await tapOn(a, "mine"), a)[0];
+    assert.ok(buttons(mine).includes(`se:${open.id}:m`) && buttons(mine).includes("list") && buttons(mine).includes("home"));
+
+    // Home: students get the app, events and their events (and Start a club); no organizer buttons.
+    const home = shown(await tapOn(a, "home"), a)[0];
+    assert.deepEqual(buttons(home).filter((x) => !x.startsWith("http")), ["list", "mine", "rq"]);
+    // Organizers: one more button, and their tools behind it (SU admins also clubs and branches).
+    assert.ok(buttons(shown(await tapOn(admin, "home"), admin)[0]).includes("org"));
+    const org = shown(await tapOn(admin, "org"), admin)[0];
+    for (const x of ["new", "admin", "rep:lw", "clubs", "br", "home"]) assert.ok(buttons(org).includes(x), x);
+    assert.equal(shown(await tapOn(a, "org"), a)[0].text.includes("Organizer"), false, "students don't get it");
+
+    // Without a message to edit (an old client), it still answers with a new message.
+    calls = await tapHere(a, "list");
+    assert.deepEqual(shown(calls, a).map((c) => c.method), ["sendMessage"]);
+  });
+
+  test("cancelling a sign-up asks first; Yes gives the seat to the waitlist, No keeps it", async () => {
+    const admin = await newAdmin();
+    const ev = await createEvent(admin, { seats: 1, startsAt: inDays(2) });
+    const [a, b] = [await newPerson("Aziz"), await newPerson("Bobur")];
+    await useChannel();
+    await joinChannel(a, b);
+    await api("register", as(a), { eventId: ev.id });
+    await api("register", as(b), { eventId: ev.id });
+    const status = async (t) => (await db.doc(`events/${ev.id}/attendees/tg${t}`).get()).data()?.status ?? "none";
+
+    const ask = shown(await tapOn(a, `cx:${ev.id}`), a)[0];
+    assert.match(ask.text, /Cancel your sign-up for <b>Debate night<\/b>\?/);
+    assert.deepEqual(buttons(ask), [`cxy:${ev.id}`, `se:${ev.id}`]);
+    assert.equal(await status(a), "Registered", "nothing happens before Yes");
+    assert.match(shown(await tapOn(b, `cx:${ev.id}`), b)[0].text, /place on the waitlist/);
+
+    const done = await tapOn(a, `cxy:${ev.id}`);
+    assert.match(shown(done, a)[0].text, /is cancelled/);
+    assert.ok(buttons(shown(done, a)[0]).includes("mine"), "where to go next");
+    assert.deepEqual([await status(a), await status(b)], ["none", "Registered"]);
+    assert.equal(done.filter((c) => c.chat_id === b && c.method === "sendMessage").length, 1, "Bobur hears with a new message");
+    // An old Yes button once it's done: just the event again.
+    assert.match(shown(await tapOn(a, `cxy:${ev.id}`), a)[0].text, /Debate night/);
+  });
+
+  test("an organizer's event card: the main actions, the rest under More; replies to taps stay one message", async () => {
+    const admin = await newAdmin();
+    const ev = await createEvent(admin);
+    const card = shown(await tapOn(admin, `ev:${ev.id}`), admin)[0];
+    assert.equal(card.method, "editMessageText");
+    for (const x of [`sl:${ev.id}`, `ed:${ev.id}`, `mg:${ev.id}`, `ev:${ev.id}`, `mo:${ev.id}`, "admin"]) assert.ok(buttons(card).includes(x), x);
+    for (const x of [`csv:${ev.id}`, `cn:${ev.id}`, `rp:${ev.id}`]) assert.ok(!buttons(card).includes(x), x);
+    const more = shown(await tapOn(admin, `mo:${ev.id}`), admin)[0];
+    for (const x of [`csv:${ev.id}`, `ci:${ev.id}:open`, `rp:${ev.id}`, `rn:${ev.id}`, `cn:${ev.id}`, `dl:${ev.id}`, `ev:${ev.id}`]) assert.ok(buttons(more).includes(x), x);
+
+    // Opening check-in stays on More, now with Close.
+    const ci = shown(await tapOn(admin, `ci:${ev.id}:open`), admin);
+    assert.equal(ci.length, 1);
+    assert.ok(buttons(ci[0]).includes(`ci:${ev.id}:closed`));
+    // A change by button: what happened and the card, in one message.
+    const saved = shown(await tapOn(admin, `ex:${ev.id}:dur:60`), admin);
+    assert.equal(saved.length, 1);
+    assert.match(saved[0].text, /^✅ Saved\.[\s\S]*Debate night/);
+    // The sign-up link is a new message, to keep and forward; the card stays as it was.
+    const link = shown(await tapOn(admin, `sl:${ev.id}`), admin);
+    assert.deepEqual(link.map((c) => c.method), ["sendMessage"]);
+    // Back from a message question drops it, so the next text isn't sent to anyone.
+    await useChannel();
+    const s1 = await newPerson("Sevara");
+    await joinChannel(s1);
+    await api("register", as(s1), { eventId: ev.id });
+    await tapOn(admin, `mg:${ev.id}`);
+    assert.equal((await db.doc(`suState/tg${admin}`).get()).data().step, "msg");
+    await tapOn(admin, `ev:${ev.id}`);
+    assert.equal((await db.doc(`suState/tg${admin}`).get()).exists, false);
+  });
+
   test("SU admins add and remove branches in the bot; removed ones are kept as retired", async () => {
     const admin = await newAdmin();
     await tap(admin, "ba");
