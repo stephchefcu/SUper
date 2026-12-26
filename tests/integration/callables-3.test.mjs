@@ -1107,11 +1107,73 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     await say(third, `/start lead_${token}`);
     assert.equal((await db.doc(`projects/${club.id}/members/tg${third}`).get()).exists, false, "the old link no longer works");
 
-    // Removed: back to a student.
+    // Removed: asked first, then back to a student.
     await tap(admin, `lr:${club.id}:tg${leader}`);
+    assert.equal((await db.doc(`projects/${club.id}/members/tg${leader}`).get()).exists, true, "asking removes nobody");
+    await tap(admin, `lx:${club.id}:tg${leader}`);
     assert.equal((await db.doc(`projects/${club.id}/members/tg${leader}`).get()).exists, false);
     assert.equal((await api("me", as(leader))).body.role, "student");
     assert.equal((await api("org/live", as(leader), { eventId: mine.body.event.id })).status, 403);
+  });
+
+  test("removing a club's only leader keeps the club and its events; the old invite link is dead", async () => {
+    const admin = await newAdmin();
+    const name = `Solo ${Date.now()}`;
+    const ev = await createEvent(admin, { clubName: name, startsAt: new Date(Date.now() + 3 * 24 * HOUR).toISOString().slice(0, 16) });
+    const club = await clubNamed(name);
+    await tap(admin, `li:${club.id}`);
+    const token = (await db.doc(`projects/${club.id}/private/su`).get()).data().invite;
+    const leader = await newPerson("Only");
+    await say(leader, `/start lead_${token}`);
+    await eventually(async () => (await db.doc(`projects/${club.id}`).get()).data().leaderCount === 1);
+
+    // Only SU admins remove leaders.
+    await tap(leader, `lx:${club.id}:tg${leader}`);
+    assert.equal((await db.doc(`projects/${club.id}/members/tg${leader}`).get()).exists, true);
+    await tap(admin, `lx:${club.id}:tg${leader}`);
+    assert.equal((await db.doc(`projects/${club.id}/members/tg${leader}`).get()).exists, false);
+    // The count and the archiving run after the same delete: once the count is down, give the other a moment.
+    await eventually(async () => (await db.doc(`projects/${club.id}`).get()).data().leaderCount === 0);
+    await new Promise((r) => setTimeout(r, 2000));
+    const after = (await db.doc(`projects/${club.id}`).get()).data();
+    assert.equal(after.approvalStatus, "Approved");
+    assert.equal(after.archivedAt, null);
+    assert.equal((await db.doc(`events/${ev.id}`).get()).data().status, "Upcoming");
+    assert.ok((await api("org/events", as(admin))).body.clubs.some((c) => c.id === club.id), "still in the admins' list");
+
+    // The link they came in with no longer works; a new one does, and its first leader is the President.
+    await say(leader, `/start lead_${token}`);
+    assert.equal((await db.doc(`projects/${club.id}/members/tg${leader}`).get()).exists, false);
+    await tap(admin, `li:${club.id}`);
+    const fresh = (await db.doc(`projects/${club.id}/private/su`).get()).data().invite;
+    assert.notEqual(fresh, token);
+    const next = await newPerson("Next");
+    await say(next, `/start lead_${fresh}`);
+    assert.equal((await db.doc(`projects/${club.id}/members/tg${next}`).get()).data().officerTitle, "President");
+  });
+
+  test("an archived club: its invite link is dead, and adding it again opens the same club", async () => {
+    const admin = await newAdmin();
+    const name = `Closed ${Date.now()}`;
+    await createEvent(admin, { clubName: name });
+    const club = await clubNamed(name);
+    await tap(admin, `li:${club.id}`);
+    const token = (await db.doc(`projects/${club.id}/private/su`).get()).data().invite;
+    await db.doc(`projects/${club.id}`).update({ approvalStatus: "Archived", archivedAt: Timestamp.now(), archivedBy: "System", archivedReason: "x" });
+
+    const student = await newPerson();
+    await say(student, `/start lead_${token}`);
+    assert.equal((await db.doc(`projects/${club.id}/members/tg${student}`).get()).exists, false, "nobody joins a closed club");
+
+    await tap(admin, "ca");
+    await say(admin, name.toUpperCase());
+    const found = await db.collection("projects").where("su", "==", true).where("nameKey", "==", name.toLowerCase()).get();
+    assert.deepEqual(found.docs.map((d) => d.id), [club.id], "the same club, not a second one");
+    const d = found.docs[0].data();
+    assert.deepEqual([d.approvalStatus, d.archivedAt, d.archivedBy, d.archivedReason], ["Approved", null, null, undefined]);
+    assert.ok((await api("org/events", as(admin))).body.clubs.some((c) => c.id === club.id));
+    await say(student, `/start lead_${token}`);
+    assert.equal((await db.doc(`projects/${club.id}/members/tg${student}`).get()).exists, false, "links from before stay dead");
   });
 
   test("deleting an event: leaders only before anyone checks in, SU admins any; sign-ups hear it's off; it's audited", async () => {
@@ -2011,6 +2073,41 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.equal((await db.doc(`events/${ev.id}/attendees/${bot}`).get()).exists, false);
     assert.equal((await db.doc(`events/${ev.id}/attendees/${u}`).get()).data().status, "Registered");
     assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegramMergeFrom, undefined);
+  });
+
+  test("a suspended person can't come back by linking their Telegram to a new account", async () => {
+    const link = async (token, t) => {
+      const code = new URL((await call("createTelegramLink", {}, { token })).data.url).searchParams.get("start");
+      assert.equal(await message(t, `/start ${code}`), 200);
+      await db.doc(`telegramLinkCodes/${code}`).update({ "pending.codeHash": createHash("sha256").update(`${code}:123456`).digest("hex") });
+      return call("confirmTelegramLink", { code: "123456" }, { token });
+    };
+    // A bot account, suspended.
+    const t = await newPerson("Banned");
+    await db.doc(`users/tg${t}`).update({ isSuspended: true });
+    const u = id("fresh");
+    const token = await createTestUser(u);
+    assert.equal((await link(token, t)).error?.details?.messageKey, "telegramSuspended");
+    assert.equal((await db.doc(`users/tg${t}`).get()).data().isSuspended, true, "the suspended account stays");
+    assert.equal((await db.doc(`telegramChats/${t}`).get()).data().uid, `tg${t}`);
+    assert.equal((await db.doc(`users/${u}/private/account`).get()).data().telegram, undefined);
+    assert.equal((await api("me", as(t))).status, 403);
+    // Also when the chat's link is gone: the bot account is still theirs.
+    await db.doc(`telegramChats/${t}`).delete();
+    assert.equal((await link(token, t)).error?.details?.messageKey, "telegramSuspended");
+
+    // A website account, suspended: /stop doesn't untie the chat, so it can't start over.
+    const old = id("old");
+    const oldToken = await createTestUser(old);
+    const t2 = tgId();
+    assert.ok((await link(oldToken, t2)).data?.linked);
+    await db.doc(`users/${old}`).update({ isSuspended: true });
+    assert.equal(await message(t2, "/stop"), 200);
+    assert.equal((await db.doc(`telegramChats/${t2}`).get()).data().uid, old);
+    assert.equal((await db.doc(`users/tg${t2}`).get()).exists, false, "no new account");
+    assert.equal((await link(token, t2)).error?.details?.messageKey, "telegramSuspended");
+    // Someone who isn't suspended still links.
+    assert.ok((await link(token, tgId())).data?.linked);
   });
 
   test("an account set up on the website isn't merged away", async () => {

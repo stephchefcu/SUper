@@ -513,6 +513,26 @@ describe("avatars and image screening", () => {
     assert.equal(held.error?.details?.messageKey, "imageFlagged");
   });
 
+  test("a result counts only for the file it was made for: another file at the same path is checked again", async () => {
+    const u = id("swap");
+    const token = await createTestUser(u);
+    const save = () => call("updateProfile", { ...profile, avatarUrl: uploadUrl(u, "a.jpg") }, { token });
+    const file = (generation, mode) => db.doc("config/emulatorModeration").set({ generation, ...(mode ? { mode } : {}) });
+    try {
+      await file("1", "clear");
+      assert.ok((await save()).data);
+      assert.equal((await scanRef(u, "a.jpg").get()).data().generation, "1");
+      await db.doc(`users/${u}`).update({ avatarUrl: "" });
+      // The checker is off from here on, so only a stored result can let the image through.
+      await file("2");
+      assert.equal((await save()).error?.details?.messageKey, "imageCheckUnavailable", "a swapped file isn't taken for the checked one");
+      await file("1");
+      assert.ok((await save()).data, "the checked file itself isn't checked twice");
+    } finally {
+      await db.doc("config/emulatorModeration").delete();
+    }
+  });
+
   test("post photos: refused when flagged, held for review when unchecked or borderline", async () => {
     const u = id("img");
     const token = await createTestUser(u);

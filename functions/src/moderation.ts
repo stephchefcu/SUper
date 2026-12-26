@@ -385,7 +385,8 @@ export function avatarSource(url: string, uid: string): 'none' | 'upload' | 'oth
 // ---- Image screening (Security: Automated Content Screening, images) ----
 // Every newly attached upload (post photos, event recap photos, avatars, project logos, event covers) is
 // checked by the classifier model before it's saved, like text. Results are kept per file in
-// /mediaScans/{sha256(path)} (admins only), so a file is classified once. A clear violation (any score
+// /mediaScans/{sha256(path)} (admins only), so a file is classified once; a result counts only for the
+// file it was made for (its Storage generation), not for another one put at the same path. A clear violation (any score
 // >= 0.7) is refused and the file moves to quarantine/ (never served). How borderline scores
 // (0.4-0.69) and a classifier outage are handled depends on where the image goes:
 // - 'publish' (Community posts): held for review with the post, visible to its author and admins only.
@@ -399,7 +400,17 @@ const IMAGE_MAX_BYTES = 6 * 1024 * 1024;
 type MediaMode = 'publish' | 'instant' | 'reviewed';
 type MediaVerdict = { status: 'clean' | 'held' | 'blocked'; scores: ImageScores };
 
-async function moderateImage(bucketName: string, path: string): Promise<ImageScores> {
+// Which file is at this path now: Storage gives every upload a new generation. The emulator run has no
+// Storage; tests set config/emulatorModeration { generation } (none: the same file as before).
+async function fileGeneration(bucketName: string, path: string): Promise<string | null> {
+  if (process.env.FUNCTIONS_EMULATOR === 'true' && process.env.ALLOW_VERTEX_IN_EMULATOR !== 'true') {
+    return (await db.doc('config/emulatorModeration').get()).data()?.generation ?? null;
+  }
+  const [metadata] = await getStorage().bucket(bucketName).file(path).getMetadata();
+  return String(metadata.generation);
+}
+
+async function moderateImage(bucketName: string, path: string, generation: string | null): Promise<ImageScores> {
   // Emulator only, like moderateText: config/emulatorModeration { mode: 'clear' } answers "clean".
   if (process.env.FUNCTIONS_EMULATOR === 'true'
       && (await db.doc('config/emulatorModeration').get()).data()?.mode === 'clear') {
@@ -409,7 +420,7 @@ async function moderateImage(bucketName: string, path: string): Promise<ImageSco
   if (process.env.FUNCTIONS_EMULATOR === 'true' && process.env.ALLOW_VERTEX_IN_EMULATOR !== 'true') {
     throw new Error('Image classification is disabled in the emulator.');
   }
-  const file = getStorage().bucket(bucketName).file(path);
+  const file = getStorage().bucket(bucketName).file(path, generation ? { generation } : {});
   const [metadata] = await file.getMetadata();
   const mimeType = String(metadata.contentType || '');
   if (!IMAGE_TYPES.includes(mimeType) || Number(metadata.size) > IMAGE_MAX_BYTES) {
@@ -457,13 +468,16 @@ async function scanUpload(url: string, uid: string): Promise<MediaVerdict> {
   const { bucket, path } = storagePathOf(url);
   const ref = db.collection('mediaScans').doc(crypto.createHash('sha256').update(`${bucket}/${path}`).digest('hex'));
   const cached = (await ref.get()).data();
-  if (cached?.status === 'clean' || cached?.status === 'held' || cached?.status === 'blocked') {
+  // A blocked path stays blocked (its file is in quarantine).
+  if (cached?.status === 'blocked') return { status: 'blocked', scores: cached.scores };
+  const generation = await fileGeneration(bucket, path);
+  if ((cached?.status === 'clean' || cached?.status === 'held') && (cached.generation ?? null) === generation) {
     return { status: cached.status, scores: cached.scores };
   }
-  const scores = await moderateImage(bucket, path);
+  const scores = await moderateImage(bucket, path, generation);
   const top = Math.max(...IMAGE_KEYS.map((k) => scores[k]));
   const status = top >= 0.7 ? 'blocked' : top >= 0.4 ? 'held' : 'clean';
-  await ref.set({ bucket, path, uploaderId: path.split('/')[1] || null, checkedFor: uid, status, scores, scannedAt: FieldValue.serverTimestamp() });
+  await ref.set({ bucket, path, uploaderId: path.split('/')[1] || null, checkedFor: uid, generation, status, scores, scannedAt: FieldValue.serverTimestamp() });
   if (status === 'blocked' && process.env.FUNCTIONS_EMULATOR !== 'true') {
     // Never served again: quarantine/ is closed to every client (storage.rules).
     await getStorage().bucket(bucket).file(path).move(`quarantine/${path}`)

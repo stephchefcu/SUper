@@ -428,6 +428,8 @@
     "full": "Joylar tugagan",
     "closed": "Ro‘yxatdan o‘tish yopilgan",
     "register": "Ro‘yxatdan o‘tish",
+    "joinWaitlist": "Navbatga yozilish",
+    "waitlistHint": "Joylar tugagan. Kimdir bekor qilsa, joy sizga avtomatik beriladi.",
     "youreOnWaitlistN": "Siz navbatda #{n}-o‘rindasiz",
     "youreOnWaitlist": "Siz navbatdasiz",
     "viewTicket": "Chiptani ko‘rish",
@@ -1223,6 +1225,7 @@
       "imageFlagged": "Bu rasmdan SUper’da foydalanib bo‘lmaydi: u xavfsizlik qoidalariga zid.",
       "imageCheckUnavailable": "Hozir bu rasmni tekshira olmadik. Birozdan keyin qaytadan urinib ko‘ring.",
       "telegramNothingToConfirm": "Kutilayotgan Telegram ulanishi yo‘q. Qaytadan boshlash uchun “Telegram’ni ulash”ni bosing.",
+      "telegramSuspended": "Bu Telegram bloklangan hisobga tegishli, shuning uchun uni ulab bo‘lmaydi.",
       "telegramCodeWrong": "Kod noto‘g‘ri. SUper botidan kelgan xabarni tekshiring. Qolgan urinishlar: {n}.",
       "telegramCodeTooMany": "Noto‘g‘ri kod juda ko‘p kiritildi. Qaytadan boshlash uchun “Telegram’ni ulash”ni bosing.",
       "textCheckUnavailable": "Hozir bu matnni tekshira olmadik. Birozdan keyin qaytadan urinib ko‘ring.",
@@ -1392,6 +1395,11 @@
     "cancelled": "Telegram orqali kirish bekor qilindi.",
     "failed": "Telegram orqali kirib bo‘lmadi. Qaytadan urinib ko‘ring.",
     "back": "Kirish sahifasiga qaytish"
+  },
+  "accountLoad": {
+    "title": "Hisobingizni yuklab bo‘lmadi",
+    "body": "Internet aloqasini tekshirib, qayta urinib ko‘ring.",
+    "retry": "Qayta urinish"
   },
   "appCheck": {
     "title": "SUper bu brauzerni tekshira olmadi",

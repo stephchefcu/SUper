@@ -103,13 +103,16 @@ async function sendBotMessage(chatId: number, text: string, button?: { text: str
   });
 }
 
-// Removes a chat's link from both sides (only if they still point at each other).
-async function unlinkTelegramChat(uid: string, chatId: number) {
-  await db.runTransaction(async (t) => {
+// Removes a chat's link from both sides (only if they still point at each other). A suspended account
+// keeps its chat (returns false): otherwise that Telegram could start over with a new account.
+async function unlinkTelegramChat(uid: string, chatId: number): Promise<boolean> {
+  return db.runTransaction(async (t) => {
     const chatRef = db.collection('telegramChats').doc(String(chatId));
-    const [chat, account] = await Promise.all([t.get(chatRef), t.get(accountRef(uid))]);
+    const [chat, account, profile] = await Promise.all([t.get(chatRef), t.get(accountRef(uid)), t.get(db.collection('users').doc(uid))]);
+    if (profile.data()?.isSuspended) return false;
     if (chat.data()?.uid === uid) t.delete(chatRef);
     if (account.data()?.telegram?.chatId === chatId) t.update(accountRef(uid), { telegram: FieldValue.delete() });
+    return true;
   });
 }
 
@@ -206,6 +209,14 @@ export const confirmTelegramLink = fnWith({ secrets: TELEGRAM_BOT_SECRET }).http
     const [account, chat, profile] = await Promise.all([t.get(accountRef(uid)), t.get(chatRef), t.get(db.collection('users').doc(uid))]);
     const previousChat = account.data()?.telegram?.chatId;
     const previousUid = chat.data()?.uid;
+    // A Telegram whose account is suspended (the one it's linked to, or the one the bot made for it)
+    // can't move to another account: that would lift the suspension.
+    const others = [...new Set([previousUid, `tg${chatId}`])].filter((u): u is string => typeof u === 'string' && u !== uid);
+    if ((await Promise.all(others.map((u) => t.get(db.collection('users').doc(u))))).some((u) => u.data()?.isSuspended)) {
+      t.delete(codeRef);
+      t.update(accountRef(uid), { telegramPending: FieldValue.delete() });
+      return { result: 'suspended' as const };
+    }
     if (previousChat && previousChat !== chatId) t.delete(db.collection('telegramChats').doc(String(previousChat)));
     if (previousUid && previousUid !== uid) t.update(accountRef(previousUid), { telegram: FieldValue.delete() });
     t.set(chatRef, { uid, linkedAt: FieldValue.serverTimestamp() });
@@ -223,6 +234,7 @@ export const confirmTelegramLink = fnWith({ secrets: TELEGRAM_BOT_SECRET }).http
   if (outcome.result === 'wrong') throw userError('invalid-argument', 'telegramCodeWrong', { n: outcome.left });
   if (outcome.result === 'tooMany') throw userError('failed-precondition', 'telegramCodeTooMany');
   if (outcome.result === 'none') throw userError('failed-precondition', 'telegramNothingToConfirm');
+  if (outcome.result === 'suspended') throw userError('permission-denied', 'telegramSuspended');
   if (outcome.result === 'linked') {
     // The account the bot made for this Telegram, if any, joins this one (SU's history moves over).
     // If this fails, the next time they use SU finishes it (telegramMergeFrom, see su-core.ts).
@@ -276,8 +288,7 @@ async function handleTelegramUpdate(update: TelegramUpdate) {
   // /stop unties a chat linked from SUper's Settings (SU accounts live on their chat, so not those).
   if (command === '/stop') {
     const chat = (await db.collection('telegramChats').doc(String(chatId)).get()).data();
-    if (chat?.uid && chat.source !== 'su') {
-      await unlinkTelegramChat(chat.uid, chatId);
+    if (chat?.uid && chat.source !== 'su' && (await unlinkTelegramChat(chat.uid, chatId))) {
       await sendBotMessage(chatId, botText(replyLanguage((await accountRef(chat.uid).get()).data()?.language), 'disconnected'));
       return;
     }
