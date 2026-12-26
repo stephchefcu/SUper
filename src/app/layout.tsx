@@ -32,6 +32,7 @@ import { LanguageProvider } from "@/i18n/provider";
 import { Toaster } from "@/components/ui/sonner";
 import { AppDialogs } from "@/components/app-dialogs";
 import { AppCheckNotice } from "@/components/app-check-notice";
+import { AccountLoadNotice } from "@/components/account-load-notice";
 import { DEFAULT_LOCALE, LANGUAGE_HOLD_ID, SHOWN_LOCALES } from "@/i18n/locales";
 
 // Pages are built in English. A student who chose Uzbek or Russian on this device would see English
@@ -55,6 +56,7 @@ export default function RootLayout({
           <LanguageProvider>
             {children}
             <Toaster />
+            <AccountLoadNotice />
             <AppCheckNotice />
             <AppDialogs />
           </LanguageProvider>

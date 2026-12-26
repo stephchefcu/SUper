@@ -162,7 +162,13 @@ const T = {
   cInvite: 'Invite a leader',
   cNewLink: 'New link (old one stops working)',
   cInviteText: (n: string, link: string) => `Send this link to the leader of <b>${esc(n)}</b>. When they open it, they become a leader of the club.\n\n${link}\n\nAnyone with the link can become a leader, so send it only to them.`,
-  cRemoved: (who: string, n: string) => `${esc(who)} is no longer a leader of ${esc(n)}.`,
+  cRemoveAsk: (who: string, n: string, only: boolean) => `Remove <b>${esc(who)}</b> as a leader of <b>${esc(n)}</b>?\n\n`
+    + (only ? 'They are its only leader. The club and its events stay, and SU admins run them until you invite a new leader.\n\n' : '')
+    + "The club's current invite link stops working too.",
+  cRemoveYes: 'Yes, remove',
+  cRemoveNo: 'No, keep them',
+  cRemoved: (who: string, n: string) => `${esc(who)} is no longer a leader of ${esc(n)}. The old invite link no longer works.`,
+  cReopened: (n: string) => `<b>${esc(n)}</b> was closed before, so it's open again with its past events.`,
   cBadLink: 'This leader link is no longer valid. Ask an SU admin for a new one.',
   cWelcome: (n: string) => `✅ You're now a leader of <b>${esc(n)}</b>!\n\nYou can create ${esc(n)} events, show their QR at the door and see your club's numbers.`,
   cLeaderAdded: (who: string, n: string) => `👤 ${esc(who)} is now a leader of <b>${esc(n)}</b>.`,
@@ -1087,7 +1093,7 @@ async function answerQuestion(chatId: number, uid: string, st: S.State, text: st
     const existing = (await S.clubs()).find((c) => c.name.toLowerCase() === name.toLowerCase());
     if (existing) { await say(chatId, T.cExists(existing.name)); return clubCard(chatId, existing.id); }
     const club = await S.ensureClub(name, uid);
-    return clubCard(chatId, club.id);
+    return clubCard(chatId, club.id, club.reopened ? T.cReopened(club.name) : undefined);
   }
   if ((await S.changeBranch(uid, 'add', name)) === 'exists') await say(chatId, T.bExists(name));
   return branchList(chatId);
@@ -1129,7 +1135,7 @@ async function onTap(cb: Tap) {
   if (d === 'rq') { await startRequest(chatId, uid); return; }
 
   // SU admins: clubs, leaders, club requests and branches
-  if (/^(clubs|cl:|ca$|li:|ln:|lr:|br$|ba$|bx:|qa:|qd:|rql$)/.test(d)) {
+  if (/^(clubs|cl:|ca$|li:|ln:|lr:|lx:|br$|ba$|bx:|qa:|qd:|rql$)/.test(d)) {
     if (!(await S.isAdmin(uid))) { await say(chatId, T.notAdmin); return; }
     if (d === 'rql') { await requestList(chatId); return; }
     if ((m = /^q([ad]):([A-Za-z0-9]{20})$/.exec(d))) { await decideChat(chatId, uid, m[2], m[1] === 'a'); return; }
@@ -1137,11 +1143,19 @@ async function onTap(cb: Tap) {
     if ((m = /^cl:([A-Za-z0-9]{20})$/.exec(d))) { await clubCard(chatId, m[1]); return; }
     if (d === 'ca') { await S.setState(uid, { step: 'club:name', at: Date.now() }); await say(chatId, T.cAskName); return; }
     if ((m = /^l([in]):([A-Za-z0-9]{20})$/.exec(d))) { await inviteChat(chatId, uid, m[2], m[1] === 'n'); return; }
-    if ((m = /^lr:([A-Za-z0-9]{20}):([A-Za-z0-9]{1,40})$/.exec(d))) {
-      const club = await S.getClub(m[1]);
-      const who = (await S.leadersOf(m[1])).find((l) => l.uid === m![2]);
+    // Removing a leader: lr: asks, lx: does it
+    if ((m = /^l([rx]):([A-Za-z0-9]{20}):([A-Za-z0-9]{1,40})$/.exec(d))) {
+      const [, step, clubId, leader] = m;
+      const club = await S.getClub(clubId);
+      const leaders = club ? await S.leadersOf(club.id) : [];
+      const who = leaders.find((l) => l.uid === leader);
+      if (club && who && step === 'r') {
+        await say(chatId, T.cRemoveAsk(who.name, club.name, leaders.length === 1),
+          [[{ text: T.cRemoveYes, callback_data: `lx:${club.id}:${who.uid}` }, { text: T.cRemoveNo, callback_data: `cl:${club.id}` }]]);
+        return;
+      }
       const removed = club && who && (await S.removeLeader(club.id, who.uid));
-      await clubCard(chatId, m[1], removed ? T.cRemoved(who!.name, club!.name) : undefined);
+      await clubCard(chatId, clubId, removed ? T.cRemoved(who.name, club.name) : undefined);
       return;
     }
     if (d === 'br') { await branchList(chatId); return; }

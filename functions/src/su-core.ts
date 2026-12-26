@@ -173,11 +173,23 @@ export async function clubs(): Promise<Club[]> {
   return snap.docs.filter((d) => !d.data().archivedAt).map((d) => ({ id: d.id, name: String(d.data().name || '') }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
-/** The club with this name (any case), made if it doesn't exist yet. */
-export async function ensureClub(name: string, uid: string): Promise<Club> {
+/** The club with this name (any case), made if it doesn't exist yet. For SU admins: a club of that name
+ *  that was archived is opened again (reopened: true), so nobody ends up with a club no list shows. */
+export async function ensureClub(name: string, uid: string): Promise<Club & { reopened?: boolean }> {
   const nameKey = name.toLowerCase();
-  const found = await db.collection('projects').where('su', '==', true).where('nameKey', '==', nameKey).limit(1).get();
-  if (!found.empty) return { id: found.docs[0].id, name: String(found.docs[0].data().name) };
+  const found = (await db.collection('projects').where('su', '==', true).where('nameKey', '==', nameKey).get()).docs;
+  const club = found.find((d) => !d.data().archivedAt) || found[0];
+  if (club) {
+    const it = { id: club.id, name: String(club.data().name) };
+    if (!club.data().archivedAt) return it;
+    await club.ref.update({
+      approvalStatus: 'Approved', archivedAt: null, archivedBy: null,
+      archivedReason: FieldValue.delete(), archivedFromStatus: FieldValue.delete(),
+    });
+    await dropInvite(club.id); // links sent before it was archived
+    await writeAudit(uid, 'reopenSuClub', 'project', club.id, { name: it.name });
+    return { ...it, reopened: true };
+  }
   const ref = db.collection('projects').doc();
   // The fields of a club made in SUper (submitProject): an official, approved club.
   await ref.set({
@@ -240,10 +252,11 @@ export const branchTag = (name: string) => crypto.createHash('sha256').update(na
 export const removeLabel = (name: string) => `✖ Remove ${name}`.slice(0, 60);
 
 // ---- club leaders ----
+/** An SU club by its id. Archived clubs don't count, as in the lists. */
 export async function getClub(id: string): Promise<Club | null> {
   if (!/^[A-Za-z0-9]{20}$/.test(id)) return null;
   const d = await db.collection('projects').doc(id).get();
-  return d.exists && d.data()?.su === true ? { id: d.id, name: String(d.data()?.name || '') } : null;
+  return d.exists && d.data()?.su === true && !d.data()?.archivedAt ? { id: d.id, name: String(d.data()?.name || '') } : null;
 }
 export async function leadersOf(clubId: string) {
   const members = await db.collection(`projects/${clubId}/members`).where('role', '==', 'Leader').get();
@@ -264,6 +277,16 @@ export async function inviteToken(clubId: string, uid: string, fresh = false) {
   batch.set(ref, { invite: token }, { merge: true });
   await batch.commit();
   return token;
+}
+/** The club's leader invite link stops working; the next "Invite a leader" makes a new one. */
+export async function dropInvite(clubId: string) {
+  const ref = db.doc(`projects/${clubId}/private/su`);
+  const current = (await ref.get()).data()?.invite as string | undefined;
+  if (!current) return;
+  const batch = db.batch();
+  batch.delete(db.collection('suInvites').doc(current));
+  batch.update(ref, { invite: FieldValue.delete() });
+  await batch.commit();
 }
 export const inviteLink = async (token: string) => `https://t.me/${await botUsername()}?start=lead_${token}`;
 /** Someone opened a leader invite link: they become a leader of the club. Returns the club and who invited them. */
@@ -437,9 +460,11 @@ export async function setSuAdmin(by: string, uid: string, on: boolean): Promise<
   if (changed) await writeAudit(by, on ? 'addSuAdmin' : 'removeSuAdmin', 'user', uid, {});
   return { changed };
 }
+/** Takes someone off a club's leaders. The invite link goes first: with it they could come straight back. */
 export async function removeLeader(clubId: string, uid: string) {
   const member = db.doc(`projects/${clubId}/members/${uid}`);
   if ((await member.get()).data()?.role !== 'Leader') return false;
+  await dropInvite(clubId);
   await member.delete();
   return true;
 }
@@ -1099,7 +1124,8 @@ const counted = (a: FirebaseFirestore.DocumentData) => ({
 });
 export async function isBotOnlyAccount(uid: string) {
   const profile = (await db.collection('users').doc(uid).get()).data();
-  if (!profile || profile.source !== 'su' || profile.username || profile.isDeleted) return false;
+  // A suspended account is never merged away: that would lift the suspension.
+  if (!profile || profile.source !== 'su' || profile.username || profile.isDeleted || profile.isSuspended) return false;
   // No sign-in account left: an earlier merge deleted it just before the profile.
   const user = await getAuth().getUser(uid).catch((e) => {
     if ((e as { code?: string }).code === 'auth/user-not-found') return 'gone' as const;

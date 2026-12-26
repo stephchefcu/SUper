@@ -364,8 +364,8 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
     }
     if (userContext === "standard") {
       return (
-        <Button size="lg" disabled={(isSoldOut && registrationType !== "apply") || loading || registrationClosed} onClick={handleRegister} className={compact ? "shrink-0 px-6" : "w-full"}>
-          {loading ? t("eventPage.registering") : registrationClosed ? t("eventPage.closed") : registrationType === "apply" ? t("eventPage.askToJoin") : isSoldOut ? t("eventPage.full") : t("eventPage.register")}
+        <Button size="lg" disabled={loading || registrationClosed} onClick={handleRegister} className={compact ? "shrink-0 px-6" : "w-full"}>
+          {loading ? t("eventPage.registering") : registrationClosed ? t("eventPage.closed") : registrationType === "apply" ? t("eventPage.askToJoin") : isSoldOut ? t("eventPage.joinWaitlist") : t("eventPage.register")}
         </Button>
       );
     }
@@ -698,7 +698,9 @@ export default function EventDetailsPage(props: { params: Promise<{ id: string }
                 {event.approvalStatus === "Approved" && <ShareButtons eventId={event.id} title={event.title} compact />}
               </div>
               {canInvite && <InviteContactsButton eventId={event.id} block />}
-              {userContext === "standard" && !isSoldOut && !teamSettings && <p className="text-center text-xs text-muted-foreground">{t("eventPage.qrHint")}</p>}
+              {userContext === "standard" && !teamSettings && (!isSoldOut || (registrationType === "rsvp" && !registrationClosed)) && (
+                <p className="text-center text-xs text-muted-foreground">{isSoldOut ? t("eventPage.waitlistHint") : t("eventPage.qrHint")}</p>
+              )}
               {closesLabel && <p className="text-center text-xs font-semibold text-muted-foreground">{t("eventExtras.closesAt", { when: closesLabel })}</p>}
             </div>
           )}

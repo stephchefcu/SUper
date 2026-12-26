@@ -1,6 +1,7 @@
 // Security Rules tests (canvas: Environments & CI/CD, 5. Testing Gate).
 // Run with:  npm run test:rules   (starts the Firestore + Storage emulators)
 import { test, before, after, beforeEach, describe } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   initializeTestEnvironment,
@@ -11,7 +12,7 @@ import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, collectionGroup, query, where, getDocs,
   serverTimestamp, Timestamp,
 } from "firebase/firestore";
-import { ref, uploadBytes, getBytes, listAll } from "firebase/storage";
+import { ref, uploadBytes, getBytes, listAll, deleteObject } from "firebase/storage";
 
 let env;
 
@@ -411,6 +412,15 @@ describe("storage", () => {
   const st = (uid, claims = {}) => env.authenticatedContext(uid, claims).storage();
   test("user can upload an image under their own uid", async () => {
     await assertSucceeds(uploadBytes(ref(st(BOB), `uploads/${BOB}/a.webp`), img(1024), { contentType: "image/webp" }));
+  });
+  test("an uploaded file can't be replaced or deleted by its owner", async () => {
+    for (const folder of ["uploads", "receipts"]) {
+      const file = ref(st(BOB), `${folder}/${BOB}/once.webp`);
+      await assertSucceeds(uploadBytes(file, new Uint8Array([1]), { contentType: "image/webp" }));
+      await assertFails(uploadBytes(file, new Uint8Array([2]), { contentType: "image/webp" }));
+      await assertFails(deleteObject(file));
+      assert.deepEqual([...new Uint8Array(await getBytes(file))], [1]);
+    }
   });
   test("cannot upload under another uid", async () => {
     await assertFails(uploadBytes(ref(st(BOB), `uploads/${ALICE}/a.webp`), img(1024), { contentType: "image/webp" }));

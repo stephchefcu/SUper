@@ -16,6 +16,7 @@ import {
   sendEmailVerification,
   signOut,
   getIdTokenResult,
+  type User,
 } from "firebase/auth";
 import { doc, getDoc, onSnapshot, Timestamp } from "firebase/firestore";
 import { auth, db, functions } from "@/lib/firebase";
@@ -80,7 +81,12 @@ interface AuthContextType {
   signUpWithEmail: (email: string, password: string, username: string) => Promise<void>;
   logOut: () => Promise<void>;
   reloadUser: () => Promise<void>;
+  loadFailed: boolean; // signed in, but the profile couldn't be loaded (AccountLoadNotice offers a retry)
+  retryLoad: () => void;
 }
+
+// How long the first profile load may take before the student is offered a retry.
+const LOAD_TIMEOUT_MS = 20_000;
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
@@ -92,6 +98,8 @@ const AuthContext = createContext<AuthContextType>({
   signUpWithEmail: async () => {},
   logOut: async () => {},
   reloadUser: async () => {},
+  loadFailed: false,
+  retryLoad: () => {},
 });
 
 
@@ -170,6 +178,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [gateState, setGateState] = useState<AuthGateState>("loading");
   const [googleError, setGoogleError] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const unsubUserDocRef = useRef<(() => void) | null>(null);
 
   /**
@@ -321,6 +330,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }, [user?.isSuspended, computeGateState]);
 
+  // The profile after sign-in. When it can't be loaded (tried twice, or too slow), a profile kept on
+  // this device stays in use; without one, loadFailed offers a retry instead of loading forever. A
+  // slow load that still arrives clears it.
+  const loadAccount = useCallback(async (firebaseUser: User, hasCached: boolean) => {
+    const current = () => auth.currentUser?.uid === firebaseUser.uid;
+    const load = fetchUserData(firebaseUser)
+      .catch(() => new Promise((r) => setTimeout(r, 1500)).then(() => (current() ? fetchUserData(firebaseUser) : null)))
+      .then(() => {
+        if (!current()) return;
+        setLoadFailed(false);
+        setLoading(false);
+      });
+    try {
+      await Promise.race([load, new Promise((_, reject) => setTimeout(() => reject(new Error("The profile took too long to load")), LOAD_TIMEOUT_MS))]);
+    } catch (e) {
+      console.error("Could not load the account:", e);
+      load.catch(() => {}); // it may still fail after the time ran out
+      if (!hasCached && current()) setLoadFailed(true);
+    }
+  }, [fetchUserData]);
+
+  const retryLoad = () => {
+    setLoadFailed(false);
+    if (auth.currentUser) loadAccount(auth.currentUser, false);
+  };
+
   useEffect(() => {
     let unsubscribe = () => {};
     let cancelled = false;
@@ -339,9 +374,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setGateState(computeGateState(cached));
             setLoading(false);
           }
-          await fetchUserData(firebaseUser);
-          setupUserDocListener(firebaseUser.uid);
+          await loadAccount(firebaseUser, !!cached);
+          // Also after a failed load: it catches a suspension as soon as the connection is back.
+          if (auth.currentUser?.uid === firebaseUser.uid) setupUserDocListener(firebaseUser.uid);
         } else {
+          setLoadFailed(false);
           clearCachedUser();
           setUser(null);
           setGateState("unauthenticated");
@@ -350,8 +387,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             unsubUserDocRef.current();
             unsubUserDocRef.current = null;
           }
+          setLoading(false);
         }
-        setLoading(false);
       });
     });
 
@@ -415,7 +452,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, gateState, googleError, signInWithGoogle, signInWithEmail, signUpWithEmail, logOut, reloadUser }}
+      value={{ user, loading, gateState, googleError, signInWithGoogle, signInWithEmail, signUpWithEmail, logOut, reloadUser, loadFailed, retryLoad }}
     >
       {children}
     </AuthContext.Provider>

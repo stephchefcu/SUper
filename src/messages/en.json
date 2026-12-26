@@ -428,6 +428,8 @@
     "full": "Event full",
     "closed": "Registration closed",
     "register": "Register",
+    "joinWaitlist": "Join the waitlist",
+    "waitlistHint": "It's full. If someone cancels, you get their spot automatically.",
     "youreOnWaitlistN": "You're #{n} on the waitlist",
     "youreOnWaitlist": "You're on the waitlist",
     "viewTicket": "View ticket",
@@ -1223,6 +1225,7 @@
       "imageFlagged": "This picture can't be used on SUper: it goes against the safety guidelines.",
       "imageCheckUnavailable": "We couldn't check this picture just now. Please try again in a moment.",
       "telegramNothingToConfirm": "There's no Telegram connection waiting. Tap Connect Telegram to start again.",
+      "telegramSuspended": "This Telegram belongs to a suspended account, so it can't be connected.",
       "telegramCodeWrong": "That code isn't right. Check the message from the SUper bot. Tries left: {n}.",
       "telegramCodeTooMany": "Too many wrong codes. Tap Connect Telegram to start again.",
       "textCheckUnavailable": "We couldn't check this text just now. Please try again in a moment.",
@@ -1392,6 +1395,11 @@
     "cancelled": "Telegram sign-in was cancelled.",
     "failed": "Signing in with Telegram didn't work. Try again.",
     "back": "Back to sign in"
+  },
+  "accountLoad": {
+    "title": "We couldn't load your account",
+    "body": "Check your connection and try again.",
+    "retry": "Try again"
   },
   "appCheck": {
     "title": "SUper couldn't check this browser",

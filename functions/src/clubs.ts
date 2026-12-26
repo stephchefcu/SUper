@@ -10,6 +10,7 @@ import {
 } from './core';
 import { INTERACTIVE_AI, requireUploadUrl, screenMedia, screenText } from './moderation';
 import { blockRef, connectionWrites, isActiveProfile, knownPeople, parseBranch } from './people';
+import { dropInvite } from './su-core';
 
 export const cleanupZombieProjects = fn.firestore
   .document('projects/{projectId}/members/{memberId}')
@@ -26,8 +27,10 @@ export const cleanupZombieProjects = fn.firestore
     const leadersQuery = membersRef.where('role', '==', 'Leader').limit(1);
     
     try {
-      // A deleted club (deleteProject) has nothing left to archive.
-      if (!(await db.collection('projects').doc(projectId).get()).exists) return null;
+      // A deleted club (deleteProject) has nothing left to archive. An SU club stays open without
+      // leaders: SU admins run it and invite the next one.
+      const project = await db.collection('projects').doc(projectId).get();
+      if (!project.exists || project.data()?.su === true) return null;
       const leadersSnap = await leadersQuery.get();
 
       // If no leaders remain, archive the project
@@ -644,6 +647,8 @@ export const updateMember = fn.https.onCall(reported('updateMember', async (data
         break;
     }
   });
+  // An SU club's leader link would let a removed officer straight back in.
+  if (action === 'demote') await dropInvite(projectId);
   return { success: true };
 }));
 

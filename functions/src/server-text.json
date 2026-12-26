@@ -98,6 +98,7 @@
     "imageFlagged": "This picture can't be used on SUper: it goes against the safety guidelines.",
     "imageCheckUnavailable": "We couldn't check this picture just now. Please try again in a moment.",
     "telegramNothingToConfirm": "There's no Telegram connection waiting. Tap Connect Telegram to start again.",
+    "telegramSuspended": "This Telegram belongs to a suspended account, so it can't be connected.",
     "telegramCodeWrong": "That code isn't right. Check the message from the SUper bot. Tries left: {n}.",
     "telegramCodeTooMany": "Too many wrong codes. Tap Connect Telegram to start again.",
     "textCheckUnavailable": "We couldn't check this text just now. Please try again in a moment.",

@@ -18,10 +18,12 @@ service firebase.storage {
     // Open by link (get), never listable: nobody can browse another student's uploads.
     match /uploads/{uid}/{fileName} {
       allow get: if signedIn();
-      allow create: if isActive() && request.auth.uid == uid && isValidImage();
-      // Files are immutable (unique names); replacements are new uploads.
-      allow update: if false;
-      allow delete: if signedIn() && request.auth.uid == uid;
+      // Files never change once uploaded (unique names; a replacement is a new upload), so an image
+      // that passed the safety check can't be swapped for another. Uploading over a file counts as
+      // create, not update: resource == null refuses it. No delete either, or the name would be free
+      // again; the server removes files (account purge, quarantine).
+      allow create: if resource == null && isActive() && request.auth.uid == uid && isValidImage();
+      allow update, delete: if false;
     }
 
     // Receipt photos for club budgets: only the student who uploaded one can open it here. SU admins
@@ -29,9 +31,9 @@ service firebase.storage {
     // receive (listClubBudget / adminBudgetQueue).
     match /receipts/{uid}/{fileName} {
       allow get: if signedIn() && request.auth.uid == uid;
-      allow create: if isActive() && request.auth.uid == uid && isValidImage();
-      allow update: if false;
-      allow delete: if signedIn() && request.auth.uid == uid;
+      // Never changed or removed once uploaded, like uploads: SU Finance decides on what it saw.
+      allow create: if resource == null && isActive() && request.auth.uid == uid && isValidImage();
+      allow update, delete: if false;
     }
 
     // Canvas path convention, written by the server (processUpload / callables).
