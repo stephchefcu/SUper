@@ -60,11 +60,14 @@ export function noteText(key: NotificationKey, values: TextValues = {}): NoteTex
 // errors only, never who the student is or what they sent.
 const SENTRY_DSN = process.env.SENTRY_DSN;
 const sentryEnabled = !!SENTRY_DSN && process.env.FUNCTIONS_EMULATOR !== 'true';
-// Loaded only when enabled: the SDK adds about a second to every cold start.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-export const Sentry: typeof SentryNode | null = sentryEnabled ? require('@sentry/node') : null;
-if (Sentry) {
-  Sentry.init({
+// Loaded with the first error, not at start-up: the SDK is about two thirds of a cold start's work and
+// half its memory, and almost no copy of a function ever has an error to report.
+let sentry: typeof SentryNode | null = null;
+function loadSentry(): typeof SentryNode {
+  if (sentry) return sentry;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const sdk = require('@sentry/node') as typeof SentryNode;
+  sdk.init({
     dsn: SENTRY_DSN,
     environment: process.env.SENTRY_ENVIRONMENT || process.env.GCLOUD_PROJECT,
     tracesSampleRate: 0,
@@ -73,7 +76,27 @@ if (Sentry) {
       graphQL: { document: false, variables: false }, genAI: { inputs: false, outputs: false }, databaseQueryData: false,
     },
   });
+  sentry = sdk;
+  return sdk;
 }
+/** Sends a crash to Sentry (when it's on), tagged with the function. Awaited before the function answers:
+ *  afterwards it may be frozen. Never throws, so reporting can't fail what it reports on. */
+export async function reportError(e: unknown, name: string) {
+  if (!sentryEnabled) return;
+  try {
+    const sdk = loadSentry();
+    sdk.captureException(e, { tags: { function: name } });
+    await sdk.flush(2000);
+  } catch (err) {
+    console.error('Could not report an error to Sentry', err);
+  }
+}
+
+// ---- Waking up ----
+/** Opens this copy's database connection, which the first query otherwise waits for. The warm-up pings
+ *  (warmEventFunctions) call it through the bot's functions; one read per copy, however often it's called. */
+let dbWarm: Promise<unknown> | null = null;
+export const warmDb = () => (dbWarm ??= db.doc('serverState/telegramWebhook').get().catch(() => { dbWarm = null; }));
 
 // Local full-stack runs (npm run dev:emulators): a browser on localhost can't get an App Check token,
 // so functions/.env.local may switch the check off. Only ever inside the emulator.
@@ -89,11 +112,7 @@ export function reported<T extends (...args: any[]) => any>(name: string, handle
       await countCallable(name, args[1]).catch((e) => console.warn('Usage count failed', e));
       return result;
     } catch (e) {
-      if (!Sentry) throw e;
-      if (!(e instanceof functions.https.HttpsError)) {
-        Sentry.captureException(e, { tags: { function: name } });
-        await Sentry.flush(2000);
-      }
+      if (!(e instanceof functions.https.HttpsError)) await reportError(e, name);
       throw e;
     }
   }) as T;

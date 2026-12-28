@@ -15,7 +15,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { AsyncLocalStorage } from 'async_hooks';
 import * as crypto from 'crypto';
 import * as QRCode from 'qrcode';
-import { accountRef, DAY, db, fnWith, HOUR, reported, Sentry } from './core';
+import { accountRef, DAY, db, fnWith, HOUR, reported, reportError, warmDb } from './core';
 import { TELEGRAM_BOT_SECRET, telegramApi, telegramUpload } from './telegram-api';
 import * as S from './su-core';
 import type { SuEvent } from './su-core';
@@ -275,18 +275,21 @@ export async function suAccount(from: TgUser): Promise<{ uid: string; name: stri
   const chatRef = db.collection('telegramChats').doc(String(from.id));
   const name = nameOf(from);
   const username = from.username ? cleanText(from.username, 64) : null;
-  const linked = (await chatRef.get()).data()?.uid as string | undefined;
+  const personOf = (id: string) => [db.collection('users').doc(id), accountRef(id)];
+  // Most people have the account the bot made for them, so it's read along with the link to it.
+  const [chat, ...own] = await db.getAll(chatRef, ...personOf(`tg${from.id}`));
+  const linked = chat.data()?.uid as string | undefined;
   if (linked) {
-    const [profile, account] = await Promise.all([db.collection('users').doc(linked).get(), accountRef(linked).get()]);
+    const [profile, account] = linked === `tg${from.id}` ? own : await db.getAll(...personOf(linked));
     const p = profile.data();
     if (!p || p.isSuspended || p.isDeleted || account.data()?.deletionScheduledFor) return null;
     // Keep the Telegram name and username current (an SU account's name is its Telegram name).
     const a = account.data() || {};
     // A bot account whose merge into this one didn't finish: finish it now.
     if (typeof a.telegramMergeFrom === 'string') {
-      await S.mergeBotAccount(a.telegramMergeFrom, linked).catch((e) => {
+      await S.mergeBotAccount(a.telegramMergeFrom, linked).catch(async (e) => {
         console.error(`Could not merge bot account ${a.telegramMergeFrom} into ${linked} yet`, e);
-        Sentry?.captureException(e, { tags: { function: 'mergeBotAccount' } });
+        await reportError(e, 'mergeBotAccount');
       });
     }
     if (a.telegram?.username !== username || a.telegram?.firstName !== (from.first_name || null)) {
@@ -360,7 +363,8 @@ const tapped = new AsyncLocalStorage<TapContext>();
 /** A small pop-up on the tapped button once the tap is handled ("✅ You're signed up"): feedback without another message. */
 const pop = (text: string) => { const t = tapped.getStore(); if (t) t.pop = text; };
 /** Answers the tap now (Telegram stops the button's spinner and shows the pop-up, if any). Done once, at the end
- *  of the tap, or earlier before a slow part (messaging many people), so the button doesn't spin meanwhile. */
+ *  of the tap or with its first reply, or earlier before a slow part (messaging many people), so the button
+ *  doesn't spin meanwhile. Set the pop-up (pop) before that first reply. */
 async function answerTap(extra: Record<string, unknown> = {}) {
   const t = tapped.getStore();
   if (!t || t.answered) return;
@@ -371,10 +375,10 @@ async function say(chatId: number | string, text: string, rows?: Button[][]) {
   const t = tapped.getStore();
   if (t && t.messageId && !t.used && t.chatId === chatId) {
     t.used = true;
-    const r = await telegramApi('editMessageText', {
+    const [r] = await Promise.all([telegramApi('editMessageText', {
       chat_id: chatId, message_id: t.messageId, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true },
       reply_markup: { inline_keyboard: rows || [] },
-    });
+    }), answerTap()]);
     // Unchanged (🔄 Refresh with nothing new) is fine; a message that can't be edited (a file, too old) gets a new one.
     if (r.ok || /not modified/i.test(r.description || '')) return r;
   }
@@ -409,6 +413,12 @@ export async function postToChannel(ev: SuEvent) {
   if (r.ok && messageId) await db.collection('events').doc(ev.id).update({ suPost: { chatId: S.SU_CHANNEL, messageId } });
   return r.ok;
 }
+/** The channel post's numbers after someone signed up or cancelled. Done after they have their answer, and a
+ *  failure here isn't theirs to hear about. */
+const refreshPostAfter = (eventId: string) => refreshPost(eventId).catch(async (e) => {
+  console.error('[su] could not update the channel post', e);
+  await reportError(e, 'refreshPost');
+});
 async function refreshPost(eventId: string) {
   const ev = await S.getEvent(eventId);
   if (!ev?.post) return;
@@ -450,19 +460,19 @@ async function signUpChat(chatId: number, uid: string, telegramId: number, event
     await S.setState(uid, { step: 'gate', kind: 'signup', eventId, at: Date.now() });
     return say(chatId, T.gate(S.SU_CHANNEL), gateRows());
   }
-  await S.clearState(uid);
-  const r = await S.signUp(uid, eventId);
+  const [r] = await Promise.all([S.signUp(uid, eventId), S.clearState(uid)]);
   if ('error' in r) return say(chatId, problemText(r.error, r.event));
-  if (!r.already) await refreshPost(eventId);
   const c = card(r.event, { counts: false });
   if (!r.already) pop(r.status === 'going' ? T.pSignedUp : T.pWaitlist);
-  if (r.status === 'going') return say(chatId, r.already ? T.already(c) : T.registered(c), [...cancelRow(eventId), ...nextRows()]);
-  return say(chatId, r.already ? T.alreadyWait(c, r.pos) : T.waitlisted(c, r.pos), [...cancelRow(eventId), ...nextRows()]);
+  const text = r.status === 'going' ? (r.already ? T.already(c) : T.registered(c)) : (r.already ? T.alreadyWait(c, r.pos) : T.waitlisted(c, r.pos));
+  const said = await say(chatId, text, [...cancelRow(eventId), ...nextRows()]);
+  if (!r.already) await refreshPostAfter(eventId);
+  return said;
 }
 /** Cancelling a sign-up asks first: one stray tap would give the seat away to the waitlist. */
 async function cancelAsk(chatId: number, uid: string, eventId: string) {
-  const ev = await S.getEvent(eventId);
-  const mine = ev && (await S.myStatus(uid, [eventId])).get(eventId);
+  const [ev, statuses] = await Promise.all([S.getEvent(eventId), S.myStatus(uid, [eventId])]);
+  const mine = statuses.get(eventId);
   if (!ev || (mine !== 'Registered' && mine !== 'Waitlisted')) return showEvent(chatId, uid, eventId);
   return say(chatId, T.cancelRegAsk(ev.title, mine === 'Waitlisted'),
     [[{ text: T.cancelRegYes, callback_data: `cxy:${eventId}` }, { text: T.cancelRegNo, callback_data: `se:${eventId}` }]]);
@@ -471,9 +481,10 @@ async function cancelChat(chatId: number, uid: string, eventId: string) {
   const r = await S.cancelSignUp(uid, eventId);
   if (!r) return showEvent(chatId, uid, eventId);
   pop(T.pUnsigned);
+  const said = await say(chatId, T.regCancelled(r.event.title), nextRows());
   await tell(r.promoted, T.promoted(r.event.title, S.fmtWhen(r.event.startsAt)), cancelRow(eventId));
-  await refreshPost(eventId);
-  return say(chatId, T.regCancelled(r.event.title), nextRows());
+  await refreshPostAfter(eventId);
+  return said;
 }
 
 // ---- menus ----
@@ -531,11 +542,11 @@ async function listEvents(chatId: number, uid: string) {
 }
 async function showEvent(chatId: number, uid: string, eventId: string, from: 'l' | 'm' = 'l') {
   const back: Button[][] = [[{ text: T.btnBack, callback_data: from === 'm' ? 'mine' : 'list' }, ...homeRow()]];
-  const ev = await S.getEvent(eventId);
+  const [ev, statuses] = await Promise.all([S.getEvent(eventId), S.myStatus(uid, [eventId])]);
   if (!ev) return say(chatId, T.notFound, back);
   if (ev.status === 'cancelled') return say(chatId, T.cancelled(ev.title), back);
   if (ev.endsAt <= Date.now()) return say(chatId, T.ended(ev.title), back);
-  const mine = (await S.myStatus(uid, [eventId])).get(eventId);
+  const mine = statuses.get(eventId);
   const note = standing(ev, mine).note;
   const rows = mine === 'Registered' || mine === 'Waitlisted'
     ? cancelRow(eventId)
@@ -1011,7 +1022,8 @@ export async function sendReports(now: number) {
 }
 
 // ---- incoming messages and button taps ----
-export async function handleSuMessage(chatId: number, from: TgUser, text: string) {
+export const handleSuMessage = (chatId: number, from: TgUser, text: string) => S.inOneRequest(() => onMessage(chatId, from, text));
+async function onMessage(chatId: number, from: TgUser, text: string) {
   const me = await suAccount(from);
   if (!me) { await say(chatId, T.blocked); return; }
   let m: RegExpExecArray | null;
@@ -1102,10 +1114,10 @@ async function answerQuestion(chatId: number, uid: string, st: S.State, text: st
 type Tap = { id: string; from: TgUser; data?: string; message?: { chat?: { id: number }; message_id?: number } };
 export async function handleSuCallback(cb: Tap) {
   const chatId = cb.message?.chat?.id ?? cb.from.id;
-  await tapped.run({ cbId: cb.id, chatId, messageId: cb.message?.message_id, used: false }, async () => {
+  await tapped.run({ cbId: cb.id, chatId, messageId: cb.message?.message_id, used: false }, () => S.inOneRequest(async () => {
     await onTap(cb);
     await answerTap();
-  });
+  }));
 }
 async function onTap(cb: Tap) {
   const chatId = cb.message?.chat?.id ?? cb.from.id;
@@ -1330,11 +1342,11 @@ async function managed(uid: string, id: unknown) {
 
 const routes: Record<string, Route> = {
   async me({ uid, name }) {
-    const role = await S.roleOf(uid);
+    const [role, led, stats] = await Promise.all([S.roleOf(uid), S.ledClubs(uid), S.statsFor(uid)]);
     return {
-      user: { id: uid, name }, role, clubs: role === 'leader' ? await S.ledClubs(uid) : [],
+      user: { id: uid, name }, role, clubs: role === 'leader' ? led : [],
       tabs: role === 'student' ? ['checkin', 'me', 'events'] : role === 'leader' ? ['checkin', 'me', 'events', 'org', 'report'] : ['checkin', 'me', 'events', 'org', 'report', 'people'],
-      stats: await S.statsFor(uid), channel: S.SU_CHANNEL, channelUrl: S.channelUrl(),
+      stats, channel: S.SU_CHANNEL, channelUrl: S.channelUrl(),
     };
   },
 
@@ -1566,10 +1578,15 @@ const devUser = (req: functions.https.Request): TgUser | null => {
 // The token that signs the Mini App's init data: the bot's (a dev bot's when testing locally with one).
 const initDataToken = () => (process.env.FUNCTIONS_EMULATOR === 'true' && process.env.SU_DEV_BOT_TOKEN) || process.env.TELEGRAM_BOT_TOKEN || '';
 
-export const suApi = fnWith({ secrets: TELEGRAM_BOT_SECRET }).https.onRequest(async (req, res) => {
+// 512 MB: faster, as for the bot (telegramWebhook).
+export const suApi = fnWith({ secrets: TELEGRAM_BOT_SECRET, memory: '512MB' }).https.onRequest(async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const m = /^\/api\/([a-z/-]+)$/.exec(req.path);
-  if (req.method !== 'POST' || !m) { res.status(404).json({ error: 'Not found' }); return; }
+  if (req.method !== 'POST' || !m) {
+    await warmDb(); // the warm-up pings (warmEventFunctions) end here
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
   const body = req.body && typeof req.body === 'object' ? req.body as Record<string, unknown> : {};
   try {
     if (m[1] === 'screen') { res.status(200).json(await screenData(body)); return; }
@@ -1579,12 +1596,11 @@ export const suApi = fnWith({ secrets: TELEGRAM_BOT_SECRET }).https.onRequest(as
     need(tg, 401, 'Open SU from Telegram');
     const me = await suAccount(tg);
     need(me, 403, T.blocked);
-    res.status(200).json(await route({ uid: me.uid, name: me.name, tg }, body));
+    res.status(200).json(await S.inOneRequest(() => route({ uid: me.uid, name: me.name, tg }, body)));
   } catch (e) {
     if (!(e instanceof HttpError)) {
       console.error('[su api]', e);
-      Sentry?.captureException(e, { tags: { function: 'suApi' } });
-      await Sentry?.flush(2000); // before the function may be frozen
+      await reportError(e, 'suApi'); // before the function may be frozen
     }
     res.status(e instanceof HttpError ? e.status : 500).json({ error: e instanceof HttpError ? e.message : 'Something went wrong' });
   }
