@@ -9,8 +9,8 @@ import SERVER_TEXT from './server-text.json';
 import TELEGRAM_TEXT from './telegram-text.json';
 import {
   accountRef, DAY, db, emulatorSkipsAppCheck, enforceRateLimit, fillText, fn, fnWith, FUNCTIONS_REGION, HOUR,
-  millis, MINUTE, NotificationPref, reported, requireActiveCaller, requireString, Sentry, TextValues,
-  userError,
+  millis, MINUTE, NotificationPref, reported, reportError, requireActiveCaller, requireString, TextValues,
+  userError, warmDb,
 } from './core';
 import { TELEGRAM_BOT_SECRET, telegramApi } from './telegram-api';
 import { handleSuCallback, handleSuMessage, replyToFailedUpdate, SU_COMMANDS, suAccount, suMenuButton } from './su';
@@ -54,10 +54,12 @@ const telegramWebhookUrl = () => `https://${FUNCTIONS_REGION}-${process.env.GCLO
 
 // The webhook is registered the first time someone connects, and again whenever its URL, the bot
 // token or the bot's setup (updates it receives, SU's menu button and commands) changes: no
-// setup step. Checked on every update too, so a deploy that changes the setup applies it with the
-// next message. serverState/* is not readable by clients.
+// setup step. Checked with each copy's first update too (a deploy starts new copies), so a deploy that
+// changes the setup applies it with the next message. serverState/* is not readable by clients.
 const WEBHOOK_UPDATES = ['message', 'callback_query'];
+let webhookChecked = false;
 async function ensureTelegramWebhook() {
+  if (webhookChecked) return;
   if (process.env.FUNCTIONS_EMULATOR === 'true' || !process.env.TELEGRAM_BOT_TOKEN) return;
   const ref = db.doc('serverState/telegramWebhook');
   const setup = JSON.stringify({ updates: WEBHOOK_UPDATES, menu: suMenuButton(), commands: SU_COMMANDS });
@@ -67,13 +69,14 @@ async function ensureTelegramWebhook() {
     setupId: crypto.createHash('sha256').update(setup).digest('hex').slice(0, 16),
   };
   const have = (await ref.get()).data();
-  if (have?.url === want.url && have?.secretId === want.secretId && have?.setupId === want.setupId) return;
+  if (have?.url === want.url && have?.secretId === want.secretId && have?.setupId === want.setupId) { webhookChecked = true; return; }
   const res = await telegramApi('setWebhook', { url: want.url, secret_token: telegramWebhookSecret(), allowed_updates: WEBHOOK_UPDATES });
   if (!res.ok) throw new Error(`Telegram setWebhook failed: ${res.description}`);
   // SU's button next to the message box and its commands (failures here don't block the webhook).
   await telegramApi('setChatMenuButton', { menu_button: suMenuButton() });
   await telegramApi('setMyCommands', { commands: SU_COMMANDS });
   await ref.set({ ...want, setAt: FieldValue.serverTimestamp() });
+  webhookChecked = true;
 }
 
 export const botLanguage = (language: unknown): BotLanguage =>
@@ -243,7 +246,7 @@ export const confirmTelegramLink = fnWith({ secrets: TELEGRAM_BOT_SECRET }).http
         await mergeBotAccount(outcome.previousUid, uid);
       } catch (e) {
         console.error(`Could not merge bot account ${outcome.previousUid} into ${uid} yet`, e);
-        Sentry?.captureException(e, { tags: { function: 'mergeBotAccount' } });
+        await reportError(e, 'mergeBotAccount');
       }
     }
     await sendBotMessage(outcome.chatId, botText(outcome.language, 'connected', { name: outcome.name }), { text: botText(outcome.language, 'open'), url: SITE_URL });
@@ -299,9 +302,12 @@ async function handleTelegramUpdate(update: TelegramUpdate) {
 
 // Telegram calls this for every message to the bot. Anything without the secret is refused; a
 // handled update always answers 200, so Telegram doesn't send it again.
-export const telegramWebhook = fnWith({ secrets: TELEGRAM_BOT_SECRET }).https.onRequest(async (req, res) => {
+// The warm-up pings (warmEventFunctions) are refused here too, once the database connection is open.
+// 512 MB also means twice the processor of the default 256 MB: it starts and answers faster.
+export const telegramWebhook = fnWith({ secrets: TELEGRAM_BOT_SECRET, memory: '512MB' }).https.onRequest(async (req, res) => {
   if (req.method !== 'POST' || !process.env.TELEGRAM_BOT_TOKEN
     || req.get('X-Telegram-Bot-Api-Secret-Token') !== telegramWebhookSecret()) {
+    await warmDb();
     res.status(403).send('Forbidden');
     return;
   }
@@ -310,10 +316,9 @@ export const telegramWebhook = fnWith({ secrets: TELEGRAM_BOT_SECRET }).https.on
     await handleTelegramUpdate(req.body || {});
   } catch (e) {
     console.error('Telegram update failed', e);
-    Sentry?.captureException(e, { tags: { function: 'telegramWebhook' } });
     // They still get an answer, so the bot never just goes quiet.
     await replyToFailedUpdate(req.body || {}).catch((err) => console.error('Telegram failure reply failed', err));
-    await Sentry?.flush(2000); // before the function may be frozen
+    await reportError(e, 'telegramWebhook'); // before the function may be frozen
   }
   res.status(200).send('ok');
 });

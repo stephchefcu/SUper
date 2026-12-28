@@ -24,6 +24,7 @@
 //   none of the website's.
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
+import { AsyncLocalStorage } from 'async_hooks';
 import * as crypto from 'crypto';
 import { accountRef, commitInChunks, DAY, db, HOUR, millis, MINUTE, writeAudit } from './core';
 import { forgetBranches } from './people';
@@ -127,24 +128,39 @@ export const signUpLink = async (eventId: string) => `https://t.me/${await botUs
 // ---- people and roles ----
 // SU admins: SUper's SuperAdmins and the people made SU admins in the Mini App (suAdmins/{uid}).
 // Everything in SU. Club leaders: their own clubs' events.
+//
+// One message, tap or Mini App call asks for the same person's role several times (may they be here,
+// may they touch this event, which buttons do they get), so within it the answer is looked up once.
+// Never kept longer: a role taken away counts from the next tap.
+const asked = new AsyncLocalStorage<Map<string, Promise<unknown>>>();
+export const inOneRequest = <R>(run: () => Promise<R>) => asked.run(new Map(), run);
+function once<R>(key: string, load: () => Promise<R>): Promise<R> {
+  const seen = asked.getStore();
+  if (!seen) return load();
+  if (!seen.has(key)) seen.set(key, load());
+  return seen.get(key) as Promise<R>;
+}
+/** After a change to clubs or their leaders: the rest of this request looks again. */
+const forgetRoles = () => asked.getStore()?.clear();
 export type Role = 'admin' | 'leader' | 'student';
 export const isWebsiteAdmin = async (uid: string) =>
   (await getAuth().getUser(uid).catch(() => null))?.customClaims?.role === 'SuperAdmin';
 export const isSuAdmin = async (uid: string) => (await db.doc(`suAdmins/${uid}`).get()).exists;
-export async function isAdmin(uid: string) {
-  return (await isSuAdmin(uid)) || (await isWebsiteAdmin(uid));
-}
+export const isAdmin = (uid: string) => once(`admin:${uid}`, async () => {
+  const website = isWebsiteAdmin(uid); // asked at the same time (it never fails)
+  return (await isSuAdmin(uid)) || website;
+});
 /** The SU clubs someone leads. */
-export async function ledClubs(uid: string): Promise<Club[]> {
+export const ledClubs = (uid: string): Promise<Club[]> => once(`led:${uid}`, async () => {
   const memberships = await db.collectionGroup('members').where('userId', '==', uid).get();
   const refs = memberships.docs.filter((d) => d.data().role === 'Leader').map((d) => d.ref.parent.parent!);
   const docs = refs.length ? await db.getAll(...refs) : [];
   return docs.filter((c) => c.exists && c.data()?.su === true && !c.data()?.archivedAt)
     .map((c) => ({ id: c.id, name: String(c.data()?.name || '') })).sort((a, b) => a.name.localeCompare(b.name));
-}
+});
 export async function roleOf(uid: string): Promise<Role> {
-  if (await isAdmin(uid)) return 'admin';
-  return (await ledClubs(uid)).length ? 'leader' : 'student';
+  const [admin, led] = await Promise.all([isAdmin(uid), ledClubs(uid)]);
+  return admin ? 'admin' : led.length ? 'leader' : 'student';
 }
 export const isOrganizer = async (uid: string) => (await roleOf(uid)) !== 'student';
 /** Clubs someone may make events for: every club for admins, their own for leaders. */
@@ -187,6 +203,7 @@ export async function ensureClub(name: string, uid: string): Promise<Club & { re
       archivedReason: FieldValue.delete(), archivedFromStatus: FieldValue.delete(),
     });
     await dropInvite(club.id); // links sent before it was archived
+    forgetRoles();
     await writeAudit(uid, 'reopenSuClub', 'project', club.id, { name: it.name });
     return { ...it, reopened: true };
   }
@@ -305,6 +322,7 @@ export async function addLeader(clubId: string, uid: string) {
   if (was?.role === 'Leader') return;
   const first = (await db.collection(`projects/${clubId}/members`).where('role', '==', 'Leader').limit(1).get()).empty;
   await member.set({ userId: uid, projectId: clubId, role: 'Leader', officerTitle: first ? 'President' : 'Officer', joinedAt: was?.joinedAt || FieldValue.serverTimestamp() }, { merge: true });
+  forgetRoles();
 }
 
 // ---- club requests: a student asks to start a club; an SU admin approves or declines ----
@@ -466,6 +484,7 @@ export async function removeLeader(clubId: string, uid: string) {
   if ((await member.get()).data()?.role !== 'Leader') return false;
   await dropInvite(clubId);
   await member.delete();
+  forgetRoles();
   return true;
 }
 

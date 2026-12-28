@@ -21,20 +21,26 @@ import { parseTeamSettings, TeamSettings } from './event-registration';
 // the door. Every 5 minutes, from 2 hours before an event starts until it ends, this pings the
 // functions used there so a copy stays awake. Outside those windows it does nothing, so it costs
 // next to nothing (the pings are refused requests; no always-on instances, see project notes).
+//
+// The SU bot and its Mini App are pinged all the time: people write to the bot at any hour, and a
+// sleeping bot looks broken. That's about 17,000 short calls a month, well inside the free allowance.
+const WARM_ALWAYS = ['telegramWebhook', 'suApi'];
 const WARM_FUNCTIONS = ['joinEvent', 'checkInTicket', 'doorCheckIn', 'getEventAttendees', 'markAttendee'];
 
 export const warmEventFunctions = fn.pubsub.schedule('every 5 minutes').onRun(reported('warmEventFunctions', async () => {
+  const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT;
+  if (!project || process.env.FUNCTIONS_EMULATOR === 'true') return null;
+  const ping = (names: string[]) => Promise.all(names.map((name) => fetch(`https://${FUNCTIONS_REGION}-${project}.cloudfunctions.net/${name}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(20_000),
+  }).catch(() => null)));
+  await ping(WARM_ALWAYS);
+
   const now = Date.now();
   const soon = await db.collection('events').where('approvalStatus', '==', 'Approved')
     .where('startDateTime', '>=', Timestamp.fromMillis(now - DAY))
     .where('startDateTime', '<=', Timestamp.fromMillis(now + 2 * HOUR)).limit(50).get();
   const live = soon.docs.some((d) => d.data().status !== 'Cancelled' && (millis(d.data().endDateTime) ?? 0) >= now);
-  if (!live) return null;
-  const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT;
-  if (!project || process.env.FUNCTIONS_EMULATOR === 'true') return null;
-  await Promise.all(WARM_FUNCTIONS.map((name) => fetch(`https://${FUNCTIONS_REGION}-${project}.cloudfunctions.net/${name}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(20_000),
-  }).catch(() => null)));
+  if (live) await ping(WARM_FUNCTIONS);
   return null;
 }));
 

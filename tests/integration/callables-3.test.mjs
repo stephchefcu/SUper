@@ -1706,6 +1706,37 @@ describe("SU: accounts from Telegram, the bot's home message and the Mini App AP
     assert.match(notYet[0].text, /can’t see you in the channel/);
   });
 
+  test("someone signing up or cancelling gets their answer before the channel post is updated", async () => {
+    const admin = await newAdmin();
+    const ev = await createEvent(admin, { startsAt: inDays(2), seats: 5 });
+    await db.doc(`events/${ev.id}`).update({ suPost: { chatId: "@SATashkent_SU", messageId: 99 } });
+    const a = await newPerson("Aziz");
+    await useChannel();
+    await joinChannel(a);
+    for (const data of [`rg:${ev.id}`, `cxy:${ev.id}`]) {
+      const calls = await tapOn(a, data);
+      assert.deepEqual(calls.map((c) => [c.method, c.message_id]), [["editMessageText", 7], ["answerCallbackQuery", undefined], ["editMessageText", 99]], data);
+    }
+  });
+
+  test("a role given or taken away counts from the next tap", async () => {
+    const t = await newPerson("Aziz");
+    const roleButton = async () => buttons(shown(await tapOn(t, "home"), t)[0]).includes("org");
+    assert.equal(await roleButton(), false);
+    await db.doc(`suAdmins/tg${t}`).set({ addedBy: "test" });
+    assert.equal(await roleButton(), true);
+    await db.doc(`suAdmins/tg${t}`).delete();
+    assert.equal(await roleButton(), false);
+  });
+
+  test("the pings that keep the bot awake are refused, as anything without Telegram's secret is", async () => {
+    const at = (path) => fetch(`http://${process.env.FUNCTIONS_EMULATOR_HOST || "127.0.0.1:5001"}/demo-super/us-central1/${path}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+    });
+    assert.equal((await at("telegramWebhook")).status, 403);
+    assert.equal((await at("suApi")).status, 404);
+  });
+
   test("a message the bot doesn't understand gets a short line and the menu's buttons, not the whole welcome", async () => {
     const t = await newPerson("Aziz");
     for (const text of ["hello", "/whatever"]) {
